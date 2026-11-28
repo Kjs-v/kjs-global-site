@@ -15,3 +15,4 @@ One subheading per task. Moved into the shared docs after the PR merges (see `do
    2. Same with `--apply` (does it). `--keep a@x.com,b@y.com` protects named employees.
 4. Then `require_verified_email = true` (a separate one-line PR, after the re-test: unverified test accounts would be blocked).
 5. Tests: `tests/test_reset_staff.py` (check mode changes nothing, admins untouched, same email signs up fresh, Firebase down = nobody half-done).
+6. Review fixes (28 Nov): a `--keep` email that matches no employee stops it before anything changes; a database error skips that person (rolled back) and the rest carry on; exit code 1 when anyone failed. Skipped, by decision: re-check after the lock (2), lead notes credited to the first admin (5), open tasks and `reporting_to` left on the retired row (6, already a backlog gap).

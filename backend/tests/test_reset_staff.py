@@ -87,3 +87,44 @@ async def test_firebase_failure_leaves_the_person_as_they_were(client, fake_fire
     assert sorted(r["failed"]) == ["e1@kjsindia.com", "e2@kjsindia.com"]
     users = await _users()
     assert (users[e1].email, users[e1].status) == ("e1@kjsindia.com", "active")  # run it again later
+
+
+async def test_a_mistyped_keep_email_stops_before_anything_changes(client, fake_firebase):
+    _, e1 = await _setup(client)
+    r = await reset_staff.run(apply=True, keep={"e1@kjsindia.co"}, out=lambda *_: None)  # missing "m"
+    assert r["unknown_keep"] == ["e1@kjsindia.co"]
+    users = await _users()
+    assert (users[e1].email, users[e1].status) == ("e1@kjsindia.com", "active")
+    assert fake_firebase.deleted == []
+
+
+async def test_a_database_error_skips_that_person_and_a_second_run_finishes_them(client, fake_firebase, monkeypatch):
+    _, e1 = await _setup(client)
+    real = reset_staff.lead_service.return_open_leads
+
+    async def broken_for_e1(db, by, owner):
+        if owner.id == e1:
+            raise RuntimeError("lock timeout")
+        return await real(db, by, owner)
+    monkeypatch.setattr(reset_staff.lead_service, "return_open_leads", broken_for_e1)
+    r = await reset_staff.run(apply=True, keep=set(), out=lambda *_: None)
+    assert r["failed"] == ["e1@kjsindia.com"]
+    users = await _users()
+    assert users[e1].email == "e1@kjsindia.com"  # rolled back, not half-done
+    assert "e2@kjsindia.com" not in {u.email for u in users.values()}  # the next person still went
+
+    monkeypatch.setattr(reset_staff.lead_service, "return_open_leads", real)
+    again = await reset_staff.run(apply=True, keep=set(), out=lambda *_: None)
+    assert again["failed"] == [] and (await _users())[e1].email == f"removed-{e1}@invalid"
+
+
+def test_exit_code_is_1_when_anyone_failed(monkeypatch):
+    import pytest
+
+    async def fake_run(apply, keep):
+        return {"failed": ["x@kjsindia.com"], "unknown_keep": []}
+    monkeypatch.setattr(reset_staff, "run", fake_run)
+    monkeypatch.setattr(reset_staff.sys, "argv", ["reset_staff", "--apply"])
+    with pytest.raises(SystemExit) as stop:
+        reset_staff.main()
+    assert stop.value.code == 1
