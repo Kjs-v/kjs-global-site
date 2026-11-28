@@ -364,6 +364,8 @@ Don't know a word in here? Search for it in `kb.md` (Ctrl + F).
     can sign up with a colleague's email (the admin calls the person before approving); old accounts can't
     link until email works. The admin `vineet@kjsindia.com` was marked verified by hand (Firebase Admin SDK,
     `email_verified=True`) and is linked.
+    Update 28 Nov: back ON (`require_verified_email = true`, #150), before SMTP: few staff, so verify mails
+    in spam are manageable (staff are told to check spam). Live from the 30 Nov staff reset (decision 64).
 
 56. 18 Nov. Config per feature (Vineet, PR #91): every tunable number lives in `config/<feature>.ini` (one
     file per feature, all in the repo-root `config/` folder, which the VPS mounts read-only; edits apply in
@@ -438,6 +440,14 @@ Don't know a word in here? Search for it in `kb.md` (Ctrl + F).
 63. 26 Nov. Go-live is Tue 1 Dec 2026 (D8; was 11 Dec), Vineet alone. The live server has two nginx: a host
     nginx 1.26.3 does HTTPS and passes requests to our Docker nginx (no Cloudflare in front). Visitor IPs come
     from `X-Forwarded-For`, so the host nginx must set it (R121).
+
+64. 28 Nov. Staff reset before go-live (Vineet, #149): every employee so far is a test account, so all
+    employees (never admins) are RETIRED by `python -m app.reset_staff` (check only; `--apply` does it),
+    and everyone signs up fresh with the same email. Retire, not delete: about 30 tables point at a person,
+    the activity log too (it can't be edited). Retired = Firebase login deleted (first), email
+    `removed-<id>@invalid`, disabled, unlinked, logged out, open leads back to unassigned. A `--keep` email
+    that matches no employee stops it; a failed person is listed, the rest carry on, exit code 1.
+    Run on Mon 30 after the re-test and a backup. Leftovers: backlog R127.
 
 
 
@@ -535,6 +545,15 @@ Don't know a word in here? Search for it in `kb.md` (Ctrl + F).
 ---------------------------------------------------------------------------------------------------
 
 ## 9. Session log (newest first)
+
+1. 28 Nov 2026 (config comments, Firebase clean-up, staff reset, Vineet)
+
+   i.    Every `config/*.ini` says the allowed values and the default for each key (#146, comments only).
+         A misspelt key name is ignored without an error (only `modules.ini` refuses it).
+   ii.   Firebase: the 998 `autotest.*` test logins deleted with an Admin SDK script; 18 others kept.
+   iii.  Staff reset script (#149, decision 64) and email checks back on (#150, decision 55).
+   iv.   On the server until the reset: `KJS__APP__REQUIRE_VERIFIED_EMAIL=false` in `deploy/.env` while
+         testing (a `.env` change needs `up -d backend`), removed after `reset_staff --apply`.
 
 1. 27–28 Nov 2026 (CodeRabbit leftovers, go-live checklist, Vineet)
 

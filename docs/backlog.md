@@ -2483,7 +2483,8 @@ R126. After go-live (decided 27–28 Nov)  🟠
    iii.  Tooling (PR 16), yes to all four: Dependabot, migration up/down check in CI, lint in CI, error
          tracking (a new dependency: ask first). Start with the first two.
    iv.   Email: send Firebase's and our own emails through a Google Workspace mailbox (smtp.gmail.com, 587,
-         STARTTLS, an app password), then `require_verified_email = true`. Never move kjsindia.com's MX.
+         STARTTLS, an app password). Never move kjsindia.com's MX. (`require_verified_email = true` came
+         first, 28 Nov, #150: memory decision 55.)
    v.    cdn.kjsindia.com: the DNS must move to Cloudflare first; until then `ASSET_BASE_URL` stays empty.
    vi.   Test uploads in R2 (R50.iii), backups + monitoring + restore drill (R50.i, R120.i): set up after
          go-live. Until then there's no automatic backup: run `./backup.sh` by hand.
@@ -2491,3 +2492,9 @@ R126. After go-live (decided 27–28 Nov)  🟠
          after the shift end is accepted (block or flag?); a "+91" phone with fewer than 10 digits is
          accepted; "My leads" also lists unassigned leads; "Respond Overdue By 1 H 20 Min" wording.
 
+R127. Staff reset leftovers (#149 review, skipped by decision 28 Nov)  🟢 later
+
+   i.    After the row lock, the script doesn't re-check the person (made admin or deleted meanwhile).
+   ii.   "Back to unassigned" lead notes are credited to the first active admin, not "system".
+   iii.  Open tasks and `reporting_to` links stay on the retired row (same gap as R98).
+   iv.   Retired rows (`removed-<id>@invalid`) show in Admin > Users and Approvals > Approved: hide them?
