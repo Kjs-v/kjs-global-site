@@ -284,6 +284,15 @@ Sections:
    Where  `coffeeOnly` in `frontend/src/lib/catalogue.ts`; texts `coffee.*` in Admin > Website.
 
 
+### Retired account
+
+   What   A staff row switched off for good: email changed to `removed-<id>@invalid`, Firebase login deleted,
+          disabled. The real email is free for a new sign-up.
+   Why    Rows can't be deleted (the activity log and about 30 tables point at them), but the person must
+          be able to sign up again.
+   Where  `backend/app/reset_staff.py` (memory decision 64).
+
+
 ### {product_areas}
 
    What   A word in Koko's facts that is filled in with the categories shown right now.
