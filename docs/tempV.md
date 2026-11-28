@@ -16,3 +16,9 @@ One subheading per task. Moved into the shared docs after the PR merges (see `do
 4. Then `require_verified_email = true` (a separate one-line PR, after the re-test: unverified test accounts would be blocked).
 5. Tests: `tests/test_reset_staff.py` (check mode changes nothing, admins untouched, same email signs up fresh, Firebase down = nobody half-done).
 6. Review fixes (28 Nov): a `--keep` email that matches no employee stops it before anything changes; a database error skips that person (rolled back) and the rest carry on; exit code 1 when anyone failed. Skipped, by decision: re-check after the lock (2), lead notes credited to the first admin (5), open tasks and `reporting_to` left on the retired row (6, already a backlog gap).
+
+## 28 Nov: require a verified email again (branch fix/require-verified-email)
+
+1. `config/app.ini` `require_verified_email = true`. Merge only on Mon 30, after the re-test and `python -m app.reset_staff --apply` (#149): earlier, the re-test's unverified test accounts are blocked.
+2. Changes an earlier decision (memory.md item 55: email checks off; backlog R126.iv: on only after SMTP). Vineet, 28 Nov: on now, before SMTP. Few employees, so mails in spam are manageable; staff are told to check spam.
+3. To fold later: memory.md item 55 and backlog R126.iv say it is on again.
