@@ -27,6 +27,7 @@ def portal_limits() -> dict[str, int]:
     """Limits the portal pages check before sending (the server checks them again)."""
     c = cfg()
     return {"chat_body_max": c.chat.body_max, "chat_page_max": c.chat.page_max,
+            "popup_max": c.notifications.popup_max, "popup_seconds": c.notifications.popup_seconds,
             "complaint_min_title_words": c.complaints.min_title_words,
             "complaint_min_description_words": c.complaints.min_description_words,
             "leads_page_employee": c.leads.employee_page_size, "leads_page_admin": c.leads.admin_page_size}

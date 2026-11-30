@@ -902,3 +902,58 @@ test('monitoring labels', () => {
   assert.equal(minutes(125.4), '2 h 5 min');
   assert.equal(minutes(null), '0 min');
 });
+
+// ---------- pop-ups for new notifications ----------
+const { createPopups, isUrgent } = await load('notice-popups');
+const note = (id, kind = 'lead.assigned') => ({ id, kind, title: `n${id}`, body: '', link: '/x', read: false, created_at: '' });
+const ids = (p) => p.shown.map((n) => n.id);
+const memory = (v = 0) => ({ get: () => v, set: (x) => { v = x; } });
+
+test('pop-ups: what was unread at login stays in the bell, what comes later pops up once', () => {
+  const p = createPopups(memory(), 3);
+  assert.deepEqual(ids(p.update([note(2), note(1)])), []);
+  assert.deepEqual(ids(p.update([note(3), note(2), note(1)])), [3]);
+  assert.deepEqual(ids(p.update([note(3), note(2), note(1)])), [3]); // not twice
+  assert.deepEqual(ids(p.close(3)), []);
+  assert.deepEqual(ids(p.update([note(3), note(2), note(1)])), []); // closed: not again
+});
+
+test('pop-ups: at most max, the rest are counted, and the count goes with the last one', () => {
+  const p = createPopups(memory(), 3);
+  p.update([]);
+  const v = p.update([5, 4, 3, 2, 1].map((i) => note(i)));
+  assert.deepEqual([ids(v), v.more], [[5, 4, 3], 2]);
+  p.close(5); p.close(4);
+  assert.equal(p.close(3).more, 0);
+});
+
+test('pop-ups: read or settled elsewhere, it goes away', () => {
+  const p = createPopups(memory(), 3);
+  p.update([]);
+  assert.deepEqual(ids(p.update([note(1, 'monitoring.lock.requested')])), [1]);
+  assert.deepEqual(ids(p.update([])), []);
+});
+
+test('pop-ups: an urgent one is never pushed out by ordinary ones', () => {
+  const p = createPopups(memory(), 2);
+  p.update([]);
+  const urgent = note(1, 'monitoring.lock.requested');
+  assert.ok(isUrgent(urgent) && !isUrgent(note(2)));
+  p.update([urgent]);
+  assert.deepEqual(ids(p.update([note(4), note(3), note(2), urgent])), [1, 4]);
+});
+
+test('pop-ups: two tabs show one notification once', () => {
+  const shared = memory();
+  const a = createPopups(shared, 3), b = createPopups(shared, 3);
+  a.update([]); b.update([]);
+  assert.deepEqual(ids(a.update([note(7)])), [7]);
+  assert.deepEqual(ids(b.update([note(7)])), []);
+  assert.deepEqual(ids(b.update([note(8), note(7)])), [8]);
+});
+
+test('pop-ups: one read while another comes (the same count) still pops up', () => {
+  const p = createPopups(memory(), 3);
+  p.update([note(1)]);
+  assert.deepEqual(ids(p.update([note(2)])), [2]);
+});
