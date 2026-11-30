@@ -342,11 +342,15 @@ export default function AttendancePage() {
           </div>
 
           {/* Breaks aren't saved yet, and laptop monitoring runs until check-out: so people check out for a break */}
-          {isCheckedIn && (
+          {isCheckedIn ? (
             <p className="max-w-[12rem] text-[11px] leading-tight text-amber-800">
               Going on a break? Check out before closing your laptop, and check in when you return.
             </p>
-          )}
+          ) : todayData?.check_in && !isOnLeave ? (
+            <p className="max-w-[12rem] text-[11px] leading-tight text-amber-800">
+              Back from a break? Check in again, or this time is not counted.
+            </p>
+          ) : null}
 
           {/* Prominent Punch Button with Live Clock matching reference */}
           {isOnLeave ? (
