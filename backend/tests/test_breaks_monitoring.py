@@ -233,10 +233,10 @@ async def test_a_fix_before_a_sent_break_closes_just_after_it():
     ev = await _events(u)
     assert ev[-1].event == "punch_out" and ev[-1].at == ist(DAY, "17:00") + SEC and _valid(ev)
     assert all(b[1] >= b[0] for s in _sessions(ev) for b in s["breaks"])
-    assert await _breaks(u) == [(ist(DAY, "16:00"), ist(DAY, "16:00"), "auto")]  # zero minutes, not below
+    assert await _breaks(u) == [(ist(DAY, "17:00"), ist(DAY, "17:00"), "auto")]  # zero minutes, not below
 
 
-async def test_a_fix_trims_breaks_to_the_corrected_times():
+async def test_a_fix_leaves_saved_break_times_alone():
     u = await _user()
     await _do(u, att.check_in, DAY, "09:30")
     await _do(u, br.start, DAY, "10:00")
@@ -245,8 +245,8 @@ async def test_a_fix_trims_breaks_to_the_corrected_times():
     await _do(u, br.end, DAY, "13:45")
     await _do(u, att.check_out, DAY, "18:30")
     await _fix(u, "10:15", "13:20")
-    assert [(b[0], b[1]) for b in await _breaks(u)] == [(ist(DAY, "10:15"), ist(DAY, "10:30")),
-                                                        (ist(DAY, "13:00"), ist(DAY, "13:20"))]
+    assert [(b[0], b[1]) for b in await _breaks(u)] == [(ist(DAY, "10:00"), ist(DAY, "10:30")),
+                                                        (ist(DAY, "13:00"), ist(DAY, "13:45"))]
 
 
 async def test_a_fix_of_the_check_in_only_keeps_an_open_break_open():
@@ -355,3 +355,107 @@ async def test_random_days_always_stay_valid(seed):
     await _auto_out(t + timedelta(hours=30))
     ev = await _events(u)
     assert _valid(ev) and (not ev or ev[-1].event == "punch_out")
+
+
+# ---------- Found by the code review ----------
+async def test_review_a_fix_with_a_check_out_later_today_does_not_leave_the_laptop_paused(monkeypatch):
+    """The fix closes the CRM day early, but the person is still at work: ending the break must resume tracking."""
+    u = await _user()
+    now = ist(DAY, "14:00")
+    await _do(u, att.check_in, DAY, "09:30")
+    await _do(u, br.start, DAY, "13:45")
+    await _do_future_fix(u, "18:30", now, monkeypatch)
+    assert (await _do(u, att.today, DAY, "14:10"))["on_break_since"] is not None  # or End is hidden: stuck
+    await _do(u, br.end, DAY, "14:15")
+    ev = await _events(u)
+    assert _laptop(ev, ist(DAY, "14:20")) == "WORKING" and _valid(ev)
+    assert (await _breaks(u))[0][:2] == (ist(DAY, "13:45"), ist(DAY, "14:15"))
+
+
+async def _do_future_fix(u: User, check_out: str, now: datetime, monkeypatch):
+    """Approve a fix at `now` (decide() reads the real clock, so it is stubbed for the two services)."""
+    real_b, real_m = br.on_regularization, svc.on_regularization
+    monkeypatch.setattr(br, "on_regularization", lambda db, row, actor: real_b(db, row, actor, now=now))
+    monkeypatch.setattr(svc, "on_regularization",
+                        lambda db, uid, day, out, reg_id: real_m(db, uid, day, out, reg_id, now=now))
+    await _fix(u, "09:30", check_out)
+
+
+async def test_review_a_mistyped_check_in_never_traps_anyone_on_a_break():
+    u = await _user()
+    await _do(u, att.check_in, DAY, "09:30")
+    await _do(u, br.start, DAY, "13:00")
+    await _fix(u, "19:00", None)  # meant 09:00
+    await _do(u, br.end, DAY, "13:20")
+    assert (await _breaks(u))[0][1] == ist(DAY, "13:20")
+
+
+async def test_review_a_wrong_fix_never_destroys_the_real_break_times():
+    u = await _user()
+    await _do(u, att.check_in, DAY, "09:30")
+    await _do(u, br.start, DAY, "17:00")
+    await _do(u, br.end, DAY, "17:30")
+    await _do(u, att.check_out, DAY, "18:30")
+    await _fix(u, "09:30", "16:00")  # mistyped
+    await _fix(u, "09:30", "18:30")  # corrected
+    assert (await _breaks(u))[0][:2] == (ist(DAY, "17:00"), ist(DAY, "17:30"))
+
+
+async def test_review_a_fix_that_closes_a_break_is_audited():
+    from app.models.audit import AuditLog
+    u = await _user()
+    await _do(u, att.check_in, DAY, "09:30")
+    await _do(u, br.start, DAY, "13:00")
+    await _fix(u, "09:30", "14:00")
+    async with AsyncSessionLocal() as db:
+        n = (await db.scalars(select(AuditLog).where(AuditLog.action == "attendance.break_end"))).all()
+    assert len(n) == 1 and n[0].actor_label.startswith("boss")
+
+
+async def test_review_a_late_break_is_not_cut_to_one_second_by_auto_out():
+    u = await _user()
+    await _do(u, att.check_in, DAY, "09:30")
+    await _do(u, br.start, DAY, "19:30", plus=5)  # working late; auto-out (19:30) runs half a minute later
+    await _auto_out(ist(DAY, "19:30") + timedelta(seconds=30))
+    await _do(u, br.end, DAY, "19:50")
+    assert (await _breaks(u))[0][:2] == (ist(DAY, "19:30") + 5 * SEC, ist(DAY, "19:50"))
+    assert (await _kinds(u))[-1] == "punch_out"  # monitoring stays off
+
+
+async def test_review_a_forgotten_break_is_not_shown_as_running_next_morning():
+    u = await _user()
+    await _do(u, att.check_in, DAY, "09:30")
+    await _do(u, br.start, DAY, "13:00")
+    assert (await _do(u, att.today, NEXT, "09:00"))["on_break_since"] is None
+
+
+async def test_review_a_break_before_a_second_check_in_is_not_stretched():
+    """Same attendance row, a later check-in: the forgotten break ends at the check-out after it, not at the new one."""
+    from app.models.attendance import AttendancePunch
+    u = await _user()
+    await _do(u, att.check_in, DAY, "09:30")
+    await _do(u, br.start, DAY, "11:00")
+    async with AsyncSessionLocal() as db:  # a check-out written without closing the break (old code running)
+        b = await db.scalar(select(Break))
+        db.add(AttendancePunch(attendance_id=b.attendance_id, user_id=u.id, day=date.fromisoformat(DAY),
+                               punch_type="out", punched_at=ist(DAY, "11:30")))
+        await db.commit()
+    await _do(u, att.check_in, DAY, "16:00")
+    assert (await _breaks(u))[0][:2] == (ist(DAY, "11:00"), ist(DAY, "11:30"))
+
+
+async def test_review_a_second_break_inserted_at_the_same_moment_is_a_409_not_a_500(monkeypatch):
+    u = await _user()
+    await _do(u, att.check_in, DAY, "09:30")
+    await _do(u, br.start, DAY, "13:00")
+
+    async def none(*a, **k):
+        return None
+    monkeypatch.setattr(br, "open_break", none)  # as if the other break was saved just after we looked
+    assert await _refused_start(u) == "already_on_break"
+
+
+async def _refused_start(u: User) -> str:
+    with pytest.raises(AppError) as e:
+        await _do(u, br.start, DAY, "13:30")
+    return e.value.code

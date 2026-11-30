@@ -7,6 +7,7 @@ from datetime import datetime, timedelta, timezone
 from zoneinfo import ZoneInfo
 
 from sqlalchemy import select
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.config.ini import cfg
@@ -34,13 +35,15 @@ async def _last_punch(db: AsyncSession, attendance_id: int, kind: str | None = N
     return await db.scalar(q.order_by(AttendancePunch.punched_at.desc(), AttendancePunch.id.desc()).limit(1))
 
 
-async def _open_day(db: AsyncSession, user_id: int, now: datetime) -> Attendance | None:
-    """The day this person is checked in on, locked. After midnight that can be yesterday's (a night shift),
+async def _open_day(db: AsyncSession, user_id: int, now: datetime, lock: bool = True) -> Attendance | None:
+    """The day this person is checked in on (locked). After midnight that can be yesterday's (a night shift),
     with the same max_shift_hours rule as check_out."""
     today = now.astimezone(ZoneInfo(cfg().app.timezone)).date()
     for day in (today, today - timedelta(days=1)):
-        row = await db.scalar(select(Attendance).where(Attendance.user_id == user_id, Attendance.day == day)
-                              .with_for_update().execution_options(populate_existing=True))
+        q = select(Attendance).where(Attendance.user_id == user_id, Attendance.day == day)
+        if lock:
+            q = q.with_for_update().execution_options(populate_existing=True)
+        row = await db.scalar(q)
         if row is None or row.check_in_at is None:
             continue
         last = await _last_punch(db, row.id)
@@ -53,13 +56,37 @@ async def _open_day(db: AsyncSession, user_id: int, now: datetime) -> Attendance
 
 
 async def _forgotten_end(db: AsyncSession, b: Break, now: datetime) -> datetime:
-    """When a break nobody ended stops: at the auto check-out time of its check-in, never before it started."""
-    punch = await _last_punch(db, b.attendance_id, "in")
-    if punch is None:
-        return b.started_at
+    """When a break nobody ended stops: at the check-out after it, or the auto check-out time of its check-in; never
+    before it started."""
+    punches = (await db.scalars(select(AttendancePunch).where(AttendancePunch.attendance_id == b.attendance_id)
+                                .order_by(AttendancePunch.punched_at, AttendancePunch.id))).all()
+    came = next((p.punched_at for p in reversed(punches) if p.punch_type == "in" and p.punched_at <= b.started_at), None)
+    if came is None:  # an older row without punches, or a fix moved the check-in past the break
+        came = await db.scalar(select(Attendance.check_in_at).where(Attendance.id == b.attendance_id)) or b.started_at
+    left = next((p.punched_at for p in punches if p.punch_type == "out" and p.punched_at >= b.started_at), now)
     shift_id = await db.scalar(select(User.shift_id).where(User.id == b.user_id))
     shift = await db.get(Shift, shift_id) if shift_id else None
-    return max(b.started_at, min(now, monitoring_link_service.auto_out_at(punch.punched_at, shift)))
+    return max(b.started_at, min(now, left, monitoring_link_service.auto_out_at(came, shift)))
+
+
+async def current(db: AsyncSession, user_id: int, now: datetime) -> Break | None:
+    """The break this person is on right now. One left open on an earlier day is not: the next check-in closes it."""
+    b = await open_break(db, user_id)
+    if b is None:
+        return None
+    row = await _open_day(db, user_id, now, lock=False)
+    if (row is not None and row.id == b.attendance_id) or await _still_at_work(db, b, now):
+        return b
+    return None
+
+
+async def _still_at_work(db: AsyncSession, b: Break, now: datetime) -> bool:
+    """The CRM day was closed early (a fix approved with a check-out later today), but monitoring still counts them
+    as at work: until then the break can be ended and tracking must resume."""
+    last = await monitoring_link_service.last_event(db, b.user_id)
+    if last is None or last.event != monitoring_link_service.BREAK_START:
+        return False
+    return now < await monitoring_link_service.planned_out(db, last)
 
 
 def close(db: AsyncSession, b: Break, at: datetime, source: str, actor: User | None) -> None:
@@ -86,8 +113,11 @@ async def start(db: AsyncSession, user: User, now: datetime | None = None) -> No
         await db.flush()
     _wait(await db.scalar(select(Break.ended_at).where(Break.user_id == user.id, Break.attendance_id == row.id)
                           .order_by(Break.started_at.desc(), Break.id.desc()).limit(1)), now)
-    db.add(Break(user_id=user.id, attendance_id=row.id, started_at=now))
-    await db.flush()
+    try:
+        async with db.begin_nested():
+            db.add(Break(user_id=user.id, attendance_id=row.id, started_at=now))
+    except IntegrityError:  # uq_breaks_one_open: another tab was a moment faster
+        raise AppError(409, "already_on_break", "You are already on a break.")
     await monitoring_link_service.on_break_start(db, user.id, now)  # same transaction: no break without its event
     audit_service.record(db, actor=user, action="attendance.break_start", entity_type="attendance",
                          entity_id=row.id, after={"at": now.isoformat()})
@@ -100,7 +130,7 @@ async def end(db: AsyncSession, user: User, now: datetime | None = None) -> None
     b = await open_break(db, user.id, lock=True)
     if b is None:
         raise AppError(409, "not_on_break", "You are not on a break.")
-    if row is None or b.attendance_id != row.id:
+    if (row is None or b.attendance_id != row.id) and not await _still_at_work(db, b, now):
         # Left open: its check-in is no longer open. Nothing is sent: a break_end would start monitoring again.
         close(db, b, await _forgotten_end(db, b, now), "auto", user)
     else:
@@ -138,30 +168,36 @@ async def lock_open_break(db: AsyncSession, user_id: int) -> Break | None:
     return await open_break(db, user_id, lock=True)
 
 
-async def on_regularization(db: AsyncSession, row: Attendance, now: datetime) -> None:
-    """Called when a fix is approved (the row is locked): breaks stay inside the corrected times."""
-    out = row.check_out_at if row.check_out_at and row.check_out_at <= now else None
-    for b in (await db.scalars(select(Break).where(Break.attendance_id == row.id).with_for_update())).all():
-        start, end = max(b.started_at, row.check_in_at), b.ended_at
-        if out is not None:
-            start = min(start, out)
-            end = out if end is None else min(end, out)
-            if b.ended_at is None:
-                b.end_source = "auto"
-        if end is not None:
-            end = max(end, start)
-        b.started_at, b.ended_at = start, end
+async def on_regularization(db: AsyncSession, row: Attendance, actor: User, now: datetime | None = None) -> None:
+    """Called when a fix is approved (the row is locked): a day it closes has no open break. Saved times are never
+    changed: a wrong fix can be fixed again (views count only the part inside the corrected times)."""
+    now = now or datetime.now(timezone.utc)
+    if row.check_out_at is None or row.check_out_at > now:
+        return
+    b = await db.scalar(select(Break).where(Break.attendance_id == row.id, Break.ended_at.is_(None))
+                        .with_for_update().execution_options(populate_existing=True))
+    if b is not None:
+        close(db, b, row.check_out_at, "auto", actor)
+
+
+IDS_PER_QUERY = 10_000  # asyncpg refuses more than 32767 values in one query (a long export has more rows)
 
 
 async def minutes(db: AsyncSession, rows: list[Attendance], now: datetime | None = None) -> dict[int, int]:
-    """{attendance id: minutes on breaks that day}. A break still open counts until now (at most max_shift_hours)."""
+    """{attendance id: minutes on breaks that day}. Only the part inside the day's check-in and check-out counts (a
+    fix may have moved them). A break still open counts until now; on an earlier day until it would be closed."""
     now = now or datetime.now(timezone.utc)
-    longest = timedelta(hours=cfg().attendance.max_shift_hours)
-    total: dict[int, timedelta] = {}
-    if rows:
-        for b in (await db.scalars(select(Break).where(Break.attendance_id.in_([r.id for r in rows])))).all():
-            end = b.ended_at or min(now, b.started_at + longest)
-            total[b.attendance_id] = total.get(b.attendance_id, timedelta()) + max(end - b.started_at, timedelta())
+    today = now.astimezone(ZoneInfo(cfg().app.timezone)).date()
+    by_id = {r.id: r for r in rows}
+    ids, total = list(by_id), {}
+    for i in range(0, len(ids), IDS_PER_QUERY):
+        for b in (await db.scalars(select(Break).where(Break.attendance_id.in_(ids[i:i + IDS_PER_QUERY])))).all():
+            row, end = by_id[b.attendance_id], b.ended_at
+            if end is None:
+                end = now if row.day == today else await _forgotten_end(db, b, now)
+            start = max(b.started_at, row.check_in_at or b.started_at)
+            end = min(end, row.check_out_at or end)
+            total[row.id] = total.get(row.id, timedelta()) + max(end - start, timedelta())
     return {k: int(v.total_seconds() // 60) for k, v in total.items()}
 
 
@@ -180,14 +216,14 @@ async def remind(db: AsyncSession, now: datetime | None = None) -> dict:
         .with_for_update(skip_locked=True))).all()
     for b in rows:
         user = await db.get(User, b.user_id)
-        if user is None or user.status != "active":
-            continue
+        if user is None or user.status != "active" or not visible(user, "attendance"):
+            continue  # they could not end it
         mins = int((now - b.started_at).total_seconds() // 60)
         if b.reminded_at is None and mins >= c.remind_minutes:
             b.reminded_at = now
             notification_service.notify(db, [user.id], "attendance.break_long", f"You have been on a break for {mins} minutes",
                                         "Back at work? End the break on the Attendance page.",
-                                        "/employee/attendance" if visible(user, "attendance") else "")
+                                        "/employee/attendance")
             out["reminded"] += 1
         if b.manager_told_at is None and mins >= c.manager_minutes:
             b.manager_told_at = now

@@ -133,8 +133,9 @@ export default function AttendancePage() {
     setBusy(true);
     setMsg(null);
     try {
-      setTodayData(await api<Today>(`/attendance/break/${path}`, { method: 'POST' }));
-      setMsg({ ok: true, text: path === 'start' ? 'Break started. Laptop tracking pauses until you end it.' : 'Break ended. Welcome back!' });
+      await api(`/attendance/break/${path}`, { method: 'POST' });
+      setMsg({ ok: true, text: path === 'start' ? 'Break started. Press End break when you are back.' : 'Break ended.' });
+      loadWorkspace(); // the break minutes in the lists too
     } catch (e) {
       setMsg({ ok: false, text: e instanceof ApiFailure ? e.message : 'Could not save the break. Please try again.' });
       loadToday(); // another tab, or the server, may already have changed it
@@ -382,6 +383,10 @@ export default function AttendancePage() {
             // The Break button is off for this person: laptop monitoring runs until check-out
             <p className="max-w-[12rem] text-[11px] leading-tight text-amber-800">
               Going on a break? Check out before closing your laptop, and check in when you return.
+            </p>
+          ) : todayData?.check_in && !isOnLeave ? (
+            <p className="max-w-[12rem] text-[11px] leading-tight text-amber-800">
+              Back from a break? Check in again, or this time is not counted.
             </p>
           ) : null}
 

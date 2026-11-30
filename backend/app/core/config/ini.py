@@ -192,8 +192,8 @@ class AttendanceIni(BaseModel):
 
 class BreaksIni(BaseModel):
     click_wait_seconds: int = Field(5, ge=2, le=60)  # between starting and ending a break (a double tap)
-    remind_minutes: int = Field(60, ge=10, le=480)  # a break this long: remind the person
-    manager_minutes: int = Field(90, ge=10, le=480)  # a break this long: tell the manager (admins if there is none)
+    remind_minutes: int = Field(60, ge=10, le=240)  # (well under max_shift_hours) a break this long: remind the person
+    manager_minutes: int = Field(90, ge=10, le=240)  # a break this long: tell the manager (admins if there is none)
 
 
 class MonitoringLinkIni(BaseModel):
