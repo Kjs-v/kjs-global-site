@@ -7,7 +7,7 @@ from app.models.base import Base, TimestampMixin
 
 
 class Break(Base, TimestampMixin):
-    """A break taken while checked in (migration 0039). ended_at empty = on a break now. Work hours don't change."""
+    """A break taken while checked in (migrations 0039, 0040). ended_at empty = on a break now. Work hours don't change."""
 
     __tablename__ = "breaks"
     # At most one open break per person: a double tap or a second tab can't start two
@@ -18,3 +18,5 @@ class Break(Base, TimestampMixin):
     started_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
     ended_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     end_source: Mapped[str] = mapped_column(String(20), default="", server_default="")  # button | check_out | auto
+    reminded_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))  # told once, like the next one
+    manager_told_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))

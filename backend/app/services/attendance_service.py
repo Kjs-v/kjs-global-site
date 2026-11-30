@@ -286,6 +286,7 @@ async def week(db: AsyncSession, user_id: int, week_start: date, now: datetime |
 
     holidays = await holiday_set(db, days[0].year, days[-1].year)
     now_dt = now or datetime.now(timezone.utc)
+    break_mins = await break_service.minutes(db, list(rows.values()), now_dt)
     today_ = local_day(now_dt)
     out, summary = [], {"present": 0, "leave": 0, "absent": 0, "holiday": 0, "not_joined": 0}
     for d in days:
@@ -320,6 +321,7 @@ async def week(db: AsyncSession, user_id: int, week_start: date, now: datetime |
             "working_day": CalendarService.is_working_day(d, holidays),
             "is_checked_in": is_in,
             "punches": punches_out,
+            "break_minutes": break_mins.get(row.id, 0) if row else 0,
         })
     total = round(sum(x["hours"] for x in out), 2)
     return {"week_start": week_start, "days": out, "summary": summary, "total_hours": total}
@@ -482,6 +484,7 @@ async def month(db: AsyncSession, user_id: int, year: int, month_num: int, now: 
         Attendance.user_id == user_id, Attendance.day >= start_date, Attendance.day <= end_date))).all()}
     holidays = await holiday_set(db, year, year)
     today_ = local_day(now or datetime.now(timezone.utc))
+    break_mins = await break_service.minutes(db, list(rows.values()), now)
 
     days_out = []
     summary = {"present": 0, "leave": 0, "absent": 0, "holiday": 0, "off": 0, "not_joined": 0, "upcoming": 0}
@@ -508,6 +511,7 @@ async def month(db: AsyncSession, user_id: int, year: int, month_num: int, now: 
             "hours": hours(row),
             "working_day": is_working,
             "source": row.source if row else None,
+            "break_minutes": break_mins.get(row.id, 0) if row else 0,
         })
 
     total_hours = round(sum(d["hours"] for d in days_out), 2)
@@ -537,6 +541,7 @@ def _build_excel_workbook(
     end_date: date,
     today_: date,
     status_filter: str | None,
+    break_mins: dict[int, int],
 ) -> io.BytesIO:
     wb = Workbook()
     ws_detail = wb.active
@@ -555,7 +560,7 @@ def _build_excel_workbook(
 
     headers = [
         "Emp ID", "Employee Name", "Email", "Date", "Day",
-        "Shift", "Check In", "Check Out", "Hours Worked", "Status", "Source"
+        "Shift", "Check In", "Check Out", "Hours Worked", "Status", "Source", "Break (min)"
     ]
     ws_detail.append(headers)
     for col_idx in range(1, len(headers) + 1):
@@ -610,6 +615,7 @@ def _build_excel_workbook(
                 h if h > 0 else "—",
                 state.replace("_", " ").title(),
                 (row.source.title() if row and row.source else "—"),
+                (break_mins.get(row.id) or "—") if row else "—",
             ])
             for col_idx in range(1, len(headers) + 1):
                 c = ws_detail.cell(row=cur_row, column=col_idx)
@@ -697,6 +703,7 @@ async def export_excel(
     # 4. Holidays
     holidays = await holiday_set(db, start_date.year, end_date.year)
     today_ = today_local()
+    break_mins = await break_service.minutes(db, list(att_rows.values()))
 
     return await asyncio.to_thread(
         _build_excel_workbook,
@@ -708,4 +715,5 @@ async def export_excel(
         end_date,
         today_,
         status_filter,
+        break_mins,
     )

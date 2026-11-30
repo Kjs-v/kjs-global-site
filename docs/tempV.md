@@ -151,3 +151,11 @@ One subheading per task. Moved into the shared docs after the PR merges (see `do
 4. Auto check-out needs the jobs on (`KJS__APP__JOBS_ENABLED`): turn them on before monitoring is used.
 
 5. Monitoring repo: no change needed (checked with its real code, 7 cases).
+
+## 30 Nov: break page and reminders (branch feat/breaks-page)
+
+1. Break / End break button (only when the server says breaks are on for that person), "On a break" on the Today card.
+
+2. Break minutes in week, month and the export (last column). Hours unchanged.
+
+3. Job `break_reminders`: the person at 60 min, the manager at 90 (admins if none), once per break. Migration 0040.

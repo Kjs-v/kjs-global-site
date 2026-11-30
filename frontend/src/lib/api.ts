@@ -220,11 +220,11 @@ export type PunchItem = { id?: number; type: string; time: string; notes?: strin
 export type Today = {
   day: string; check_in: string | null; check_out: string | null; status: string | null;
   hours: number; shift: string; shift_name?: string; shift_code?: string; is_available: boolean;
-  is_checked_in?: boolean; punches?: PunchItem[];
+  is_checked_in?: boolean; punches?: PunchItem[]; on_break_since?: string | null;
 };
 export type WeekDay = {
   day: string; state: string; check_in: string | null; check_out: string | null;
-  hours: number; working_day: boolean; is_checked_in?: boolean; punches?: PunchItem[];
+  hours: number; working_day: boolean; is_checked_in?: boolean; punches?: PunchItem[]; break_minutes?: number;
 };
 export type Week = { week_start: string; days: WeekDay[]; summary: Record<string, number>; total_hours: number };
 export type Regularization = {
@@ -239,7 +239,7 @@ export type Shift = {
 
 export type MonthDay = {
   day: string; day_num: number; weekday: number; state: string;
-  check_in: string | null; check_out: string | null; hours: number; working_day: boolean; source: string | null;
+  check_in: string | null; check_out: string | null; hours: number; working_day: boolean; source: string | null; break_minutes?: number;
 };
 
 export type MonthView = {

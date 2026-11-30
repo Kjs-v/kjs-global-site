@@ -4,6 +4,8 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { addDays, fmtDay, Msg, Pill, todayIST } from '@/components/portal/ui';
 import { api, ApiFailure, type Holiday, type LeaveRequest, type MonthView, type Regularization, type Shift, type Today, type Week } from '@/lib/api';
+import { breakClock, canStartBreak } from '@/lib/breaks';
+import { useMe } from '@/components/portal/PortalShell';
 import Loading from '@/components/ui/Loading';
 import LoadError from '@/components/ui/LoadError';
 
@@ -33,6 +35,7 @@ function getMondayIST(isoDate?: string) {
 }
 
 export default function AttendancePage() {
+  const me = useMe();
   const [activeNav, setActiveNav] = useState<ActiveNav>('list');
   const [todayData, setTodayData] = useState<Today | null>(null);
   const [liveClock, setLiveClock] = useState('');
@@ -120,6 +123,22 @@ export default function AttendancePage() {
       loadWorkspace();
     } catch (e) {
       setMsg({ ok: false, text: e instanceof ApiFailure ? e.message : 'Punch action failed.' });
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  // Start or end a break. Ending is offered whenever the server says "on a break", even with breaks switched off.
+  async function handleBreak(path: 'start' | 'end') {
+    setBusy(true);
+    setMsg(null);
+    try {
+      setTodayData(await api<Today>(`/attendance/break/${path}`, { method: 'POST' }));
+      setMsg({ ok: true, text: path === 'start' ? 'Break started. Press End break when you are back.' : 'Break ended.' });
+      loadWorkspace(); // the break minutes in the lists too
+    } catch (e) {
+      setMsg({ ok: false, text: e instanceof ApiFailure ? e.message : 'Could not save the break. Please try again.' });
+      loadToday(); // another tab, or the server, may already have changed it
     } finally {
       setBusy(false);
     }
@@ -341,12 +360,31 @@ export default function AttendancePage() {
             </p>
           </div>
 
-          {/* Breaks aren't saved yet, and laptop monitoring runs until check-out: so people check out for a break */}
-          {isCheckedIn ? (
+          {todayData?.on_break_since ? (
+            <button
+              type="button"
+              onClick={() => handleBreak('end')}
+              disabled={busy}
+              className="rounded border border-amber-300 bg-amber-50 px-3.5 py-1.5 text-xs font-semibold text-amber-800 shadow-2xs hover:bg-amber-100 disabled:opacity-60"
+            >
+              End break ({breakClock(todayData.on_break_since, Date.now())})
+            </button>
+          ) : isCheckedIn && canStartBreak(me) ? (
+            <button
+              type="button"
+              onClick={() => handleBreak('start')}
+              disabled={busy}
+              title="Press before you close your laptop"
+              className="rounded border border-slate-300 bg-white px-3.5 py-1.5 text-xs font-medium text-slate-700 shadow-2xs hover:bg-slate-50 disabled:opacity-60"
+            >
+              ⏱ Break
+            </button>
+          ) : isCheckedIn ? (
+            // The Break button is off for this person: laptop monitoring runs until check-out
             <p className="max-w-[12rem] text-[11px] leading-tight text-amber-800">
               Going on a break? Check out before closing your laptop, and check in when you return.
             </p>
-          ) : todayData?.check_in && !isOnLeave ? (
+          ) : todayData?.check_in && !isOnLeave && !canStartBreak(me) ? (
             <p className="max-w-[12rem] text-[11px] leading-tight text-amber-800">
               Back from a break? Check in again, or this time is not counted.
             </p>
@@ -509,6 +547,7 @@ export default function AttendancePage() {
                             : d.hours > 0
                             ? `${formatHoursHM(d.hours)} Hrs`
                             : '00:00 Hrs'}
+                          {d.break_minutes ? <p className="text-[10px] font-normal text-slate-500">Break {d.break_minutes} min</p> : null}
                         </div>
                       </div>
                     );
@@ -541,7 +580,10 @@ export default function AttendancePage() {
                       <td className="p-3 text-xs text-slate-500">{todayData?.shift_name || 'General'}</td>
                       <td className="p-3 font-mono text-xs">{d.check_in ? format12h(d.check_in) : '—'}</td>
                       <td className="p-3 font-mono text-xs">{d.check_out ? format12h(d.check_out) : '—'}</td>
-                      <td className="p-3 font-mono font-semibold text-xs">{d.hours > 0 ? `${formatHoursHM(d.hours)} Hrs` : '—'}</td>
+                      <td className="p-3 font-mono font-semibold text-xs">
+                        {d.hours > 0 ? `${formatHoursHM(d.hours)} Hrs` : '—'}
+                        {d.break_minutes ? <span className="block text-[10px] font-normal text-slate-500">Break {d.break_minutes} min</span> : null}
+                      </td>
                       <td className="p-3"><Pill value={d.state} /></td>
                     </tr>
                   ))}
@@ -608,6 +650,7 @@ export default function AttendancePage() {
                             <>
                               <p className="font-mono text-slate-700 font-medium">{d.check_in}–{d.check_out || '…'}</p>
                               {d.hours > 0 && <p className="font-semibold text-emerald-700 font-mono">{d.hours} hrs</p>}
+                              {d.break_minutes ? <p className="text-slate-500">Break {d.break_minutes} min</p> : null}
                             </>
                           ) : d.state === 'leave' ? (
                             <span className="text-sky-700 font-medium">Leave</span>
