@@ -130,7 +130,7 @@ async def test_admin_routes_by_area(client, modules):
 async def test_analytics_leaves_out_hidden_areas(client, modules):
     await make_user("admin@kjsindia.com", role="admin")
     await login(client, "admin@kjsindia.com")
-    modules(attendance="off", batches="off", order_boards="off")
+    modules(attendance="off", batches="off", order_boards="off", monitoring="off")
     out = (await client.get("/api/v1/admin/analytics")).json()
     assert out["attendance"] is None and out["boards"] is None and "leads_per_week" in out
 
@@ -273,7 +273,7 @@ async def test_chat_live_connection_closes_when_chat_is_hidden(modules):
 
 async def test_holidays_work_with_attendance_off(client, modules):
     """Lead SLA deadlines skip holidays, so the list stays editable when attendance is switched off."""
-    modules(attendance="off", batches="off")
+    modules(attendance="off", batches="off", monitoring="off")
     await make_user("admin@kjsindia.com", role="admin")
     await login(client, "admin@kjsindia.com")
     r = await client.post("/api/v1/admin/holidays", json={"day": "2026-12-25", "name": "Christmas"}, headers=HDR)

@@ -198,6 +198,10 @@ class MonitoringLinkIni(BaseModel):
     overtime_auto_out_hours: int = Field(4, ge=1, le=12)  # a check-in after shift end: monitoring stops this much later
     auto_out_notify_hours: int = Field(24, ge=1, le=168)  # an auto-out older than this is closed without a notice
     push_timeout_seconds: float = Field(3, ge=0.5, le=30)  # one push to the monitoring server (then the poll catches up)
+    call_timeout_seconds: float = Field(5, ge=1, le=30)  # a monitoring page asking the monitoring server
+    alerts_catchup_hours: int = Field(12, ge=1, le=72)  # missed alerts older than this ring no bell
+    page_refresh_seconds: int = Field(60, ge=10, le=600)  # pages also reload this often (pushes reload them at once)
+    stream_ping_seconds: int = Field(20, ge=5, le=60)  # keep-alive on the live stream (proxies close quiet ones)
     keep_events_days: int = Field(90, ge=31, le=730)  # the monitoring server reads at most 31 days back
 
 
