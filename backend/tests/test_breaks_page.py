@@ -9,6 +9,7 @@ from sqlalchemy import select
 from app.core.config import ini
 from app.core.database import AsyncSessionLocal
 from app.jobs import runner
+from app.models.attendance import Attendance
 from app.models.breaks import Break
 from app.models.notification import Notification
 from app.models.user import User
@@ -86,7 +87,7 @@ async def test_an_open_break_counts_until_now_and_never_for_days():
         w = await att.week(db, u.id, date.fromisoformat(DAY), now=ist(DAY, "13:20"))
         assert w["days"][0]["break_minutes"] == 20
         w = await att.week(db, u.id, date.fromisoformat(DAY), now=ist("2026-10-31", "13:00"))
-        assert w["days"][0]["break_minutes"] == 16 * 60
+        assert w["days"][0]["break_minutes"] == 6 * 60 + 30  # until the auto check-out (19:30), like when it is closed
 
 
 async def test_one_persons_minutes_never_show_for_another():
@@ -198,3 +199,47 @@ async def test_a_reminder_never_blocks_ending_the_break():
     assert not any(isinstance(r, Exception) for r in res), res
     async with AsyncSessionLocal() as db:
         assert (await db.scalar(select(Break.ended_at))) == ist(DAY, "14:10") + timedelta()
+
+
+# ---------- Found by the code review ----------
+async def test_review_an_export_with_more_rows_than_one_query_allows_does_not_crash():
+    async with AsyncSessionLocal() as db:
+        rows = [Attendance(id=i, user_id=1, day=date.fromisoformat(DAY)) for i in range(1, 40_001)]
+        assert await br.minutes(db, rows) == {}
+
+
+async def test_review_only_the_part_inside_a_corrected_day_counts_and_comes_back_when_corrected_again():
+    u = await _user()
+    await _on_break(u)
+    await _do(u, br.end, DAY, "13:45")
+    await _do(u, att.check_out, DAY, "18:30")
+
+    async def minutes_with(check_in: str, check_out: str) -> int:
+        async with AsyncSessionLocal() as db:
+            row = await db.scalar(select(Attendance).where(Attendance.user_id == u.id))
+            row.check_in_at, row.check_out_at = ist(DAY, check_in), ist(DAY, check_out)
+            await db.commit()
+            w = await att.week(db, u.id, date.fromisoformat(DAY), now=ist(DAY, "20:00"))
+            return w["days"][0]["break_minutes"]
+    assert await minutes_with("09:30", "13:20") == 20
+    assert await minutes_with("09:30", "12:00") == 0
+    assert await minutes_with("09:30", "18:30") == 45
+
+
+async def test_review_nobody_is_told_to_open_a_page_they_cannot_see(monkeypatch):
+    boss = await _user("boss@kjsindia.com")
+    await _on_break(await _user(reporting_to=boss.id))
+    for a in ("ATTENDANCE", "BATCHES", "MONITORING", "BREAKS"):
+        monkeypatch.setenv(f"KJS__MODULES__{a}", "admin")
+    ini.reload_now()
+    try:
+        assert await _remind(DAY, "14:40") == {"reminded": 0, "managers_told": 0}
+    finally:
+        monkeypatch.undo()
+        ini.reload_now()
+
+
+@pytest.mark.parametrize("value", ["241", "480", "9", "0", "-1", "abc"])
+def test_review_reminder_times_that_could_never_fire_are_refused(value):
+    with pytest.raises(ValueError):
+        ini.BreaksIni(manager_minutes=value)

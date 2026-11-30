@@ -180,15 +180,24 @@ async def on_regularization(db: AsyncSession, row: Attendance, actor: User, now:
         close(db, b, row.check_out_at, "auto", actor)
 
 
+IDS_PER_QUERY = 10_000  # asyncpg refuses more than 32767 values in one query (a long export has more rows)
+
+
 async def minutes(db: AsyncSession, rows: list[Attendance], now: datetime | None = None) -> dict[int, int]:
-    """{attendance id: minutes on breaks that day}. A break still open counts until now (at most max_shift_hours)."""
+    """{attendance id: minutes on breaks that day}. Only the part inside the day's check-in and check-out counts (a
+    fix may have moved them). A break still open counts until now; on an earlier day until it would be closed."""
     now = now or datetime.now(timezone.utc)
-    longest = timedelta(hours=cfg().attendance.max_shift_hours)
-    total: dict[int, timedelta] = {}
-    if rows:
-        for b in (await db.scalars(select(Break).where(Break.attendance_id.in_([r.id for r in rows])))).all():
-            end = b.ended_at or min(now, b.started_at + longest)
-            total[b.attendance_id] = total.get(b.attendance_id, timedelta()) + max(end - b.started_at, timedelta())
+    today = now.astimezone(ZoneInfo(cfg().app.timezone)).date()
+    by_id = {r.id: r for r in rows}
+    ids, total = list(by_id), {}
+    for i in range(0, len(ids), IDS_PER_QUERY):
+        for b in (await db.scalars(select(Break).where(Break.attendance_id.in_(ids[i:i + IDS_PER_QUERY])))).all():
+            row, end = by_id[b.attendance_id], b.ended_at
+            if end is None:
+                end = now if row.day == today else await _forgotten_end(db, b, now)
+            start = max(b.started_at, row.check_in_at or b.started_at)
+            end = min(end, row.check_out_at or end)
+            total[row.id] = total.get(row.id, timedelta()) + max(end - start, timedelta())
     return {k: int(v.total_seconds() // 60) for k, v in total.items()}
 
 
@@ -207,14 +216,14 @@ async def remind(db: AsyncSession, now: datetime | None = None) -> dict:
         .with_for_update(skip_locked=True))).all()
     for b in rows:
         user = await db.get(User, b.user_id)
-        if user is None or user.status != "active":
-            continue
+        if user is None or user.status != "active" or not visible(user, "attendance"):
+            continue  # they could not end it
         mins = int((now - b.started_at).total_seconds() // 60)
         if b.reminded_at is None and mins >= c.remind_minutes:
             b.reminded_at = now
             notification_service.notify(db, [user.id], "attendance.break_long", f"You have been on a break for {mins} minutes",
                                         "Back at work? End the break on the Attendance page.",
-                                        "/employee/attendance" if visible(user, "attendance") else "")
+                                        "/employee/attendance")
             out["reminded"] += 1
         if b.manager_told_at is None and mins >= c.manager_minutes:
             b.manager_told_at = now
