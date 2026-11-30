@@ -565,7 +565,10 @@ def _validate(raw: dict, last: Config | None = None, strict: bool = False) -> Co
         raise ValueError(next(iter(broken.values())))
     if not broken:
         try:
-            return Config.model_validate(raw)
+            good = Config.model_validate(raw)
+            if not strict:
+                REFUSED.clear()  # every file is fine: none of them is refused any more
+            return good
         except ValidationError as e:
             if strict:
                 raise ValueError(_reason(e)) from e
