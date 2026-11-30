@@ -2,6 +2,7 @@
 catch-up job and the live stream. The monitoring server is faked (httpx.MockTransport): no real calls."""
 import asyncio
 import json
+from datetime import date, datetime, timedelta, timezone
 from pathlib import Path
 
 import httpx
@@ -11,6 +12,7 @@ from sqlalchemy import select
 from app.core.config import ini, settings
 from app.core.database import AsyncSessionLocal
 from app.models.audit import AuditLog
+from app.models.monitoring_link import MonitoringLinkState
 from app.models.notification import Notification
 from app.models.user import User
 from app.services import monitoring_link_service as link
@@ -320,3 +322,65 @@ def test_nginx_passes_the_stream_unbuffered():
     block = block[:block.index("}")]
     assert "proxy_buffering off" in block and "proxy_read_timeout" in block
     assert "proxy_set_header" not in block  # would drop the server block's Host / X-Forwarded-For
+
+
+# ---------- Code review of #148 (30 Nov): fixed before going live ----------
+async def test_a_decision_whose_answer_is_lost_is_still_audited(client, mon, monkeypatch):
+    """Monitoring may have unlocked the laptop and then answered too late."""
+    _, mine, _ = await _team()
+    mon.requests = [{"id": 7, **_row(mine), "decision": None}]
+    await login(client, "boss@kjsindia.com")
+    real = svc.call
+
+    async def lost(method, path, **kw):
+        if method == "POST":
+            raise svc.AppError(503, "monitoring_unreachable", "no answer")
+        return await real(method, path, **kw)
+    monkeypatch.setattr(svc, "call", lost)
+    r = await client.post("/api/v1/monitoring/unlock-requests/7/decision", headers=HDR, json={"decision": "approved"})
+    assert r.status_code == 503
+    async with AsyncSessionLocal() as db:
+        actions = list((await db.scalars(select(AuditLog.action).where(AuditLog.entity_type == "unlock_request"))).all())
+    assert actions == ["monitoring.unlock_approved_sent"]  # sent, but no answer: not recorded as done
+
+
+async def test_no_database_connection_is_held_while_monitoring_answers(mon, monkeypatch):
+    """A hanging monitoring server must not use up the CRM's connections."""
+    boss, mine, _ = await _team()
+    mon.requests = [{"id": 7, **_row(mine), "decision": None}]
+    held: list[tuple[str, bool]] = []
+    real = svc.call
+    async with AsyncSessionLocal() as db:
+        async def spy(method, path, **kw):
+            held.append((path, db.in_transaction()))
+            return await real(method, path, **kw)
+        monkeypatch.setattr(svc, "call", spy)
+        user = await db.get(User, boss.id)  # like the login check, which opens the transaction
+        for run in (lambda: svc.live(db, user), lambda: svc.alerts(db, user), lambda: svc.unlock_requests(db, user),
+                    lambda: svc.daily(db, user, str(mine.id), date(2026, 11, 30)),
+                    lambda: svc.daily(db, user, str(user.id), date(2026, 11, 30)),
+                    lambda: svc.decide(db, user, 7, "approved", None)):
+            await db.scalar(select(User.id))  # a transaction is open when each one starts
+            await run()
+    assert len(held) == 7 and not any(h for _, h in held), held
+
+
+async def test_a_resolved_alert_rings_no_bell(client, mon):
+    boss, mine, _ = await _team()
+    done = {**_alert(20, "lock.requested", mine), "resolved_at": "2026-11-28T09:05:00+00:00"}
+    mon.alerts = [done]
+    async with AsyncSessionLocal() as db:
+        assert (await svc.alerts_catchup(db))["rung"] == 0
+    assert await _bells(boss.id) == []
+
+
+async def test_the_catch_up_never_looks_back_further_than_its_limit(mon):
+    """The area was off for two weeks: no flood about old days when it comes back."""
+    async with AsyncSessionLocal() as db:
+        db.add(MonitoringLinkState(key="alerts_checked_at",
+                                   value=(datetime.now(timezone.utc) - timedelta(days=14)).isoformat()))
+        await db.commit()
+        await svc.alerts_catchup(db)
+    since = datetime.fromisoformat(mon.calls[-1].url.params["since"])
+    age = datetime.now(timezone.utc) - since
+    assert timedelta(hours=11, minutes=59) < age < timedelta(hours=12, minutes=5)

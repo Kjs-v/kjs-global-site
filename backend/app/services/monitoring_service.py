@@ -95,33 +95,50 @@ def _mine(rows: list[dict], allowed: set[str] | None) -> list[dict]:
     return rows if allowed is None else [r for r in rows if r.get("employee_id") in allowed]
 
 
+async def _let_go(db: AsyncSession) -> None:
+    """Give the database connection back before waiting for the monitoring server: if it hangs, waiting pages must
+    not use up the CRM's connections (logins, leads and attendance would wait too)."""
+    await db.commit()
+
+
 async def live(db: AsyncSession, user: User) -> dict:
+    allowed = await team(db, user)
+    await _let_go(db)
     data = await call("GET", "/api/crm/live-status")
-    return {"employees": _mine(data.get("employees", []), await team(db, user))}
+    return {"employees": _mine(data.get("employees", []), allowed)}
 
 
 async def alerts(db: AsyncSession, user: User, open_only: bool = True) -> dict:
+    allowed = await team(db, user)
+    await _let_go(db)
     data = await call("GET", "/api/crm/alerts", params={"open_only": str(open_only).lower()})
-    return {"alerts": _mine(data.get("alerts", []), await team(db, user))}
+    return {"alerts": _mine(data.get("alerts", []), allowed)}
 
 
 async def unlock_requests(db: AsyncSession, user: User, status: str = "pending") -> dict:
     params = {"status": status}
     if user.role != "admin":
         params["manager_id"] = str(user.id)  # the monitoring server's own filter: requests waiting on me
+    allowed = await team(db, user)
+    await _let_go(db)
     data = await call("GET", "/api/crm/unlock-requests", params=params)
-    return {"requests": _mine(data.get("requests", []), await team(db, user))}
+    return {"requests": _mine(data.get("requests", []), allowed)}
 
 
 async def decide(db: AsyncSession, user: User, request_id: int, decision: str, comment: str | None) -> dict:
     """Approve or reject an unlock. Checked here (my team) AND on the monitoring server (manager, backup
     approver, or a linked monitoring admin). The approver is always the logged-in person, never the request body."""
     allowed = await team(db, user)
+    await _let_go(db)
     if allowed is not None:
         waiting = await call("GET", "/api/crm/unlock-requests", params={"status": "pending"})
         req = next((r for r in waiting.get("requests", []) if r.get("id") == request_id), None)
         if req is None or req.get("employee_id") not in allowed:
             raise AppError(403, "not_your_team", "You can only decide unlock requests for people who report to you.")
+    # Recorded BEFORE it is sent: the answer can be lost after the laptop is already unlocked
+    audit_service.record(db, actor=user, action=f"monitoring.unlock_{decision}_sent", entity_type="unlock_request",
+                         entity_id=request_id, after={"comment": comment})
+    await db.commit()
     try:
         out = await call("POST", f"/api/crm/unlock-requests/{request_id}/decision",
                          body={"decision": decision, "comment": comment}, actor=user)
@@ -144,6 +161,7 @@ async def daily(db: AsyncSession, user: User, employee_id: str, day: date) -> di
         allowed = await team(db, user)
         if allowed is not None and employee_id not in allowed:
             raise AppError(403, "not_your_team", "You can only see people who report to you.")
+    await _let_go(db)
     return await call("GET", "/api/crm/reports/daily", params={"employee_id": employee_id, "date": day.isoformat()})
 
 
@@ -170,7 +188,7 @@ async def _ring(db: AsyncSession, alerts_in: list[dict]) -> int:
             continue
         new = await db.scalar(pg_insert(MonitoringAlertSeen).values(alert_id=a["id"])
                               .on_conflict_do_nothing(index_elements=["alert_id"]).returning(MonitoringAlertSeen.alert_id))
-        if new is None:
+        if new is None or a.get("resolved_at"):  # settled already (a late catch-up): seen, no bell
             continue
         who = await _recipients(db, a)
         if who and a.get("type") in TITLES:
@@ -201,6 +219,8 @@ async def alerts_catchup(db: AsyncSession) -> dict:
     now = datetime.now(timezone.utc)
     state = await db.get(MonitoringLinkState, "alerts_checked_at")
     since = datetime.fromisoformat(state.value) if state and state.value else now - timedelta(minutes=10)
+    # never further back than this: after a long time off, no flood of bells about old days
+    since = max(since, now - timedelta(hours=cfg().monitoring_link.alerts_catchup_hours))
     since -= timedelta(seconds=cfg().monitoring_link.feed_overlap_seconds)  # repeats are fine (alert ids)
     try:
         data = await call("GET", "/api/crm/alerts", params={"since": since.isoformat()})

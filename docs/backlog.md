@@ -2498,3 +2498,15 @@ R127. Staff reset leftovers (#149 review, skipped by decision 28 Nov)  🟢 late
    ii.   "Back to unassigned" lead notes are credited to the first active admin, not "system".
    iii.  Open tasks and `reporting_to` links stay on the retired row (same gap as R98).
    iv.   Retired rows (`removed-<id>@invalid`) show in Admin > Users and Approvals > Approved: hide them?
+
+R129. Laptop monitoring: code review of #148, left for later (30 Nov, Vineet: basic working version first)  🟠
+
+   i.    With `monitoring = admin`, an unlock bell can go only to a manager who can't open the page (`_recipients`
+         checks the permission, not `modules.visible`). Not a problem with `on`. Fix before using `admin` again.
+   ii.   Open alerts never clears `lock.escalated` / `lock.rejected`: monitoring never resolves them.
+   iii.  An unlock request leaves both managers' lists when the person's manager changes (the list sends
+         `manager_id`; `decide` doesn't). Until fixed, an admin with a linked monitoring account must decide it.
+   iv.   Live updates stop in an open tab after a deploy until it is reloaded (the 60 s refresh still works).
+   v.    The host nginx may delay live updates: `X-Accel-Buffering` is not passed on to it.
+   vi.   An open portal page of an approver can make each API restart about 25 s longer (the stream).
+   vii.  Opening a day older than monitoring's `retention.activity_days` (365) rebuilds its report as empty.
