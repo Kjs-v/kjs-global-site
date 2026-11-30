@@ -229,7 +229,7 @@ async def auto_out(db: AsyncSession, now: datetime | None = None) -> dict:
         if recent and user is not None and visible(user, "monitoring"):
             local = at.astimezone(_tz()).strftime("%H:%M")
             notification_service.notify(
-                db, [user_id], "monitoring.auto_out", f"Laptop monitoring stopped at {local}",
+                db, [user_id], "monitoring.auto_out", f"Employee Monitoring stopped at {local}",
                 "You did not check out. If you were still working, send a missed-punch request.",
                 "/employee/attendance")
         await db.commit()

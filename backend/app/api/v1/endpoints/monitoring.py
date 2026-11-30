@@ -1,4 +1,4 @@
-"""Laptop monitoring pages (/api/v1/monitoring): live status, unlock approvals, alerts, day reports and the
+"""Employee Monitoring pages (/api/v1/monitoring): live status, unlock approvals, alerts, day reports and the
 live stream. Rules and who-sees-whom: services/monitoring_service.py."""
 from datetime import date
 from typing import Literal
@@ -39,6 +39,13 @@ async def live(user: User = Depends(require_permission(svc.VIEW)), db: AsyncSess
 async def alerts(open_only: bool = True, user: User = Depends(require_permission(svc.VIEW)),
                  db: AsyncSession = Depends(get_db)):
     return await svc.alerts(db, user, open_only)
+
+
+@router.get("/summary")
+async def summary(user: User = Depends(current_user), db: AsyncSession = Depends(get_db)):
+    """Numbers for the menu badge."""
+    _any_monitoring(user)
+    return await svc.summary(db, user)
 
 
 @router.get("/unlock-requests")

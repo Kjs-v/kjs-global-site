@@ -228,7 +228,8 @@ async def test_a_lock_request_rings_the_managers_bell_once(client, mon):
         r = await client.post(PUSH, headers={"x-api-key": FEED_KEY}, json=body)
         assert r.status_code == 200, r.text
     bells = await _bells(boss.id)
-    assert len(bells) == 1 and bells[0].kind == "monitoring.lock.requested" and bells[0].link == "/admin/monitoring"
+    assert len(bells) == 1 and bells[0].kind == "monitoring.lock.requested"
+    assert bells[0].link == f"/admin/monitoring?employee={mine.id}" and "Employee Monitoring" in bells[0].body
     assert mine.name in bells[0].title
 
 
@@ -245,8 +246,8 @@ async def test_with_no_manager_who_can_act_the_admins_hear_it(client, mon):
     assert await _bells(boss.id) == []  # not boss's team: boss can neither see nor decide it
 
 
-@pytest.mark.parametrize("kind", ["lock.escalated", "agent.tampered"])
-async def test_wider_alerts_reach_the_persons_manager_and_the_admins_only(client, mon, kind):
+@pytest.mark.parametrize("kind", ["lock.requested", "lock.escalated", "agent.tampered"])
+async def test_alerts_reach_the_persons_manager_and_the_admins_only(client, mon, kind):
     boss, mine, _ = await _team()
     rival = await _person("rival@kjsindia.com", permissions=["monitoring.view", "monitoring.approve"])
     await make_user("admin@kjsindia.com", role="admin")
@@ -397,3 +398,116 @@ async def test_the_catch_up_never_looks_back_further_than_its_limit(mon):
     since = datetime.fromisoformat(mon.calls[-1].url.params["since"])
     age = datetime.now(timezone.utc) - since
     assert timedelta(hours=11, minutes=59) < age < timedelta(hours=12, minutes=5)
+
+
+# ---------- Employee Monitoring, step 1: bells that clear, the answer for the employee, the menu badge ----------
+def _lock_alert(id_: int, kind: str, u: User, request: int, resolved: bool = False) -> dict:
+    return {**_alert(id_, kind, u), "data": {"unlock_request_id": request},
+            "resolved_at": "2026-11-30T10:00:00+00:00" if resolved else None}
+
+
+async def _push(client, **body):
+    r = await client.post(PUSH, headers={"x-api-key": FEED_KEY}, json=body)
+    assert r.status_code == 200, r.text
+    return r.json()
+
+
+async def test_a_settled_request_clears_the_bell_of_everyone_who_got_it(client, mon):
+    boss, mine, _ = await _team()
+    await make_user("admin@kjsindia.com", role="admin")
+    async with AsyncSessionLocal() as db:
+        admin = await db.scalar(select(User).where(User.email == "admin@kjsindia.com"))
+    await _push(client, alerts=[_lock_alert(40, "lock.requested", mine, 7), _lock_alert(41, "lock.escalated", mine, 7),
+                                _lock_alert(42, "lock.requested", mine, 8)])
+    q: asyncio.Queue = asyncio.Queue()
+    svc._listeners.add(q)
+    try:
+        await _push(client, alerts=[_lock_alert(40, "lock.requested", mine, 7, True), _lock_alert(41, "lock.escalated", mine, 7, True)])
+    finally:
+        svc._listeners.discard(q)
+    for u in (boss, admin):
+        left = [b.link for b in await _bells(u.id) if b.read_at is None]
+        assert left == [f"/admin/monitoring?employee={mine.id}&request=8"]  # the other request still waits
+    got = set()
+    while not q.empty():
+        got.add(q.get_nowait())
+    assert "bell" in got  # bells on screen look again at once
+
+
+async def test_the_catch_up_clears_what_a_lost_push_missed(client, mon):
+    boss, mine, _ = await _team()
+    await _push(client, alerts=[_lock_alert(43, "lock.requested", mine, 9)])
+    mon.alerts = [_lock_alert(43, "lock.requested", mine, 9, True)]
+    async with AsyncSessionLocal() as db:
+        await svc.alerts_catchup(db)
+    assert [b.read_at is None for b in await _bells(boss.id)] == [False]
+
+
+@pytest.mark.parametrize("decision, told", [("approved", True), ("rejected", True), ("released", False), (None, False)])
+async def test_the_employee_hears_the_answer_once(client, mon, decision, told):
+    _, mine, _ = await _team()
+    for _ in range(2):  # a push may come twice
+        await _push(client, unlock_requests=[{"id": 11, "employee_id": str(mine.id), "decision": decision}])
+    bells = await _bells(mine.id)
+    assert len(bells) == (1 if told else 0)
+    if told:
+        assert decision in bells[0].title and bells[0].link == "/employee/monitoring?request=11"
+
+
+@pytest.mark.parametrize("bad", [{"id": 1, "employee_id": "abc", "decision": "approved"}, {"id": "x", "employee_id": "1", "decision": "approved"},
+                                 {"id": 1, "employee_id": "99999999999", "decision": "approved"}, "nonsense", {}])
+async def test_a_bad_answer_is_ignored(client, mon, bad):
+    await _push(client, unlock_requests=[bad])
+
+
+async def test_the_employee_is_not_told_while_the_area_is_admin_only(client, mon, monkeypatch):
+    _, mine, _ = await _team()
+    monkeypatch.setenv("KJS__MODULES__MONITORING", "admin")
+    ini.reload_now()
+    await _push(client, unlock_requests=[{"id": 12, "employee_id": str(mine.id), "decision": "approved"}])
+    assert await _bells(mine.id) == []
+
+
+async def test_the_badge_counts_only_what_the_person_may_see(client, mon):
+    _, mine, other = await _team()
+    await make_user("admin@kjsindia.com", role="admin")
+    mon.requests = [{"id": 1, **_row(mine)}, {"id": 2, **_row(other)}]
+    mon.alerts = [_alert(1, "agent.tampered", mine), _alert(2, "agent.offline", other), _alert(3, "lock.requested", mine),
+                  _alert(4, "lock.escalated", mine), _alert(5, "lock.rejected", mine)]
+    await login(client, "boss@kjsindia.com")
+    assert (await client.get("/api/v1/monitoring/summary")).json() == {"waiting": 1, "alerts": 2}
+    await login(client, "admin@kjsindia.com")
+    assert (await client.get("/api/v1/monitoring/summary")).json() == {"waiting": 2, "alerts": 3}
+    await login(client, "mine@kjsindia.com")
+    assert (await client.get("/api/v1/monitoring/summary")).status_code == 403
+
+
+async def test_the_badge_shows_only_the_part_you_hold(client, mon):
+    await _person("viewer@kjsindia.com", permissions=["leads.view", "monitoring.view"])
+    await login(client, "viewer@kjsindia.com")
+    assert (await client.get("/api/v1/monitoring/summary")).json() == {"waiting": None, "alerts": 0}
+
+
+async def test_the_badge_is_a_clear_503_when_monitoring_is_down_and_404_when_off(client, mon, monkeypatch):
+    await _team()
+    await login(client, "boss@kjsindia.com")
+    mon.down = True
+    assert (await client.get("/api/v1/monitoring/summary")).status_code == 503
+    monkeypatch.setenv("KJS__MODULES__MONITORING", "off")
+    ini.reload_now()
+    assert (await client.get("/api/v1/monitoring/summary")).status_code == 404
+
+
+def test_the_name_is_employee_monitoring_everywhere_people_see_it():
+    root = Path(__file__).resolve().parents[2]
+    seen = ["backend/app/services/monitoring_service.py", "backend/app/services/monitoring_link_service.py",
+            "backend/app/core/permissions.py", "frontend/src/components/portal/SidebarNav.tsx",
+            "frontend/src/app/[locale]/(admin)/admin/monitoring/page.tsx", "frontend/src/app/[locale]/(employee)/employee/monitoring/page.tsx"]
+    for f in seen:
+        assert "laptop monitoring" not in (root / f).read_text(encoding="utf-8").lower(), f
+
+
+def test_the_host_nginx_is_told_not_to_hold_the_stream_back():
+    conf = (Path(__file__).resolve().parents[2] / "deploy/nginx/default.conf").read_text(encoding="utf-8")
+    block = conf.split("location = /api/v1/monitoring/stream {")[1].split("}")[0]
+    assert "proxy_pass_header X-Accel-Buffering;" in block
