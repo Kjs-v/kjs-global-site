@@ -7,7 +7,12 @@
 set -euo pipefail
 cd "$(dirname "$0")"
 
-COMPOSE="${COMPOSE:-docker compose -f docker-compose.prod.yml}"
+if [ -z "${COMPOSE:-}" ]; then
+  COMPOSE="docker compose -f docker-compose.prod.yml"
+  # Laptop monitoring is set up on this server (its network exists): keep the backend on that network, or this
+  # deploy would cut the attendance feed and push without any error.
+  if docker network inspect kjs_mon >/dev/null 2>&1; then COMPOSE="$COMPOSE -f docker-compose.monitoring.yml"; fi
+fi
 
 # The superuser address for migrations, read from .env (the running API never has it: CR11).
 # Plain KEY=VALUE reading, never run as shell code.

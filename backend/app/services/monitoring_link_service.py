@@ -1,4 +1,4 @@
-"""The attendance feed for the laptop-monitoring server (INTEGRATION_PLAN.md, Phase 1).
+"""The attendance feed for the laptop-monitoring server.
 
 How the monitoring server reads events (monitering/backend/app/services/crm_sync.py apply_changes):
 - each event id is applied once, sorted by `at`, and never edited afterwards;
@@ -25,7 +25,7 @@ from datetime import date, datetime, time, timedelta, timezone
 from zoneinfo import ZoneInfo
 
 import httpx
-from sqlalchemy import delete, event, inspect, select, text
+from sqlalchemy import delete, event, inspect, or_, select, text, true
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import Session
 
@@ -33,7 +33,7 @@ from app.core.config import settings
 from app.core.config.ini import cfg
 from app.core.database import AsyncSessionLocal
 from app.core.errors import AppError
-from app.core.modules import running
+from app.core.modules import running, visible
 from app.jobs.runner import job
 from app.models.monitoring_link import AttendanceEvent
 from app.models.shift import Shift
@@ -47,10 +47,16 @@ LOCK_SPACE = 7337  # pg_advisory_xact_lock(LOCK_SPACE, user_id): one writer per 
 ONE_SECOND = timedelta(seconds=1)
 # Security limits (in code on purpose, not in an ini): how much one feed request may read
 MAX_EVENTS_RANGE = timedelta(days=31)  # longer asks are shortened to their last 31 days (only the end matters)
+# Dates outside this range are moved to its edge: near year 1 or 9999 the date maths overflows (a 500)
+EARLIEST, LATEST = datetime(2000, 1, 1, tzinfo=timezone.utc), datetime(2200, 1, 1, tzinfo=timezone.utc)
 
 
 def _tz() -> ZoneInfo:
     return ZoneInfo(cfg().app.timezone)
+
+
+def _clamp(at: datetime) -> datetime:
+    return min(max(at, EARLIEST), LATEST)
 
 
 def _iso(at: datetime) -> str:
@@ -142,21 +148,34 @@ def _shift_end(day: date, shift: Shift | None) -> datetime:
     return datetime.combine(day, time(h, m), _tz()).astimezone(timezone.utc)
 
 
-def auto_out_at(last_in: datetime, shift: Shift | None) -> datetime:
-    """When an open check-in is closed for monitoring: shift end + grace; for a check-in after the shift ended
-    (overtime, or evening work with no shift), check-in + overtime_auto_out_hours. Never later than
-    max_shift_hours after the check-in."""
-    c = cfg().monitoring_link
-    end = _shift_end(shift_day(last_in, shift), shift)
-    if last_in < end:
-        planned = end + timedelta(minutes=c.auto_out_grace_minutes)
+def _shift_start(day: date, shift: Shift | None) -> datetime:
+    """When the shift of `day` starts."""
+    if shift is not None:
+        start = shift.start_time
     else:
-        planned = last_in + timedelta(hours=c.overtime_auto_out_hours)
+        h, m = (int(x) for x in cfg().app.shift_start.split(":"))
+        start = time(h, m)
+    return datetime.combine(day, start, _tz()).astimezone(timezone.utc)
+
+
+def auto_out_at(last_in: datetime, shift: Shift | None) -> datetime:
+    """When an open check-in is closed for monitoring: shift end + grace. Off-shift work gets check-in +
+    overtime_auto_out_hours instead: a check-in after the shift ended, or so long before it that those hours
+    are over before it starts (10:00 for a 21:00 shift). Never later than max_shift_hours after the check-in."""
+    c = cfg().monitoring_link
+    day = shift_day(last_in, shift)
+    end = _shift_end(day, shift)
+    overtime = last_in + timedelta(hours=c.overtime_auto_out_hours)
+    if last_in >= end or overtime < _shift_start(day, shift):
+        planned = overtime
+    else:
+        planned = end + timedelta(minutes=c.auto_out_grace_minutes)
     return max(last_in + ONE_SECOND, min(planned, last_in + timedelta(hours=cfg().attendance.max_shift_hours)))
 
 
 def _window() -> timedelta:
-    """Every open check-in is younger than this (auto-out closes it within max_shift_hours)."""
+    """Someone really at work checked in less than this long ago. An older open check-in is a forgotten one
+    that auto-out hasn't closed yet (jobs were off)."""
     return timedelta(hours=cfg().attendance.max_shift_hours + 1)
 
 
@@ -167,12 +186,12 @@ async def _db_now(db: AsyncSession) -> datetime:
 
 
 async def _open_check_ins(db: AsyncSession, since: datetime | None = None) -> list[tuple[int, int, datetime]]:
-    """(event id, user id, at) of each person whose last event is a check-in (a later event would also be in
-    the window, so the window loses nothing). Plain values: auto_out commits per person, and a committed ORM
-    row would reload itself (not allowed in async code)."""
-    since = since or (await _db_now(db)) - _window()
+    """(event id, user id, at) of each person whose last event is a check-in. `since`: only check-ins after it
+    (a later event would also be after it, so nothing is mistaken for open); None = however old.
+    Plain values: auto_out commits per person, and a committed ORM row would reload itself (not allowed in
+    async code)."""
     latest = (select(AttendanceEvent)
-              .where(AttendanceEvent.at > since)
+              .where(AttendanceEvent.at > since if since is not None else true())
               .distinct(AttendanceEvent.user_id)
               .order_by(AttendanceEvent.user_id, AttendanceEvent.at.desc(), AttendanceEvent.id.desc())
               .subquery())
@@ -190,10 +209,12 @@ async def auto_out(db: AsyncSession, now: datetime | None = None) -> dict:
     """Close check-ins left open past shift end + grace. CRM attendance is not changed (the person still
     sends a missed-punch request); only monitoring stops.
     One commit per person: one long transaction would hold everyone's lock (their check-ins wait) and save
-    rows the feed has already read past. Safe to run again: each person is re-checked under their lock."""
+    rows the feed has already read past. Safe to run again: each person is re-checked under their lock.
+    No age limit: check-ins left open while the jobs (or the area) were off are closed too, but quietly: only
+    recent ones are told, and only people who can see monitoring (with `admin`, the pilot stays private)."""
     now = now or datetime.now(timezone.utc)
     closed = 0
-    for ev_id, user_id, last_in in await _open_check_ins(db, now - _window()):
+    for ev_id, user_id, last_in in await _open_check_ins(db):
         at = auto_out_at(last_in, await _shift_of(db, user_id))
         if at > now:
             continue
@@ -203,10 +224,14 @@ async def auto_out(db: AsyncSession, now: datetime | None = None) -> dict:
             await db.commit()  # they checked out (or in again) since we looked: just let go of the lock
             continue
         _add(db, user_id, OUT, at, "auto", "shift_end")
-        local = at.astimezone(_tz()).strftime("%H:%M")
-        notification_service.notify(
-            db, [user_id], "monitoring.auto_out", f"Laptop monitoring stopped at {local}",
-            "You did not check out. If you were still working, send a missed-punch request.", "/employee/attendance")
+        user = await db.get(User, user_id)
+        recent = now - at <= timedelta(hours=cfg().monitoring_link.auto_out_notify_hours)
+        if recent and user is not None and visible(user, "monitoring"):
+            local = at.astimezone(_tz()).strftime("%H:%M")
+            notification_service.notify(
+                db, [user_id], "monitoring.auto_out", f"Laptop monitoring stopped at {local}",
+                "You did not check out. If you were still working, send a missed-punch request.",
+                "/employee/attendance")
         await db.commit()
         closed += 1
     return {"closed": closed}
@@ -234,6 +259,7 @@ async def changes(db: AsyncSession, since: datetime, now: datetime | None = None
     applies each id once). `server_time` is the next `since`."""
     if since.tzinfo is None:
         raise AppError(422, "naive_time", "`since` needs a time zone offset.")
+    since = _clamp(since)
     now = now or await _db_now(db)
     c = cfg().monitoring_link
     rows = list((await db.scalars(
@@ -268,6 +294,7 @@ async def events_for(db: AsyncSession, employee_id: str, start: datetime, end: d
         raise AppError(422, "naive_time", "`from` and `to` need a time zone offset.")
     if end < start:
         raise AppError(422, "bad_range", "`to` must be after `from`.")
+    start, end = _clamp(start), _clamp(end)
     # A laptop closed through a long leave asks for more than 31 days: answer its last 31 days (the lock
     # decision only needs the recent end). Refusing it would look like "CRM down" to the monitoring server.
     start = max(start, end - MAX_EVENTS_RANGE)
@@ -362,7 +389,10 @@ async def push(people_events: set[int], people: set[int]) -> None:
             if people_events:
                 since = (await _db_now(db)) - _window()
                 evs = (await db.scalars(select(AttendanceEvent)
-                                        .where(AttendanceEvent.user_id.in_(people_events), AttendanceEvent.at > since)
+                                        .where(AttendanceEvent.user_id.in_(people_events),
+                                               # or just written: closing an old check-in has an old `at`, and
+                                               # without it monitoring would ignore the new check-in after it
+                                               or_(AttendanceEvent.at > since, AttendanceEvent.created_at > since))
                                         .order_by(AttendanceEvent.at, AttendanceEvent.id))).all()
                 if evs:
                     await _post("/api/crm/attendance/push", {"changes": [_out(e) for e in evs]})
