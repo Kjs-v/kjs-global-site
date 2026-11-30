@@ -61,6 +61,7 @@ async def _forgotten_end(db: AsyncSession, b: Break, now: datetime) -> datetime:
     came = next((p.punched_at for p in reversed(punches) if p.punch_type == "in" and p.punched_at <= b.started_at), None)
     if came is None:  # an older row without punches, or a fix moved the check-in past the break
         came = await db.scalar(select(Attendance.check_in_at).where(Attendance.id == b.attendance_id)) or b.started_at
+        came = min(came, b.started_at)
     left = next((p.punched_at for p in punches if p.punch_type == "out" and p.punched_at >= b.started_at), now)
     shift_id = await db.scalar(select(User.shift_id).where(User.id == b.user_id))
     shift = await db.get(Shift, shift_id) if shift_id else None
