@@ -902,3 +902,23 @@ test('monitoring labels', () => {
   assert.equal(minutes(125.4), '2 h 5 min');
   assert.equal(minutes(null), '0 min');
 });
+
+// ---------- breaks ----------
+const { canStartBreak, breakClock } = await load('breaks');
+
+test('break: only a clear yes from the server shows the Break button', () => {
+  assert.equal(canStartBreak({ modules: { breaks: true } }), true);
+  assert.equal(canStartBreak({ modules: { breaks: false } }), false);
+  assert.equal(canStartBreak({ modules: {} }), false); // an older server: the button would save nothing
+  assert.equal(canStartBreak({}), false);
+});
+
+test('break clock: minutes, hours, a slow computer clock, a bad date', () => {
+  const t = '2026-12-01T07:30:00+00:00';
+  const at = Date.parse(t);
+  assert.equal(breakClock(t, at), '0:00');
+  assert.equal(breakClock(t, at + 307_000), '5:07');
+  assert.equal(breakClock(t, at + 3_907_000), '1:05:07');
+  assert.equal(breakClock(t, at - 60_000), '0:00');
+  assert.equal(breakClock('nonsense', at), '0:00');
+});
