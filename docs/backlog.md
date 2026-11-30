@@ -2517,3 +2517,9 @@ R129. Laptop monitoring: code review of #148, left for later (30 Nov, Vineet: ba
    xii.  `_ring` can deadlock with the catch-up job when both bring the same two alerts: sort by id first.
    xiii. If backup approvers are ever sent to monitoring: an escalated request must show for the manager and
          the backup (today the CRM sends none, so escalation keeps the manager).
+
+R130. Clean-up script (#155), left for later (30 Nov)  🟢
+
+   i.    A new order board that reuses a deleted test board's code shows its old History (the activity log stays).
+         Fix before order boards are switched on.
+   ii.   Old names and emails stay in the activity log; empty "Removed user" rows show in Admin > Users (R127.iv).
