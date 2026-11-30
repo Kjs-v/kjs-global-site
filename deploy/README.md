@@ -24,6 +24,8 @@ Every command runs on the server (Linux), from the `deploy/` folder, unless it s
 
 8. `nginx/security-headers.conf`: security headers and the Content-Security-Policy, used by every page.
 
+9. `host-nginx/`: a copy of the VPS's own nginx settings (the HTTPS one, outside Docker). Nothing installs it.
+
 
 How a visitor reaches us:
 
@@ -39,15 +41,30 @@ No port on the server is open to the internet. cloudflared connects out to Cloud
          version 1.26.3) holds the HTTPS certificate and sends http to https.
    ii.   The security headers and CSP come from the Docker nginx (`nginx/security-headers.conf`) and pass
          through the host nginx unchanged. Change them here, never on the server, or the next deploy undoes it.
-   iii.  The host nginx config is NOT in this repo yet. It must have:
+   iii.  The host nginx config is copied in `host-nginx/` (30 Nov): `nginx.conf` is `/etc/nginx/nginx.conf`,
+         `conf.d/kjs.conf` is `/etc/nginx/conf.d/kjs.conf`. `deploy.sh` does not install it: after a change on
+         the server, copy it back here (no secrets; certificate paths are fine). It must have:
          - `server_tokens off;` in its `http { }` block (hides the version, ZAP SEC-04);
-         - `proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;` (the visitor's real IP; without it
-           every visitor shares one rate limit);
+         - `proxy_set_header X-Forwarded-For $remote_addr;` (the visitor's real IP; without it every visitor
+           shares one rate limit). Visitors connect to this nginx directly, so `$remote_addr` is the visitor,
+           and it replaces any `X-Forwarded-For` they sent themselves;
          - `proxy_set_header X-Forwarded-Proto $scheme;`.
+         After a change: `nginx -t && systemctl reload nginx` (a typo then never takes the site down).
          Check: `curl -sI https://twins.kjsindia.com | grep -i server` and
          `curl -s https://twins.kjsindia.com/x.php | grep -i nginx` both show no version number.
    iv.   `CF-Connecting-IP` is removed by the Docker nginx (no Cloudflare in front, so a visitor could fake it).
-         If Cloudflare is ever put in front again, remove that line in `nginx/default.conf` first.
+         Keep that line, also with Cloudflare: the visitor's IP reaches the API in `X-Forwarded-For`.
+   v.    If Cloudflare is ever put in front of the host nginx again, change the host nginx first. Otherwise
+         `$remote_addr` is Cloudflare's IP: visitors share login rate limits and audit rows record Cloudflare IPs.
+         - Add `/etc/nginx/conf.d/cloudflare.conf` with one `set_real_ip_from <range>;` line for every range in
+           https://www.cloudflare.com/ips/ (IPv4 and IPv6), then `real_ip_header CF-Connecting-IP;`.
+           `$remote_addr` is then the visitor again, so the `X-Forwarded-For` line in iii stays as it is.
+         - Only Cloudflare's ranges, never `0.0.0.0/0`: anyone else could fake their IP. Cloudflare changes
+           the list sometimes, so check it again later.
+         - `nginx -t && systemctl reload nginx`, then copy the file to `host-nginx/conf.d/`.
+         - Check: open the site from a phone on mobile data. `tail /var/log/nginx/access.log` on the server must
+           show the phone's own IP, not one of Cloudflare's ranges.
+         With cloudflared (the tunnel) instead, traffic skips the host nginx: nothing to change here.
 
 
 
