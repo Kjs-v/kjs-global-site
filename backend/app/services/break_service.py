@@ -1,7 +1,7 @@
 """Breaks: start, end, and closing one left open. Work hours don't change (a break is shown, not deducted).
 
 Starting needs the `breaks` area and an open check-in. Ending never does: nobody may get stuck on a break.
-Lock order, always: the attendance row, then the break.
+Lock order, always: the attendance row, then the break, then monitoring_link_service's per-person lock.
 """
 from datetime import datetime, timedelta, timezone
 from zoneinfo import ZoneInfo
@@ -60,7 +60,7 @@ async def _forgotten_end(db: AsyncSession, b: Break, now: datetime) -> datetime:
     return max(b.started_at, min(now, monitoring_link_service.auto_out_at(punch.punched_at, shift)))
 
 
-def _close(db: AsyncSession, b: Break, at: datetime, source: str, actor: User) -> None:
+def close(db: AsyncSession, b: Break, at: datetime, source: str, actor: User | None) -> None:
     b.ended_at, b.end_source = max(at, b.started_at), source
     audit_service.record(db, actor=actor, action="attendance.break_end", entity_type="attendance",
                          entity_id=b.attendance_id, after={"at": b.ended_at.isoformat(), "source": source})
@@ -80,11 +80,13 @@ async def start(db: AsyncSession, user: User, now: datetime | None = None) -> No
     if b is not None:
         if b.attendance_id == row.id:
             raise AppError(409, "already_on_break", "You are already on a break.")
-        _close(db, b, await _forgotten_end(db, b, now), "auto", user)  # left open on an earlier day
+        close(db, b, await _forgotten_end(db, b, now), "auto", user)  # left open on an earlier day
         await db.flush()
     _wait(await db.scalar(select(Break.ended_at).where(Break.user_id == user.id, Break.attendance_id == row.id)
                           .order_by(Break.started_at.desc(), Break.id.desc()).limit(1)), now)
     db.add(Break(user_id=user.id, attendance_id=row.id, started_at=now))
+    await db.flush()
+    await monitoring_link_service.on_break_start(db, user.id, now)  # same transaction: no break without its event
     audit_service.record(db, actor=user, action="attendance.break_start", entity_type="attendance",
                          entity_id=row.id, after={"at": now.isoformat()})
     await db.commit()
@@ -96,11 +98,14 @@ async def end(db: AsyncSession, user: User, now: datetime | None = None) -> None
     b = await open_break(db, user.id, lock=True)
     if b is None:
         raise AppError(409, "not_on_break", "You are not on a break.")
-    if row is None or b.attendance_id != row.id:  # left open: its check-in is no longer open
-        _close(db, b, await _forgotten_end(db, b, now), "auto", user)
+    if row is None or b.attendance_id != row.id:
+        # Left open: its check-in is no longer open. Nothing is sent: a break_end would start monitoring again.
+        close(db, b, await _forgotten_end(db, b, now), "auto", user)
     else:
         _wait(b.started_at, now)
-        _close(db, b, now, "button", user)
+        close(db, b, now, "button", user)
+        await db.flush()
+        await monitoring_link_service.on_break_end(db, user.id, now)
     await db.commit()
 
 
@@ -110,13 +115,37 @@ async def on_check_out(db: AsyncSession, user: User, row: Attendance, now: datet
     if b is None:
         return
     if b.attendance_id == row.id:
-        _close(db, b, now, "check_out", user)
+        close(db, b, now, "check_out", user)
     else:
-        _close(db, b, await _forgotten_end(db, b, now), "auto", user)
+        close(db, b, await _forgotten_end(db, b, now), "auto", user)
 
 
 async def on_check_in(db: AsyncSession, user: User, now: datetime) -> None:
     """Called by attendance_service.check_in, inside its transaction: a break left open on an earlier day ends."""
     b = await open_break(db, user.id, lock=True)
     if b is not None:
-        _close(db, b, await _forgotten_end(db, b, now), "auto", user)
+        close(db, b, await _forgotten_end(db, b, now), "auto", user)
+
+
+async def lock_open_break(db: AsyncSession, user_id: int) -> Break | None:
+    """The open break, locked in the lock order (its attendance row first)."""
+    b = await open_break(db, user_id)
+    if b is None:
+        return None
+    await db.execute(select(Attendance.id).where(Attendance.id == b.attendance_id).with_for_update())
+    return await open_break(db, user_id, lock=True)
+
+
+async def on_regularization(db: AsyncSession, row: Attendance, now: datetime) -> None:
+    """Called when a fix is approved (the row is locked): breaks stay inside the corrected times."""
+    out = row.check_out_at if row.check_out_at and row.check_out_at <= now else None
+    for b in (await db.scalars(select(Break).where(Break.attendance_id == row.id).with_for_update())).all():
+        start, end = max(b.started_at, row.check_in_at), b.ended_at
+        if out is not None:
+            start = min(start, out)
+            end = out if end is None else min(end, out)
+            if b.ended_at is None:
+                b.end_source = "auto"
+        if end is not None:
+            end = max(end, start)
+        b.started_at, b.ended_at = start, end

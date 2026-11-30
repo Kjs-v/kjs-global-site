@@ -428,6 +428,7 @@ async def decide(db: AsyncSession, approver: User, reg_id: int, approve: bool) -
         row.status, row.source = punch_status(row.check_in_at), "regularized"
         row.total_seconds = _worked_seconds(punches)
         await db.flush()
+        await break_service.on_regularization(db, row, datetime.now(timezone.utc))
         # Only "close a day still open for monitoring" is sent; moved times are not (monitoring_link_service)
         await monitoring_link_service.on_regularization(db, reg.user_id, reg.day, reg.check_out_at, reg.id)
         audit_service.record(db, actor=approver, action="attendance.regularized", entity_type="attendance",
