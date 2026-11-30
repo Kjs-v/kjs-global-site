@@ -159,3 +159,9 @@ One subheading per task. Moved into the shared docs after the PR merges (see `do
 2. Break minutes in week, month and the export (last column). Hours unchanged.
 
 3. Job `break_reminders`: the person at 60 min, the manager at 90 (admins if none), once per break. Migration 0040.
+
+## 30 Nov: rolling back breaks (branch feat/breaks-rollback)
+
+1. `python -m app.rollback_breaks` (steps at the top of the file), before deploying code older than the breaks PRs.
+
+2. Rehearsed with the code on main: without it a session after a break is never closed, with it auto check-out closes it.
