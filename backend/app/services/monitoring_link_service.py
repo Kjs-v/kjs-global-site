@@ -135,7 +135,11 @@ async def on_break_end(db: AsyncSession, user_id: int, now: datetime) -> None:
     last = await last_event(db, user_id)
     if last is None or last.event != BREAK_START:
         return
-    _add(db, user_id, BREAK_END, max(now, last.at + ONE_SECOND), "break")
+    planned = await planned_out(db, last)
+    if now >= planned:  # auto-out is due: close the session, or tracking would start again late at night
+        _add(db, user_id, OUT, max(planned, last.at + ONE_SECOND), "auto", "shift_end")
+    else:
+        _add(db, user_id, BREAK_END, max(now, last.at + ONE_SECOND), "break")
     await db.flush()
 
 
