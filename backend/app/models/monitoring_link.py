@@ -2,7 +2,8 @@
 
 The monitoring server polls our attendance feed (api/v1/endpoints/monitoring_link.py). It applies each
 event id once and never edits history, so the events here are append-only and, per person, always
-go punch_in -> (break_start -> break_end)* -> punch_out (services/monitoring_link_service.py keeps that rule).
+go punch_in -> (break_start -> break_end)* -> punch_out; punch_out may also come straight after break_start
+(services/monitoring_link_service.py keeps that rule).
 """
 from datetime import datetime
 
