@@ -37,9 +37,6 @@ export default function AttendancePage() {
   const [todayData, setTodayData] = useState<Today | null>(null);
   const [liveClock, setLiveClock] = useState('');
   const [notes, setNotes] = useState('');
-  const [breakStatus, setBreakStatus] = useState<string | null>(null);
-  const [breakTimer, setBreakTimer] = useState(0);
-  const [showBreakMenu, setShowBreakMenu] = useState(false);
   const [showViewsMenu, setShowViewsMenu] = useState(false); // the ••• menu with the four views
 
   // Date range navigation (Week / Month) - Always aligned to Monday in IST
@@ -84,13 +81,6 @@ export default function AttendancePage() {
     return () => clearInterval(t);
   }, []);
 
-  // Break timer
-  useEffect(() => {
-    if (!breakStatus) return;
-    const t = setInterval(() => setBreakTimer((c) => c + 1), 1000);
-    return () => clearInterval(t);
-  }, [breakStatus]);
-
   const loadToday = useCallback(() => {
     api<Today>('/attendance/today').then(setTodayData).catch(setLoadErr);
   }, []);
@@ -126,7 +116,6 @@ export default function AttendancePage() {
         await api('/attendance/check-out', { method: 'POST', body: { notes: notes.trim() || null } });
         setMsg({ ok: true, text: 'Checked out successfully!' });
         setNotes('');
-        setBreakStatus(null);
       }
       loadWorkspace();
     } catch (e) {
@@ -328,7 +317,7 @@ export default function AttendancePage() {
           </div>
         </div>
 
-        {/* Action Strip (Notes, Shift Badge, Break, Big Punch Button with Live Clock) */}
+        {/* Action Strip (Notes, Shift Badge, Break note, Big Punch Button with Live Clock) */}
         <div className="flex items-center gap-3.5 border-b border-slate-200 px-6 py-2.5 bg-white shrink-0">
           {/* Notes Input */}
           <div className="flex-1 max-w-sm">
@@ -352,76 +341,16 @@ export default function AttendancePage() {
             </p>
           </div>
 
-          {/* Break Dropdown matching reference */}
-          <div className="relative">
-            <button
-              type="button"
-              onClick={() => setShowBreakMenu(!showBreakMenu)}
-              className={`flex items-center gap-1.5 rounded border px-3.5 py-1.5 text-xs font-medium shadow-2xs transition-colors ${
-                breakStatus
-                  ? 'bg-amber-50 border-amber-300 text-amber-800'
-                  : 'border-slate-300 bg-white text-slate-700 hover:bg-slate-50'
-              }`}
-            >
-              <span className="text-sm">⏱</span>
-              <span>
-                {breakStatus
-                  ? `${breakStatus} (${Math.floor(breakTimer / 60)}:${String(breakTimer % 60).padStart(2, '0')})`
-                  : 'Break'}
-              </span>
-              <span className="text-[9px] text-slate-400 ml-0.5">▼</span>
-            </button>
-
-            {showBreakMenu && (
-              <div className="absolute right-0 mt-1 w-44 rounded border border-slate-200 bg-white py-1 shadow-lg z-20 text-xs">
-                {breakStatus ? (
-                  <button
-                    onClick={() => {
-                      setBreakStatus(null);
-                      setBreakTimer(0);
-                      setShowBreakMenu(false);
-                    }}
-                    className="w-full text-left px-3 py-1.5 text-rose-600 font-semibold hover:bg-rose-50"
-                  >
-                    ⏹ End Break
-                  </button>
-                ) : (
-                  <>
-                    <button
-                      onClick={() => {
-                        setBreakStatus('Tea Break');
-                        setBreakTimer(0);
-                        setShowBreakMenu(false);
-                      }}
-                      className="w-full text-left px-3 py-1.5 text-slate-700 hover:bg-slate-100"
-                    >
-                      ☕ Tea Break (15m)
-                    </button>
-                    <button
-                      onClick={() => {
-                        setBreakStatus('Lunch Break');
-                        setBreakTimer(0);
-                        setShowBreakMenu(false);
-                      }}
-                      className="w-full text-left px-3 py-1.5 text-slate-700 hover:bg-slate-100"
-                    >
-                      🍱 Lunch Break (45m)
-                    </button>
-                    <button
-                      onClick={() => {
-                        setBreakStatus('Break');
-                        setBreakTimer(0);
-                        setShowBreakMenu(false);
-                      }}
-                      className="w-full text-left px-3 py-1.5 text-slate-700 hover:bg-slate-100"
-                    >
-                      ⏸ Personal Break
-                    </button>
-                  </>
-                )}
-              </div>
-            )}
-          </div>
+          {/* Breaks aren't saved yet, and laptop monitoring runs until check-out: so people check out for a break */}
+          {isCheckedIn ? (
+            <p className="max-w-[12rem] text-[11px] leading-tight text-amber-800">
+              Going on a break? Check out before closing your laptop, and check in when you return.
+            </p>
+          ) : todayData?.check_in && !isOnLeave ? (
+            <p className="max-w-[12rem] text-[11px] leading-tight text-amber-800">
+              Back from a break? Check in again, or this time is not counted.
+            </p>
+          ) : null}
 
           {/* Prominent Punch Button with Live Clock matching reference */}
           {isOnLeave ? (
