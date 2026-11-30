@@ -40,7 +40,7 @@ from app.services import audit_service
 
 # Emptied, in this order (rows that point at others first). Tables a database doesn't have yet are skipped.
 EMPTIED = (
-    "notifications", "lead_notes", "leads", "tasks", "attendance_events", "attendance_punches", "attendance",
+    "notifications", "lead_notes", "leads", "tasks", "attendance_events", "attendance_punches", "breaks", "attendance",
     "regularizations", "leave_requests", "availability_log", "buyer_records", "batches", "record_lists",
     "board_members", "board_people", "board_steps", "order_boards", "chat_messages", "chat_members",
     "chat_channels", "complaints", "koko_chats", "monitoring_alerts_seen",
