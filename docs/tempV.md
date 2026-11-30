@@ -21,3 +21,11 @@ One subheading per task. Moved into the shared docs after the PR merges (see `do
          Docker nginx still has the old file. Recreate that container after the deploy and check again.
 
 5. Still to check: real visitor IPs in the Docker nginx log.
+
+## 30 Nov: Cloudflare and the visitor's IP (branch docs/cloudflare-real-ip)
+
+1. Review of #153: `deploy/README.md` 1.iv only mentioned the Docker nginx. New 1.v: the host nginx needs
+   `set_real_ip_from` (Cloudflare's ranges) and `real_ip_header CF-Connecting-IP`.
+
+2. 1.iv said to remove the `CF-Connecting-IP ""` line in `nginx/default.conf`. Not needed: the IP arrives in
+   `X-Forwarded-For`. Docs only, nothing changed or tested on the server.
