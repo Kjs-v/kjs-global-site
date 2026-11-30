@@ -847,13 +847,16 @@ test('items: an emptied list stays empty, and the same number twice is named', (
 });
 
 // ---------- monitoring: the one live connection per tab ----------
-const { createMonitorStream, stateLabel, minutes, FALLBACK_REFRESH_SECONDS } = await load('monitoring', '',
-  'const useEffect = () => {}, useRef = () => ({});');
+const { createMonitorStream, createMonitorCount, stateLabel, minutes, FALLBACK_REFRESH_SECONDS } = await load('monitoring', '',
+  'const useEffect = () => {}, useRef = () => ({}), useSyncExternalStore = () => null, api = () => {};');
 
 function fakeSources() {
-  const opened = [];
+  const opened = [], timers = [];
   return {
-    opened,
+    opened, timers,
+    setTimeout(fn, ms) { const t = { fn, ms }; timers.push(t); return t; },
+    clearTimeout(t) { const i = timers.indexOf(t); if (i >= 0) timers.splice(i, 1); },
+    run() { timers.splice(0).forEach((t) => t.fn()); },
     open(url) {
       const s = { url, handlers: {}, closed: false, close() { this.closed = true; }, addEventListener(t, fn) { this.handlers[t] = fn; } };
       opened.push(s);
@@ -913,6 +916,83 @@ test('monitoring stream: opened in a hidden tab, it connects only once in view',
   assert.equal(env.opened.length, 0);
   s.setVisible(true);
   assert.equal(env.opened.length, 1);
+});
+
+test('monitoring stream: refused (a deploy), it tries again, waiting longer each time, and then reloads everything', () => {
+  const env = fakeSources();
+  const s = createMonitorStream(env);
+  const heard = [];
+  const off = s.subscribe((c) => heard.push(c));
+  env.opened[0].handlers.hello({ data: '{}' });
+  const refuse = (i) => { env.opened[i].readyState = 2; env.opened[i].handlers.error({}); };
+  env.opened[0].readyState = 0;
+  env.opened[0].handlers.error({}); // a dropped connection: the browser retries that by itself
+  assert.equal(env.timers.length, 0);
+  refuse(0);
+  assert.deepEqual(env.timers.map((t) => t.ms), [2000]);
+  env.run();
+  refuse(1);
+  assert.deepEqual(env.timers.map((t) => t.ms), [4000]);
+  env.run();
+  assert.equal(env.opened.length, 3);
+  assert.deepEqual(heard, []);
+  env.opened[2].handlers.hello({ data: '{}' }); // back: what changed meanwhile was missed
+  assert.deepEqual(heard, ['live', 'unlock', 'alerts', 'bell']);
+  refuse(2);
+  assert.deepEqual(env.timers.map((t) => t.ms), [2000]); // it worked in between: short wait again
+  off();
+  assert.equal(env.timers.length, 0); // nobody listens: no more tries
+  env.opened[2].handlers.error({});
+  assert.equal(env.timers.length, 0);
+});
+
+test('monitoring stream: refused at the first try (a deploy), everything reloads once it connects', () => {
+  const env = fakeSources();
+  const s = createMonitorStream(env);
+  const heard = [];
+  s.subscribe((c) => heard.push(c));
+  env.opened[0].readyState = 2;
+  env.opened[0].handlers.error({});
+  env.run();
+  env.opened[1].handlers.hello({ data: '{}' });
+  assert.deepEqual(heard, ['live', 'unlock', 'alerts', 'bell']);
+});
+
+test('monitoring stream: while waiting to try again, nothing else opens a connection', () => {
+  const env = fakeSources();
+  const s = createMonitorStream(env);
+  s.subscribe(() => {});
+  env.opened[0].readyState = 2;
+  env.opened[0].handlers.error({});
+  s.subscribe(() => {});
+  assert.equal(env.opened.length, 1);
+  s.setVisible(false);
+  assert.equal(env.timers.length, 0); // a hidden tab doesn't try
+  s.setVisible(true);
+  assert.equal(env.opened.length, 2);
+});
+
+test('monitoring badge: adds up, keeps the newest answer, hides when monitoring is down', async () => {
+  const answers = [];
+  const c = createMonitorCount(() => new Promise((ok, fail) => answers.push({ ok, fail })));
+  let told = 0;
+  c.subscribe(() => { told++; });
+  const a = c.load(), b = c.load();
+  answers[1].ok({ waiting: 2, alerts: null });
+  await b;
+  answers[0].ok({ waiting: 9, alerts: 9 }); // an older, slower answer
+  await a;
+  assert.equal(c.get(), 2);
+  assert.equal(told, 1);
+  const d = c.load();
+  answers[2].fail(new Error('down'));
+  await d;
+  assert.equal(c.get(), null);
+  const e = c.load();
+  c.clear(); // logged out meanwhile
+  answers[3].ok({ waiting: 5, alerts: 1 });
+  await e;
+  assert.equal(c.get(), null);
 });
 
 test('monitoring labels', () => {

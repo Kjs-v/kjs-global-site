@@ -26,7 +26,7 @@ export default function MyActivityPage() {
   }, [day]);
   useEffect(() => { if (on) load(); }, [on, load]);
 
-  if (!on) return <EmptyState title="Laptop monitoring is not switched on yet" />;
+  if (!on) return <EmptyState title="Employee Monitoring is not switched on yet" />;
   return (
     <div className="space-y-6">
       <PageTitle title="My activity" sub="Your working time as your laptop recorded it. Only you and your manager see this.">

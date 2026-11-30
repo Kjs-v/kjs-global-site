@@ -1,4 +1,4 @@
-"""Laptop monitoring inside the CRM (INTEGRATION_PLAN.md Phase 3): live status, unlock approvals, alerts,
+"""Employee Monitoring inside the CRM: live status, unlock approvals, alerts,
 reports, and the bell, read from the monitoring server.
 
 Who sees what (the CRM decides; the monitoring server checks unlock decisions again):
@@ -17,22 +17,25 @@ The API key never reaches a browser: every call to the monitoring server is made
 """
 import asyncio
 import json
+import re
 import logging
 from collections.abc import AsyncIterator
 from datetime import date, datetime, timedelta, timezone
 
 import httpx
 from fastapi import Request
-from sqlalchemy import delete, select
+from sqlalchemy import delete, select, update
 from sqlalchemy.dialects.postgresql import insert as pg_insert
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.config import settings
 from app.core.config.ini import cfg
 from app.core.errors import AppError
+from app.core.modules import visible
 from app.core.permissions import effective_permissions
 from app.jobs.runner import job
 from app.models.monitoring_link import MonitoringAlertSeen, MonitoringLinkState
+from app.models.notification import Notification
 from app.models.user import User
 from app.services import audit_service, monitoring_link_service, notification_service
 
@@ -40,10 +43,12 @@ log = logging.getLogger(__name__)
 
 VIEW, APPROVE = "monitoring.view", "monitoring.approve"
 STREAM_MAX = timedelta(minutes=30)  # a live stream ends after this and the browser reconnects (re-checks the login)
-PAGE = "/admin/monitoring"
-# Alert types that ring a bell, and who hears them (the manager; the manager and the admins). The rest (agent.offline, crm.sync_failed) show on the page.
-TO_MANAGER = {"lock.requested"}
-TO_APPROVERS = {"lock.escalated", "agent.tampered"}
+PAGE, MY_PAGE = "/admin/monitoring", "/employee/monitoring"
+ANSWER_KIND = "monitoring.unlock_answer"
+ANSWERS = {"approved": ("Your laptop unlock was approved", "You can go on working."),
+           "rejected": ("Your laptop unlock was rejected", "Talk to your manager, or ask again from the lock screen.")}
+# Alert types that ring a bell (for the person's manager and the admins), with its title. The rest
+# (agent.offline, crm.sync_failed) show on the page only.
 TITLES = {
     "lock.requested": "{name}'s laptop is locked: unlock request waiting",
     "lock.escalated": "Unlock request for {name} is still waiting",
@@ -59,7 +64,7 @@ def perms(user: User) -> set[str]:
 async def call(method: str, path: str, *, params: dict | None = None, body: dict | None = None,
                actor: User | None = None) -> dict:
     if not settings.MONITORING_BASE_URL or not settings.MONITORING_API_KEY:
-        raise AppError(503, "monitoring_not_set_up", "Laptop monitoring is not connected on this server yet.")
+        raise AppError(503, "monitoring_not_set_up", "Employee Monitoring is not connected on this server yet.")
     headers = {"X-Actor": str(actor.id)} if actor else {}
     try:
         r = await monitoring_link_service.http().request(
@@ -125,6 +130,22 @@ async def unlock_requests(db: AsyncSession, user: User, status: str = "pending")
     return {"requests": _mine(data.get("requests", []), allowed)}
 
 
+async def summary(db: AsyncSession, user: User) -> dict:
+    """For the menu badge: unlock requests waiting and other open alerts this person may see (null = not theirs).
+    A request's own alerts are not counted again."""
+    mine = perms(user)
+    allowed = await team(db, user)
+    await _let_go(db)
+    waiting = alerts_ = None
+    if APPROVE in mine:
+        waiting = len((await unlock_requests(db, user))["requests"])  # the same list as the page
+        await _let_go(db)
+    if VIEW in mine:
+        rows = (await call("GET", "/api/crm/alerts", params={"open_only": "true"})).get("alerts", [])
+        alerts_ = len([a for a in _mine(rows, allowed) if a.get("type") not in ("lock.requested", "lock.escalated")])
+    return {"waiting": waiting, "alerts": alerts_}
+
+
 async def decide(db: AsyncSession, user: User, request_id: int, decision: str, comment: str | None) -> dict:
     """Approve or reject an unlock. Checked here (my team) AND on the monitoring server (manager, backup
     approver, or a linked monitoring admin). The approver is always the logged-in person, never the request body."""
@@ -168,33 +189,68 @@ async def daily(db: AsyncSession, user: User, employee_id: str, day: date) -> di
 # ---------- Pushes from the monitoring server ----------
 async def _recipients(db: AsyncSession, alert: dict) -> set[int]:
     """Only people who may see this person: their manager (if an approver) and the admins."""
-    kind = alert.get("type")
-    if kind not in TO_MANAGER | TO_APPROVERS:
+    if alert.get("type") not in TITLES:
         return set()
     approvers = set(await notification_service.users_with(db, APPROVE))
     admins = set((await db.scalars(select(User.id).where(User.role == "admin"))).all()) & approvers
     emp = alert.get("employee_id")
-    manager = await db.scalar(select(User.reporting_to).where(User.id == int(emp))) if str(emp).isdigit() else None
-    if manager not in approvers:
-        return admins  # no manager who can act
-    return {manager} if kind in TO_MANAGER else admins | {manager}
+    known = re.fullmatch(r"[0-9]{1,9}", str(emp))  # ASCII digits that fit users.id
+    manager = await db.scalar(select(User.reporting_to).where(User.id == int(emp))) if known else None
+    return admins | ({manager} & approvers)
+
+
+def _link(alert: dict) -> str:
+    """The bell opens the page at this person. The request (or the alert) is in it too, so settling one never
+    clears the bell of another one."""
+    link = f"{PAGE}?employee={alert.get('employee_id')}"
+    request = (alert.get("data") or {}).get("unlock_request_id")
+    return f"{link}&request={request}" if isinstance(request, int) else f"{link}&alert={alert.get('id')}"
+
+
+async def _clear(db: AsyncSession, alert: dict) -> int:
+    """Settled (decided, checked out, working again): its bell is read for everyone who got it, and an email
+    not sent yet is not sent."""
+    this = (Notification.kind == f"monitoring.{alert.get('type')}", Notification.link == _link(alert))
+    await db.execute(update(Notification).where(*this, Notification.email_status == "pending").values(email_status="skipped"))
+    return (await db.execute(update(Notification).where(*this, Notification.read_at.is_(None))
+                             .values(read_at=datetime.now(timezone.utc)))).rowcount
+
+
+async def _tell_employee(db: AsyncSession, request: dict) -> bool:
+    """The person whose laptop was locked hears the answer (once; also if the push is sent twice)."""
+    decision, emp, rid = request.get("decision"), str(request.get("employee_id")), request.get("id")
+    if decision not in ANSWERS or not re.fullmatch(r"[0-9]{1,9}", emp) or not isinstance(rid, int):
+        return False
+    user = await db.get(User, int(emp))
+    link = f"{MY_PAGE}?request={rid}"
+    if user is None or user.status != "active" or not visible(user, "monitoring"):
+        return False
+    if await db.scalar(select(Notification.id).where(Notification.user_id == user.id, Notification.kind == ANSWER_KIND,
+                                                     Notification.link == link)):
+        return False
+    title, body = ANSWERS[decision]
+    notification_service.notify(db, [user.id], ANSWER_KIND, title, body, link)
+    return True
 
 
 async def _ring(db: AsyncSession, alerts_in: list[dict]) -> int:
     """Bells for alerts we have not rung yet (a push and the catch-up job may both bring one)."""
-    rung = 0
+    rung = 0  # bells rung or cleared: either way the bells on screen must look again
     for a in alerts_in:
         if not isinstance(a.get("id"), int):
             continue
         new = await db.scalar(pg_insert(MonitoringAlertSeen).values(alert_id=a["id"])
                               .on_conflict_do_nothing(index_elements=["alert_id"]).returning(MonitoringAlertSeen.alert_id))
-        if new is None or a.get("resolved_at"):  # settled already (a late catch-up): seen, no bell
+        if a.get("resolved_at"):  # settled: no bell (a late catch-up), and an earlier one goes
+            rung += await _clear(db, a) > 0
+            continue
+        if new is None:
             continue
         who = await _recipients(db, a)
         if who and a.get("type") in TITLES:
             name = a.get("name") or "Someone"
             notification_service.notify(db, who, f"monitoring.{a['type']}", TITLES[a["type"]].format(name=name),
-                                        "Open Laptop monitoring to see it and decide.", PAGE)
+                                        "Open Employee Monitoring to see it and decide.", _link(a))
             rung += 1
     return rung
 
@@ -202,6 +258,9 @@ async def _ring(db: AsyncSession, alerts_in: list[dict]) -> int:
 async def handle_push(db: AsyncSession, body: dict) -> dict:
     alerts_in = [a for a in body.get("alerts") or [] if isinstance(a, dict)]
     rung = await _ring(db, alerts_in)
+    for request in body.get("unlock_requests") or []:
+        if isinstance(request, dict) and await _tell_employee(db, request):
+            rung += 1
     await db.commit()
     for what, key in (("alerts", "alerts"), ("live", "devices"), ("unlock", "unlock_requests")):
         if body.get(key):

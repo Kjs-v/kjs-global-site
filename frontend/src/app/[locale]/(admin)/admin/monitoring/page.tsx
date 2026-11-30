@@ -1,8 +1,9 @@
 'use client';
-// Laptop monitoring: unlock requests waiting on me, live status and open alerts of the people I may see
+// Employee Monitoring: unlock requests waiting on me, live status and open alerts of the people I may see
 // (admins: everyone; managers: the people who report to them). Each section reloads the moment the monitoring
 // server pushes a change (lib/monitoring.ts), and every refresh_seconds anyway.
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useSearchParams } from 'next/navigation';
+import { Suspense, useCallback, useEffect, useRef, useState } from 'react';
 import { EmptyState, fmtIST, PageTitle, Pill } from '@/components/portal/ui';
 import { useMe } from '@/components/portal/PortalShell';
 import { useToast } from '@/components/portal/Toast';
@@ -34,8 +35,14 @@ function useLive<T>(path: string, kinds: Change[], enabled: boolean) {
   return { data, err, load };
 }
 
+// useSearchParams needs a Suspense boundary
 export default function MonitoringPage() {
+  return <Suspense fallback={<Loading />}><Monitoring /></Suspense>;
+}
+
+function Monitoring() {
   const me = useMe();
+  const who = useSearchParams().get('employee'); // opened from a bell: show this person
   const on = canSee(me, 'monitoring');
   const mayView = on && me.permissions.includes('monitoring.view');
   const mayApprove = on && me.permissions.includes('monitoring.approve');
@@ -43,13 +50,13 @@ export default function MonitoringPage() {
   const live = useLive<{ employees: LivePerson[] }>('/monitoring/live', ['live'], mayView);
   const alerts = useLive<{ alerts: MonitorAlert[] }>('/monitoring/alerts?open_only=true', ['alerts'], mayView);
 
-  if (!on) return <EmptyState title="Laptop monitoring is not switched on yet" />;
+  if (!on) return <EmptyState title="Employee Monitoring is not switched on yet" />;
   const scope = me.role === 'admin' ? 'everyone' : 'the people who report to you';
   return (
     <div className="space-y-6">
-      <PageTitle title="Laptop monitoring" sub={`Live status, unlock requests and alerts for ${scope}. Updates the moment something changes.`} />
-      {mayApprove && <Unlocks state={unlocks} />}
-      {mayView && <Live state={live} />}
+      <PageTitle title="Employee Monitoring" sub={`Live status, unlock requests and alerts for ${scope}. Updates the moment something changes.`} />
+      {mayApprove && <Unlocks state={unlocks} who={who} />}
+      {mayView && <Live state={live} who={who} scroll={!unlocks.data?.requests.some((r) => r.employee_id === who)} />}
       {mayView && <Alerts state={alerts} />}
     </div>
   );
@@ -57,7 +64,19 @@ export default function MonitoringPage() {
 
 type Loaded<T> = { data: T | null; err: unknown; load: () => void };
 
-function Unlocks({ state }: { state: Loaded<{ requests: UnlockRequest[] }> }) {
+/** A ref for the row of the person the bell named: scrolls to it once, when it first appears. */
+function useShowOnce(who: string | null) {
+  const shown = useRef<string | null>(null);
+  return useCallback((el: HTMLElement | null) => {
+    if (!el || !who || shown.current === who) return;
+    shown.current = who;
+    el.scrollIntoView({ block: 'center' });
+  }, [who]);
+}
+const HERE = 'bg-amber-50 ring-2 ring-inset ring-gold';
+
+function Unlocks({ state, who }: { state: Loaded<{ requests: UnlockRequest[] }>; who: string | null }) {
+  const show = useShowOnce(who);
   const toast = useToast();
   const [busy, setBusy] = useState<number | null>(null);
   const [comment, setComment] = useState<Record<number, string>>({});
@@ -75,7 +94,7 @@ function Unlocks({ state }: { state: Loaded<{ requests: UnlockRequest[] }> }) {
         state.data.requests.length === 0 ? <EmptyState title="Nothing waiting" tone="done" /> : (
           <div className="card divide-y">
             {state.data.requests.map((r) => (
-              <div key={r.id} className="flex flex-wrap items-center gap-3 p-3 text-sm">
+              <div key={r.id} ref={r.employee_id === who ? show : undefined} className={`flex flex-wrap items-center gap-3 p-3 text-sm ${r.employee_id === who ? HERE : ''}`}>
                 <div className="min-w-48 flex-1">
                   <p className="font-semibold">{r.name} {r.escalated && <Pill value="overdue" label="escalated" />}</p>
                   <p className="text-slate-500">
@@ -95,7 +114,9 @@ function Unlocks({ state }: { state: Loaded<{ requests: UnlockRequest[] }> }) {
   );
 }
 
-function Live({ state }: { state: Loaded<{ employees: LivePerson[] }> }) {
+// scroll: to this person's row here, when no unlock request of theirs is shown above
+function Live({ state, who, scroll }: { state: Loaded<{ employees: LivePerson[] }>; who: string | null; scroll: boolean }) {
+  const show = useShowOnce(who);
   return (
     <section className="space-y-2">
       <h2 className="text-lg font-bold">Live status</h2>
@@ -108,7 +129,7 @@ function Live({ state }: { state: Loaded<{ employees: LivePerson[] }> }) {
                 {state.data.employees.map((p) => {
                   const d = p.devices[0];
                   return (
-                    <tr key={p.employee_id}>
+                    <tr key={p.employee_id} ref={p.employee_id === who && scroll ? show : undefined} className={p.employee_id === who ? HERE : ''}>
                       <td className="p-3 font-medium">{p.name}</td>
                       <td className="p-3">{p.department ?? '-'}</td>
                       <td className="p-3"><Pill value={STATE_PILL[p.status] ?? 'off'} label={stateLabel(p.status)} /></td>

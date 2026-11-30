@@ -7,6 +7,7 @@ import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { type Me } from '@/lib/api';
 import { areaOfPath, canSee } from '@/lib/modules';
 import { moveGroup, sortByOrder } from '@/lib/nav-order';
+import { useMonitorCount } from '@/lib/monitoring';
 import { useUpdates } from '@/lib/updates';
 import { Icon, type IconName } from './icons';
 
@@ -14,8 +15,9 @@ import { Icon, type IconName } from './icons';
 // member, a list = any one of them). A link of a portal area switched off for this person
 // (config/modules.ini, lib/modules.ts: found from the link itself) is hidden too.
 // `badge` = the link shows a count from the portal's 30-second check (lib/updates.ts): things waiting for
-// approval, unread chat messages, or new (not yet contacted) leads: all, Koko's, internal.
-type Badge = 'approvals' | 'chat' | 'leads' | 'koko' | 'internal';
+// approval, unread chat messages, or new (not yet contacted) leads: all, Koko's, internal. `monitoring` = unlock
+// requests waiting and open alerts (lib/monitoring.ts).
+type Badge = 'approvals' | 'chat' | 'leads' | 'koko' | 'internal' | 'monitoring';
 type NavItem = { href: string; label: string; icon: IconName; perm: string | string[] | null; badge?: Badge };
 type NavGroup = { group: string; items: NavItem[] };
 const allowed = (perm: NavItem['perm'], mine: string[]) =>
@@ -56,7 +58,7 @@ const NAV: NavGroup[] = [
       { href: '/admin/approvals', label: 'All approvals', icon: 'check', perm: APPROVE_PERMS, badge: 'approvals' },
       { href: '/admin/users', label: 'Manage employees', icon: 'users', perm: 'staff.approve' },
       { href: '/admin/team-attendance', label: 'Attendance', icon: 'clock', perm: 'attendance.manage' },
-      { href: '/admin/monitoring', label: 'Laptop monitoring', icon: 'history', perm: ['monitoring.view', 'monitoring.approve'] },
+      { href: '/admin/monitoring', label: 'Employee Monitoring', icon: 'history', perm: ['monitoring.view', 'monitoring.approve'], badge: 'monitoring' },
       { href: '/admin/holidays', label: 'Holidays', icon: 'calendar', perm: 'calendar.edit' },
     ],
   },
@@ -131,8 +133,10 @@ const isActive = (pathname: string, href: string) => pathname.startsWith(href);
 
 export default function SidebarNav({ me, pathname, onNavigate }: { me: Me; pathname: string; onNavigate: () => void }) {
   const u = useUpdates(me.id);
+  const monitoring = useMonitorCount();
   // null in a section = not this person's (no permission, or the area is switched off): no badge
   const countOf = (n: NavItem): number => {
+    if (n.badge === 'monitoring') return monitoring ?? 0;
     if (!u || !n.badge) return 0;
     if (n.badge === 'approvals') return u.approvals ?? 0;
     if (n.badge === 'chat') return u.chat ?? 0;
@@ -322,7 +326,7 @@ export default function SidebarNav({ me, pathname, onNavigate }: { me: Me; pathn
                       {count > 0 && (
                         <span className="min-w-[20px] rounded-full bg-gold px-1.5 text-center text-[11px] font-bold leading-5 text-ink">
                           {count > 99 ? '99+' : count}
-                          <span className="sr-only">{n.badge === 'chat' ? ' unread' : n.badge === 'approvals' ? ' waiting' : ' new'}</span>
+                          <span className="sr-only">{n.badge === 'chat' ? ' unread' : n.badge === 'approvals' || n.badge === 'monitoring' ? ' waiting' : ' new'}</span>
                         </span>
                       )}
                     </Link>
