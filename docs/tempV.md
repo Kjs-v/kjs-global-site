@@ -165,3 +165,9 @@ One subheading per task. Moved into the shared docs after the PR merges (see `do
 1. `python -m app.rollback_breaks` (steps at the top of the file), before deploying code older than the breaks PRs.
 
 2. Rehearsed with the code on main: without it a session after a break is never closed, with it auto check-out closes it.
+
+## 30 Nov: breaks switched on (branch config/breaks-on)
+
+1. `breaks = on` in modules.ini. The breaks PRs (#157, #159, #160, #163) are all on main.
+
+2. Reminders and auto check-out need the jobs on (`KJS__APP__JOBS_ENABLED=true`).
