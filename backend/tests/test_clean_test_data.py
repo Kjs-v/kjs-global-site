@@ -1,10 +1,12 @@
-"""app/clean_test_data.py: every record and every employee goes, admins and the website stay."""
+"""app/clean_test_data.py: every record and every employee goes (once, ever), admins and the website stay."""
 from datetime import datetime, timezone
 
 import pytest
 from sqlalchemy import select, text
 
 from app import clean_test_data as clean
+from app.core import firebase
+from app.core.config import settings
 from app.core.database import AsyncSessionLocal
 from app.core.errors import AppError
 from app.models.file import StoredFile
@@ -25,6 +27,13 @@ async def _count(table: str) -> int:
 async def _user(email: str) -> User | None:
     async with AsyncSessionLocal() as db:
         return await db.scalar(select(User).where(User.email == email))
+
+
+async def _lead(**fields) -> None:
+    async with AsyncSessionLocal() as db:
+        db.add(Lead(source="enquiry_form", name="Buyer", consent=True, consent_at=datetime.now(timezone.utc),
+                    status="new", **fields))
+        await db.commit()
 
 
 async def _setup(client) -> None:
@@ -52,24 +61,43 @@ async def _setup(client) -> None:
 
 async def _apply(**over) -> dict:
     c = (await clean.run(**QUIET))["counts"]
-    args = {"db_name": c["db"], "employees": c["employees"], "leads": c["leads"]} | over
+    args = {"site": c["site"], "employees": c["employees"], "records": c["records"]} | over
     return await clean.run(apply=True, **args, **QUIET)
+
+
+async def _nothing_changed(fake_firebase) -> None:
+    assert await _count("leads") == 1 and await _count("attendance") == 1 and await _count("users") == 4
+    assert fake_firebase.deleted == []
+    assert (await _user("quiet@kjsindia.com")).status == "active"
 
 
 async def test_check_only_changes_nothing(client, fake_firebase):
     await _setup(client)
     r = await clean.run(**QUIET)
-    assert (r["counts"]["employees"], r["counts"]["leads"], r["done"]) == (3, 1, False)
+    assert r["counts"]["employees"] == 3 and r["counts"]["tables"]["leads"] == 1 and not r["done"]
     assert r["counts"]["files"] == 2  # the lead's and the employee's; never the admin's or the product's
-    assert await _count("leads") == 1 and await _count("users") == 4 and fake_firebase.deleted == []
+    await _nothing_changed(fake_firebase)
 
 
-@pytest.mark.parametrize("over", [{"db_name": "other"}, {"db_name": ""}, {"employees": 2}, {"employees": None}, {"leads": 0}])
-async def test_a_wrong_name_or_count_stops_it(client, fake_firebase, over):
+@pytest.mark.parametrize("over", [{"site": "https://other.example"}, {"site": ""}, {"employees": 2}, {"employees": None},
+                                  {"records": 0}, {"records": None}])
+async def test_a_wrong_site_or_count_stops_it(client, fake_firebase, over):
     await _setup(client)
-    r = await _apply(**over)
+    assert (await _apply(**over))["failed"] == ["mismatch"]
+    await _nothing_changed(fake_firebase)
+
+
+async def test_someone_real_after_the_check_stops_it(client, fake_firebase):
+    """Any table counts, not only leads: here a notification arrives between the check and the run."""
+    await _setup(client)
+    c = (await clean.run(**QUIET))["counts"]
+    async with AsyncSessionLocal() as db:
+        admin = await db.scalar(select(User).where(User.role == "admin"))
+        db.add(Notification(user_id=admin.id, kind="x", title="new"))
+        await db.commit()
+    r = await clean.run(apply=True, site=c["site"], employees=c["employees"], records=c["records"], **QUIET)
     assert r["failed"] == ["mismatch"]
-    assert await _count("leads") == 1 and await _count("users") == 4 and fake_firebase.deleted == []
+    await _nothing_changed(fake_firebase)
 
 
 async def test_without_an_active_admin_nothing_happens(client, fake_firebase):
@@ -78,13 +106,26 @@ async def test_without_an_active_admin_nothing_happens(client, fake_firebase):
     assert await _count("users") == 1 and fake_firebase.deleted == []
 
 
+@pytest.mark.parametrize("broken", ["off", "down"])
+async def test_without_firebase_nothing_happens(client, fake_firebase, monkeypatch, broken):
+    await _setup(client)
+
+    async def down(email):
+        raise AppError(503, "firebase_down", "Google is down")
+    if broken == "off":
+        monkeypatch.setattr(firebase, "enabled", lambda: False)
+    else:
+        monkeypatch.setattr(firebase, "uid_by_email", down)
+    assert (await _apply())["failed"] == ["firebase"]
+    await _nothing_changed(fake_firebase)
+
+
 async def test_apply_removes_records_and_employees_and_keeps_the_rest(client, fake_firebase):
     await _setup(client)
     audit_before, categories = await _count("audit_log"), await _count("categories")
     r = await _apply()
     assert r["done"] and r["failed"] == []
-    for t in (await clean.run(**QUIET))["counts"]["tables"]:
-        assert await _count(t) == 0, t
+    assert (await clean.run(**QUIET))["counts"]["records"] == 0
     assert await _count("categories") == categories and await _count("audit_log") > audit_before
     assert set(fake_firebase.deleted) == {uid_of(f"{n}@kjsindia.com") for n in ("logged", "quiet", "boss")}
     admin = await _user("admin@kjsindia.com")
@@ -93,8 +134,7 @@ async def test_apply_removes_records_and_employees_and_keeps_the_rest(client, fa
         left = (await db.scalars(select(User).where(User.role != "admin"))).all()
         files = {(f.owner_type, f.deleted_at is not None) for f in (await db.scalars(select(StoredFile))).all()}
     assert [u.name for u in left] == ["Removed user"] * 2  # logged in / checked in: the activity log names them
-    assert r["counts"]["in_log"] == 2
-    assert left[0].email.endswith("@invalid") and left[0].phone is None and left[0].firebase_uid is None
+    assert all(u.email.endswith("@invalid") and u.phone is None and u.firebase_uid is None for u in left)
     assert ("lead", True) in files and ("product", False) in files and ("user", False) in files and ("user", True) in files
 
 
@@ -107,16 +147,21 @@ async def test_the_admin_still_works_and_the_same_email_signs_up_again(client, f
     assert (await _user("logged@kjsindia.com")).status == "pending"
 
 
-async def test_running_it_again_is_safe(client, fake_firebase):
+async def test_records_go_once_ever_and_new_people_are_safe(client, fake_firebase):
+    """A second --apply after go-live must not delete real data."""
     await _setup(client)
     await _apply()
+    await _lead()
+    await make_user("real@kjsindia.com")
     r = await _apply()
-    assert r["done"] and await _count("users") == 3  # the admin and the rows the activity log needs
+    assert r["again"] and r["done"]
+    assert await _count("leads") == 1
+    real = await _user("real@kjsindia.com")
+    assert real.status == "active" and uid_of("real@kjsindia.com") not in fake_firebase.deleted
 
 
-async def test_a_firebase_failure_is_reported_and_a_second_run_finishes(client, fake_firebase, monkeypatch):
+async def test_a_failed_person_is_finished_by_a_second_run_without_touching_new_data(client, fake_firebase, monkeypatch):
     await _setup(client)
-    from app.core import firebase
 
     async def down(uid):
         raise AppError(503, "firebase_down", "Google is down")
@@ -124,8 +169,13 @@ async def test_a_firebase_failure_is_reported_and_a_second_run_finishes(client, 
         m.setattr(firebase, "delete_user", down)
         r = await _apply()
     assert len(r["failed"]) == 3 and not r["done"]
-    assert (await _user("quiet@kjsindia.com")).status == "active"  # left as they were
+    assert (await _user("quiet@kjsindia.com")).status == "disabled"  # can't add records meanwhile
+    assert await _count("user_sessions") == 0
+    await _lead()  # a real enquiry
+    await make_user("real@kjsindia.com")
     assert (await _apply())["done"]
+    assert await _user("quiet@kjsindia.com") is None
+    assert await _count("leads") == 1 and (await _user("real@kjsindia.com")).status == "active"
 
 
 async def test_records_are_all_or_nothing(client, fake_firebase, monkeypatch):
@@ -136,7 +186,28 @@ async def test_records_are_all_or_nothing(client, fake_firebase, monkeypatch):
     monkeypatch.setattr(clean.audit_service, "record", boom)
     with pytest.raises(RuntimeError):
         await _apply()
-    assert await _count("leads") == 1 and await _count("attendance") == 1 and fake_firebase.deleted == []
+    await _nothing_changed(fake_firebase)
+
+
+async def test_nobody_can_write_while_it_counts_and_deletes(client, fake_firebase, monkeypatch):
+    await _setup(client)
+    seen = []
+    real = clean.counts
+
+    async def counting(db):
+        async with AsyncSessionLocal() as other:  # another connection tries to add a row
+            await other.execute(text("SET LOCAL lock_timeout = '200ms'"))
+            try:
+                await other.execute(text("UPDATE leads SET name = name"))
+                seen.append("written")
+            except Exception:
+                seen.append("blocked")
+            await other.rollback()
+        return await real(db)
+    c = (await clean.run(**QUIET))["counts"]
+    monkeypatch.setattr(clean, "counts", counting)
+    await clean.run(apply=True, site=c["site"], employees=c["employees"], records=c["records"], **QUIET)
+    assert seen == ["written", "blocked"]  # the first look is free, the one that decides is locked
 
 
 async def test_every_table_that_names_a_person_is_decided():
@@ -147,3 +218,4 @@ async def test_every_table_that_names_a_person_is_decided():
         refs = set((await db.scalars(text("SELECT DISTINCT conrelid::regclass::text FROM pg_constraint "
                                           "WHERE contype = 'f' AND confrelid = 'users'::regclass"))).all())
     assert refs - kept - set(clean.EMPTIED) == set()
+    assert settings.PUBLIC_BASE_URL
