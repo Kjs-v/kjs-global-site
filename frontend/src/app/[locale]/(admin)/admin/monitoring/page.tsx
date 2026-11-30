@@ -56,7 +56,7 @@ function Monitoring() {
     <div className="space-y-6">
       <PageTitle title="Employee Monitoring" sub={`Live status, unlock requests and alerts for ${scope}. Updates the moment something changes.`} />
       {mayApprove && <Unlocks state={unlocks} who={who} />}
-      {mayView && <Live state={live} who={who} />}
+      {mayView && <Live state={live} who={who} scroll={!unlocks.data?.requests.some((r) => r.employee_id === who)} />}
       {mayView && <Alerts state={alerts} />}
     </div>
   );
@@ -114,7 +114,9 @@ function Unlocks({ state, who }: { state: Loaded<{ requests: UnlockRequest[] }>;
   );
 }
 
-function Live({ state, who }: { state: Loaded<{ employees: LivePerson[] }>; who: string | null }) {
+// scroll: to this person's row here, when no unlock request of theirs is shown above
+function Live({ state, who, scroll }: { state: Loaded<{ employees: LivePerson[] }>; who: string | null; scroll: boolean }) {
+  const show = useShowOnce(who);
   return (
     <section className="space-y-2">
       <h2 className="text-lg font-bold">Live status</h2>
@@ -127,7 +129,7 @@ function Live({ state, who }: { state: Loaded<{ employees: LivePerson[] }>; who:
                 {state.data.employees.map((p) => {
                   const d = p.devices[0];
                   return (
-                    <tr key={p.employee_id} className={p.employee_id === who ? HERE : ''}>
+                    <tr key={p.employee_id} ref={p.employee_id === who && scroll ? show : undefined} className={p.employee_id === who ? HERE : ''}>
                       <td className="p-3 font-medium">{p.name}</td>
                       <td className="p-3">{p.department ?? '-'}</td>
                       <td className="p-3"><Pill value={STATE_PILL[p.status] ?? 'off'} label={stateLabel(p.status)} /></td>

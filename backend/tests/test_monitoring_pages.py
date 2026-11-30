@@ -229,7 +229,7 @@ async def test_a_lock_request_rings_the_managers_bell_once(client, mon):
         assert r.status_code == 200, r.text
     bells = await _bells(boss.id)
     assert len(bells) == 1 and bells[0].kind == "monitoring.lock.requested"
-    assert bells[0].link == f"/admin/monitoring?employee={mine.id}" and "Employee Monitoring" in bells[0].body
+    assert bells[0].link == f"/admin/monitoring?employee={mine.id}&alert=1" and "Employee Monitoring" in bells[0].body
     assert mine.name in bells[0].title
 
 
@@ -511,3 +511,40 @@ def test_the_host_nginx_is_told_not_to_hold_the_stream_back():
     conf = (Path(__file__).resolve().parents[2] / "deploy/nginx/default.conf").read_text(encoding="utf-8")
     block = conf.split("location = /api/v1/monitoring/stream {")[1].split("}")[0]
     assert "proxy_pass_header X-Accel-Buffering;" in block
+
+
+# ---------- Review of #161 ----------
+async def test_an_older_cleared_tamper_alert_never_clears_a_newer_ones_bell(client, mon):
+    boss, mine, _ = await _team()
+    await _push(client, alerts=[_alert(51, "agent.tampered", mine)])
+    mon.alerts = [_alert(51, "agent.tampered", mine), {**_alert(50, "agent.tampered", mine), "resolved_at": "2026-11-30T10:00:00+00:00"}]
+    async with AsyncSessionLocal() as db:
+        await svc.alerts_catchup(db)
+    assert [b.read_at is None for b in await _bells(boss.id)] == [True]
+    await _push(client, alerts=[{**_alert(51, "agent.tampered", mine), "resolved_at": "2026-11-30T10:05:00+00:00"}])
+    assert [b.read_at is None for b in await _bells(boss.id)] == [False]
+
+
+async def test_a_settled_request_is_not_emailed_any_more(client, mon):
+    boss, mine, _ = await _team()
+    await _push(client, alerts=[_lock_alert(60, "lock.requested", mine, 20)])
+    await _push(client, alerts=[_lock_alert(60, "lock.requested", mine, 20, True)])
+    assert [b.email_status for b in await _bells(boss.id)] == ["skipped"]
+
+
+async def test_the_badge_and_the_page_count_the_same_requests(client, mon):
+    boss, mine, _ = await _team()
+    mon.requests = [{"id": 1, **_row(mine)}]
+    await login(client, "boss@kjsindia.com")
+    await client.get("/api/v1/monitoring/unlock-requests")
+    page = dict(mon.calls[-1].url.params)
+    await client.get("/api/v1/monitoring/summary")
+    badge = [dict(c.url.params) for c in mon.calls if c.url.path.endswith("/unlock-requests")][-1]
+    assert badge == page
+
+
+@pytest.mark.parametrize("emp", ["99999999999", "\u00b2", "abc", None])
+async def test_an_odd_employee_id_in_an_alert_never_fails_the_push(client, mon, emp):
+    await make_user("admin@kjsindia.com", role="admin")
+    r = await _push(client, alerts=[{**_alert(70, "lock.requested", None), "employee_id": emp}])
+    assert r["rung"] == 1  # the admins still hear it

@@ -2523,3 +2523,11 @@ R130. Clean-up script (#155), left for later (30 Nov)  🟢
    i.    A new order board that reuses a deleted test board's code shows its old History (the activity log stays).
          Fix before order boards are switched on.
    ii.   Old names and emails stay in the activity log; empty "Removed user" rows show in Admin > Users (R127.iv).
+
+R131. Employee Monitoring step 1, left for later (30 Nov)  🟢
+
+   i.    The employee gets no bell for their unlock answer if that one push is lost (the laptop still tells them).
+   ii.   A lock event loads the menu badge twice in each open tab: debounce `monitorCount.load()`.
+   iii.  The live-update retry waits (2 s to 60 s) are constants in `lib/monitoring.ts`, not in an ini.
+   iv.   Monitoring server: revoking a locked laptop leaves its request and alerts open; `status=released` can't be
+         listed on its own (API and dashboard tab).

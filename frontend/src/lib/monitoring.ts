@@ -57,6 +57,7 @@ export function createMonitorStream(env: Env, url = '/api/v1/monitoring/stream')
     mine.addEventListener('error', () => { // ...but not after a refusal: then we do, waiting longer each time
       if (source !== mine || mine.readyState !== CLOSED) return;
       source = null;
+      greeted = true; // what changes until we are back is missed: reload then
       retry = env.setTimeout(() => { retry = null; if (visible && listeners.size > 0 && !source) start(); }, wait);
       wait = Math.min(wait * 2, RETRY_MS.most);
     });

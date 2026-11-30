@@ -138,8 +138,8 @@ async def summary(db: AsyncSession, user: User) -> dict:
     await _let_go(db)
     waiting = alerts_ = None
     if APPROVE in mine:
-        rows = (await call("GET", "/api/crm/unlock-requests", params={"status": "pending"})).get("requests", [])
-        waiting = len(_mine(rows, allowed))
+        waiting = len((await unlock_requests(db, user))["requests"])  # the same list as the page
+        await _let_go(db)
     if VIEW in mine:
         rows = (await call("GET", "/api/crm/alerts", params={"open_only": "true"})).get("alerts", [])
         alerts_ = len([a for a in _mine(rows, allowed) if a.get("type") not in ("lock.requested", "lock.escalated")])
@@ -194,23 +194,26 @@ async def _recipients(db: AsyncSession, alert: dict) -> set[int]:
     approvers = set(await notification_service.users_with(db, APPROVE))
     admins = set((await db.scalars(select(User.id).where(User.role == "admin"))).all()) & approvers
     emp = alert.get("employee_id")
-    manager = await db.scalar(select(User.reporting_to).where(User.id == int(emp))) if str(emp).isdigit() else None
+    known = re.fullmatch(r"[0-9]{1,9}", str(emp))  # ASCII digits that fit users.id
+    manager = await db.scalar(select(User.reporting_to).where(User.id == int(emp))) if known else None
     return admins | ({manager} & approvers)
 
 
 def _link(alert: dict) -> str:
-    """The bell opens the page at this person. The request is in it too, so settling one request never clears
-    the bell of another one."""
+    """The bell opens the page at this person. The request (or the alert) is in it too, so settling one never
+    clears the bell of another one."""
     link = f"{PAGE}?employee={alert.get('employee_id')}"
     request = (alert.get("data") or {}).get("unlock_request_id")
-    return f"{link}&request={request}" if isinstance(request, int) else link
+    return f"{link}&request={request}" if isinstance(request, int) else f"{link}&alert={alert.get('id')}"
 
 
 async def _clear(db: AsyncSession, alert: dict) -> int:
-    """Settled (decided, checked out, working again): its bell is read for everyone who got it."""
-    return (await db.execute(update(Notification).where(
-        Notification.kind == f"monitoring.{alert.get('type')}", Notification.link == _link(alert),
-        Notification.read_at.is_(None)).values(read_at=datetime.now(timezone.utc)))).rowcount
+    """Settled (decided, checked out, working again): its bell is read for everyone who got it, and an email
+    not sent yet is not sent."""
+    this = (Notification.kind == f"monitoring.{alert.get('type')}", Notification.link == _link(alert))
+    await db.execute(update(Notification).where(*this, Notification.email_status == "pending").values(email_status="skipped"))
+    return (await db.execute(update(Notification).where(*this, Notification.read_at.is_(None))
+                             .values(read_at=datetime.now(timezone.utc)))).rowcount
 
 
 async def _tell_employee(db: AsyncSession, request: dict) -> bool:

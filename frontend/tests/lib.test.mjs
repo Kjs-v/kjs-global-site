@@ -926,6 +926,18 @@ test('monitoring stream: refused (a deploy), it tries again, waiting longer each
   assert.equal(env.timers.length, 0);
 });
 
+test('monitoring stream: refused at the first try (a deploy), everything reloads once it connects', () => {
+  const env = fakeSources();
+  const s = createMonitorStream(env);
+  const heard = [];
+  s.subscribe((c) => heard.push(c));
+  env.opened[0].readyState = 2;
+  env.opened[0].handlers.error({});
+  env.run();
+  env.opened[1].handlers.hello({ data: '{}' });
+  assert.deepEqual(heard, ['live', 'unlock', 'alerts', 'bell']);
+});
+
 test('monitoring stream: while waiting to try again, nothing else opens a connection', () => {
   const env = fakeSources();
   const s = createMonitorStream(env);
