@@ -486,6 +486,11 @@ def monitoring_server(monkeypatch):
     yield start
 
 
+def test_tests_never_use_the_real_monitoring_server():
+    """A developer's .env has the real address and key: conftest blanks them."""
+    assert (settings.MONITORING_BASE_URL, settings.MONITORING_API_KEY) == ("", "") and not svc.push_configured()
+
+
 async def test_a_check_in_is_pushed_the_moment_it_is_saved(monitoring_server):
     rec = monitoring_server()
     u = await _user()
