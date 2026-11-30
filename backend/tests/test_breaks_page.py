@@ -243,3 +243,14 @@ async def test_review_nobody_is_told_to_open_a_page_they_cannot_see(monkeypatch)
 def test_review_reminder_times_that_could_never_fire_are_refused(value):
     with pytest.raises(ValueError):
         ini.BreaksIni(manager_minutes=value)
+
+
+async def test_review_a_long_export_counts_every_part(monkeypatch):
+    monkeypatch.setattr(br, "IDS_PER_QUERY", 1)
+    u, other = await _user(), await _user("o@kjsindia.com")
+    for who in (u, other):
+        await _on_break(who)
+        await _do(who, br.end, DAY, "13:45")
+    async with AsyncSessionLocal() as db:
+        rows = list((await db.scalars(select(Attendance))).all())
+        assert sorted((await br.minutes(db, rows, ist(DAY, "14:00"))).values()) == [45, 45]
