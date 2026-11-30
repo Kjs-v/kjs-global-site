@@ -17,7 +17,7 @@ from app.core.errors import AppError
 from app.models.attendance import Attendance, AttendancePunch, Regularization
 from app.models.shift import Shift
 from app.models.user import AvailabilityLog, User
-from app.services import audit_service, monitoring_link_service
+from app.services import audit_service, break_service, monitoring_link_service
 from app.services.calendar_service import CalendarService, holiday_set
 
 
@@ -121,6 +121,7 @@ async def check_in(db: AsyncSession, user: User, now: datetime | None = None) ->
     )
     db.add(punch)
     await db.flush()
+    await break_service.on_check_in(db, user, now)
     await monitoring_link_service.on_check_in(db, user.id, now)  # same transaction: no punch without its event
 
     audit_service.record(
@@ -173,6 +174,7 @@ async def check_out(db: AsyncSession, user: User, now: datetime | None = None, n
     )
     db.add(punch)
     await db.flush()
+    await break_service.on_check_out(db, user, row, now)
     await monitoring_link_service.on_check_out(db, user.id, now)
 
     audit_service.record(
@@ -227,6 +229,7 @@ async def today(db: AsyncSession, user: User, now: datetime | None = None) -> di
         start_at = last.punched_at if last else row.check_in_at
         total_sec += max(0, int((now - start_at).total_seconds()))
 
+    on_break = await break_service.open_break(db, user.id)
     c = cfg().app
     shift_str = f"{c.shift_start}–{c.shift_end}"
     shift_name = "General Shift"
@@ -248,6 +251,7 @@ async def today(db: AsyncSession, user: User, now: datetime | None = None) -> di
         "shift_code": shift_code,
         "is_available": user.is_available,
         "is_checked_in": is_in,
+        "on_break_since": on_break.started_at.isoformat() if on_break else None,
         "punches": punches_data,
     }
 

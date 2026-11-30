@@ -190,6 +190,10 @@ class AttendanceIni(BaseModel):
     max_export_days: int = Field(366, ge=7, le=1100)  # longest date range for the Excel export
 
 
+class BreaksIni(BaseModel):
+    click_wait_seconds: int = Field(5, ge=2, le=60)  # between starting and ending a break (a double tap)
+
+
 class MonitoringLinkIni(BaseModel):
     """The link to the laptop-monitoring server (services/monitoring_link_service.py)."""
     feed_overlap_seconds: int = Field(60, ge=10, le=600)  # each poll reads this far back (repeats are fine)
@@ -353,7 +357,8 @@ MODULE_LEVELS = {"off": 0, "admin": 1, "on": 2}  # on = everyone, admin = admins
 ModuleLevel = Literal["on", "admin", "off"]
 # area -> areas it needs, switched on at least as far (batches go only to staff who checked in)
 # monitoring: the laptop agent runs only while someone is checked in, so it needs attendance
-MODULE_NEEDS = {"batches": ("attendance",), "site_insights": ("analytics",), "monitoring": ("attendance",)}  # insights: a tab on Reports
+MODULE_NEEDS = {"batches": ("attendance",), "site_insights": ("analytics",), "monitoring": ("attendance",),  # insights: a tab on Reports
+                "breaks": ("attendance",)}
 
 
 class ModulesIni(BaseModel):
@@ -375,6 +380,7 @@ class ModulesIni(BaseModel):
     site_insights: ModuleLevel = "off"
     # Laptop monitoring: the attendance feed for its server (and, later, its pages). Off when the line is missing.
     monitoring: ModuleLevel = "off"
+    breaks: ModuleLevel = "off"  # starting a break (ending one always works). Off when the line is missing.
 
     @field_validator("*", mode="before")
     @classmethod
@@ -413,6 +419,7 @@ class Config(BaseModel):
     site_insights: SiteInsightsIni = SiteInsightsIni()
     site_ui: SiteUiIni = SiteUiIni()
     monitoring_link: MonitoringLinkIni = MonitoringLinkIni()
+    breaks: BreaksIni = BreaksIni()
 
     # The values the rules below read, per file (_validate puts these back to their last good values when a
     # rule fails because one of these files is bad; a rule is never waived)
