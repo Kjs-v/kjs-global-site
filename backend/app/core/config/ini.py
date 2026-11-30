@@ -196,6 +196,7 @@ class MonitoringLinkIni(BaseModel):
     feed_max_rows: int = Field(2000, ge=100, le=10000)  # events per poll; the rest come on the next poll
     auto_out_grace_minutes: int = Field(60, ge=15, le=480)  # forgotten check-out: monitoring stops at shift end + this
     overtime_auto_out_hours: int = Field(4, ge=1, le=12)  # a check-in after shift end: monitoring stops this much later
+    auto_out_notify_hours: int = Field(24, ge=1, le=168)  # an auto-out older than this is closed without a notice
     push_timeout_seconds: float = Field(3, ge=0.5, le=30)  # one push to the monitoring server (then the poll catches up)
     keep_events_days: int = Field(90, ge=31, le=730)  # the monitoring server reads at most 31 days back
 

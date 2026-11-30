@@ -66,3 +66,15 @@ One subheading per task. Moved into the shared docs after the PR merges (see `do
    through monitoring's real endpoints) passed; DB-free checks of the CRM side passed; compose files parse.
    NOT run here: the CRM DB tests (no Postgres on this PC) -> run tests/test_monitoring_link.py first.
 
+
+## Monitoring link: review of #147 fixed (30 Nov, same branch)
+
+1. Fixed: old open check-ins are closed however old (the feed still lists only those under 17 h as "at work
+   now"); off-shift early check-ins get `overtime_auto_out_hours`; the auto-out notice goes only to people who can
+   see monitoring and not for old days (`auto_out_notify_hours`); `deploy.sh` adds the monitoring file when the
+   `kjs_mon` network exists; extreme dates no longer give a 500.
+2. Found while fixing: a push that closed an old check-in sent only the new check-in, which monitoring would
+   ignore. A push now also carries events just written.
+3. "The feed can drop events": not so, a test delivers all 150 of a 150-row burst with a page of 100.
+4. Known limit: someone who checks in over 4 h before the shift and stays is not tracked after those 4 h.
+5. Tests: backend 900 pass (this time with Postgres).

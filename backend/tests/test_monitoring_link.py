@@ -1,4 +1,4 @@
-"""The attendance feed for the laptop-monitoring server (INTEGRATION_PLAN.md Phase 1).
+"""The attendance feed for the laptop-monitoring server (Phase 1).
 
 The rule that matters most: per person, events alternate punch_in -> punch_out with `at` going forward
 (the monitoring server ignores a punch_in while a session is open and never edits history).
@@ -562,3 +562,120 @@ async def test_no_push_while_the_module_is_off(monitoring_server, monkeypatch):
         await att.check_in(db, await db.merge(u))
     await svc.wait_for_pushes()
     assert rec.calls == []
+
+
+# ---------- Review of PR #147 ----------
+async def test_an_old_open_check_in_is_closed_and_the_feed_never_calls_it_at_work_now(client):
+    """Jobs were off for two days: the old check-in stayed open until the person's next check-in."""
+    u = await _user()
+    old = datetime.now(timezone.utc) - timedelta(days=2)
+    async with AsyncSessionLocal() as db:
+        db.add(AttendanceEvent(user_id=u.id, event="punch_in", at=old, source="backfill", created_at=old))
+        await db.commit()
+    body = (await client.get(f"{BASE}/api/attendance/changes", headers={"x-api-key": KEY},
+                             params={"since": datetime.now(timezone.utc).isoformat()})).json()
+    assert body["changes"] == []  # too old to be "at work now"
+    assert (await _auto_out(datetime.now(timezone.utc)))["closed"] == 1
+    ev = await _events(u.id)
+    assert [e.event for e in ev] == ["punch_in", "punch_out"] and ev[1].source == "auto" and _alternates(ev)
+    assert (await _auto_out(datetime.now(timezone.utc)))["closed"] == 0
+
+
+async def test_a_check_in_long_before_the_shift_gets_the_overtime_hours():
+    u = await _user(shift_id=await _night_shift())  # 21:00 - 06:00
+    await _punch(u, att.check_in, "2026-10-26", "10:00")
+    assert (await _auto_out(ist("2026-10-26", "13:59")))["closed"] == 0
+    assert (await _auto_out(ist("2026-10-26", "14:01")))["closed"] == 1
+    assert (await _events(u.id))[-1].at == ist("2026-10-26", "14:00")
+
+
+@pytest.mark.parametrize("check_in, closes", [
+    (("2026-10-26", "20:00"), ("2026-10-27", "07:00")),  # an hour early: the shift
+    (("2026-10-26", "17:00"), ("2026-10-27", "07:00")),  # its 4 hours reach the shift start: the shift
+    (("2026-10-26", "16:59"), ("2026-10-26", "20:59")),  # they don't: off-shift work
+    (("2026-10-27", "07:30"), ("2026-10-27", "11:30")),  # overtime after the night shift
+])
+def test_early_check_ins_around_a_night_shift(check_in, closes):
+    s = Shift(name="Night", code="N", start_time=time(21, 0), end_time=time(6, 0), is_night_shift=True)
+    assert svc.auto_out_at(ist(*check_in), s) == ist(*closes)
+
+
+def test_early_check_ins_with_the_default_hours():
+    assert svc.auto_out_at(ist("2026-10-26", "07:00"), None) == ist("2026-10-26", "19:30")  # early bird
+    assert svc.auto_out_at(ist("2026-10-26", "00:30"), None) == ist("2026-10-26", "04:30")  # late-night work
+
+
+@pytest.mark.parametrize("level, role, told", [
+    ("on", "employee", True), ("admin", "admin", True), ("admin", "employee", False)])
+async def test_auto_out_tells_only_people_who_can_see_monitoring(monkeypatch, level, role, told):
+    u = await _user(role=role)
+    await _punch(u, att.check_in, "2026-10-26", "09:00")
+    monkeypatch.setenv("KJS__MODULES__MONITORING", level)
+    ini.reload_now()
+    assert (await _auto_out(ist("2026-10-26", "19:31")))["closed"] == 1  # closed either way
+    async with AsyncSessionLocal() as db:
+        n = await db.scalar(select(Notification).where(Notification.user_id == u.id,
+                                                       Notification.kind == "monitoring.auto_out"))
+    assert (n is not None) == told
+
+
+@pytest.mark.parametrize("now, told", [(("2026-10-27", "19:29"), True), (("2026-10-27", "19:31"), False)])
+async def test_an_old_auto_out_is_closed_quietly(now, told):
+    """Switched on (or jobs back on) days later: no flood of notices about old days (24 h by default)."""
+    u = await _user()
+    await _punch(u, att.check_in, "2026-10-26", "09:00")  # auto-out is 19:30 on the 26th
+    assert (await _auto_out(ist(*now)))["closed"] == 1
+    async with AsyncSessionLocal() as db:
+        n = await db.scalar(select(Notification).where(Notification.kind == "monitoring.auto_out"))
+    assert (n is not None) == told
+
+
+@pytest.mark.parametrize("at", ["0001-01-01T00:00:00+00:00", "0001-01-01T00:00:00+05:30",
+                                "9999-12-31T23:59:59-05:30"])
+async def test_extreme_dates_never_give_a_500(client, at):
+    u = await _user()
+    h = {"x-api-key": KEY}
+    assert (await client.get(f"{BASE}/api/attendance/changes", headers=h, params={"since": at})).status_code == 200
+    for frm, to in ((at, at), ("2026-10-01T00:00:00+00:00", "9999-12-31T23:59:59-05:30")):
+        r = await client.get(f"{BASE}/api/attendance/events", headers=h,
+                             params={"employee_id": str(u.id), "from": frm, "to": to})
+        assert r.status_code == 200, r.text
+
+
+async def test_a_burst_bigger_than_a_page_is_delivered_in_full(client, monkeypatch):
+    """Review question: 150 rows in one minute with a page of 100. Polls every 30 s, on a pretend clock."""
+    monkeypatch.setenv("KJS__MONITORING_LINK__FEED_MAX_ROWS", "100")
+    ini.reload_now()
+    u = await _user()
+    t = datetime.now(timezone.utc) - timedelta(minutes=30)
+    async with AsyncSessionLocal() as db:
+        for i in range(150):
+            db.add(AttendanceEvent(user_id=u.id, event="punch_in" if i % 2 == 0 else "punch_out",
+                                   at=t + timedelta(milliseconds=100 * i), source="backfill",
+                                   created_at=t + timedelta(milliseconds=100 * i)))
+        await db.commit()
+        want = {str(e.id) for e in await _events(u.id)}
+        seen, since = set(), t - timedelta(minutes=5)
+        for k in range(1, 6):
+            body = await svc.changes(db, since, now=t + timedelta(seconds=30 * k))
+            seen |= {c["id"] for c in body["changes"]}
+            since = datetime.fromisoformat(body["server_time"])
+    assert seen == want
+
+
+async def test_a_push_never_sends_a_check_in_without_the_check_out_before_it(monitoring_server):
+    """A forgotten check-in from days ago: its close has an old time. Monitoring ignores a check-in while a
+    session is open, so leaving the close out would lose the new check-in."""
+    sent = monitoring_server()
+    u = await _user()
+    old = datetime.now(timezone.utc) - timedelta(days=3)
+    async with AsyncSessionLocal() as db:
+        db.add(AttendanceEvent(user_id=u.id, event="punch_in", at=old, source="backfill", created_at=old))
+        await db.commit()
+    await svc.wait_for_pushes()
+    sent.calls.clear()
+    async with AsyncSessionLocal() as db:
+        await att.check_in(db, await db.merge(u))
+    await svc.wait_for_pushes()
+    body = [b for p, b in sent.calls if p.endswith("/attendance/push")][-1]
+    assert [c["event"] for c in body["changes"]] == ["punch_out", "punch_in"]

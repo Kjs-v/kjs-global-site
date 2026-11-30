@@ -157,6 +157,9 @@ No port on the server is open to the internet. cloudflared connects out to Cloud
    docker compose -f docker-compose.prod.yml up -d --no-build    # recreates containers with the new values
    ```
 
+   With laptop monitoring set up (`docker network inspect kjs_mon` works), add its file, or the backend leaves
+   the monitoring network: `docker compose -f docker-compose.prod.yml -f docker-compose.monitoring.yml up -d --no-build`
+
    Always use `--no-build` with a plain `up`: it runs the version recorded in `TAG`, never untested code.
 
 
@@ -184,6 +187,7 @@ No port on the server is open to the internet. cloudflared connects out to Cloud
 
    ```bash
    sed -i 's/^TAG=.*/TAG=<previous-commit>/' .env
+   # with laptop monitoring: add  -f docker-compose.monitoring.yml  after docker-compose.prod.yml
    docker compose -f docker-compose.prod.yml up -d --no-build backend frontend
    docker compose -f docker-compose.prod.yml exec -T nginx nginx -s reload   # find the new containers now
    ```
