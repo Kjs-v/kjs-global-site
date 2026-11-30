@@ -11,6 +11,7 @@ import { api } from './api';
 
 export type Updates = {
   notifications: number;
+  notification_last?: number | null; // the newest unread one (pop-ups)
   approvals: number | null; // null = nothing for you to approve
   chat: number | null; // null = Chat switched off for you
   chat_last: number | null; // the newest message in my chats (muted too): the chat page catches up when it moves

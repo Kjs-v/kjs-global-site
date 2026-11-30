@@ -12,6 +12,7 @@ import { accountEpoch, forgetAccount, rememberAccount, rememberedAccount } from 
 import AccountMenu, { Avatar, LogoutDialog, LogoutIcon, RoleBadge } from './AccountMenu';
 import Bell from './Bell';
 import MonitorBell from './MonitorBell';
+import NoticePopups from './NoticePopups';
 import ReportProblem from './ReportProblem';
 import SidebarNav, { mayOpen } from './SidebarNav';
 import { ToastProvider } from './Toast';
@@ -282,6 +283,7 @@ export default function PortalShell({ children, requirePerm }: { children: React
             </div>
           )}
         </div>
+        <NoticePopups me={me} />
         {/* Outside the `inert` page and sidebar, so it works whichever one opened it */}
         <LogoutDialog open={confirmLogout} name={me.name} busy={loggingOut} onConfirm={logout} onClose={() => setConfirmLogout(false)} />
       </div>

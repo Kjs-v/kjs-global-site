@@ -4,9 +4,11 @@ from datetime import datetime, timezone
 from httpx import ASGITransport, AsyncClient
 from sqlalchemy import select
 
+from app.core.config import ini
 from app.core.database import AsyncSessionLocal
 from app.main import app
 from app.models.lead import Lead
+from app.models.notification import Notification
 from app.models.user import User
 from app.services import notification_service
 from tests.conftest import HDR, login, make_user
@@ -141,3 +143,31 @@ async def test_chat_last_moves_on_a_new_message_even_in_a_muted_chat(client):
         assert r.status_code in (200, 201), r.text
     after = (await client.get(URL, headers=HDR)).json()
     assert after["chat_last"] != before and after["chat"] == 0  # muted: no unread badge, but the page still catches up
+
+
+# ---------- Pop-ups ----------
+async def test_the_newest_unread_notification_is_in_the_check(client):
+    """One read while another arrives keeps the count the same: the pop-ups go by this number instead."""
+    await make_user("e@kjsindia.com")
+    await make_user("other@kjsindia.com")
+    await login(client, "e@kjsindia.com")
+    assert (await client.get(URL, headers=HDR)).json()["notification_last"] is None
+    async with AsyncSessionLocal() as db:
+        ids = dict((await db.execute(select(User.email, User.id))).all())
+        for who in ("e@kjsindia.com", "e@kjsindia.com", "other@kjsindia.com"):
+            db.add(Notification(user_id=ids[who], kind="x", title="t"))
+        await db.commit()
+        mine = (await db.scalars(select(Notification.id).where(Notification.user_id == ids["e@kjsindia.com"]).order_by(Notification.id))).all()
+    assert (await client.get(URL, headers=HDR)).json()["notification_last"] == mine[-1]  # never someone else's
+    await client.post("/api/v1/employee/notifications/read", headers=HDR, json={"ids": [mine[-1]]})
+    assert (await client.get(URL, headers=HDR)).json()["notification_last"] == mine[0]
+
+
+async def test_the_portal_gets_the_pop_up_settings(client, monkeypatch):
+    await make_user("e@kjsindia.com")
+    await login(client, "e@kjsindia.com")
+    limits = (await client.get("/api/v1/auth/me", headers=HDR)).json()["limits"]
+    assert (limits["popup_max"], limits["popup_seconds"]) == (3, 8)
+    monkeypatch.setenv("KJS__NOTIFICATIONS__POPUP_MAX", "0")  # off
+    ini.reload_now()
+    assert (await client.get("/api/v1/auth/me", headers=HDR)).json()["limits"]["popup_max"] == 0

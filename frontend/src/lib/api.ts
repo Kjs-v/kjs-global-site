@@ -51,6 +51,7 @@ export type Notice = { id: number; kind: string; title: string; body: string; li
 export type PortalLimits = {
   chat_body_max: number; chat_page_max: number; complaint_min_title_words: number; complaint_min_description_words: number;
   leads_page_employee: number; leads_page_admin: number; // leads per page (config/leads.ini)
+  popup_max?: number; popup_seconds?: number; // pop-ups for new notifications (config/notifications.ini)
 };
 
 /** The first `pages` pages of a lead list, joined (newest first, no lead twice). `full`: the last page came back

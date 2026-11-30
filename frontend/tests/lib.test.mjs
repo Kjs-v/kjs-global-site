@@ -1002,3 +1002,101 @@ test('monitoring labels', () => {
   assert.equal(minutes(125.4), '2 h 5 min');
   assert.equal(minutes(null), '0 min');
 });
+
+// ---------- pop-ups for new notifications ----------
+const { createPopups, isUrgent } = await load('notice-popups');
+const note = (id, kind = 'lead.assigned') => ({ id, kind, title: `n${id}`, body: '', link: '/x', read: false, created_at: '' });
+const ids = (p) => p.shown.map((n) => n.id);
+const memory = () => { const all = new Set(); return { has: (id) => all.has(id), add: (xs) => xs.forEach((x) => all.add(x)) }; };
+
+test('pop-ups: what was unread at login stays in the bell, what comes later pops up once', () => {
+  const p = createPopups(memory(), 3);
+  assert.deepEqual(ids(p.update([note(2), note(1)])), []);
+  assert.deepEqual(ids(p.update([note(3), note(2), note(1)])), [3]);
+  assert.deepEqual(ids(p.update([note(3), note(2), note(1)])), [3]); // not twice
+  assert.deepEqual(ids(p.close(3)), []);
+  assert.deepEqual(ids(p.update([note(3), note(2), note(1)])), []); // closed: not again
+});
+
+test('pop-ups: at most max, the rest are counted, and the count goes with the last one', () => {
+  const p = createPopups(memory(), 3);
+  p.update([]);
+  const v = p.update([5, 4, 3, 2, 1].map((i) => note(i)));
+  assert.deepEqual([ids(v), v.more], [[5, 4, 3], 2]);
+  p.close(5); p.close(4);
+  assert.equal(p.close(3).more, 0);
+});
+
+test('pop-ups: read or settled elsewhere, it goes away', () => {
+  const p = createPopups(memory(), 3);
+  p.update([]);
+  assert.deepEqual(ids(p.update([note(1, 'monitoring.lock.requested')])), [1]);
+  assert.deepEqual(ids(p.update([])), []);
+});
+
+test('pop-ups: an urgent one is never pushed out by ordinary ones', () => {
+  const p = createPopups(memory(), 2);
+  p.update([]);
+  const urgent = note(1, 'monitoring.lock.requested');
+  assert.ok(isUrgent(urgent) && !isUrgent(note(2)));
+  p.update([urgent]);
+  assert.deepEqual(ids(p.update([note(4), note(3), note(2), urgent])), [1, 4]);
+});
+
+test('pop-ups: two tabs show one notification once', () => {
+  const shared = memory();
+  const a = createPopups(shared, 3), b = createPopups(shared, 3);
+  a.update([]); b.update([]);
+  assert.deepEqual(ids(a.update([note(7)])), [7]);
+  assert.deepEqual(ids(b.update([note(7)])), []);
+  assert.deepEqual(ids(b.update([note(8), note(7)])), [8]);
+});
+
+test('pop-ups: one read while another comes (the same count) still pops up', () => {
+  const p = createPopups(memory(), 3);
+  p.update([note(1)]);
+  assert.deepEqual(ids(p.update([note(2)])), [2]);
+});
+
+// Review of #162
+const urgentNote = (id) => note(id, 'monitoring.lock.requested');
+
+test('pop-ups: more urgent ones than places: the rest wait for a place, longest waiting first', () => {
+  const p = createPopups(memory(), 3);
+  p.update([]);
+  const v = p.update([4, 3, 2, 1].map(urgentNote));
+  assert.deepEqual([ids(v), v.more], [[1, 2, 3], 1]);
+  const w = p.close(1);
+  assert.deepEqual([ids(w), w.more], [[2, 3, 4], 0]);
+});
+
+test('pop-ups: 30 newer ones never make an urgent one look read', () => {
+  const p = createPopups(memory(), 3);
+  p.update([]);
+  p.update([urgentNote(1)]);
+  const newest = Array.from({ length: 30 }, (_, i) => note(40 - i)); // a full list: 40..11
+  assert.equal(ids(p.update(newest))[0], 1);
+  assert.deepEqual(ids(p.update([note(40)])), [40]); // a short list without it: it was settled
+});
+
+test('pop-ups: the count drops when they are read elsewhere, and an old count never carries over', () => {
+  const p = createPopups(memory(), 2);
+  p.update([]);
+  assert.equal(p.update([4, 3, 2, 1].map((i) => note(i))).more, 2);
+  assert.equal(p.update([note(4), note(3), note(2)]).more, 1);
+  const v = p.update([note(5)]); // all read as a new one comes
+  assert.deepEqual([ids(v), v.more], [[5], 0]);
+});
+
+test('pop-ups: one saved late with a lower number still pops up', () => {
+  const p = createPopups(memory(), 3);
+  p.update([note(1)]);
+  p.update([note(201), note(1)]);
+  assert.deepEqual(ids(p.update([note(201), note(200), note(1)])), [201, 200]);
+});
+
+test('pop-ups: older ones hidden by a full first list never come up as new', () => {
+  const p = createPopups(memory(), 3);
+  p.update(Array.from({ length: 30 }, (_, i) => note(60 - i))); // 60..31; 30 and older exist but don't fit
+  assert.deepEqual(ids(p.update([note(60), note(30), note(29)])), []);
+});
