@@ -102,6 +102,18 @@ def test_the_strict_check_never_touches_the_mark(config_dir):
     assert "modules" in ini.REFUSED
 
 
+def test_settings_page_survives_a_mark_cleared_while_it_is_built(config_dir, monkeypatch):
+    class ClearedByAnotherThread(dict):
+        def __contains__(self, key):
+            found = super().__contains__(key)
+            if found:
+                self.clear()
+            return found
+    monkeypatch.setattr(ini, "REFUSED", ClearedByAnotherThread(modules="its last good values"))
+    notes = {r["note"] for r in ini.effective_with_sources() if r["key"].startswith("modules.")}
+    assert notes == {"config/modules.ini was refused; using its last good values"}
+
+
 def test_bad_value_is_refused(config_dir):
     write(config_dir / "modules.ini", "[modules]\naudit = maybe\n")
     assert ini.reload_now().modules.audit == "on"
