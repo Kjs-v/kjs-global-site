@@ -166,14 +166,14 @@ One subheading per task. Moved into the shared docs after the PR merges (see `do
 
 2. Rehearsed with the code on main: without it a session after a break is never closed, with it auto check-out closes it.
 
-## 30 Nov: breaks switched on (branch config/breaks-on)
-
-1. `breaks = on` in modules.ini. The breaks PRs (#157, #159, #160, #163) are all on main.
-
-2. Reminders and auto check-out need the jobs on (`KJS__APP__JOBS_ENABLED=true`).
-
 ## 30 Nov: a fixed config file is no longer marked as refused (branch fix/config-refused-flag)
 
 1. `_validate` never cleared `REFUSED` when every file was fine, so the Settings page kept saying a fixed file was refused.
 
 2. Also why `test_rollback_breaks.py` failed (12 tests) right after `test_modules.py`.
+
+## 30 Nov: breaks switched on (branch config/breaks-on)
+
+1. `breaks = on` in modules.ini. The breaks PRs (#157, #159, #160, #163) are all on main.
+
+2. Reminders and auto check-out need the jobs on (`KJS__APP__JOBS_ENABLED=true`).
