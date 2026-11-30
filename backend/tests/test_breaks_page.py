@@ -254,3 +254,22 @@ async def test_review_a_long_export_counts_every_part(monkeypatch):
     async with AsyncSessionLocal() as db:
         rows = list((await db.scalars(select(Attendance))).all())
         assert sorted((await br.minutes(db, rows, ist(DAY, "14:00"))).values()) == [45, 45]
+
+
+async def test_review2_a_break_still_running_after_midnight_counts_until_now():
+    u = await _user()
+    await _do(u, att.check_in, DAY, "14:00")  # works late
+    await _do(u, br.start, DAY, "23:30")
+    async with AsyncSessionLocal() as db:
+        w = await att.week(db, u.id, date.fromisoformat(DAY), now=ist(NEXT, "00:10"))
+    assert w["days"][0]["break_minutes"] == 40
+
+
+async def test_review2_nobody_is_told_to_end_a_break_the_page_no_longer_shows():
+    u = await _user()
+    await _do(u, att.check_in, DAY, "09:30")
+    await _do(u, br.start, NEXT, "00:45")
+    async with AsyncSessionLocal() as db:
+        await br.monitoring_link_service.auto_out(db, now=ist(NEXT, "01:00"))
+    assert (await _do(u, att.today, NEXT, "01:46"))["on_break_since"] is None  # the check-in is over 16 h old
+    assert await _remind(NEXT, "01:46") == {"reminded": 0, "managers_told": 0}

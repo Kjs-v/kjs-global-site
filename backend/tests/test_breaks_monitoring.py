@@ -196,7 +196,8 @@ async def test_a_break_event_after_the_planned_time_keeps_the_order():
     u = await _user()
     await _do(u, att.check_in, DAY, "09:30")
     await _do(u, br.start, DAY, "19:20")
-    await _do(u, br.end, DAY, "19:40")  # auto-out (19:30) hasn't run yet
+    await _do(u, br.end, DAY, "19:29")
+    await _do(u, br.start, DAY, "19:40")  # auto-out (19:30) hasn't run yet
     await _auto_out(ist(DAY, "19:41"))
     ev = await _events(u)
     assert ev[-1].event == "punch_out" and ev[-1].at == ist(DAY, "19:40") + SEC and _valid(ev)
@@ -459,3 +460,33 @@ async def _refused_start(u: User) -> str:
     with pytest.raises(AppError) as e:
         await _do(u, br.start, DAY, "13:30")
     return e.value.code
+
+
+async def test_review2_ending_a_forgotten_break_late_that_night_does_not_start_tracking():
+    u = await _user()
+    await _do(u, att.check_in, DAY, "09:30")
+    await _do(u, br.start, DAY, "13:00")
+    await _do(u, br.end, DAY, "23:50")  # jobs were off: auto-out never ran
+    ev = await _events(u)
+    assert _laptop(ev, ist(DAY, "23:55")) == "OFF_DUTY" and _valid(ev) and ev[-1].at == AUTO
+
+
+async def test_review2_a_second_fix_never_closes_the_break_without_telling_monitoring(monkeypatch):
+    u = await _user()
+    await _do(u, att.check_in, DAY, "09:30")
+    await _do(u, br.start, DAY, "13:45")
+    with monkeypatch.context() as m:
+        await _do_future_fix(u, "14:30", ist(DAY, "14:00"), m)
+    with monkeypatch.context() as m:
+        await _do_future_fix(u, None, ist(DAY, "15:00"), m)  # check-in only; the 14:30 check-out is now in the past
+    assert (await _breaks(u))[0][1] == ist(DAY, "14:30")
+    assert _laptop(await _events(u), ist(DAY, "15:01")) == "OFF_DUTY"
+
+
+async def test_review2_a_mistyped_check_in_does_not_stretch_a_forgotten_break():
+    u = await _user()
+    await _do(u, att.check_in, DAY, "09:30")
+    await _do(u, br.start, DAY, "13:00")
+    await _fix(u, "19:00", None)  # meant 09:00
+    await _do(u, att.check_in, NEXT, "09:30")
+    assert (await _breaks(u))[0][1] == AUTO

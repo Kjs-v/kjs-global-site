@@ -432,7 +432,7 @@ async def decide(db: AsyncSession, approver: User, reg_id: int, approve: bool) -
         await db.flush()
         await break_service.on_regularization(db, row, actor=approver)
         # Only "close a day still open for monitoring" is sent; moved times are not (monitoring_link_service)
-        await monitoring_link_service.on_regularization(db, reg.user_id, reg.day, reg.check_out_at, reg.id)
+        await monitoring_link_service.on_regularization(db, reg.user_id, reg.day, row.check_out_at, reg.id)
         audit_service.record(db, actor=approver, action="attendance.regularized", entity_type="attendance",
                              entity_id=f"{reg.user_id}:{reg.day.isoformat()}", before=before,
                              after={"in": hm(row.check_in_at), "out": hm(row.check_out_at),
