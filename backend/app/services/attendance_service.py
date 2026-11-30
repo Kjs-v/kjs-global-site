@@ -229,7 +229,7 @@ async def today(db: AsyncSession, user: User, now: datetime | None = None) -> di
         start_at = last.punched_at if last else row.check_in_at
         total_sec += max(0, int((now - start_at).total_seconds()))
 
-    on_break = await break_service.open_break(db, user.id)
+    on_break = await break_service.current(db, user.id, now)
     c = cfg().app
     shift_str = f"{c.shift_start}–{c.shift_end}"
     shift_name = "General Shift"
@@ -430,7 +430,7 @@ async def decide(db: AsyncSession, approver: User, reg_id: int, approve: bool) -
         row.status, row.source = punch_status(row.check_in_at), "regularized"
         row.total_seconds = _worked_seconds(punches)
         await db.flush()
-        await break_service.on_regularization(db, row, datetime.now(timezone.utc))
+        await break_service.on_regularization(db, row, actor=approver)
         # Only "close a day still open for monitoring" is sent; moved times are not (monitoring_link_service)
         await monitoring_link_service.on_regularization(db, reg.user_id, reg.day, reg.check_out_at, reg.id)
         audit_service.record(db, actor=approver, action="attendance.regularized", entity_type="attendance",

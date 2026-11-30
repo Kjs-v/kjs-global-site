@@ -67,7 +67,7 @@ def _iso(at: datetime) -> str:
     return at.astimezone(timezone.utc).isoformat()  # always with an offset: monitoring refuses naive times
 
 
-# ---------- Writing (one rule: in, out, in, out) ----------
+# ---------- Writing (one rule: in, breaks, out; see the top) ----------
 async def _lock(db: AsyncSession, user_id: int) -> None:
     await db.execute(text("SELECT pg_advisory_xact_lock(:space, :uid)"), {"space": LOCK_SPACE, "uid": user_id})
 
@@ -238,15 +238,21 @@ async def _open_sessions(db: AsyncSession, since: datetime | None = None) -> lis
     last = aliased(AttendanceEvent)
     found = await db.execute(select(last.id, last.user_id, func.max(AttendanceEvent.at).label("in_at"))
                              .join(AttendanceEvent, AttendanceEvent.user_id == last.user_id)
-                             .where(last.id.in_(ids), AttendanceEvent.event == IN, AttendanceEvent.at <= last.at)
+                             .where(last.id.in_(ids), AttendanceEvent.event == IN, AttendanceEvent.at <= last.at,
+                                    AttendanceEvent.at > since if since is not None else true())
                              .group_by(last.id, last.user_id))
-    return [(r.id, r.user_id, r.in_at) for r in found if since is None or r.in_at > since]
+    return [(r.id, r.user_id, r.in_at) for r in found]
+
+
+async def planned_out(db: AsyncSession, last: AttendanceEvent) -> datetime:
+    """When the open session that `last` belongs to is closed if nobody checks out."""
+    return auto_out_at(await _session_in(db, last), await _shift_of(db, last.user_id))
 
 
 @job("monitoring_auto_out", any_time=True, module="monitoring")
 async def auto_out(db: AsyncSession, now: datetime | None = None) -> dict:
     """Close check-ins left open past shift end + grace. CRM attendance is not changed (the person still
-    sends a missed-punch request); only monitoring stops, and a break left open ends.
+    sends a missed-punch request), except that a break left open ends; monitoring stops.
     One commit per person: one long transaction would hold everyone's lock (their check-ins wait) and save
     rows the feed has already read past. Safe to run again: each person is re-checked under their lock.
     No age limit: check-ins left open while the jobs (or the area) were off are closed too, but quietly: only
@@ -264,9 +270,9 @@ async def auto_out(db: AsyncSession, now: datetime | None = None) -> dict:
         if last is None or last.id != ev_id:
             await db.commit()  # they checked out (or in again) since we looked: just let go of the lock
             continue
-        at = max(at, last.at + ONE_SECOND)  # a break event may be later than the planned time
+        planned, at = at, max(at, last.at + ONE_SECOND)  # a break event may be later than the planned time
         _add(db, user_id, OUT, at, "auto", "shift_end")
-        if b is not None:
+        if b is not None and b.started_at < planned:  # a later one is someone working late: they end it themselves
             break_service.close(db, b, at, "auto", None)
         user = await db.get(User, user_id)
         recent = now - at <= timedelta(hours=cfg().monitoring_link.auto_out_notify_hours)
