@@ -188,14 +188,14 @@ async def minutes(db: AsyncSession, rows: list[Attendance], now: datetime | None
     """{attendance id: minutes on breaks that day}. Only the part inside the day's check-in and check-out counts (a
     fix may have moved them). A break still open counts until now; on an earlier day until it would be closed."""
     now = now or datetime.now(timezone.utc)
-    today = now.astimezone(ZoneInfo(cfg().app.timezone)).date()
     by_id = {r.id: r for r in rows}
     ids, total = list(by_id), {}
     for i in range(0, len(ids), IDS_PER_QUERY):
         for b in (await db.scalars(select(Break).where(Break.attendance_id.in_(ids[i:i + IDS_PER_QUERY])))).all():
             row, end = by_id[b.attendance_id], b.ended_at
             if end is None:
-                end = now if row.day == today else await _forgotten_end(db, b, now)
+                on_now = await current(db, b.user_id, now)
+                end = now if on_now is not None and on_now.id == b.id else await _forgotten_end(db, b, now)
             start = max(b.started_at, row.check_in_at or b.started_at)
             end = min(end, row.check_out_at or end)
             total[row.id] = total.get(row.id, timedelta()) + max(end - start, timedelta())
@@ -219,6 +219,8 @@ async def remind(db: AsyncSession, now: datetime | None = None) -> dict:
         user = await db.get(User, b.user_id)
         if user is None or user.status != "active" or not visible(user, "attendance"):
             continue  # they could not end it
+        if await current(db, user.id, now) is None:
+            continue  # forgotten, not a long break: the page doesn't show it any more
         mins = int((now - b.started_at).total_seconds() // 60)
         if b.reminded_at is None and mins >= c.remind_minutes:
             b.reminded_at = now

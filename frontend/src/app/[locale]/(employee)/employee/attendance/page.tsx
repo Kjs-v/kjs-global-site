@@ -133,7 +133,7 @@ export default function AttendancePage() {
     setBusy(true);
     setMsg(null);
     try {
-      await api(`/attendance/break/${path}`, { method: 'POST' });
+      setTodayData(await api<Today>(`/attendance/break/${path}`, { method: 'POST' }));
       setMsg({ ok: true, text: path === 'start' ? 'Break started. Press End break when you are back.' : 'Break ended.' });
       loadWorkspace(); // the break minutes in the lists too
     } catch (e) {
@@ -384,7 +384,7 @@ export default function AttendancePage() {
             <p className="max-w-[12rem] text-[11px] leading-tight text-amber-800">
               Going on a break? Check out before closing your laptop, and check in when you return.
             </p>
-          ) : todayData?.check_in && !isOnLeave ? (
+          ) : todayData?.check_in && !isOnLeave && !canStartBreak(me) ? (
             <p className="max-w-[12rem] text-[11px] leading-tight text-amber-800">
               Back from a break? Check in again, or this time is not counted.
             </p>
