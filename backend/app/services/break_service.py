@@ -11,11 +11,13 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.config.ini import cfg
 from app.core.errors import AppError
+from app.core.modules import visible
+from app.jobs.runner import job
 from app.models.attendance import Attendance, AttendancePunch
 from app.models.breaks import Break
 from app.models.shift import Shift
 from app.models.user import User
-from app.services import audit_service, monitoring_link_service
+from app.services import audit_service, monitoring_link_service, notification_service
 
 
 async def open_break(db: AsyncSession, user_id: int, lock: bool = False) -> Break | None:
@@ -149,3 +151,55 @@ async def on_regularization(db: AsyncSession, row: Attendance, now: datetime) ->
         if end is not None:
             end = max(end, start)
         b.started_at, b.ended_at = start, end
+
+
+async def minutes(db: AsyncSession, rows: list[Attendance], now: datetime | None = None) -> dict[int, int]:
+    """{attendance id: minutes on breaks that day}. A break still open counts until now (at most max_shift_hours)."""
+    now = now or datetime.now(timezone.utc)
+    longest = timedelta(hours=cfg().attendance.max_shift_hours)
+    total: dict[int, timedelta] = {}
+    if rows:
+        for b in (await db.scalars(select(Break).where(Break.attendance_id.in_([r.id for r in rows])))).all():
+            end = b.ended_at or min(now, b.started_at + longest)
+            total[b.attendance_id] = total.get(b.attendance_id, timedelta()) + max(end - b.started_at, timedelta())
+    return {k: int(v.total_seconds() // 60) for k, v in total.items()}
+
+
+# No `breaks` area: someone may still be on a break after it was switched off
+@job("break_reminders", any_time=True, module="attendance")
+async def remind(db: AsyncSession, now: datetime | None = None) -> dict:
+    """Someone who forgot to end a break is working untracked: remind them, then tell their manager. Once each per
+    break. Tracking never restarts by itself. A break older than a shift is a forgotten day, not a long break."""
+    now = now or datetime.now(timezone.utc)
+    c, out = cfg().breaks, {"reminded": 0, "managers_told": 0}
+    rows = (await db.scalars(
+        select(Break).where(Break.ended_at.is_(None), Break.started_at <= now - timedelta(
+            minutes=min(c.remind_minutes, c.manager_minutes)),
+            Break.started_at > now - timedelta(hours=cfg().attendance.max_shift_hours),
+            (Break.reminded_at.is_(None)) | (Break.manager_told_at.is_(None)))
+        .with_for_update(skip_locked=True))).all()
+    for b in rows:
+        user = await db.get(User, b.user_id)
+        if user is None or user.status != "active":
+            continue
+        mins = int((now - b.started_at).total_seconds() // 60)
+        if b.reminded_at is None and mins >= c.remind_minutes:
+            b.reminded_at = now
+            notification_service.notify(db, [user.id], "attendance.break_long", f"You have been on a break for {mins} minutes",
+                                        "Back at work? End the break on the Attendance page.",
+                                        "/employee/attendance" if visible(user, "attendance") else "")
+            out["reminded"] += 1
+        if b.manager_told_at is None and mins >= c.manager_minutes:
+            b.manager_told_at = now
+            boss = await db.get(User, user.reporting_to) if user.reporting_to else None
+            if boss is not None and boss.status == "active":
+                told = [boss.id]
+            else:
+                told = list((await db.scalars(select(User.id).where(User.role == "admin", User.status == "active"))).all())
+            told = [i for i in told if i != user.id]
+            if told:
+                notification_service.notify(db, told, "attendance.break_long", f"{user.name} has been on a break for {mins} minutes",
+                                            "They may have forgotten to end it.")
+                out["managers_told"] += 1
+    await db.commit()
+    return out
