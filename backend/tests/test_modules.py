@@ -54,9 +54,9 @@ def write(path, text):
 # ---------- The file ----------
 def test_all_on_by_default(config_dir):
     # site_insights is off when its line is missing: it needs analytics, which a file may switch off.
-    # monitoring too: a missing line must never open the feed for the laptop-monitoring server.
-    assert all(getattr(ini.cfg().modules, a) == "on" for a in AREAS if a not in ("site_insights", "monitoring"))
-    assert ini.cfg().modules.site_insights == "off" and ini.cfg().modules.monitoring == "off"
+    # monitoring too: a missing line must never open the feed for the laptop-monitoring server. breaks: opt-in.
+    off = ("site_insights", "monitoring", "breaks")
+    assert all(getattr(ini.cfg().modules, a) == ("off" if a in off else "on") for a in AREAS)
 
 
 def test_values_any_case(config_dir):
@@ -130,7 +130,7 @@ async def test_admin_routes_by_area(client, modules):
 async def test_analytics_leaves_out_hidden_areas(client, modules):
     await make_user("admin@kjsindia.com", role="admin")
     await login(client, "admin@kjsindia.com")
-    modules(attendance="off", batches="off", order_boards="off", monitoring="off")
+    modules(attendance="off", batches="off", order_boards="off", monitoring="off", breaks="off")
     out = (await client.get("/api/v1/admin/analytics")).json()
     assert out["attendance"] is None and out["boards"] is None and "leads_per_week" in out
 
@@ -273,7 +273,7 @@ async def test_chat_live_connection_closes_when_chat_is_hidden(modules):
 
 async def test_holidays_work_with_attendance_off(client, modules):
     """Lead SLA deadlines skip holidays, so the list stays editable when attendance is switched off."""
-    modules(attendance="off", batches="off", monitoring="off")
+    modules(attendance="off", batches="off", monitoring="off", breaks="off")
     await make_user("admin@kjsindia.com", role="admin")
     await login(client, "admin@kjsindia.com")
     r = await client.post("/api/v1/admin/holidays", json={"day": "2026-12-25", "name": "Christmas"}, headers=HDR)
