@@ -142,3 +142,50 @@ async def test_review_a_look_never_makes_anyone_wait():
             out = await asyncio.wait_for(rollback_breaks.run(other, False, now=ist(DAY, "15:00")), 5)
         assert out["resent"] == 1
         await db.rollback()
+
+
+async def test_review2_the_pair_is_dated_right_after_the_last_event():
+    """Dated at "now" it would restart the overtime clock, and a later fix for 14:30 would be ignored."""
+    u = await _after_a_break()
+    await _run(at="18:45")  # in the grace time after shift end
+    ev = await _events(u)
+    assert [e.at for e in ev[-2:]] == [ist(DAY, "13:45") + timedelta(seconds=s) for s in (1, 3)]
+    assert await _laptop_auto_out(u) == ist(DAY, "19:30")
+
+
+async def _laptop_auto_out(u):
+    async with AsyncSessionLocal() as db:
+        return await rollback_breaks.svc.planned_out(db, await rollback_breaks.svc.last_event(db, u.id))
+
+
+async def test_review2_a_disabled_person_on_a_break_never_blocks_it():
+    u = await _user()
+    await _do(u, att.check_in, DAY, "09:30")
+    await _do(u, br.start, DAY, "13:00")
+    async with AsyncSessionLocal() as db:
+        (await db.get(type(u), u.id)).status = "disabled"
+        await db.commit()
+    out = await _run()
+    assert (out["refused"], out["closed"], out["crm_only"]) == ("", 1, 0)
+    assert (await _kinds(u))[-1] == "punch_out"
+
+
+async def test_review2_close_breaks_closes_people_who_cannot_be_reached():
+    u = await _user()
+    await _do(u, att.check_in, DAY, "09:30")
+    await _do(u, br.start, DAY, "14:00")
+    async with AsyncSessionLocal() as db:
+        out = await rollback_breaks.run(db, True, close_breaks=True, now=ist(DAY, "15:00"))
+    assert (out["refused"], out["closed"]) == ("", 1)
+    await _do(u, att.check_out, DAY, "15:30")  # and they are not stuck
+    await _do(u, att.check_in, DAY, "15:31")
+    ev = await _events(u)
+    assert _valid(ev) and _laptop(ev, ist(DAY, "15:40")) == "WORKING"
+
+
+async def test_review2_a_look_says_what_would_refuse(monkeypatch, capsys):
+    monkeypatch.setenv("KJS__MODULES__BREAKS", "on")
+    ini.reload_now()
+    assert await rollback_breaks.main(False) == 1
+    said = capsys.readouterr().out
+    assert "breaks = off" in said and "Add --apply" not in said

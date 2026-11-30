@@ -213,6 +213,8 @@ No port on the server is open to the internet. cloudflared connects out to Cloud
 
 3. If the broken version changed the database (a new migration), also restore the backup that
    `deploy.sh` made just before it (section 5).
+   Going back to before breaks (migrations 0039, 0040)? Don't restore: follow the steps at the top of
+   `backend/app/rollback_breaks.py` first, then only steps 1 and 2 here.
 
 4. Fix the bug on a branch, merge to `main`, run `./deploy.sh` again.
 
