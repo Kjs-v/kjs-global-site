@@ -10,8 +10,10 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.database import get_db
 from app.core.deps import current_user, require_permission
+from app.core.modules import area
 from app.models.user import User
 from app.services import attendance_service as svc
+from app.services import break_service
 from app.services import calendar_service
 from app.services import leave_service
 from app.services import shift_service
@@ -39,6 +41,19 @@ class CheckOutIn(BaseModel):
 async def check_out(data: CheckOutIn | None = None, user: User = Depends(current_user), db: AsyncSession = Depends(get_db)):
     notes = data.notes if data else None
     await svc.check_out(db, user, notes=notes)
+    return await svc.today(db, user)
+
+
+@router.post("/break/start", dependencies=area("breaks"))
+async def break_start(user: User = Depends(current_user), db: AsyncSession = Depends(get_db)):
+    await break_service.start(db, user)
+    return await svc.today(db, user)
+
+
+# No `breaks` area on purpose: switching breaks off must never leave someone stuck on one
+@router.post("/break/end")
+async def break_end(user: User = Depends(current_user), db: AsyncSession = Depends(get_db)):
+    await break_service.end(db, user)
     return await svc.today(db, user)
 
 

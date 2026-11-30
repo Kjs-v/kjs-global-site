@@ -127,3 +127,27 @@ One subheading per task. Moved into the shared docs after the PR merges (see `do
 
 2. 1.iv said to remove the `CF-Connecting-IP ""` line in `nginx/default.conf`. Not needed: the IP arrives in
    `X-Forwarded-For`. Docs only, nothing changed or tested on the server.
+
+## 30 Nov: breaks are saved (branch feat/breaks-save)
+
+1. New table `breaks` (migration 0039), `services/break_service.py`, `POST /attendance/break/start` and `/end`.
+
+2. Switch `breaks` in modules.ini (off for now): off stops STARTING a break only. Ending always works.
+
+3. Check-out ends a break. The next check-in closes one left open, at the auto check-out time of its check-in.
+
+4. Work hours do not change. Nothing is sent to monitoring yet (next PR): keep `breaks = off` until that one is merged.
+
+5. Guess for backlog section 3: a break is shown, not deducted from work hours (Vineet to confirm with KJS).
+
+## 30 Nov: breaks pause the laptop (branch feat/breaks-monitoring)
+
+1. The feed sends `break_start` and `break_end`. A session is open until its `punch_out`, whatever the last event is.
+
+2. Auto check-out works from the session check-in, also closes sessions whose last event is a break, and ends the break.
+
+3. Lock order everywhere: attendance row, then break, then the per-person event lock.
+
+4. Auto check-out needs the jobs on (`KJS__APP__JOBS_ENABLED`): turn them on before monitoring is used.
+
+5. Monitoring repo: no change needed (checked with its real code, 7 cases).

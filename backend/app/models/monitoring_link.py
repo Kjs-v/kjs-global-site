@@ -2,7 +2,7 @@
 
 The monitoring server polls our attendance feed (api/v1/endpoints/monitoring_link.py). It applies each
 event id once and never edits history, so the events here are append-only and, per person, always
-alternate punch_in -> punch_out -> punch_in (services/monitoring_link_service.py keeps that rule).
+go punch_in -> (break_start -> break_end)* -> punch_out (services/monitoring_link_service.py keeps that rule).
 """
 from datetime import datetime
 
@@ -21,9 +21,9 @@ class AttendanceEvent(Base):
 
     id: Mapped[int] = mapped_column(BigInteger, primary_key=True, autoincrement=True)
     user_id: Mapped[int] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"))
-    event: Mapped[str] = mapped_column(String(12))  # punch_in | punch_out (break_start | break_end later)
+    event: Mapped[str] = mapped_column(String(12))  # punch_in | punch_out | break_start | break_end
     at: Mapped[datetime] = mapped_column(DateTime(timezone=True))  # when it happened (UTC)
-    source: Mapped[str] = mapped_column(String(20))  # punch | auto | regularization | backfill
+    source: Mapped[str] = mapped_column(String(20))  # punch | break | auto | regularization | backfill
     ref: Mapped[str] = mapped_column(String(60), default="", server_default="")  # e.g. reg:12, shift_end
     # When it was written: the feed's cursor. clock_timestamp() (the moment of the insert), not now() (the
     # transaction's start); a row still commits a moment later, so the feed reads back feed_overlap_seconds.

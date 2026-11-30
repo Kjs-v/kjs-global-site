@@ -2,9 +2,12 @@
 
 How the monitoring server reads events (monitering/backend/app/services/crm_sync.py apply_changes):
 - each event id is applied once, sorted by `at`, and never edited afterwards;
-- punch_in opens a session only if none is open; punch_out closes the open one.
-So per person the events here must ALWAYS alternate punch_in -> punch_out, with `at` going forward.
-Every write goes through _write(), which holds a per-person lock and checks the last event.
+- punch_in opens a session only if none is open; punch_out closes the open one (and its open break);
+- break_start / break_end count only inside an open session.
+So per person the events here must ALWAYS go punch_in -> (break_start -> break_end)* -> punch_out, with `at` going
+forward; punch_out may also come straight after break_start. A session is open until its punch_out, whatever the
+last event is. Every write holds a per-person lock and checks the last event.
+Lock order, everywhere: the attendance row, then the break, then this per-person lock.
 
 Three things keep it in step with real life:
 1. check-in / check-out write an event in the same transaction as the punch;
@@ -25,9 +28,9 @@ from datetime import date, datetime, time, timedelta, timezone
 from zoneinfo import ZoneInfo
 
 import httpx
-from sqlalchemy import delete, event, inspect, or_, select, text, true
+from sqlalchemy import and_, delete, event, func, inspect, or_, select, text, true
 from sqlalchemy.ext.asyncio import AsyncSession
-from sqlalchemy.orm import Session
+from sqlalchemy.orm import Session, aliased
 
 from app.core.config import settings
 from app.core.config.ini import cfg
@@ -43,6 +46,7 @@ from app.services import notification_service
 log = logging.getLogger(__name__)
 
 IN, OUT = "punch_in", "punch_out"
+BREAK_START, BREAK_END = "break_start", "break_end"
 LOCK_SPACE = 7337  # pg_advisory_xact_lock(LOCK_SPACE, user_id): one writer per person at a time
 ONE_SECOND = timedelta(seconds=1)
 # Security limits (in code on purpose, not in an ini): how much one feed request may read
@@ -73,6 +77,17 @@ async def last_event(db: AsyncSession, user_id: int) -> AttendanceEvent | None:
                            .order_by(AttendanceEvent.at.desc(), AttendanceEvent.id.desc()).limit(1))
 
 
+async def _session_in(db: AsyncSession, last: AttendanceEvent) -> datetime:
+    """When the open session that `last` belongs to was checked in."""
+    if last.event == IN:
+        return last.at
+    at = await db.scalar(select(AttendanceEvent.at)
+                         .where(AttendanceEvent.user_id == last.user_id, AttendanceEvent.event == IN,
+                                AttendanceEvent.at <= last.at)
+                         .order_by(AttendanceEvent.at.desc(), AttendanceEvent.id.desc()).limit(1))
+    return at or last.at
+
+
 def _add(db: AsyncSession, user_id: int, event: str, at: datetime, source: str, ref: str = "") -> AttendanceEvent:
     ev = AttendanceEvent(user_id=user_id, event=event, at=at, source=source, ref=ref)
     db.add(ev)
@@ -83,11 +98,11 @@ async def on_check_in(db: AsyncSession, user_id: int, now: datetime) -> None:
     """Called by attendance_service.check_in, inside its transaction."""
     await _lock(db, user_id)
     last = await last_event(db, user_id)
-    if last is not None and last.event == IN:
+    if last is not None and last.event != OUT:
         # The last session was never closed (auto-out didn't run: jobs off, server down). Close it first,
         # or the monitoring server ignores this check-in and keeps the old session open. Same time the
         # auto-out job would have used, so a forgotten check-out never becomes a 16-hour day.
-        close_at = auto_out_at(last.at, await _shift_of(db, user_id))
+        close_at = auto_out_at(await _session_in(db, last), await _shift_of(db, user_id))
         _add(db, user_id, OUT, max(last.at + ONE_SECOND, min(now - ONE_SECOND, close_at)), "auto", "before_check_in")
     at = now if last is None else max(now, last.at + 2 * ONE_SECOND)
     _add(db, user_id, IN, at, "punch")
@@ -104,6 +119,26 @@ async def on_check_out(db: AsyncSession, user_id: int, now: datetime) -> None:
     await db.flush()
 
 
+async def on_break_start(db: AsyncSession, user_id: int, now: datetime) -> None:
+    """Called by break_service.start, inside its transaction."""
+    await _lock(db, user_id)
+    last = await last_event(db, user_id)
+    if last is None or last.event not in (IN, BREAK_END):
+        return  # already closed here (auto-out came first): monitoring is off, nothing to pause
+    _add(db, user_id, BREAK_START, max(now, last.at + ONE_SECOND), "break")
+    await db.flush()
+
+
+async def on_break_end(db: AsyncSession, user_id: int, now: datetime) -> None:
+    """Called by break_service.end, inside its transaction."""
+    await _lock(db, user_id)
+    last = await last_event(db, user_id)
+    if last is None or last.event != BREAK_START:
+        return
+    _add(db, user_id, BREAK_END, max(now, last.at + ONE_SECOND), "break")
+    await db.flush()
+
+
 async def on_regularization(db: AsyncSession, user_id: int, day: date, check_out_at: datetime | None,
                             reg_id: int, now: datetime | None = None) -> None:
     """Called when a regularization is approved. Sends only "close the day that is still open here"."""
@@ -112,11 +147,13 @@ async def on_regularization(db: AsyncSession, user_id: int, day: date, check_out
         return
     await _lock(db, user_id)
     last = await last_event(db, user_id)
-    if last is None or last.event != IN or check_out_at <= last.at:
+    if last is None or last.event == OUT:
         return
-    if shift_day(last.at, await _shift_of(db, user_id)) != day:
+    last_in = await _session_in(db, last)
+    if check_out_at <= last_in or shift_day(last_in, await _shift_of(db, user_id)) != day:
         return
-    _add(db, user_id, OUT, check_out_at, "regularization", f"reg:{reg_id}")
+    # A check-out before a break that was already sent: close just after it (sent events can't be moved)
+    _add(db, user_id, OUT, max(check_out_at, last.at + ONE_SECOND), "regularization", f"reg:{reg_id}")
     await db.flush()
 
 
@@ -185,9 +222,9 @@ async def _db_now(db: AsyncSession) -> datetime:
     return await db.scalar(text("SELECT clock_timestamp()"))
 
 
-async def _open_check_ins(db: AsyncSession, since: datetime | None = None) -> list[tuple[int, int, datetime]]:
-    """(event id, user id, at) of each person whose last event is a check-in. `since`: only check-ins after it
-    (a later event would also be after it, so nothing is mistaken for open); None = however old.
+async def _open_sessions(db: AsyncSession, since: datetime | None = None) -> list[tuple[int, int, datetime]]:
+    """(last event's id, user id, check-in time) of each person whose last event is not a check-out. `since`: only
+    check-ins after it (a later event would also be after it, so nothing is mistaken for open); None = however old.
     Plain values: auto_out commits per person, and a committed ORM row would reload itself (not allowed in
     async code)."""
     latest = (select(AttendanceEvent)
@@ -195,35 +232,42 @@ async def _open_check_ins(db: AsyncSession, since: datetime | None = None) -> li
               .distinct(AttendanceEvent.user_id)
               .order_by(AttendanceEvent.user_id, AttendanceEvent.at.desc(), AttendanceEvent.id.desc())
               .subquery())
-    rows = await db.execute(select(latest.c.id).where(latest.c.event == IN))
-    ids = [r[0] for r in rows]
+    ids = [r[0] for r in await db.execute(select(latest.c.id).where(latest.c.event != OUT))]
     if not ids:
         return []
-    found = await db.execute(select(AttendanceEvent.id, AttendanceEvent.user_id, AttendanceEvent.at)
-                             .where(AttendanceEvent.id.in_(ids)))
-    return [(r.id, r.user_id, r.at) for r in found]
+    last = aliased(AttendanceEvent)
+    found = await db.execute(select(last.id, last.user_id, func.max(AttendanceEvent.at).label("in_at"))
+                             .join(AttendanceEvent, AttendanceEvent.user_id == last.user_id)
+                             .where(last.id.in_(ids), AttendanceEvent.event == IN, AttendanceEvent.at <= last.at)
+                             .group_by(last.id, last.user_id))
+    return [(r.id, r.user_id, r.in_at) for r in found if since is None or r.in_at > since]
 
 
 @job("monitoring_auto_out", any_time=True, module="monitoring")
 async def auto_out(db: AsyncSession, now: datetime | None = None) -> dict:
     """Close check-ins left open past shift end + grace. CRM attendance is not changed (the person still
-    sends a missed-punch request); only monitoring stops.
+    sends a missed-punch request); only monitoring stops, and a break left open ends.
     One commit per person: one long transaction would hold everyone's lock (their check-ins wait) and save
     rows the feed has already read past. Safe to run again: each person is re-checked under their lock.
     No age limit: check-ins left open while the jobs (or the area) were off are closed too, but quietly: only
     recent ones are told, and only people who can see monitoring (with `admin`, the pilot stays private)."""
     now = now or datetime.now(timezone.utc)
     closed = 0
-    for ev_id, user_id, last_in in await _open_check_ins(db):
+    from app.services import break_service  # it imports this module
+    for ev_id, user_id, last_in in await _open_sessions(db):
         at = auto_out_at(last_in, await _shift_of(db, user_id))
         if at > now:
             continue
+        b = await break_service.lock_open_break(db, user_id)  # before our lock (lock order)
         await _lock(db, user_id)
         last = await last_event(db, user_id)
         if last is None or last.id != ev_id:
             await db.commit()  # they checked out (or in again) since we looked: just let go of the lock
             continue
+        at = max(at, last.at + ONE_SECOND)  # a break event may be later than the planned time
         _add(db, user_id, OUT, at, "auto", "shift_end")
+        if b is not None:
+            break_service.close(db, b, at, "auto", None)
         user = await db.get(User, user_id)
         recent = now - at <= timedelta(hours=cfg().monitoring_link.auto_out_notify_hours)
         if recent and user is not None and visible(user, "monitoring"):
@@ -279,13 +323,16 @@ async def changes(db: AsyncSession, since: datetime, now: datetime | None = None
         rows = [e for e in rows if e.created_at < last_ct] + list((await db.scalars(
             select(AttendanceEvent).where(AttendanceEvent.created_at == last_ct).order_by(AttendanceEvent.id))).all())
         server_time = min(last_ct + timedelta(microseconds=1), now - overlap) + overlap  # we take it off again
-    # Also every check-in still open, by its own id: a no-op for the monitoring server when it has it already,
-    # but a server that starts (or is switched on) later still learns who is at work right now.
+    # Also every session still open (its check-in and its breaks), by their own ids: a no-op for the monitoring
+    # server when it has them already, but a server that starts (or is switched on) later still learns who is at
+    # work, or on a break, right now.
     seen = {e.id for e in rows}
-    open_ids = [ev_id for ev_id, _, _ in await _open_check_ins(db, now - _window()) if ev_id not in seen]
-    if open_ids:
-        rows += list((await db.scalars(select(AttendanceEvent).where(AttendanceEvent.id.in_(open_ids))
-                                       .order_by(AttendanceEvent.at, AttendanceEvent.id))).all())
+    open_now = [and_(AttendanceEvent.user_id == uid, AttendanceEvent.at >= in_at)
+                for _, uid, in_at in await _open_sessions(db, now - _window())]
+    if open_now:
+        rows += [e for e in (await db.scalars(select(AttendanceEvent).where(or_(*open_now))
+                                              .order_by(AttendanceEvent.at, AttendanceEvent.id))).all()
+                 if e.id not in seen]
     return {"server_time": _iso(server_time), "changes": [_out(e) for e in rows]}
 
 
