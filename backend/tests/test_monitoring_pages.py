@@ -232,7 +232,7 @@ async def test_a_lock_request_rings_the_managers_bell_once(client, mon):
     assert mine.name in bells[0].title
 
 
-async def test_with_no_manager_who_can_act_every_approver_hears_it(client, mon):
+async def test_with_no_manager_who_can_act_the_admins_hear_it(client, mon):
     await _team()
     loner = await _person("loner@kjsindia.com")  # reports to nobody
     await make_user("admin@kjsindia.com", role="admin")
@@ -241,7 +241,20 @@ async def test_with_no_manager_who_can_act_every_approver_hears_it(client, mon):
     async with AsyncSessionLocal() as db:
         admin = await db.scalar(select(User).where(User.email == "admin@kjsindia.com"))
         boss = await db.scalar(select(User).where(User.email == "boss@kjsindia.com"))
-    assert len(await _bells(admin.id)) == 1 and len(await _bells(boss.id)) == 1
+    assert len(await _bells(admin.id)) == 1
+    assert await _bells(boss.id) == []  # not boss's team: boss can neither see nor decide it
+
+
+@pytest.mark.parametrize("kind", ["lock.escalated", "agent.tampered"])
+async def test_wider_alerts_reach_the_persons_manager_and_the_admins_only(client, mon, kind):
+    boss, mine, _ = await _team()
+    rival = await _person("rival@kjsindia.com", permissions=["monitoring.view", "monitoring.approve"])
+    await make_user("admin@kjsindia.com", role="admin")
+    await client.post(PUSH, headers={"x-api-key": FEED_KEY}, json={"alerts": [_alert(30, kind, mine)]})
+    async with AsyncSessionLocal() as db:
+        admin = await db.scalar(select(User).where(User.email == "admin@kjsindia.com"))
+    assert len(await _bells(boss.id)) == 1 and len(await _bells(admin.id)) == 1
+    assert await _bells(rival.id) == []
 
 
 async def test_noisy_alerts_ring_no_bell(client, mon):

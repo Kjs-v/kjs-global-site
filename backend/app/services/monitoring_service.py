@@ -41,7 +41,7 @@ log = logging.getLogger(__name__)
 VIEW, APPROVE = "monitoring.view", "monitoring.approve"
 STREAM_MAX = timedelta(minutes=30)  # a live stream ends after this and the browser reconnects (re-checks the login)
 PAGE = "/admin/monitoring"
-# Alert types that ring a bell, and who hears them. The rest (agent.offline, crm.sync_failed) show on the page.
+# Alert types that ring a bell, and who hears them (the manager; the manager and the admins). The rest (agent.offline, crm.sync_failed) show on the page.
 TO_MANAGER = {"lock.requested"}
 TO_APPROVERS = {"lock.escalated", "agent.tampered"}
 TITLES = {
@@ -167,17 +167,17 @@ async def daily(db: AsyncSession, user: User, employee_id: str, day: date) -> di
 
 # ---------- Pushes from the monitoring server ----------
 async def _recipients(db: AsyncSession, alert: dict) -> set[int]:
-    approvers = set(await notification_service.users_with(db, APPROVE))
+    """Only people who may see this person: their manager (if an approver) and the admins."""
     kind = alert.get("type")
-    if kind in TO_MANAGER:
-        emp = alert.get("employee_id")
-        manager = await db.scalar(select(User.reporting_to).where(User.id == int(emp))) if str(emp).isdigit() else None
-        if manager in approvers:
-            return {manager}
-        return approvers  # no manager who can act: every approver hears it
-    if kind in TO_APPROVERS:
-        return approvers
-    return set()
+    if kind not in TO_MANAGER | TO_APPROVERS:
+        return set()
+    approvers = set(await notification_service.users_with(db, APPROVE))
+    admins = set((await db.scalars(select(User.id).where(User.role == "admin"))).all()) & approvers
+    emp = alert.get("employee_id")
+    manager = await db.scalar(select(User.reporting_to).where(User.id == int(emp))) if str(emp).isdigit() else None
+    if manager not in approvers:
+        return admins  # no manager who can act
+    return {manager} if kind in TO_MANAGER else admins | {manager}
 
 
 async def _ring(db: AsyncSession, alerts_in: list[dict]) -> int:

@@ -868,6 +868,33 @@ test('monitoring stream: passes each change on and takes the refresh time from h
   assert.deepEqual(heard, ['unlock']);
 });
 
+test('monitoring stream: a hidden tab holds no connection; back in view it reconnects and reloads', () => {
+  const env = fakeSources();
+  const s = createMonitorStream(env);
+  const heard = [];
+  const off = s.subscribe((c) => heard.push(c));
+  s.setVisible(false);
+  assert.equal(env.opened[0].closed, true); // browsers allow six connections: hidden tabs must not use them up
+  s.setVisible(true);
+  s.setVisible(true); // a second event opens nothing more
+  assert.equal(env.opened.length, 2);
+  assert.deepEqual(heard, ['live', 'unlock', 'alerts', 'bell']); // what was missed while hidden
+  off();
+  s.setVisible(false);
+  s.setVisible(true);
+  assert.equal(env.opened.length, 2); // nobody listens: no connection
+});
+
+test('monitoring stream: opened in a hidden tab, it connects only once in view', () => {
+  const env = fakeSources();
+  const s = createMonitorStream(env);
+  s.setVisible(false);
+  s.subscribe(() => {});
+  assert.equal(env.opened.length, 0);
+  s.setVisible(true);
+  assert.equal(env.opened.length, 1);
+});
+
 test('monitoring labels', () => {
   assert.equal(stateLabel('LOCKED'), 'Locked');
   assert.equal(stateLabel('SOMETHING_NEW'), 'SOMETHING_NEW');

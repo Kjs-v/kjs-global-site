@@ -2510,3 +2510,10 @@ R129. Laptop monitoring: code review of #148, left for later (30 Nov, Vineet: ba
    v.    The host nginx may delay live updates: `X-Accel-Buffering` is not passed on to it.
    vi.   An open portal page of an approver can make each API restart about 25 s longer (the stream).
    vii.  Opening a day older than monitoring's `retention.activity_days` (365) rebuilds its report as empty.
+   viii. My activity: changing the date quickly can show an older day's answer (no newest-answer guard).
+   ix.   One failed refresh hides the loaded lists on the Laptop monitoring page until the next refresh.
+   x.    After a lost answer the request stays listed with active buttons; `busy` is one id, not a set.
+   xi.   A redirect or a non-JSON 200 from the monitoring address is a raw 500, not the clear 503.
+   xii.  `_ring` can deadlock with the catch-up job when both bring the same two alerts: sort by id first.
+   xiii. If backup approvers are ever sent to monitoring: an escalated request must show for the manager and
+         the backup (today the CRM sends none, so escalation keeps the manager).

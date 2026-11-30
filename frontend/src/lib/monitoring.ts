@@ -1,6 +1,6 @@
 'use client';
 // Laptop monitoring in the portal (backend: app/services/monitoring_service.py).
-// One live connection per tab (GET /api/v1/monitoring/stream, Server-Sent Events) for people who may see
+// One live connection per visible tab (GET /api/v1/monitoring/stream, Server-Sent Events) for people who may see
 // monitoring. The monitoring server pushes to our API the moment an alert, a laptop state or an unlock request
 // changes; the API passes a "changed" note down this stream at once, and each part of the page reloads what it
 // shows. The note carries no data (each part reloads only what this person may see).
@@ -36,6 +36,7 @@ type Env = { open: (url: string) => Source };
 export function createMonitorStream(env: Env, url = '/api/v1/monitoring/stream') {
   const listeners = new Set<(c: Change) => void>();
   let source: Source | null = null;
+  let visible = true;
   let refresh = FALLBACK_REFRESH_SECONDS;
 
   const start = () => {
@@ -54,18 +55,34 @@ export function createMonitorStream(env: Env, url = '/api/v1/monitoring/stream')
     refreshSeconds: () => refresh,
     subscribe(fn: (c: Change) => void) {
       listeners.add(fn);
-      if (listeners.size === 1 && !source) start();
+      if (visible && !source) start();
       return () => {
         listeners.delete(fn);
         if (listeners.size === 0 && source) { source.close(); source = null; }
       };
+    },
+    /** A hidden tab lets its connection go: over HTTP/1.1 a browser allows six per site, so six open tabs would
+     *  stop the whole portal from loading. Back in view it reconnects and everything reloads once. */
+    setVisible(v: boolean) {
+      if (v === visible) return;
+      visible = v;
+      if (!v) { source?.close(); source = null; return; }
+      if (listeners.size === 0) return;
+      if (!source) start();
+      (['live', 'unlock', 'alerts', 'bell'] as Change[]).forEach((c) => [...listeners].forEach((fn) => fn(c)));
     },
   };
 }
 
 let stream: ReturnType<typeof createMonitorStream> | null = null;
 function theStream() {
-  if (!stream) stream = createMonitorStream({ open: (u) => new EventSource(u, { withCredentials: true }) });
+  if (!stream) {
+    const s = createMonitorStream({ open: (u) => new EventSource(u, { withCredentials: true }) });
+    const tell = () => s.setVisible(document.visibilityState === 'visible');
+    tell();
+    document.addEventListener('visibilitychange', tell);
+    stream = s;
+  }
   return stream;
 }
 
