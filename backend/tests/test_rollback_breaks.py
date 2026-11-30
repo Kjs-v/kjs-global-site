@@ -2,10 +2,12 @@
 from datetime import timedelta
 
 import pytest
+from sqlalchemy import select
 
 from app import rollback_breaks
 from app.core.config import ini
 from app.core.database import AsyncSessionLocal
+from app.models.breaks import Break
 from app.services import attendance_service as att
 from app.services import break_service as br
 from tests.test_breaks_monitoring import DAY, _do, _events, _kinds, _laptop, _user, _valid, ist
@@ -76,7 +78,7 @@ async def test_refused_while_breaks_can_still_be_started(monkeypatch):
 
 
 async def test_nobody_checked_in_and_people_without_breaks_are_left_alone():
-    assert await _run() == {"refused": "", "on_break": [], "resent": 0}
+    assert await _run() == {"refused": "", "on_break": [], "resent": 0, "closed": 0, "crm_only": 0}
     plain, done = await _user(), await _user("done@kjsindia.com")
     await _do(plain, att.check_in, DAY, "09:30")
     await _do(done, att.check_in, DAY, "09:30")
@@ -84,3 +86,59 @@ async def test_nobody_checked_in_and_people_without_breaks_are_left_alone():
     await _do(done, att.check_out, DAY, "13:30")
     assert (await _run())["resent"] == 0
     assert await _kinds(plain) == ["punch_in"] and (await _kinds(done))[-1] == "punch_out"
+
+
+# ---------- Found by the code review ----------
+async def test_review_someone_who_left_is_closed_at_the_auto_check_out_time_not_tracked_again():
+    u = await _after_a_break()  # 09:30, break, forgot to check out (shift end 18:30 + 60 min)
+    out = await _run(at="20:00")
+    assert (out["resent"], out["closed"]) == (0, 1)
+    ev = await _events(u)
+    assert ev[-1].event == "punch_out" and ev[-1].at == ist(DAY, "19:30") and _valid(ev)
+
+
+async def test_review_a_break_forgotten_days_ago_never_blocks_the_rollback():
+    u = await _user()
+    await _do(u, att.check_in, DAY, "09:30")
+    await _do(u, br.start, DAY, "13:00")
+    async with AsyncSessionLocal() as db:
+        out = await rollback_breaks.run(db, True, now=ist("2026-10-29", "10:00"))
+    assert (out["refused"], out["closed"]) == ("", 1)
+    assert (await _events(u))[-1].at == ist(DAY, "19:30")
+    async with AsyncSessionLocal() as db:
+        assert (await db.scalar(select(Break.ended_at))) == ist(DAY, "19:30")
+
+
+async def test_review_a_mistake_in_modules_ini_refuses(monkeypatch):
+    u = await _after_a_break()
+    monkeypatch.setattr(ini, "REFUSED", {"modules": "its last good values"})
+    assert (await _run())["refused"] and (await _kinds(u))[-1] == "break_end"
+
+
+async def test_review_a_refusal_does_not_claim_nobody_is_on_a_break(monkeypatch, capsys):
+    monkeypatch.setenv("KJS__MODULES__BREAKS", "on")
+    ini.reload_now()
+    assert await rollback_breaks.main(True) == 1
+    said = capsys.readouterr().out
+    assert "NOTHING WAS CHANGED" in said and "nobody" not in said
+
+
+async def test_review_a_break_open_only_in_the_crm_is_reported():
+    u = await _user()
+    await _do(u, att.check_in, DAY, "09:30")
+    async with AsyncSessionLocal() as db:
+        await rollback_breaks.svc.auto_out(db, now=ist(DAY, "19:31"))
+    await _do(u, br.start, DAY, "19:40")
+    out = await _run(at="19:50")
+    assert (out["on_break"], out["crm_only"], out["refused"]) == ([], 1, "")
+
+
+async def test_review_a_look_never_makes_anyone_wait():
+    import asyncio
+    u = await _after_a_break()
+    async with AsyncSessionLocal() as db:
+        await rollback_breaks.svc._lock(db, u.id)  # someone is checking out right now
+        async with AsyncSessionLocal() as other:
+            out = await asyncio.wait_for(rollback_breaks.run(other, False, now=ist(DAY, "15:00")), 5)
+        assert out["resent"] == 1
+        await db.rollback()
