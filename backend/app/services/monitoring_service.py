@@ -62,13 +62,13 @@ def perms(user: User) -> set[str]:
 
 # ---------- Calling the monitoring server ----------
 async def call(method: str, path: str, *, params: dict | None = None, body: dict | None = None,
-               actor: User | None = None) -> dict:
+               actor: User | None = None, timeout: float | None = None) -> dict:
     if not settings.MONITORING_BASE_URL or not settings.MONITORING_API_KEY:
         raise AppError(503, "monitoring_not_set_up", "Employee Monitoring is not connected on this server yet.")
     headers = {"X-Actor": str(actor.id)} if actor else {}
     try:
         r = await monitoring_link_service.http().request(
-            method, path, params=params, json=body, headers=headers, timeout=cfg().monitoring_link.call_timeout_seconds)
+            method, path, params=params, json=body, headers=headers, timeout=timeout or cfg().monitoring_link.call_timeout_seconds)
     except httpx.HTTPError as e:
         log.warning("monitoring.unreachable", extra={"path": path, "error": type(e).__name__})
         raise AppError(503, "monitoring_unreachable", "The monitoring server is not answering. Try again in a minute.")
