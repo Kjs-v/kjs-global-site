@@ -266,7 +266,7 @@ export default function PortalShell({ children, requirePerm }: { children: React
             </div>
             <div className="ml-auto flex items-center gap-2">
               <ReportProblem />
-              <Bell meId={me.id} />
+              <Bell meId={me.id} admin={me.role === 'admin'} />
               <MonitorBell me={me} />
               {/* Avatar menu with Log out, on every screen: the sidebar (with its own Log out) starts hidden */}
               <AccountMenu me={me} onLogout={() => setConfirmLogout(true)} />

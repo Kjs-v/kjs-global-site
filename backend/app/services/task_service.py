@@ -64,6 +64,8 @@ async def create(db: AsyncSession, user: User, title: str, notes: str, due_at: d
     if assignee_id != user.id:
         notification_service.notify(db, [assignee_id], "task.assigned", f"New task: {t.title}",
                                     f"From {user.name}.", "/employee/tasks")
+        await notification_service.copy_to_admins(db, "task.assigned", f"New task for {target.name}: {t.title}", f"From {user.name}.",
+                                                  "/employee/tasks", actor=user.id, told=[assignee_id])
     await db.commit()
     return _out(t, await _names(db), datetime.now(timezone.utc))
 

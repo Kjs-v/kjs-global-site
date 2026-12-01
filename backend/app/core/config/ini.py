@@ -219,6 +219,9 @@ class MonitoringLinkIni(BaseModel):
 class NotificationsIni(BaseModel):
     email_attempts: int = Field(3, ge=1, le=10)  # tries before an email is marked failed
     email_time_budget_seconds: int = Field(120, ge=10, le=280)  # per run, so SLA and alert jobs aren't held up
+    admin_gets_all: bool = True  # admins get a copy of employees' notifications (the bell's Team activity)
+    admin_copy_days: int = Field(30, ge=7, le=365)  # such copies are deleted after this
+    confirm_seconds: int = Field(5, ge=2, le=30)  # "Saved." and other confirmations go away after this (long ones a bit later)
     popup_max: int = Field(3, ge=0, le=5)  # pop-ups for new notifications on screen at once (0 = no pop-ups)
     popup_seconds: int = Field(8, ge=3, le=60)  # an ordinary pop-up goes away after this
     stuck_retry_minutes: int = Field(15, ge=5, le=1440)  # an email left "sending" by a crash is retried after

@@ -194,3 +194,30 @@ R132. Employee Monitoring screens 2 to 4, left for later (1 Dec)  🟢
    iv.   Agent: a locked laptop that is OFFLINE while it is removed keeps its lock screen (its token is refused, so it never
          hears). `SetRevoked` in AgentRuntime.cs should drop the lock. Until then: approve or remove while it is online.
    v.    Team today counts finished tasks with leads.view_all; One employee lists them only with tasks.assign.
+
+
+## Confirmations go away, and the admin bell (1 Dec, branch `feat/admin-bell`)
+
+1. Confirmations (`components/portal/Msg.tsx`, login, client schedulers) go after `confirm_seconds`; errors stay. `keep` on
+   `Msg` = a result to read (imports, auto-assign).
+
+2. Bell: requests (sign-up, leave, missed punch, problem report) ring whoever may decide; `notification_service.settle`
+   clears them when decided. A new request kind: put its id in the link, so settling one never clears another.
+
+3. Copies for admins: `notification_service.copy_to_admins` (column `team_copy`, migration 0041). A new `notify()` about an
+   employee's work needs its own copy line; never for chats.
+
+4. For the backlog:
+   i.    The Approvals red number does not count leave requests.
+   ii.   Laptop offline is not in the bell: the monitoring server leaves that alert open when the person checks out while
+         offline. Fix it there first.
+   iii.  Copies are one row per admin. With 20+ admins, one shared row per event would be better.
+   iv.   A file delete request stays in the other approvers' bells after it is decided (as before): put the file's id in its
+         link and settle it in `decide_delete`.
+   v.    `DELETE_BATCH` and the reading speed in `lib/brief.ts` are constants, not in an ini.
+   vi.   Config loader freeze (old; `core/config/ini.py`, `_Store.load`): a wrong value logs `config.invalid` while the lock is
+         held; the log line calls `cfg()` (`core/logs.py` `mask`), and when the files were last checked over
+         CHECK_EVERY_SECONDS ago that waits for the same lock for ever. Needs a wrong value AND a forced reload (admin's
+         Reload button), so rare, but the whole API stops until a restart. Also hangs test runs (`test_config.py`). Fix: an
+         RLock, and set `checked_at` when a load starts; a test that freezes on the old code.
+   vii.  An idle lock (monitoring #8) still reads "closed N min" in the CRM's unlock request.

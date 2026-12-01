@@ -11,6 +11,7 @@ import { api } from './api';
 
 export type Updates = {
   notifications: number;
+  notifications_team?: number | null; // an admin's copies (Team activity); null = not an admin
   notification_last?: number | null; // the newest unread one (pop-ups)
   approvals: number | null; // null = nothing for you to approve
   chat: number | null; // null = Chat switched off for you

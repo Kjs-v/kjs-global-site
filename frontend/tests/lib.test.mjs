@@ -1217,3 +1217,13 @@ test('team: only filters that mean something, and unknown totals are never 0', (
   const down = team.totals(teamDay([person(1, { now: 'IN' })], { link: 'down' }));
   assert.deepEqual([down.working, down.locked, down.onLeave], [1, null, 0]);
 });
+
+// ---------- confirmations ----------
+const { briefMs } = await load('brief');
+test('a confirmation stays long enough to read, never for ever', () => {
+  assert.equal(briefMs('Saved.'), 5000);
+  assert.equal(briefMs('x'.repeat(100)), 8000);
+  assert.equal(briefMs('x'.repeat(5000)), 12000);
+  assert.equal(briefMs('Saved.', 3), 3000);
+  assert.equal(briefMs('x'.repeat(5000), 30), 30000); // never shorter than the setting
+});

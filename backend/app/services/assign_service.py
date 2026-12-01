@@ -234,6 +234,8 @@ async def run(db: AsyncSession, actor: User | None = None, now: datetime | None 
             r.status, r.batch_id = "assigned", batch.id
         notification_service.notify(db, [user.id], "batch.assigned", f"New batch: {len(records)} records",
                                     "Work through them and mark each one done.", "/employee/batches")
+        await notification_service.copy_to_admins(db, "batch.assigned", f"{user.name} got a batch of {len(records)} records", "",
+                                                  "/admin/auto-assign", actor=actor.id if actor else None, told=[user.id])
         given.append({"user_id": user.id, "name": user.name, "records": len(records)})
     if given:
         audit_service.record(db, actor=actor, action="batches.assigned", entity_type="batch",

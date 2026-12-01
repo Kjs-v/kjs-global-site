@@ -99,7 +99,7 @@ export default function AutoAssign() {
           <button disabled={busy} onClick={runNow} className="btn-dark">{doing === 'run' && <Spinner />}{doing === 'run' ? 'Working…' : 'Run now'}</button>
         </div>
       </PageTitle>
-      <Msg msg={msg} />
+      <Msg msg={msg} keep />
 
       {plan && (
         <div className="card p-4 text-sm">

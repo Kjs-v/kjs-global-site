@@ -8,7 +8,7 @@ from app.core.errors import AppError
 from app.models.attendance import Attendance
 from app.models.leave import LeaveRequest
 from app.models.user import AvailabilityLog, User
-from app.services import audit_service
+from app.services import audit_service, notification_service
 from app.services.attendance_service import today_local
 from app.services.calendar_service import CalendarService, holiday_set
 
@@ -31,6 +31,17 @@ def _leave_out(req: LeaveRequest, user_name: str, working_days: float | int) -> 
         "rejection_reason": req.rejection_reason,
         "created_at": req.created_at.isoformat() if req.created_at else None,
     }
+
+
+def _dates(req: LeaveRequest) -> str:
+    half = " (half day)" if req.is_half_day else ""
+    if req.start_date == req.end_date:
+        return f"{req.start_date:%d %b %Y}{half}"
+    return f"{req.start_date:%d %b %Y} to {req.end_date:%d %b %Y}"
+
+
+def _bell(req: LeaveRequest) -> str:
+    return f"/admin/team-attendance?leave={req.id}"  # names the request: settling one never clears another's bell
 
 
 async def request_leave(
@@ -101,6 +112,10 @@ async def request_leave(
             "is_half_day": is_half_day,
         }
     )
+    # The reason stays on the page (it may be about someone's health)
+    who = set(await notification_service.users_with(db, "attendance.manage", "attendance")) - {user.id}
+    notification_service.notify(db, who, "leave.request", f"{user.name} asked for leave: {_dates(req)}",
+                                "Approve or reject it on the Attendance page.", _bell(req))
     await db.commit()
     return _leave_out(req, user.name, working_days)
 
@@ -191,8 +206,14 @@ async def decide_leave(
         db, actor=approver, action=f"leave.{req.status}", entity_type="leave_request", entity_id=req.id,
         after={"status": req.status, "rejection_reason": req.rejection_reason}
     )
-    await db.commit()
-
     user_name = await db.scalar(select(User.name).where(User.id == req.user_id))
+    await notification_service.settle(db, "leave.request", _bell(req))
+    if req.user_id != approver.id:
+        notification_service.notify(db, [req.user_id], "leave.decided", f"Your leave was {req.status}: {_dates(req)}",
+                                    (req.rejection_reason or "") if not approve else "", "/employee/attendance")
+    await notification_service.copy_to_admins(
+        db, "leave.decided", f"{user_name}'s leave was {req.status}: {_dates(req)}", f"By {approver.name}.",
+        "/admin/team-attendance", actor=approver.id, told=[req.user_id])
+    await db.commit()
     return _leave_out(req, user_name or "", working_days)
 

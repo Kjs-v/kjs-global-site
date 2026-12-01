@@ -56,10 +56,7 @@ export function addDays(iso: string, n: number) {
   return new Date(Date.UTC(y, m - 1, d + n)).toISOString().slice(0, 10);
 }
 
-export function Msg({ msg }: { msg: { ok: boolean; text: string } | null }) {
-  if (!msg) return null;
-  return <p className={`rounded p-2 text-sm ${msg.ok ? 'bg-emerald-50 text-emerald-800' : 'bg-red-50 text-red-700'}`}>{msg.text}</p>;
-}
+export { Msg } from './Msg';
 
 /** A friendly "nothing here" box: an icon, a short title and one line of help (instead of a bare grey
  * sentence). `tone="done"` = a good thing (nothing waiting): green tick. */

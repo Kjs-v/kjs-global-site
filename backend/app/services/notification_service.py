@@ -12,12 +12,12 @@ import time
 from datetime import datetime, timedelta, timezone
 from email.message import EmailMessage
 
-from sqlalchemy import func, select, update
+from sqlalchemy import delete, func, select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.config import settings
 from app.core.config.ini import cfg
-from app.core.modules import link_for
+from app.core.modules import link_for, visible
 from app.core.permissions import effective_permissions
 from app.jobs.runner import job
 from app.models.notification import Notification
@@ -33,28 +33,59 @@ def notify(db: AsyncSession, user_ids: set[int] | list[int], kind: str, title: s
                             email_status="pending"))
 
 
-async def users_with(db: AsyncSession, permission: str) -> list[int]:
-    """Active staff who hold a permission (admins hold all)."""
+async def users_with(db: AsyncSession, permission: str, area: str | None = None) -> list[int]:
+    """Active staff who hold a permission (admins hold all) and see that portal area (None = any)."""
     users = (await db.scalars(select(User).where(User.status == "active"))).all()
-    return [u.id for u in users if permission in effective_permissions(u.role, u.permissions)]
+    return [u.id for u in users if permission in effective_permissions(u.role, u.permissions) and visible(u, area)]
 
 
-async def list_mine(db: AsyncSession, user: User, limit: int = 30, unread_only: bool = False) -> dict:
-    q = select(Notification).where(Notification.user_id == user.id)
+async def copy_to_admins(db: AsyncSession, kind: str, title: str, body: str = "", link: str = "", *,
+                         actor: int | None = None, told: set[int] | list[int] = ()) -> None:
+    """Team activity: admins see what employees are notified about. Say who it is about in the title. Bell only (no
+    email, no pop-up). Not for whoever did it (actor) or is told anyway (told). Never for chats (backlog I16)."""
+    if not cfg().notifications.admin_gets_all:
+        return
+    admins = set((await db.scalars(select(User.id).where(User.role == "admin", User.status == "active"))).all())
+    title = " ".join(title.split())[:200]
+    for uid in admins - set(told) - {actor}:
+        db.add(Notification(user_id=uid, kind=kind, title=title, body=body, link=link, email_status="skipped", team_copy=True))
+
+
+async def settle(db: AsyncSession, kind: str, link: str) -> None:
+    """A request was decided: its bell goes for everyone who got it, and an email not sent yet is not sent (also one that
+    send_emails has claimed: it looks again before each email, and before putting one back in the queue)."""
+    this = (Notification.kind == kind, Notification.link == link)
+    await db.execute(update(Notification).where(*this, Notification.email_status.in_(("pending", "sending")))
+                     .values(email_status="skipped"))
+    await db.execute(update(Notification).where(*this, Notification.read_at.is_(None)).values(read_at=datetime.now(timezone.utc)))
+
+
+async def names_of(db: AsyncSession, ids: set[int] | list[int]) -> str:
+    """"Asha, Ravi" for a copy's text."""
+    return ", ".join((await db.scalars(select(User.name).where(User.id.in_(ids)).order_by(User.name))).all())
+
+
+async def list_mine(db: AsyncSession, user: User, limit: int = 30, unread_only: bool = False, team: bool = False) -> dict:
+    """The bell. team: the admin's copies (Team activity) instead of their own, so neither pushes the other out."""
+    if team and user.role != "admin":
+        return {"unread": 0, "items": []}
+    mine = (Notification.user_id == user.id, Notification.team_copy.is_(team))
+    q = select(Notification).where(*mine)
     if unread_only:
         q = q.where(Notification.read_at.is_(None))
     rows = (await db.scalars(q.order_by(Notification.id.desc()).limit(limit))).all()
-    unread = await db.scalar(select(func.count()).select_from(Notification)
-                             .where(Notification.user_id == user.id, Notification.read_at.is_(None)))
+    unread = await db.scalar(select(func.count()).select_from(Notification).where(*mine, Notification.read_at.is_(None)))
     return {"unread": unread, "items": [
         {"id": n.id, "kind": n.kind, "title": n.title, "body": n.body, "link": link_for(user, n.link),
          "read": n.read_at is not None, "created_at": n.created_at} for n in rows]}
 
 
-async def mark_read(db: AsyncSession, user: User, ids: list[int] | None) -> None:
+async def mark_read(db: AsyncSession, user: User, ids: list[int] | None, team: bool = False, up_to: int | None = None) -> None:
+    """Without ids: all of that group (see list_mine), up to one id if given (one that came meanwhile stays)."""
     q = update(Notification).where(Notification.user_id == user.id, Notification.read_at.is_(None))
-    if ids:
-        q = q.where(Notification.id.in_(ids))
+    q = q.where(Notification.id.in_(ids)) if ids else q.where(Notification.team_copy.is_(team))
+    if up_to is not None:
+        q = q.where(Notification.id <= up_to)
     await db.execute(q.values(read_at=datetime.now(timezone.utc)))
     await db.commit()
 
@@ -96,6 +127,29 @@ VISITOR_TEXT_NOTE = ("\n\n--\nThis alert may include text typed by a website vis
                      "Don't open links or attachments you didn't expect.")
 
 
+def typed_by_visitor(kind: str) -> bool:
+    return kind.startswith(("lead.", "partner.", "staff."))
+
+
+DELETE_BATCH = 5_000  # per run: a first clean-up after a long time off must not hold the table
+
+
+@job("notification_copies_purge", any_time=True)
+async def delete_old_copies(db: AsyncSession) -> dict:
+    before = datetime.now(timezone.utc) - timedelta(days=cfg().notifications.admin_copy_days)
+    old = select(Notification.id).where(Notification.team_copy, Notification.created_at < before).limit(DELETE_BATCH)
+    n = (await db.execute(delete(Notification).where(Notification.id.in_(old)))).rowcount
+    await db.commit()
+    return {"deleted": n}
+
+
+async def _put_back(db: AsyncSession, n: Notification) -> None:
+    """A claimed email goes back in the queue, unless settle() has cancelled it meanwhile."""
+    await db.execute(update(Notification).where(Notification.id == n.id, Notification.email_status == "sending")
+                     .values(email_status="pending"), execution_options={"synchronize_session": False})
+    await db.commit()
+
+
 @job("send_emails", any_time=True)  # also at night and on Sundays: a lead shouldn't wait till Monday
 async def send_emails(db: AsyncSession) -> dict:
     """Each email is saved as sent the moment it goes out (commit per email), so a crash or restart
@@ -126,12 +180,8 @@ async def send_emails(db: AsyncSession) -> dict:
             if n.email_status != "sending":
                 continue
             if server_down or time.monotonic() - started > n_cfg.email_time_budget_seconds:
-                n.email_status = "pending"  # not tried: back in the queue for the next run
-                await db.commit()
+                await _put_back(db, n)  # not tried: back in the queue for the next run
                 continue
-            # no link to a portal area hidden from this person (config/modules.ini)
-            link = f"\n\nOpen: {settings.PUBLIC_BASE_URL}{n.link}" if link_for(u, n.link) else ""
-            note = VISITOR_TEXT_NOTE if n.kind.startswith(("lead.", "partner.")) else ""
             if conn is None:
                 try:
                     conn = await asyncio.to_thread(_smtp_connect)
@@ -140,10 +190,17 @@ async def send_emails(db: AsyncSession) -> dict:
                     # in the queue WITHOUT using up an attempt, the rest of the batch too, and the next run
                     # tries again. (Counting it lost about one email every 3 minutes during an outage.)
                     server_down = True
-                    n.email_status = "pending"
-                    await db.commit()
+                    await _put_back(db, n)
                     log.warning("email.server_down", extra={"reason": f"{type(e).__name__}: {str(e)[:200]}"})
                     continue
+            now_status = await db.scalar(select(Notification.email_status).where(Notification.id == n.id))
+            await db.commit()  # no open transaction while the mail server takes its time
+            if now_status != "sending":  # settled (or deleted) while this run was sending
+                skipped += 1
+                continue
+            # no link to a portal area hidden from this person (config/modules.ini)
+            link = f"\n\nOpen: {settings.PUBLIC_BASE_URL}{n.link}" if link_for(u, n.link) else ""
+            note = VISITOR_TEXT_NOTE if typed_by_visitor(n.kind) else ""
             try:
                 await asyncio.to_thread(conn.send_message, _message(u.email, f"[KJS] {n.title}", f"{n.body}{link}{note}"))
                 n.email_status = "sent"

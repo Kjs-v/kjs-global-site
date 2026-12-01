@@ -11,6 +11,7 @@ import { serverAwake, waitForServer } from '@/lib/server-wake';
 import { forgetAccount } from '@/lib/portal-session';
 import { safeNext } from '@/lib/safe-url';
 import { asset } from '@/lib/assets';
+import { briefMs } from '@/lib/brief';
 import { backToLogin, firebaseAuth, firebaseMessage, isWrongPassword, leaveFirebase, OLD_ACCOUNT_HINT } from '@/lib/firebase';
 import { FirebaseError } from 'firebase/app';
 import { createUserWithEmailAndPassword, sendEmailVerification, signInWithEmailAndPassword } from 'firebase/auth';
@@ -20,6 +21,7 @@ import { createUserWithEmailAndPassword, sendEmailVerification, signInWithEmailA
 // a login that succeeds late does no harm, logging in again just works.)
 const LOGIN_TIMEOUT_MS = 20_000;
 const PAGE_OPEN_LIMIT_MS = 15_000;
+const BYE = "You've logged out safely. See you soon!";
 
 /** Sends the "verify your email" link. Returns '' when sent, else what to tell the person (the real reason:
  *  "wait an hour" only when Firebase says too many tries). */
@@ -65,6 +67,11 @@ function LoginInner() {
   // Just logged out (the portal sends `?bye=1`): say so once, then drop it from the address, so a reload
   // or a bookmark doesn't show it again
   const [bye, setBye] = useState(false);
+  useEffect(() => {
+    if (!bye) return;
+    const t = window.setTimeout(() => setBye(false), briefMs(BYE));
+    return () => window.clearTimeout(t);
+  }, [bye]);
   // A new person may log in on this tab: the portal must not show the previous person, even for a moment
   useEffect(() => forgetAccount(), []);
   // Wake the API now (it sleeps when unused): it wakes while the person types, so the login is quick
@@ -186,7 +193,7 @@ function LoginInner() {
           {bye && (
             <p role="status" className="flex items-center gap-2 rounded-lg bg-emerald-50 p-3 text-sm font-semibold text-emerald-800 animate-in fade-in slide-in-from-top-2 motion-reduce:animate-none">
               <span aria-hidden className="flex h-5 w-5 items-center justify-center rounded-full bg-emerald-600 text-xs text-white">✓</span>
-              You&apos;ve logged out safely. See you soon!
+              {BYE}
             </p>
           )}
           <div>

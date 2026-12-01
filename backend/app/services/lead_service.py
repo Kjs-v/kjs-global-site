@@ -575,6 +575,8 @@ async def assign(db: AsyncSession, user: User, lead_id: int, to_user_id: int) ->
     if target.id != user.id:
         notification_service.notify(db, [target.id], "lead.assigned", f"Lead assigned to you: {lead.name}",
                                     f"From {user.name}.", "/employee/dashboard")
+        await notification_service.copy_to_admins(db, "lead.assigned", f"Lead given to {target.name}: {lead.name}", f"From {user.name}.",
+                                                  "/admin/leads", actor=user.id, told=[target.id])
     await db.commit()
 
 
