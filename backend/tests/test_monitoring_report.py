@@ -11,6 +11,7 @@ from app.core.config import ini, settings
 from app.core.database import AsyncSessionLocal
 from app.models.attendance import Attendance
 from app.models.audit import AuditLog
+from app.models.leave import LeaveRequest
 from app.models.lead import Lead, LeadNote
 from app.models.task import Task
 from app.services import attendance_service as att
@@ -111,6 +112,32 @@ async def test_half_a_day_of_leave_is_half_a_day(mon, came, expect):
         await db.commit()
     n = (await _report(admin, day, day))["by"]["me"]["attendance"]
     assert (n["present"], n["leave"], n["absent"]) == expect
+
+
+async def test_half_a_day_of_leave_counts_also_after_checking_in(mon):
+    admin, me = await _admin(), await _person("me@kjsindia.com", joined_on=TODAY - timedelta(days=100))
+    day = TODAY - timedelta(days=3)
+    async with AsyncSessionLocal() as db:
+        db.add(LeaveRequest(user_id=me.id, leave_type="casual", start_date=day, end_date=day, is_half_day=True,
+                            half_day_session="first_half", reason="x", status="approved"))
+        db.add(Attendance(user_id=me.id, day=day, status="half_day"))  # what approving it writes
+        await db.commit()
+        await att.check_in(db, await db.merge(me), now=att.to_utc(day, "14:00"))
+        await att.check_out(db, await db.merge(me), now=att.to_utc(day, "18:00"))
+    n = (await _report(admin, day, day))["by"]["me"]["attendance"]
+    assert (n["present"], n["leave"], n["absent"], n["worked_min"]) == (0.5, 0.5, 0, 240)
+
+
+async def test_a_forgotten_check_out_stops_at_the_next_check_in(mon):
+    admin, me = await _admin(), await _person("me@kjsindia.com")
+    async with AsyncSessionLocal() as db:
+        y = TODAY - timedelta(days=1)
+        db.add(Attendance(user_id=me.id, day=y, status="present", check_in_at=NOON - timedelta(hours=15), total_seconds=0))
+        await db.commit()
+        db.add(Attendance(user_id=me.id, day=TODAY, status="present", check_in_at=NOON - timedelta(hours=1), total_seconds=0))
+        await db.commit()
+    assert (await _report(admin, TODAY - timedelta(days=1), TODAY))["by"]["me"]["attendance"]["worked_min"] == 60
+    assert (await _report(admin, TODAY - timedelta(days=1), TODAY - timedelta(days=1)))["by"]["me"]["attendance"]["worked_min"] == 0
 
 
 async def test_a_manager_sees_only_their_people_and_allowed_parts(mon):

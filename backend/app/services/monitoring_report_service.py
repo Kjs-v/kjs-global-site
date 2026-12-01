@@ -18,6 +18,7 @@ from app.core.errors import AppError
 from app.core.modules import visible
 from app.models.attendance import Attendance, AttendancePunch
 from app.models.lead import Lead, LeadNote
+from app.models.leave import LeaveRequest
 from app.models.task import Task
 from app.models.user import User
 from app.services import attendance_service as att
@@ -36,7 +37,11 @@ async def _attendance(db: AsyncSession, people: list[User], start: date, end: da
     days = [start + timedelta(days=i) for i in range((end - start).days + 1)]
     # Still checked in: the saved hours stop at the last check-out, so the time since the last check-in is added (as on Team today)
     oldest = now - timedelta(hours=cfg().attendance.max_shift_hours)
-    open_ids = [a.id for a in rows.values() if a.check_in_at and not a.check_out_at and (a.day == today or a.check_in_at >= oldest)]
+    running = [a for a in rows.values() if a.check_in_at and not a.check_out_at and (a.day == today or a.check_in_at >= oldest)]
+    last_day = dict((await db.execute(select(Attendance.user_id, func.max(Attendance.day)).where(
+        Attendance.user_id.in_([a.user_id for a in running]), Attendance.check_in_at.is_not(None))
+        .group_by(Attendance.user_id))).all()) if running else {}
+    open_ids = [a.id for a in running if a.day == last_day[a.user_id]]  # checked in again since: that check-out was forgotten
     came = dict((await db.execute(
         select(AttendancePunch.attendance_id, func.max(AttendancePunch.punched_at))
         .where(AttendancePunch.attendance_id.in_(open_ids), AttendancePunch.punch_type == "in")
@@ -46,6 +51,11 @@ async def _attendance(db: AsyncSession, people: list[User], start: date, end: da
         if a.id not in open_ids:
             return round(att.hours(a, now) * 60)
         return round((a.total_seconds or 0) / 60 + max(0.0, (now - came.get(a.id, a.check_in_at)).total_seconds() / 60))
+
+    # Checking in on a half day turns its row into "present", so the leave itself is asked
+    halves = set((await db.execute(select(LeaveRequest.user_id, LeaveRequest.start_date).where(
+        LeaveRequest.user_id.in_([u.id for u in people]), LeaveRequest.status == "approved", LeaveRequest.is_half_day.is_(True),
+        LeaveRequest.start_date >= start, LeaveRequest.start_date <= end))).tuples().all())
 
     out = {}
     for u in people:
@@ -57,7 +67,7 @@ async def _attendance(db: AsyncSession, people: list[User], start: date, end: da
             if came_in:
                 n["worked_min"] += worked(a)
                 n["break_min"] += breaks.get(a.id, 0)
-            if state == "half_day":  # as leave counts it: half a day of leave, the other half is attended or not
+            if state == "half_day" or (came_in and (u.id, d) in halves):  # as leave counts it: half a day of leave, the other half is attended or not
                 n["leave"] += 0.5
                 if came_in:
                     n["present"] += 0.5
