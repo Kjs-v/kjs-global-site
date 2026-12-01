@@ -11,7 +11,7 @@ export type TeamPerson = {
   laptop: { status: string; online: boolean; hostname: string | null; last_seen_at: string | null; using: string | null; day: DayReport | null } | null;
 };
 export type TeamDay = {
-  day: string; today: boolean; link: 'ok' | 'down' | 'not_set_up'; page_size: number;
+  day: string; today: boolean; link: 'ok' | 'down' | 'not_set_up' | 'stale'; page_size: number;
   sees: { attendance: boolean; work: boolean }; people: TeamPerson[];
 };
 
@@ -35,13 +35,26 @@ export function pick(people: TeamPerson[], filter: string, q: string): TeamPerso
   return people.filter((p) => keep(p) && (!words || `${p.name} ${p.department} ${p.job_title}`.toLowerCase().includes(words)));
 }
 
+/** A failed laptop part keeps the last one of the same day (`stale`), instead of emptying the columns. */
+export function keepLaptops(before: TeamDay | null, next: TeamDay): TeamDay {
+  if (next.link !== 'down' || !before || before.day !== next.day || (before.link !== 'ok' && before.link !== 'stale')) return next;
+  const old = new Map(before.people.map((p) => [p.user_id, p.laptop]));
+  return { ...next, link: 'stale', people: next.people.map((p) => ({ ...p, laptop: old.get(p.user_id) ?? null })) };
+}
+export const hasLaptops = (t: TeamDay) => t.link === 'ok' || t.link === 'stale';
+/** The filter buttons that mean something for this day ("now" ones only today, "No laptop" only when known). */
+export const filtersFor = (t: TeamDay) => FILTERS.filter((f) => f.key === 'all' || (f.key === 'nolaptop' ? hasLaptops(t) : t.today));
+
 /** The totals on top. null = not known (no laptop data, or a part this person may not see). */
 export function totals(t: TeamDay) {
+  const laptops = t.link === 'ok';
+  const any = laptops || t.sees.attendance;
   const pcts = t.people.map((p) => p.laptop?.day?.productive_pct).filter((x): x is number => typeof x === 'number');
   const count = (keep: (p: TeamPerson) => boolean) => (t.today ? t.people.filter(keep).length : null);
   const sum = (of: (w: NonNullable<TeamPerson['work']>) => number) => (t.sees.work ? t.people.reduce((n, p) => n + (p.work ? of(p.work) : 0), 0) : null);
   return {
-    working: count(FILTERS[1].keep), onBreak: count(FILTERS[2].keep), locked: count(FILTERS[3].keep), onLeave: count(FILTERS[5].keep),
+    working: any ? count(FILTERS[1].keep) : null, onBreak: any ? count(FILTERS[2].keep) : null,
+    locked: laptops ? count(FILTERS[3].keep) : null, onLeave: t.sees.attendance ? count(FILTERS[5].keep) : null,
     productive: pcts.length ? Math.round(pcts.reduce((a, b) => a + b, 0) / pcts.length) : null,
     calls: sum((w) => w.calls), late: t.today ? sum((w) => w.late_leads) : null,
   };

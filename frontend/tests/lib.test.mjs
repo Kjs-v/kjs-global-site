@@ -1134,3 +1134,25 @@ test('team: the page of the person a bell named', () => {
   assert.equal(team.pageOf(all, 99, 2), 0);
   assert.equal(team.pageOf(all, null, 2), 0);
 });
+
+test('team: a failed laptop part keeps the last one of the same day, never of another day', () => {
+  const good = teamDay([person(1, { laptop: laptopOf(80) })]);
+  const bad = teamDay([person(1), person(2)], { link: 'down' });
+  const kept = team.keepLaptops(good, bad);
+  assert.equal(kept.link, 'stale');
+  assert.deepEqual(kept.people.map((p) => p.laptop?.day.productive_pct ?? null), [80, null]);
+  assert.equal(team.keepLaptops(kept, bad).people[0].laptop.day.productive_pct, 80); // again
+  assert.equal(team.keepLaptops(good, { ...bad, day: '2026-11-30' }).link, 'down');
+  assert.equal(team.keepLaptops(null, bad).link, 'down');
+  assert.equal(team.keepLaptops(good, teamDay([person(1)], { link: 'not_set_up' })).link, 'not_set_up');
+});
+
+test('team: only filters that mean something, and unknown totals are never 0', () => {
+  const keys = (t) => team.filtersFor(t).map((f) => f.key);
+  assert.deepEqual(keys(teamDay([], { today: false })), ['all', 'nolaptop']);
+  assert.deepEqual(keys(teamDay([], { link: 'down' })).includes('nolaptop'), false);
+  const n = team.totals(teamDay([person(1, { now: 'UNKNOWN' })], { link: 'down', sees: { attendance: false, work: false } }));
+  assert.deepEqual([n.working, n.onBreak, n.locked, n.onLeave], [null, null, null, null]);
+  const down = team.totals(teamDay([person(1, { now: 'IN' })], { link: 'down' }));
+  assert.deepEqual([down.working, down.locked, down.onLeave], [1, null, 0]);
+});

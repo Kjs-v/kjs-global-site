@@ -6,6 +6,7 @@ down, the page still shows ours and says so.
 Who sees what: admins see everyone. Others see the people who report to them, and of those only what they may see
 anyway: attendance with attendance.manage, work and leads with leads.view_all (a part they may not see is null).
 """
+import logging
 from datetime import date, datetime, timedelta, timezone
 
 from sqlalchemy import func, select
@@ -23,10 +24,10 @@ from app.services import attendance_service as att
 from app.services import break_service, lead_service
 from app.services import monitoring_service as svc
 
+log = logging.getLogger(__name__)
+
 NOTE_KEYS = {"call": "calls", "email": "emails"}  # every other note kind counts as a note
 NO_WORK = {"calls": 0, "emails": 0, "notes": 0, "tasks_done": 0, "open_leads": 0, "late_leads": 0}
-# The monitoring server's states that say what the person does now; the rest comes from attendance
-BUSY = ("LOCKED", "BREAK", "WORKING")
 
 
 async def _work(db: AsyncSession, ids: list[int], day: date, today: bool, now: datetime) -> dict[int, dict]:
@@ -57,6 +58,13 @@ async def _attendance(db: AsyncSession, people: list[User], day: date, now: date
         select(Attendance).where(Attendance.user_id.in_(ids), Attendance.day == day))).all()}
     holidays = await att.holiday_set(db, day.year, day.year)
     today = att.local_day(now)
+    if day == today:  # a night shift that began yesterday is still today's work until its check-out
+        oldest = now - timedelta(hours=cfg().attendance.max_shift_hours)
+        for a in (await db.scalars(select(Attendance).where(
+                Attendance.user_id.in_(ids), Attendance.day == day - timedelta(days=1), Attendance.check_in_at >= oldest,
+                Attendance.check_out_at.is_(None)))).all():
+            if a.user_id not in rows or rows[a.user_id].check_in_at is None:
+                rows[a.user_id] = a
     breaks = await break_service.minutes(db, list(rows.values()), now)
     on_break = set()
     if day == today:
@@ -84,16 +92,19 @@ async def _attendance(db: AsyncSession, people: list[User], day: date, now: date
 
 
 def _now_state(attendance: dict | None, laptop: dict | None) -> str:
-    """What the person does now, in one word."""
+    """What the person does now, in one word. Attendance and breaks are ours and newer; the laptop adds what only it
+    knows. An offline laptop keeps its last state, so only a lock still counts then."""
     status = (laptop or {}).get("status")
-    if status in BUSY:
+    if status == "LOCKED":
         return status
+    if status and not laptop["online"]:
+        status = None
     if attendance is None:  # may not see attendance: only what the laptop says
         return status or "UNKNOWN"
     if attendance["on_break"]:
         return "BREAK"
     if attendance["in_now"]:
-        return "IN"  # checked in, no laptop says more
+        return status if status in ("WORKING", "BREAK") else "IN"  # checked in, no laptop says more
     if attendance["state"] in ("leave", "half_day"):
         return "LEAVE"
     return "OUT"
@@ -117,10 +128,14 @@ async def team(db: AsyncSession, user: User, day: date, now: datetime | None = N
     await svc._let_go(db)
     laptops, link = {}, "ok"
     try:
-        data = await svc.call("GET", "/api/crm/team-day", params={"date": day.isoformat()})
-        laptops = {p.get("employee_id"): p for p in data.get("people", [])}
+        data = await svc.call("GET", "/api/crm/team-day", params={"date": day.isoformat()},
+                              timeout=cfg().monitoring_link.team_timeout_seconds)
+        laptops = {p["employee_id"]: p for p in data["people"]}
     except AppError as e:
         link = "not_set_up" if e.code == "monitoring_not_set_up" else "down"
+    except (ValueError, TypeError, KeyError, AttributeError):  # an answer that is not ours (a proxy's page)
+        log.warning("monitoring.bad_answer", extra={"path": "/api/crm/team-day"})
+        laptops, link = {}, "down"
 
     rows = []
     for u in people:

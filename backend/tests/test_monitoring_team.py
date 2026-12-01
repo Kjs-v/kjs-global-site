@@ -225,3 +225,49 @@ async def test_worked_time_of_someone_back_after_a_check_out(mon):
     await _in(u, 0.5)  # and half an hour so far
     a = (await _team(admin))["by"]["me"]["attendance"]
     assert a["worked_min"] == 90 and a["in_now"]
+
+
+# ---------- Review of #167 ----------
+async def test_a_night_shift_is_still_in_after_midnight(mon):
+    admin = await _admin()
+    u, old = await _person("night@kjsindia.com"), await _person("forgot@kjsindia.com")
+    midnight = att.to_utc(att.today_local(), "00:00")
+    async with AsyncSessionLocal() as db:
+        await att.check_in(db, await db.merge(u), now=midnight - timedelta(hours=2))
+        await att.check_in(db, await db.merge(old), now=midnight - timedelta(hours=23))  # forgotten, not a night shift
+    by = (await _team(admin, now=midnight + timedelta(minutes=30)))["by"]
+    assert by["night"]["now"] == "IN" and by["night"]["attendance"]["worked_min"] == 150
+    assert by["forgot"]["now"] == "OUT"
+
+
+@pytest.mark.parametrize("body", [b"<html>maintenance</html>", b'{"people": null}', b'{"people": ["x"]}', b"[]", b'{"people": [{}]}'])
+async def test_an_answer_that_is_not_ours_never_breaks_the_page(mon, monkeypatch, body):
+    admin = await _admin()
+    u = await _person("me@kjsindia.com")
+    await _in(u)
+    monkeypatch.setattr(link, "_client", httpx.AsyncClient(transport=httpx.MockTransport(lambda r: httpx.Response(200, content=body)),
+                                                           base_url="http://mon-api:8000"))
+    out = await _team(admin)
+    assert out["link"] == "down" and out["by"]["me"]["now"] == "IN"
+
+
+async def test_our_check_out_and_break_beat_an_older_laptop_state(mon):
+    admin = await _admin()
+    left, paused = await _person("left@kjsindia.com"), await _person("paused@kjsindia.com")
+    await _in(left, 3, out_ago=1)
+    await _in(paused, 3)
+    async with AsyncSessionLocal() as db:
+        await break_service.start(db, await db.merge(paused), now=NOON - timedelta(minutes=5))
+    mon.people = [_laptop(left, "WORKING"), _laptop(paused, "WORKING")]
+    by = (await _team(admin))["by"]
+    assert (by["left"]["now"], by["paused"]["now"]) == ("OUT", "BREAK")
+
+
+async def test_an_offline_laptop_says_nothing_but_a_lock(mon):
+    admin = await _admin()
+    a, b = await _person("a@kjsindia.com"), await _person("b@kjsindia.com")
+    for u in (a, b):
+        await _in(u)
+    mon.people = [{**_laptop(a, "WORKING"), "online": False}, {**_laptop(b, "LOCKED"), "online": False}]
+    by = (await _team(admin))["by"]
+    assert (by["a"]["now"], by["b"]["now"]) == ("IN", "LOCKED")

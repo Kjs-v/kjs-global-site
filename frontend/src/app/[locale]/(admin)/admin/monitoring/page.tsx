@@ -13,7 +13,7 @@ import LoadError from '@/components/ui/LoadError';
 import { api, ApiFailure } from '@/lib/api';
 import { canSee } from '@/lib/modules';
 import { minutes, useMonitorChanges, type Change, type MonitorAlert, type UnlockRequest } from '@/lib/monitoring';
-import { FILTERS, NOW_LABEL, pageOf, pick, totals, type NowState, type TeamDay, type TeamPerson } from '@/lib/team';
+import { filtersFor, hasLaptops, keepLaptops, NOW_LABEL, pageOf, pick, totals, type NowState, type TeamDay, type TeamPerson } from '@/lib/team';
 import { pokeUpdates } from '@/lib/updates';
 
 const NOW_STYLE: Record<NowState, string> = {
@@ -25,24 +25,41 @@ const ALERT_LABEL: Record<string, string> = {
   'agent.offline': 'Laptop offline', 'agent.tampered': 'Monitoring switched off?', 'crm.sync_failed': 'Attendance link down',
 };
 const LINK_TEXT = {
+  stale: 'The monitoring server is not answering. Laptop data below is the last answer; attendance, calls and leads are fresh.',
   down: 'The monitoring server is not answering, so laptop data is missing for now. Attendance, calls and leads below are complete.',
-  not_set_up: 'Laptop monitoring is not connected on this server yet. Attendance, calls and leads below are complete.',
+  not_set_up: 'Employee Monitoring is not connected on this server yet. Attendance, calls and leads below are complete.',
 };
 
 type Loaded<T> = { data: T | null; err: unknown; load: () => void };
 
-/** Loads `path` now and whenever one of `kinds` changes. Only the newest answer counts; a failed reload keeps what is
- *  on screen (`err` is then set too). Another path starts empty. */
-function useLive<T>(path: string, kinds: Change[], enabled: boolean): Loaded<T> {
+/** Loads `path` now and whenever one of `kinds` changes. One request at a time, plus one more after it when something
+ *  changed meanwhile (many laptops changing at once must not start many). A failed reload keeps what is on screen
+ *  (`err` is then set too). Another path starts empty. `merge` may keep parts of the last answer. */
+function useLive<T>(path: string, kinds: Change[], enabled: boolean, merge?: (before: T | null, next: T) => T): Loaded<T> {
   const [got, setGot] = useState<{ path: string; data: T } | null>(null);
   const [err, setErr] = useState<unknown>(null);
-  const latest = useRef(0);
+  const run = useRef({ path: '', busy: false, again: false });
   const load = useCallback(() => {
-    const mine = ++latest.current;
-    api<T>(path).then((data) => { if (mine === latest.current) { setGot({ path, data }); setErr(null); } })
-      .catch((e) => { if (mine === latest.current) setErr(e); });
-  }, [path]);
-  useEffect(() => { setErr(null); if (enabled) load(); }, [enabled, load]);
+    const now = run.current;
+    if (now.path === path && now.busy) { now.again = true; return; }
+    const mine = { path, busy: true, again: false };
+    run.current = mine;
+    const done = () => { if (run.current === mine) { mine.busy = false; if (mine.again) load(); } };
+    api<T>(path).then(
+      (data) => {
+        if (run.current !== mine) return; // another day was picked meanwhile
+        setGot((old) => ({ path, data: merge ? merge(old?.path === path ? old.data : null, data) : data }));
+        setErr(null);
+        done();
+      },
+      (e) => { if (run.current === mine) { setErr(e); done(); } },
+    );
+  }, [path, merge]);
+  useEffect(() => {
+    setErr(null);
+    if (enabled) load();
+    return () => { run.current = { path: '', busy: false, again: false }; }; // left: a late answer is ignored
+  }, [enabled, load]);
   useMonitorChanges(kinds, load, enabled);
   return { data: got?.path === path ? got.data : null, err, load };
 }
@@ -61,7 +78,9 @@ function Monitoring() {
   const [day, setDay] = useState<string | null>(null); // null = today, also after midnight
   const unlocks = useLive<{ requests: UnlockRequest[] }>('/monitoring/unlock-requests', ['unlock'], mayApprove);
   const alerts = useLive<{ alerts: MonitorAlert[] }>('/monitoring/alerts?open_only=true', ['alerts'], mayView);
-  const team = useLive<TeamDay>(day ? `/monitoring/team?date=${day}` : '/monitoring/team', ['live', 'unlock'], mayView);
+  const today = useLive<TeamDay>('/monitoring/team', ['live', 'unlock'], mayView, keepLaptops);
+  const past = useLive<TeamDay>(`/monitoring/team?date=${day}`, [], mayView && day !== null, keepLaptops); // a past day doesn't change by itself
+  const team = day === null ? today : past;
 
   if (!on) return <EmptyState title="Employee Monitoring is not switched on yet" />;
   return (
@@ -75,8 +94,8 @@ function Monitoring() {
         )}
       </PageTitle>
       {team.data && <Tiles t={team.data} />}
-      <NeedsYou unlocks={mayApprove ? unlocks : null} alerts={mayView ? alerts : null} team={team.data} who={who} />
-      {mayView && <Team state={team} who={who} scroll={!unlocks.data?.requests.some((r) => r.employee_id === who)} />}
+      <NeedsYou unlocks={mayApprove ? unlocks : null} alerts={mayView ? alerts : null} team={mayView ? today : null} who={who} />
+      {mayView && <Team key={day ?? 'today'} state={team} who={who} scroll={!unlocks.data?.requests.some((r) => r.employee_id === who)} />}
     </div>
   );
 }
@@ -111,22 +130,26 @@ function useShowOnce(who: string | null) {
 const HERE = 'bg-amber-50 ring-2 ring-inset ring-gold';
 
 function NeedsYou({ unlocks, alerts, team, who }: {
-  unlocks: Loaded<{ requests: UnlockRequest[] }> | null; alerts: Loaded<{ alerts: MonitorAlert[] }> | null; team: TeamDay | null; who: string | null;
+  unlocks: Loaded<{ requests: UnlockRequest[] }> | null; alerts: Loaded<{ alerts: MonitorAlert[] }> | null; team: Loaded<TeamDay> | null; who: string | null;
 }) {
   const show = useShowOnce(who);
   const requests = unlocks?.data?.requests ?? [];
   // The request's own alerts are the request itself, shown above them
   const open = (alerts?.data?.alerts ?? []).filter((a) => !unlocks || !['lock.requested', 'lock.escalated'].includes(a.type));
-  const late = team?.today ? team.people.filter((p) => (p.work?.late_leads ?? 0) > 0) : [];
-  const waiting = (unlocks && !unlocks.data && !unlocks.err) || (alerts && !alerts.data && !alerts.err);
-  const failed = [unlocks, alerts].find((s) => s?.err && !s.data);
+  const late = (team?.data?.people ?? []).filter((p) => (p.work?.late_leads ?? 0) > 0); // always today's
+  const parts = [unlocks, alerts, team].filter((s): s is NonNullable<typeof s> => s !== null);
+  const waiting = parts.some((s) => !s.data && !s.err);
+  const failed = parts.filter((s) => s.err);
+  const empty = failed.filter((s) => !s.data);
+  const retry = () => failed.forEach((s) => s.load());
   const nothing = !requests.length && !open.length && !late.length;
   return (
     <section className="card overflow-hidden">
       <h2 className="border-b px-4 py-3 font-bold">Needs you now</h2>
       {waiting ? <Loading /> : (
         <div className="divide-y">
-          {failed && <div className="p-3"><LoadError error={failed.err} onRetry={failed.load} /></div>}
+          {empty.length > 0 ? <div className="p-3"><LoadError error={empty[0].err} onRetry={retry} /></div>
+            : failed.length > 0 && <p role="status" className="bg-amber-50 px-4 py-2 text-sm text-amber-900">Could not refresh. This may be out of date. <button className="underline" onClick={retry}>Try again</button></p>}
           {requests.map((r) => <Request key={r.id} r={r} here={r.employee_id === who} show={r.employee_id === who ? show : undefined} reload={unlocks!.load} />)}
           {open.map((a) => (
             <div key={a.id} className="flex flex-wrap items-center gap-2 px-4 py-3 text-sm">
@@ -141,7 +164,7 @@ function NeedsYou({ unlocks, alerts, team, who }: {
               <span><span className="font-semibold">{p.name}</span>: {p.work!.late_leads} {p.work!.late_leads === 1 ? 'enquiry' : 'enquiries'} past the time limit</span>
             </div>
           ))}
-          {nothing && !failed && <p className="px-4 py-3 text-sm text-slate-600">Nothing is waiting for you.</p>}
+          {nothing && failed.length === 0 && <p className="px-4 py-3 text-sm text-slate-600">Nothing is waiting for you.</p>}
         </div>
       )}
     </section>
@@ -178,12 +201,13 @@ function Team({ state, who, scroll }: { state: Loaded<TeamDay>; who: string | nu
   const [q, setQ] = useState('');
   const [page, setPage] = useState<number | null>(null); // null = not chosen: the page of the person a bell named
   const t = state.data;
-  const rows = useMemo(() => (t ? pick(t.people, filter, q) : []), [t, filter, q]);
+  const filters = useMemo(() => (t ? filtersFor(t) : []), [t]);
+  const chosen = filters.some((f) => f.key === filter) ? filter : 'all'; // e.g. "No laptop" while that is not known
+  const rows = useMemo(() => (t ? pick(t.people, chosen, q) : []), [t, chosen, q]);
   if (!t) return state.err ? <LoadError error={state.err} onRetry={state.load} /> : <Loading />;
   const size = t.page_size;
   const pages = Math.max(1, Math.ceil(rows.length / size));
   const at = Math.min(page ?? pageOf(rows, who && /^\d+$/.test(who) ? Number(who) : null, size), pages - 1);
-  const filters = t.today ? FILTERS : FILTERS.filter((f) => f.key === 'all' || f.key === 'nolaptop');
   return (
     <section className="card">
       <div className="flex flex-wrap items-center gap-3 border-b px-4 py-3">
@@ -191,8 +215,8 @@ function Team({ state, who, scroll }: { state: Loaded<TeamDay>; who: string | nu
         <input className="input w-52" placeholder="Search name or department" value={q} onChange={(e) => { setQ(e.target.value); setPage(0); }} aria-label="Search name or department" />
         <div className="flex flex-wrap gap-1.5" role="group" aria-label="Show">
           {filters.map((f) => (
-            <button key={f.key} aria-pressed={filter === f.key} onClick={() => { setFilter(f.key); setPage(0); }}
-              className={`rounded-lg px-3 py-2 text-sm font-semibold ${filter === f.key ? 'bg-ink text-white' : 'border border-slate-300 bg-white text-slate-800 hover:bg-slate-50'}`}>{f.label}</button>
+            <button key={f.key} aria-pressed={chosen === f.key} onClick={() => { setFilter(f.key); setPage(0); }}
+              className={`rounded-lg px-3 py-2 text-sm font-semibold ${chosen === f.key ? 'bg-ink text-white' : 'border border-slate-300 bg-white text-slate-800 hover:bg-slate-50'}`}>{f.label}</button>
           ))}
         </div>
       </div>
@@ -215,7 +239,7 @@ const NUM = 'px-2 py-2 text-right';
 
 function Table({ t, rows, who, scroll }: { t: TeamDay; rows: TeamPerson[]; who: string | null; scroll: boolean }) {
   const show = useShowOnce(who);
-  const laptops = t.link === 'ok';
+  const laptops = hasLaptops(t);
   return (
     <div className="overflow-x-auto">
       <table className="w-full min-w-[64rem] text-sm tabular-nums">
@@ -236,7 +260,7 @@ function Table({ t, rows, who, scroll }: { t: TeamDay; rows: TeamPerson[]; who: 
             return (
               <tr key={p.user_id} ref={here && scroll ? show : undefined} className={here ? HERE : ''}>
                 <td className="px-4 py-2"><p className="font-semibold">{p.name}</p><p className="text-xs text-slate-600">{[p.job_title, p.department].filter(Boolean).join(' · ') || '-'}</p></td>
-                {t.today && <td className="px-2 py-2">{p.now && <span className={`inline-block whitespace-nowrap rounded-full px-2.5 py-0.5 text-xs font-semibold ${NOW_STYLE[p.now]}`}>{NOW_LABEL[p.now]}</span>}<LaptopNote p={p} /></td>}
+                {t.today && <td className="px-2 py-2">{p.now && <span className={`inline-block whitespace-nowrap rounded-full px-2.5 py-0.5 text-xs font-semibold ${NOW_STYLE[p.now]}`}>{NOW_LABEL[p.now]}</span>}{laptops && <LaptopNote p={p} />}</td>}
                 {t.today && laptops && <td className="max-w-40 truncate px-2 py-2 text-slate-600" title={p.laptop?.using ?? undefined}>{p.laptop?.using ?? '-'}</td>}
                 {t.sees.attendance && <><td className={NUM}>{p.attendance?.check_in ?? '-'}</td><td className={NUM}>{p.attendance?.check_out ?? '-'}</td><td className={NUM}>{p.attendance?.worked_min ? minutes(p.attendance.worked_min) : '-'}</td><td className={NUM}>{p.attendance?.break_min ? minutes(p.attendance.break_min) : '-'}</td></>}
                 {laptops && <><td className={NUM}>{d ? minutes(d.active_min) : '-'}</td><td className={NUM}>{d ? minutes(d.idle_min) : '-'}</td><td className="px-2 py-2"><Productive pct={d?.productive_pct ?? null} /></td></>}
