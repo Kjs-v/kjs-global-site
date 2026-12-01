@@ -17,7 +17,7 @@ from app.core.errors import AppError
 from app.models.attendance import Attendance, AttendancePunch, Regularization
 from app.models.shift import Shift
 from app.models.user import AvailabilityLog, User
-from app.services import audit_service, break_service, monitoring_link_service
+from app.services import audit_service, break_service, monitoring_link_service, notification_service
 from app.services.calendar_service import CalendarService, holiday_set
 
 
@@ -339,6 +339,10 @@ async def set_availability(db: AsyncSession, user: User, value: bool) -> bool:
 
 
 # ---------- Regularization ----------
+def _bell(reg: Regularization) -> str:
+    return f"/admin/approvals?punch={reg.id}"  # names the request: settling one never clears another's bell
+
+
 async def request_regularization(db: AsyncSession, user: User, day: date, check_in: str,
                                  check_out: str | None, reason: str) -> Regularization:
     if day > local_day(datetime.now(timezone.utc)):
@@ -357,6 +361,9 @@ async def request_regularization(db: AsyncSession, user: User, day: date, check_
     await db.flush()
     audit_service.record(db, actor=user, action="regularization.requested", entity_type="regularization",
                          entity_id=reg.id, after={"day": day.isoformat(), "in": check_in, "out": check_out})
+    who = set(await notification_service.users_with(db, "attendance.manage", "attendance")) - {user.id}
+    notification_service.notify(db, who, "attendance.request", f"{user.name} asked to fix a missed punch: {day:%d %b %Y}",
+                                "Approve or reject it on the Approvals page.", _bell(reg))
     await db.commit()
     return reg
 
@@ -439,8 +446,15 @@ async def decide(db: AsyncSession, approver: User, reg_id: int, approve: bool) -
                                     "hours": round(row.total_seconds / 3600, 2)})
     audit_service.record(db, actor=approver, action=f"regularization.{reg.status}", entity_type="regularization",
                          entity_id=reg.id)
-    await db.commit()
     name = await db.scalar(select(User.name).where(User.id == reg.user_id))
+    await notification_service.settle(db, "attendance.request", _bell(reg))
+    if reg.user_id != approver.id:
+        notification_service.notify(db, [reg.user_id], "attendance.decided",
+                                    f"Your missed punch for {reg.day:%d %b %Y} was {reg.status}", "", "/employee/attendance")
+    await notification_service.copy_to_admins(
+        db, "attendance.decided", f"{name}'s missed punch for {reg.day:%d %b %Y} was {reg.status}", f"By {approver.name}.",
+        "/admin/team-attendance", actor=approver.id, told=[reg.user_id])
+    await db.commit()
     return reg_out(reg, name or "")
 
 

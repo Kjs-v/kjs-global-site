@@ -1100,3 +1100,13 @@ test('pop-ups: older ones hidden by a full first list never come up as new', () 
   p.update(Array.from({ length: 30 }, (_, i) => note(60 - i))); // 60..31; 30 and older exist but don't fit
   assert.deepEqual(ids(p.update([note(60), note(30), note(29)])), []);
 });
+
+// ---------- confirmations ----------
+const { briefMs } = await load('brief');
+test('a confirmation stays long enough to read, never for ever', () => {
+  assert.equal(briefMs('Saved.'), 5000);
+  assert.equal(briefMs('x'.repeat(100)), 8000);
+  assert.equal(briefMs('x'.repeat(5000)), 12000);
+  assert.equal(briefMs('Saved.', 3), 3000);
+  assert.equal(briefMs('x'.repeat(5000), 30), 30000); // never shorter than the setting
+});

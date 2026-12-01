@@ -240,6 +240,9 @@ async def create(db: AsyncSession, user: User, data) -> dict:
     first_step_people = set(data.steps[0].member_ids) if data.steps else set()
     notification_service.notify(db, member_ids - {user.id} - first_step_people, "board.added", f"You are on order board {code}",
                                 f"{board.name} for {board.client}.", f"/employee/order-boards/{code}")
+    await notification_service.copy_to_admins(db, "board.added", f"{user.name} made order board {code}",
+                                              f"{board.name} for {board.client}. People: {await notification_service.names_of(db, member_ids)}.",
+                                              f"/admin/order-boards/{code}", actor=user.id, told=member_ids)
     await db.commit()
     return await detail(db, user, code)
 
@@ -256,6 +259,12 @@ async def _start_step(db: AsyncSession, board: OrderBoard, step: BoardStep, acto
         notification_service.notify(db, [uid], "board.step_started", f"{board.code}: step '{step.name}' started",
                                     f"{board.name} for {board.client}. Planned until {step.planned_end:%d %b}.",
                                     f"/employee/order-boards/{board.code}")
+    if step.position > 1:  # step 1 starts with the board, and that is told already
+        people = await _member_ids(db, board.id, step.id)
+        await notification_service.copy_to_admins(
+            db, "board.step_started", f"{board.code}: step '{step.name}' started",
+            f"{board.name} for {board.client}. People: {await notification_service.names_of(db, people)}.",
+            f"/admin/order-boards/{board.code}", actor=actor.id, told=people)
 
 
 # ---------- Read ----------
@@ -427,6 +436,8 @@ async def add_person(db: AsyncSession, user: User, code: str, person_id: int) ->
                          after={"user_id": person_id, "name": name})
     notification_service.notify(db, {person_id} - {user.id}, "board.added", f"You are on order board {b.code}",
                                 f"{b.name} for {b.client}.", f"/employee/order-boards/{b.code}")
+    await notification_service.copy_to_admins(db, "board.added", f"{b.code}: {name} was added", f"By {user.name}.",
+                                              f"/admin/order-boards/{b.code}", actor=user.id, told=[person_id])
     await db.commit()
     return await detail(db, user, code)
 
@@ -456,6 +467,8 @@ async def remove_person(db: AsyncSession, user: User, code: str, person_id: int)
                          after={"tasks_closed": closed})
     notification_service.notify(db, {person_id} - {user.id}, "board.removed", f"You were removed from {b.code}",
                                 f"By {user.name}.", "")
+    await notification_service.copy_to_admins(db, "board.removed", f"{b.code}: {name} was removed", f"By {user.name}.",
+                                              f"/admin/order-boards/{b.code}", actor=user.id, told=[person_id])
     await db.commit()
     return await detail(db, user, code)
 
@@ -500,6 +513,10 @@ async def set_assignees(db: AsyncSession, user: User, code: str, step_id: int, m
                                 f"{b.code}: you are on step '{step.name}'",
                                 f"Planned {step.planned_start:%d %b}–{step.planned_end:%d %b}.",
                                 f"/employee/order-boards/{b.code}")
+    if new - old:
+        await notification_service.copy_to_admins(
+            db, "board.step_assigned", f"{b.code}: {await notification_service.names_of(db, new - old)} on step '{step.name}'",
+            f"By {user.name}.", f"/admin/order-boards/{b.code}", actor=user.id, told=new - old)
     audit_service.record(db, actor=user, action="board.step_people_changed", entity_type="board", entity_id=b.code,
                          before={"step": step.position, "people": sorted(old), "heads": sorted(old_heads)},
                          after={"step": step.position, "people": sorted(new), "heads": sorted(heads),
@@ -644,6 +661,8 @@ async def edit_plan(db: AsyncSession, user: User, code: str, data) -> dict:
                              after={"user_id": uid, "name": names.get(uid, "")})
         notification_service.notify(db, {uid} - {user.id}, "board.added", f"You are on order board {b.code}",
                                     f"{b.name} for {b.client}.", f"/employee/order-boards/{b.code}")
+        await notification_service.copy_to_admins(db, "board.added", f"{b.code}: {names.get(uid, '')} was added", f"By {user.name}.",
+                                                  f"/admin/order-boards/{b.code}", actor=user.id, told=[uid])
 
     c = cfg().app
     b.start_at, b.deadline_at, b.split_mode = to_utc(data.start, c.shift_start), to_utc(data.deadline, c.shift_end), data.split_mode
@@ -670,6 +689,8 @@ async def edit_plan(db: AsyncSession, user: User, code: str, data) -> dict:
     if summary:
         notification_service.notify(db, who, "board.plan_changed", f"{b.code}: plan changed by {user.name}",
                                     "; ".join(summary)[:500], f"/employee/order-boards/{b.code}")
+        await notification_service.copy_to_admins(db, "board.plan_changed", f"{b.code}: plan changed by {user.name}", "; ".join(summary)[:500],
+                                                  f"/admin/order-boards/{b.code}", actor=user.id, told=who)
     await db.commit()
     return await detail(db, user, code)
 

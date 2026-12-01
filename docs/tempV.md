@@ -183,3 +183,21 @@ One subheading per task. Moved into the shared docs after the PR merges (see `do
 1. `conftest.py` blanks the three MONITORING settings: with a filled-in `.env`, tests pushed fake attendance to that address.
 
 2. Such a push, cut off when its test ended, is the likely cause of a hung local run. CI has no `.env`, so it never hung.
+
+
+## Confirmations go away, and the admin bell (1 Dec, branch `feat/admin-bell`)
+
+1. Confirmations (`components/portal/Msg.tsx`, login, client schedulers) go after `confirm_seconds`; errors stay. `keep` on
+   `Msg` = a result to read (imports, auto-assign).
+
+2. Bell: requests (sign-up, leave, missed punch, problem report) ring whoever may decide; `notification_service.settle`
+   clears them when decided. A new request kind: put its id in the link, so settling one never clears another.
+
+3. Copies for admins: `notification_service.copy_to_admins` (column `team_copy`, migration 0041). A new `notify()` about an
+   employee's work needs its own copy line; never for chats.
+
+4. For the backlog:
+   i.    The Approvals red number does not count leave requests.
+   ii.   Laptop offline is not in the bell: the monitoring server leaves that alert open when the person checks out while
+         offline. Fix it there first.
+   iii.  Copies are one row per admin. With 20+ admins, one shared row per event would be better.

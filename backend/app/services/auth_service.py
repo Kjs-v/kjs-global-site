@@ -25,7 +25,8 @@ from app.core.security import hash_token, new_session_token
 from app.models.audit import AuditLog
 from app.models.user import User, UserSession
 from app.schemas.auth import UserOut, UserUpdateIn
-from app.services import assign_service, audit_service, chat_hub, file_service, job_title_service, lead_service
+from app.services import (assign_service, audit_service, chat_hub, file_service, job_title_service, lead_service,
+                          notification_service)
 
 log = logging.getLogger(__name__)
 
@@ -48,6 +49,10 @@ async def _claims(token: str, net: str | None) -> dict:
     if not claims.get("email"):
         raise AppError(401, "bad_token", BAD_TOKEN)
     return claims
+
+
+def _signup_bell(user_id: int) -> str:
+    return f"/admin/approvals?signup={user_id}"
 
 
 async def signup(db: AsyncSession, id_token: str, name: str, phone: str, ip_hash: str | None,
@@ -76,6 +81,8 @@ async def signup(db: AsyncSession, id_token: str, name: str, phone: str, ip_hash
         raise AppError(409, "email_taken", "An account with this email already exists.")
     audit_service.record(db, actor=None, action="user.signed_up", entity_type="user", entity_id=user.id,
                          after={"email": user.email, "name": user.name}, ip_hash=ip_hash)
+    notification_service.notify(db, await notification_service.users_with(db, "staff.approve"), "staff.signup",
+                                f"New sign-up waiting: {user.name}", user.email, _signup_bell(user.id))
     await db.commit()
     return user
 
@@ -243,6 +250,7 @@ async def approve(db: AsyncSession, admin: User, user_id: int, permissions: list
         db, actor=admin, action="user.approved", entity_type="user", entity_id=user.id,
         before=before, after={"status": user.status, "permissions": user.permissions},
     )
+    await notification_service.settle(db, "staff.signup", _signup_bell(user.id))
     await db.commit()
     # An admin may approve an account that was disabled (and so disabled in Firebase too): switch it back on.
     # Only then: other accounts were never disabled there (one Google call less per approval). If someone
@@ -268,6 +276,7 @@ async def reject(db: AsyncSession, approver: User, user_id: int, reason: str) ->
     user.approved_at = datetime.now(timezone.utc)
     audit_service.record(db, actor=approver, action="user.rejected", entity_type="user", entity_id=user.id,
                          before={"status": "pending"}, after={"status": "rejected", "reason": user.rejection_reason})
+    await notification_service.settle(db, "staff.signup", _signup_bell(user.id))
     await db.commit()
     return user
 

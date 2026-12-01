@@ -4,6 +4,8 @@
 // Compliant with India's DPDP Act: provenance tracking and terms confirmation.
 import { useCallback, useEffect, useState } from 'react';
 import { fmtIST, PageTitle, Pill } from '@/components/portal/ui';
+import { useMe } from '@/components/portal/PortalShell';
+import { briefMs } from '@/lib/brief';
 import { api, ApiFailure } from '@/lib/api';
 import Loading from '@/components/ui/Loading';
 
@@ -69,6 +71,12 @@ export default function ClientSchedulersPage() {
   const [loading, setLoading] = useState(true);
   const [busyRunId, setBusyRunId] = useState<number | null>(null);
   const [banner, setBanner] = useState<{ ok: boolean; text: string } | null>(null);
+  const seconds = useMe()?.limits?.confirm_seconds;
+  useEffect(() => { // a confirmation goes away by itself; an error stays
+    if (!banner?.ok) return;
+    const t = setTimeout(() => setBanner(null), briefMs(banner.text, seconds));
+    return () => clearTimeout(t);
+  }, [banner, seconds]);
 
   // Modal state
   const [modalOpen, setModalOpen] = useState(false);

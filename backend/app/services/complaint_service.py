@@ -14,7 +14,7 @@ from app.core.permissions import effective_permissions
 from app.models.complaint import Complaint
 from app.models.file import StoredFile
 from app.models.user import User
-from app.services import audit_service, file_service
+from app.services import audit_service, file_service, notification_service
 
 KINDS = ("bug", "issue", "suggestion")
 # Word minimums and the list size: config/complaints.ini
@@ -39,6 +39,9 @@ async def file_complaint(db: AsyncSession, user: User, kind: str, title: str, de
     # The audit row names the page and kind, not the text (it may hold a customer's details)
     audit_service.record(db, actor=user, action="complaint.filed", entity_type="complaint", entity_id=c.id,
                          after={"kind": kind, "page": page_path})
+    who = set(await notification_service.users_with(db, "staff.approve")) - {user.id}  # the bell neither: no title, no text
+    notification_service.notify(db, who, "complaint.new", f"{user.name} reported a {kind}", "Read it on the Complaints page.",
+                                "/admin/complaints")
     await db.commit()
     await db.refresh(c)
     return _out(c, {user.id: user.name}, {})

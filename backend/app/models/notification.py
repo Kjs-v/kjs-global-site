@@ -1,6 +1,6 @@
 from datetime import datetime
 
-from sqlalchemy import DateTime, ForeignKey, Integer, String, Text
+from sqlalchemy import Boolean, DateTime, ForeignKey, Index, Integer, String, Text, text
 from sqlalchemy.orm import Mapped, mapped_column
 
 from app.models.base import Base, TimestampMixin
@@ -11,6 +11,9 @@ class Notification(Base, TimestampMixin):
     later by the `send_emails` job, so a slow mail server never slows a request."""
 
     __tablename__ = "notifications"
+    __table_args__ = (  # migration 0041: the 30-second unread count, and deleting old copies
+        Index("ix_notifications_unread", "user_id", "team_copy", "id", postgresql_where=text("read_at IS NULL")),
+        Index("ix_notifications_copies", "created_at", postgresql_where=text("team_copy")))
 
     user_id: Mapped[int] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), index=True)
     kind: Mapped[str] = mapped_column(String(40))  # lead.sla_breach, lead.assigned, board.alert, …
@@ -19,4 +22,6 @@ class Notification(Base, TimestampMixin):
     link: Mapped[str] = mapped_column(String(255), default="")
     read_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     email_status: Mapped[str] = mapped_column(String(20), default="pending", index=True)  # pending | sending | sent | skipped | failed
+    # An admin's copy of someone else's notification (the bell's Team activity): no email, no pop-up
+    team_copy: Mapped[bool] = mapped_column(Boolean, default=False, server_default="false")
     email_attempts: Mapped[int] = mapped_column(Integer, default=0, server_default="0")

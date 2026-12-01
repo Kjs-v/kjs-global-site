@@ -240,5 +240,8 @@ async def remind(db: AsyncSession, now: datetime | None = None) -> dict:
                 notification_service.notify(db, told, "attendance.break_long", f"{user.name} has been on a break for {mins} minutes",
                                             "They may have forgotten to end it.")
                 out["managers_told"] += 1
+            await notification_service.copy_to_admins(
+                db, "attendance.break_long", f"{user.name} has been on a break for {mins} minutes",
+                "Their manager was told.", "/admin/team-attendance", actor=user.id, told=told)
     await db.commit()
     return out

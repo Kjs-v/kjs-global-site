@@ -25,10 +25,14 @@ async def counters(db: AsyncSession, user: User) -> dict:
 
     out: dict = {"notifications": await db.scalar(
         select(func.count()).select_from(Notification)
-        .where(Notification.user_id == user.id, Notification.read_at.is_(None)))}
+        .where(Notification.user_id == user.id, Notification.team_copy.is_(False), Notification.read_at.is_(None)))}
+    out["notifications_team"] = await db.scalar(
+        select(func.count()).select_from(Notification)
+        .where(Notification.user_id == user.id, Notification.team_copy.is_(True), Notification.read_at.is_(None))) if user.role == "admin" else None
     # The newest unread one: the pop-ups go by it (one read while another comes keeps the count the same)
     out["notification_last"] = await db.scalar(
-        select(func.max(Notification.id)).where(Notification.user_id == user.id, Notification.read_at.is_(None)))
+        select(func.max(Notification.id))
+        .where(Notification.user_id == user.id, Notification.team_copy.is_(False), Notification.read_at.is_(None)))
 
     # Approvals: the same three sections as the All approvals page (and the sidebar badge)
     approvals = 0

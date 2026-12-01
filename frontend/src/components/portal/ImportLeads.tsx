@@ -93,7 +93,7 @@ export default function ImportLeads({ onDone }: { onDone: () => void }) {
           <input ref={input} type="file" accept=".xlsx,.csv" className="sr-only" onChange={read} disabled={!!busy} />
         </label>
       </div>
-      <Msg msg={msg} />
+      <Msg msg={msg} keep />
       {asking && <ExtraColumns columns={cols} onDone={(d) => { setDecision(d); setAsking(false); }} />}
       {rows && (
         <>

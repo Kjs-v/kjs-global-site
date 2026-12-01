@@ -173,9 +173,10 @@ async def colleagues(_: User = Depends(current_user), db: AsyncSession = Depends
 
 # ---------- Notifications (the bell) ----------
 @router.get("/notifications")
-async def my_notifications(unread: bool = False, user: User = Depends(current_user), db: AsyncSession = Depends(get_db)):
-    """unread=1: only the ones not opened yet (the bell); an opened notification drops out of the list."""
-    return await notification_service.list_mine(db, user, unread_only=unread)
+async def my_notifications(unread: bool = False, team: bool = False, user: User = Depends(current_user), db: AsyncSession = Depends(get_db)):
+    """unread=1: only the ones not opened yet (the bell); an opened notification drops out of the list.
+    team=1: an admin's copies of employees' notifications (Team activity) instead of their own."""
+    return await notification_service.list_mine(db, user, unread_only=unread, team=team)
 
 
 @router.get("/updates")
@@ -185,9 +186,10 @@ async def updates(user: User = Depends(current_user), db: AsyncSession = Depends
 
 
 class ReadIn(BaseModel):
-    ids: list[int] = Field(default_factory=list)  # empty = mark all read
+    ids: list[int] = Field(default_factory=list)  # empty = mark all read...
+    team: bool = False  # ...of Team activity (else of my own)
 
 
 @router.post("/notifications/read", status_code=204)
 async def read_notifications(data: ReadIn, user: User = Depends(current_user), db: AsyncSession = Depends(get_db)):
-    await notification_service.mark_read(db, user, data.ids)
+    await notification_service.mark_read(db, user, data.ids, data.team)

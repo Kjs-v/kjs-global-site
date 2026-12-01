@@ -286,6 +286,9 @@ async def auto_out(db: AsyncSession, now: datetime | None = None) -> dict:
                 db, [user_id], "monitoring.auto_out", f"Employee Monitoring stopped at {local}",
                 "You did not check out. If you were still working, send a missed-punch request.",
                 "/employee/attendance")
+            await notification_service.copy_to_admins(
+                db, "monitoring.auto_out", f"{user.name} did not check out: monitoring stopped at {local}", "",
+                "/admin/team-attendance", told=[user_id])
         await db.commit()
         closed += 1
     return {"closed": closed}

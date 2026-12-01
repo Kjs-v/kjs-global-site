@@ -430,7 +430,7 @@ export default function AttendancePage() {
         </div>
 
         {loadErr != null && <div className="px-6 pt-2 shrink-0"><LoadError error={loadErr} onRetry={loadWorkspace} /></div>}
-        {msg && <div className="px-6 pt-2 shrink-0"><Msg msg={msg} /></div>}
+        {msg && <div className="px-6 pt-2 shrink-0 empty:hidden"><Msg msg={msg} /></div>}
 
         {/* 3. Main Views Scrollable Area */}
         <div className="flex-1 overflow-y-auto px-6 py-4">

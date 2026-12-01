@@ -319,6 +319,8 @@ async def decide_delete(db: AsyncSession, approver: User, file_id: int, approve:
     if f.delete_requested_by:
         notification_service.notify(db, [f.delete_requested_by], "file.delete_decided",
                                     f"Delete {f.delete_status}: {f.name}", "", "")
+        await notification_service.copy_to_admins(db, "file.delete_decided", f"Delete {f.delete_status}: {f.name}", f"By {approver.name}.",
+                                                  "", actor=approver.id, told=[f.delete_requested_by])
     await db.commit()
     if approve:  # only after the decision is saved: a failed commit must not lose the file
         try:
