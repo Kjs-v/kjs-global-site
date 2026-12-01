@@ -4,7 +4,7 @@ import type { DayReport, LivePerson } from './monitoring';
 import type { NowState, TeamPerson } from './team';
 
 export type Kind = 'productive' | 'neutral' | 'unproductive' | 'idle' | 'break';
-export type TimelineItem = { at: string; from: 'crm' | 'attendance' | 'laptop'; text: string; minutes?: number };
+export type TimelineItem = { at: string; from: 'crm' | 'attendance' | 'laptop'; text: string; minutes?: number; seconds?: number; source?: string | null };
 export type PersonDay = {
   user: { id: number; name: string; department: string; job_title: string; manager: string | null; status: string };
   day: string; today: boolean; now: NowState | null; link: 'ok' | 'down' | 'not_set_up' | 'stale';

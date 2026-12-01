@@ -57,8 +57,9 @@ def _merge(spans: list[dict]) -> list[dict]:
         last = next((x for x in reversed(out) if x["source"] == s.get("source")), None)
         if last and last["label"] == label and start - last["end"] <= MERGE_GAP:
             last["end"] = max(last["end"], end)
+            last["seconds"] += (end - start).total_seconds()  # without the gap
         else:
-            out.append({"source": s.get("source"), "label": label, "start": start, "end": end})
+            out.append({"source": s.get("source"), "label": label, "start": start, "end": end, "seconds": (end - start).total_seconds()})
     return out
 
 
@@ -175,7 +176,7 @@ async def person(db: AsyncSession, user: User, user_id: int, day: date, now: dat
     has_laptop = bool(live.get("devices"))
     now_state = team_svc._now_state(attendance, {"status": live.get("status"), "online": bool(live.get("online"))} if has_laptop else None)
     timeline = sorted(events + [{"at": x["start"], "from": "laptop", "minutes": max(1, round((x["end"] - x["start"]).total_seconds() / 60)),
-                                 "text": x["label"]} for x in lines], key=lambda i: i["at"], reverse=True)
+                                 "seconds": round(x["seconds"]), "source": x["source"], "text": x["label"]} for x in lines], key=lambda i: i["at"], reverse=True)
     return {
         "user": {"id": u.id, "name": u.name, "department": u.branch, "job_title": u.job_title, "manager": manager, "status": u.status},
         "day": day, "today": day == today, "now": now_state if day == today else None, "link": link,
@@ -215,16 +216,23 @@ async def screenshots(db: AsyncSession, user: User, user_id: int, day: date) -> 
 
 # ---------- Open apps and tabs ----------
 def _checked_items(data: dict) -> dict:
-    """The monitoring server's list, if it has the shape the page draws (else ValueError)."""
+    """The monitoring server's list, if it has the shape the page draws (else ValueError). Times are written again, in the
+    one way every browser reads."""
+    if not isinstance(data["items"], list) or not isinstance(data["kept_days"], int):
+        raise ValueError("unexpected answer")
+    items = []
     for i in data["items"]:
-        if i["kind"] not in ("window", "tab", "program") or not isinstance(i["sound_sec"], int):
+        row = {k: i.get(k) for k in ("kind", "app_name", "title", "domain", "url", "system", "sound_sec")}
+        if row["kind"] not in ("window", "tab", "program") or not isinstance(row["sound_sec"], int) or not all(
+                row[k] is None or isinstance(row[k], str) for k in ("app_name", "title", "domain", "url")):
             raise ValueError("unexpected answer")
         for k in ("started_at", "ended_at"):
-            if datetime.fromisoformat(i[k]).tzinfo is None:
+            at = datetime.fromisoformat(i[k])
+            if at.tzinfo is None:
                 raise ValueError("a time without a zone")
-    if not isinstance(data["kept_days"], int):
-        raise ValueError("unexpected answer")
-    return {"items": data["items"], "cut": bool(data["cut"]), "kept_days": data["kept_days"]}
+            row[k] = at.astimezone(timezone.utc).isoformat()
+        items.append({**row, "system": bool(row["system"])})
+    return {"items": items, "cut": bool(data["cut"]), "kept_days": data["kept_days"]}
 
 
 async def open_items(db: AsyncSession, user: User, user_id: int, day: date, kind: str | None, q: str | None, system: bool) -> dict:
@@ -232,14 +240,15 @@ async def open_items(db: AsyncSession, user: User, user_id: int, day: date, kind
     if user.role != "admin":
         raise AppError(403, "forbidden", "Only an admin can see open apps and tabs.")
     u = await target(db, user, user_id)
-    audit_service.record(db, actor=user, action="monitoring.open_items_viewed", entity_type="user", entity_id=u.id,
-                         after={"day": day.isoformat()})
+    q = (q or "").strip()
+    asked = {"day": day.isoformat(), **({"kind": kind} if kind else {}), **({"search": q} if q else {}), **({"system": True} if system else {})}
+    audit_service.record(db, actor=user, action="monitoring.open_items_viewed", entity_type="user", entity_id=u.id, after=asked)
     await db.commit()  # recorded before they are shown
     params = {"employee_id": str(u.id), "date": day.isoformat()}
     if kind:
         params["kind"] = kind
-    if q and q.strip():
-        params["q"] = q.strip()
+    if q:
+        params["q"] = q
     if system:
         params["system"] = "true"
     try:

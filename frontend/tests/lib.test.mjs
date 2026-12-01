@@ -1237,21 +1237,37 @@ test('open items: 20 tabs of one site for an hour are one hour open, and never w
   const [g] = open.groupItems(Array.from({ length: 20 }, () => item('a.com', 0, 60)), []);
   assert.deepEqual([g.openMin, g.usedMin, g.items.length], [60, 0, 20]);
 });
-test('open items: used comes only from the timeline, sound is added up, longest open first', () => {
+const line = (text, seconds, source = 'app', from = 'laptop') => ({ at: at(0), from, text, minutes: 1, seconds, source });
+test('open items: used is exact, only from the laptop timeline, sites and programs apart; longest open first', () => {
   const items = [item('b.com', 0, 5), item('a.com', 10, 20, { sound_sec: 30 }), item('a.com', 40, 50, { sound_sec: 30 }), item(null, 0, 1, { kind: 'window', app_name: 'Excel.exe' })];
-  const timeline = [{ at: at(0), from: 'laptop', text: 'A.com', minutes: 7 }, { at: at(9), from: 'laptop', text: 'excel.exe', minutes: 3 }, { at: at(9), from: 'crm', text: 'b.com', minutes: 99 }];
+  const timeline = [...Array.from({ length: 40 }, () => line('A.com', 10, 'web')), line('excel.exe', 180), line('a.com', 999), line('b.com', 999, 'web', 'crm')];
   const g = open.groupItems(items, timeline);
-  assert.deepEqual(g.map((x) => [x.name, x.openMin, x.usedMin, x.soundMin]), [['a.com', 20, 7, 1], ['b.com', 5, 0, 0], ['Excel.exe', 1, 3, 0]]);
+  assert.deepEqual(g.map((x) => [x.name, x.openMin, x.usedMin, x.soundMin]), [['a.com', 20, 400 / 60, 1], ['b.com', 5, 0, 0], ['Excel.exe', 1, 3, 0]]);
   assert.deepEqual([g[0].first, g[0].last], [at(10), at(50)]);
 });
-test('open items: a program without a window has no "used", nothing is fine, names can be missing', () => {
-  assert.equal(open.groupItems([item(null, 0, 9, { kind: 'program', app_name: 'x.exe' })], [{ at: at(0), from: 'laptop', text: 'x.exe', minutes: 5 }])[0].usedMin, null);
+test('open items: three tabs playing together never sound longer than they were open', () => {
+  const [g] = open.groupItems(Array.from({ length: 3 }, () => item('a.com', 0, 60, { sound_sec: 3600 })), []);
+  assert.deepEqual([g.openMin, g.soundMin], [60, 60]);
+});
+test('open items: no "used" for a program without a window, for something without a name, or while searching', () => {
+  const t = [line('x.exe', 300), line('Unknown', 900), line('Unknown', 900, 'web'), line('a.com', 60, 'web')];
+  assert.equal(open.groupItems([item(null, 0, 9, { kind: 'program', app_name: 'x.exe' })], t)[0].usedMin, null);
+  assert.deepEqual([open.groupItems([item(null, 0, 1)], t)[0].name, open.groupItems([item(null, 0, 1)], t)[0].usedMin], ['Unknown', null]);
+  assert.equal(open.groupItems([item('a.com', 0, 1)], t)[0].usedMin, 1);
+  assert.equal(open.groupItems([item('a.com', 0, 1)], null)[0].usedMin, null);
   assert.deepEqual(open.groupItems([], []), []);
-  assert.equal(open.groupItems([item(null, 0, 1)], [])[0].name, 'Unknown');
+});
+test('open items: the newest of one site first', () => {
+  assert.deepEqual(open.groupItems([item('a.com', 0, 1), item('a.com', 5, 6)], [])[0].items.map((i) => i.started_at), [at(5), at(0)]);
 });
 test('screenshots: which screen it is', () => {
   assert.equal(open.screenName({ monitor: 2, monitor_count: 3 }), 'screen 2 of 3');
   assert.equal(open.screenName({ monitor: null, monitor_count: 2 }), '2 screens');
   assert.equal(open.screenName({ monitor_count: 2 }), '2 screens'); // an older monitoring server
   assert.equal(open.screenName({ monitor: 1, monitor_count: 1 }), '');
+});
+
+test('a silent browser extension is urgent, like monitoring that looks switched off', async () => {
+  const src = (await import('node:fs')).readFileSync(new URL('../src/lib/notice-popups.ts', import.meta.url), 'utf8');
+  assert.match(src, /monitoring\.extension\.silent/);
 });

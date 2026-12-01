@@ -95,6 +95,7 @@ async def test_the_timeline_joins_everything_newest_first(mon):
     assert [i["text"] for i in d["timeline"]] == ["Task finished: Send sheet", "Call logged on Buyer: asked for a quote", "excel.exe",
                                                  "Back from break", "Break started", "Checked in"]
     assert d["timeline"][2]["minutes"] == 20  # the two spans are one line
+    assert (d["timeline"][2]["seconds"], d["timeline"][2]["source"]) == (19 * 60, "app")  # without the gap between them
     assert d["lists"]["leads"][0]["name"] == "Buyer" and d["lists"]["tasks"][0]["title"] == "Send sheet"
     assert len(d["breaks"]) == 1
 
@@ -326,6 +327,7 @@ async def test_open_items_are_for_admins_and_every_look_is_recorded(client, mon)
         admin = await db.scalar(select(User).where(User.email == "admin@kjsindia.com"))
         rows = (await db.scalars(select(AuditLog).where(AuditLog.action == "monitoring.open_items_viewed"))).all()
     assert [(a.actor_id, a.entity_id) for a in rows] == [(admin.id, str(me.id))]
+    assert rows[0].after == {"day": day, "kind": "tab", "search": "You%", "system": True}
     assert call.headers["x-actor"] == str(admin.id)
 
 
@@ -363,6 +365,8 @@ async def test_open_items_when_the_server_cannot_answer(client, mon):
 
 
 @pytest.mark.parametrize("bad", [[], {}, {"items": None}, {"items": ["x"]}, {"items": [{**OPEN, "started_at": None}]},
+                                 {"items": {}, "cut": False, "kept_days": 90}, {"items": [{**OPEN, "app_name": 5}], "cut": False, "kept_days": 90},
+                                 {"items": [{**OPEN, "title": {}}], "cut": False, "kept_days": 90},
                                  {"items": [{**OPEN, "kind": "x"}]}, {"items": [OPEN], "cut": False, "kept_days": "90"}])
 async def test_an_odd_answer_is_not_answering_never_a_crash(client, mon, bad):
     await make_user("admin@kjsindia.com", role="admin")
@@ -381,3 +385,12 @@ async def test_open_items_are_off_with_the_module(client, mon, monkeypatch):
     ini.reload_now()
     assert (await client.get(f"/api/v1/monitoring/people/{me.id}/open-items")).status_code == 404
     assert mon.calls == []
+
+
+async def test_times_are_written_so_that_every_browser_reads_them(client, mon):
+    await make_user("admin@kjsindia.com", role="admin")
+    me = await _person("me@kjsindia.com")
+    await login(client, "admin@kjsindia.com")
+    mon.opened = {"items": [{**OPEN, "started_at": "2026-W49-2T05:00:00+00:00", "ended_at": "20261201T060000+0000"}], "cut": False, "kept_days": 90}
+    (i,) = (await client.get(f"/api/v1/monitoring/people/{me.id}/open-items")).json()["items"]
+    assert (i["started_at"], i["ended_at"]) == ("2026-12-01T05:00:00+00:00", "2026-12-01T06:00:00+00:00")
