@@ -83,13 +83,6 @@ async def test_the_page_says_when_the_server_is_down(client, mon, status):
     assert b["link"] == "down" and b["laptops"] == []
 
 
-async def test_an_answer_that_is_not_ours(client, mon, monkeypatch):
-    await _admin_in(client)
-    monkeypatch.setattr(link, "_client", httpx.AsyncClient(transport=httpx.MockTransport(lambda r: httpx.Response(200, content=b"<html>")),
-                                                           base_url="http://mon-api:8000"))
-    assert (await client.get(URL)).json()["link"] == "down"
-
-
 @pytest.mark.parametrize("path, body", [(f"{URL}/5/remove", None), ("/api/v1/monitoring/alerts/5/done", None), (URL, {"user_id": 1})])
 async def test_only_admins_change_anything(client, mon, path, body):
     await _person("boss@kjsindia.com", permissions=["leads.view", "monitoring.view", "monitoring.approve"])
@@ -114,8 +107,8 @@ async def test_changes_are_sent_for_the_logged_in_admin_and_recorded(client, mon
     assert [(c.url.path, c.headers["x-actor"]) for c in mon.calls] == [
         ("/api/crm/devices/5/revoke", str(admin)), ("/api/crm/alerts/6/resolve", str(admin)), ("/api/crm/enroll-tokens", str(admin))]
     rows = await _log()
-    assert [(a.action, a.entity_id) for a in rows] == [
-        ("monitoring.laptop_removed", "5"), ("monitoring.alert_done", "6"), ("monitoring.laptop_added", str(me.id))]
+    assert [(a.action, a.entity_id) for a in rows] == [(f"monitoring.{n}{end}", i) for n, i in (
+        ("laptop_removed", "5"), ("alert_done", "6"), ("laptop_added", str(me.id))) for end in ("_sent", "")]
     assert TOKEN not in str([(a.before, a.after) for a in rows])
 
 
@@ -126,6 +119,18 @@ async def test_a_refusal_is_explained(client, mon, status, code, expect):
     mon.status = status
     r = await client.post(URL, json={"user_id": me.id}, headers=H)
     assert (r.status_code, r.json()["code"]) == (expect, code)
+    assert [a.action for a in await _log()] == ["monitoring.laptop_added_sent"]  # asked for, not done
+
+
+@pytest.mark.parametrize("body", [b"<html>", b'{"devices": null}', b'{"devices": ["x"]}', b"[]"])
+async def test_a_wrong_answer_never_breaks_anything(client, mon, monkeypatch, body):
+    await _admin_in(client)
+    monkeypatch.setattr(link, "_client", httpx.AsyncClient(transport=httpx.MockTransport(lambda r: httpx.Response(200, content=body)),
+                                                           base_url="http://mon-api:8000"))
+    b = (await client.get(URL)).json()
+    assert b["link"] == "down" and b["laptops"] == []
+    if body == b"<html>":
+        assert (await client.post(f"{URL}/5/remove", headers=H)).status_code == 503
 
 
 async def test_no_laptop_for_someone_who_left(client, mon):

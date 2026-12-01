@@ -17,8 +17,7 @@ type Laptop = {
   id: number; employee_id: string; name: string; hostname: string; state: MonitorState; online: boolean; agent_version: string | null;
   last_seen_at: string | null; last_screenshot_at: string | null; revoked_at: string | null;
 };
-type Answer = { link: 'ok' | 'down' | 'not_set_up'; may_change: boolean; last_attendance_at: string | null; screenshot_interval_min: number | null; laptops: Laptop[] };
-const HISTORY = 30;
+type Answer = { link: 'ok' | 'down' | 'not_set_up'; may_change: boolean; last_attendance_at: string | null; screenshot_interval_min: number | null; laptops: Laptop[]; history_size: number };
 const DECIDED: Record<string, string> = { approved: 'Approved', rejected: 'Rejected', released: 'Closed without a decision' };
 const said = (e: unknown) => (e instanceof ApiFailure ? e.body.message : 'Could not save. Try again.');
 
@@ -31,11 +30,12 @@ export default function Laptops({ mayApprove }: { mayApprove: boolean }) {
   return (
     <>
       <Status d={d} stale={list.err !== null} />
-      {d.may_change && d.link === 'ok' && <Add />}
+      {/* Not taken away while the link is down: it may hold a command that is shown only once */}
+      {d.may_change && <Add ok={d.link === 'ok'} />}
       {d.link === 'ok' && <List d={d} reload={list.load} />}
       <div className="grid gap-5 lg:grid-cols-2">
         <Alerts state={alerts} mayChange={d.may_change} />
-        {mayApprove && <History state={history} />}
+        {mayApprove && <History state={history} size={d.history_size} />}
       </div>
     </>
   );
@@ -57,32 +57,34 @@ function Status({ d, stale }: { d: Answer; stale: boolean }) {
   );
 }
 
-function Add() {
+function Add({ ok }: { ok: boolean }) {
   const toast = useToast();
   const [people, setPeople] = useState<Person[]>([]);
   const [who, setWho] = useState('');
   const [busy, setBusy] = useState(false);
-  const [made, setMade] = useState<{ install_command: string; expires_at: string } | null>(null);
+  const [made, setMade] = useState<{ name: string; install_command: string; expires_at: string } | null>(null);
   useEffect(() => {
     api<{ people: Person[] }>('/monitoring/people').then((x) => setPeople(x.people)).catch(() => {}); // only the search box needs it
   }, []);
   const add = () => {
+    const name = people.find((x) => String(x.id) === who)?.name ?? '';
     setBusy(true);
     setMade(null);
     api<{ install_command: string; expires_at: string }>('/monitoring/laptops', { method: 'POST', body: { user_id: Number(who) } })
-      .then(setMade).catch((e) => toast(said(e), 'error')).finally(() => setBusy(false));
+      .then((x) => setMade({ ...x, name })).catch((e) => toast(said(e), 'error')).finally(() => setBusy(false));
   };
   return (
     <section className="card space-y-3 p-4">
       <h2 className="font-bold">Add a laptop</h2>
       <div className="flex flex-wrap items-end gap-3">
-        <div className="w-72"><label htmlFor="laptop-person" className="mb-1 block text-sm text-slate-600">For</label>
+        {/* Locked while asking, so a command never shows under someone else's name */}
+        <div className="w-72" inert={busy}><label htmlFor="laptop-person" className="mb-1 block text-sm text-slate-600">For</label>
           <PersonPicker id="laptop-person" people={people} value={who} emptyLabel="Choose an employee" onChange={(v) => { setWho(v); setMade(null); }} /></div>
-        <button className="btn-dark" disabled={!who || busy} onClick={add}>{busy ? 'Making...' : 'Make install command'}</button>
+        <button className="btn-dark" disabled={!ok || !who || busy} onClick={add}>{busy ? 'Making...' : 'Make install command'}</button>
       </div>
       {made && (
         <div className="space-y-2 text-sm">
-          <p>Run this once on their laptop, in PowerShell as administrator, in the agent&apos;s folder. It works for one laptop until {fmtIST(made.expires_at)} IST and is not shown again.</p>
+          <p>For <strong>{made.name}</strong> only. Run this once on their laptop, in PowerShell as administrator, in the agent&apos;s folder. It works once, until {fmtIST(made.expires_at)} IST and is not shown again.</p>
           <code className="block overflow-x-auto whitespace-pre rounded bg-slate-900 p-3 text-slate-100">{made.install_command}</code>
           <button className="btn-ghost" onClick={() => navigator.clipboard.writeText(made.install_command).then(() => toast('Copied'), () => toast('Could not copy. Select the text instead.', 'error'))}>Copy</button>
         </div>
@@ -155,6 +157,7 @@ function Alerts({ state, mayChange }: { state: ReturnType<typeof useLive<{ alert
       {!state.data ? (state.err ? <div className="p-3"><LoadError error={state.err} onRetry={state.load} /></div> : <Loading />)
         : rows.length === 0 ? <p className="px-4 py-4 text-sm text-slate-600">No open alerts.</p> : (
           <ul className="divide-y text-sm">
+            {state.err !== null && <Old load={state.load} />}
             {rows.map((a) => (
               <li key={a.id} className="flex flex-wrap items-center gap-2 px-4 py-2">
                 <Pill value={a.type.startsWith('lock') ? 'overdue' : 'due_soon'} label={ALERT_LABEL[a.type] ?? a.type} />
@@ -170,14 +173,19 @@ function Alerts({ state, mayChange }: { state: ReturnType<typeof useLive<{ alert
   );
 }
 
-function History({ state }: { state: ReturnType<typeof useLive<{ requests: UnlockRequest[] }>> }) {
-  const rows = (state.data?.requests ?? []).filter((r) => r.decision !== null).slice(0, HISTORY);
+function Old({ load }: { load: () => void }) {
+  return <li role="status" className="bg-amber-50 px-4 py-2 text-amber-900">Could not refresh. This may be out of date. <button className="underline" onClick={load}>Try again</button></li>;
+}
+
+function History({ state, size }: { state: ReturnType<typeof useLive<{ requests: UnlockRequest[] }>>; size: number }) {
+  const rows = (state.data?.requests ?? []).filter((r) => r.decision !== null).slice(0, size);
   return (
     <section className="card">
       <h2 className="border-b px-4 py-3 font-bold">Unlock history</h2>
       {!state.data ? (state.err ? <div className="p-3"><LoadError error={state.err} onRetry={state.load} /></div> : <Loading />)
         : rows.length === 0 ? <p className="px-4 py-4 text-sm text-slate-600">No unlock request was answered yet.</p> : (
           <ul className="divide-y text-sm">
+            {state.err !== null && <Old load={state.load} />}
             {rows.map((r) => (
               <li key={r.id} className="flex flex-wrap gap-x-3 px-4 py-2">
                 <span className="flex-1"><span className="font-semibold">{r.name}</span>: {minutes(r.working_gap_min)}, {r.reason_code.replace(/_/g, ' ')}</span>

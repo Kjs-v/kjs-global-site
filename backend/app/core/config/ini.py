@@ -208,6 +208,7 @@ class MonitoringLinkIni(BaseModel):
     alerts_catchup_hours: int = Field(12, ge=1, le=72)  # missed alerts older than this ring no bell
     team_timeout_seconds: float = Field(15, ge=1, le=60)  # the same for Team today (it builds everyone's numbers)
     person_list_size: int = Field(50, ge=10, le=200)  # leads and tasks shown on One employee
+    history_size: int = Field(30, ge=10, le=200)  # answered unlock requests shown on Laptops and alerts
     report_max_days: int = Field(92, ge=7, le=92)  # the monitoring server's own limit is 92
     team_page_size: int = Field(50, ge=10, le=200)  # people per page on Team today
     page_refresh_seconds: int = Field(60, ge=10, le=600)  # pages also reload this often (pushes reload them at once)
