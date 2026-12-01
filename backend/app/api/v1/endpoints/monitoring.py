@@ -15,6 +15,7 @@ from app.core.errors import AppError
 from app.core.modules import require_visible
 from app.models.user import User
 from app.services import monitoring_service as svc
+from app.services import monitoring_laptop_service as laptop_svc
 from app.services import monitoring_person_service as person_svc
 from app.services import monitoring_report_service as report_svc
 from app.services import monitoring_team_service as team_svc
@@ -73,6 +74,35 @@ async def screenshot(shot: str, kind: str, user_id: int = PersonId, user: User =
     data = await person_svc.screenshot(db, user, user_id, shot, kind)
     return Response(data, media_type="image/webp",
                     headers={"Cache-Control": "private, no-store", "X-Content-Type-Options": "nosniff"})
+
+
+class LaptopIn(BaseModel):
+    user_id: int = Field(ge=1, le=2_147_483_647)
+
+
+@router.get("/laptops")
+async def laptops(user: User = Depends(require_permission(svc.VIEW)), db: AsyncSession = Depends(get_db)):
+    return await laptop_svc.laptops(db, user)
+
+
+@router.post("/laptops")
+async def add_laptop(data: LaptopIn, response: Response, user: User = Depends(require_permission(svc.VIEW)),
+                     db: AsyncSession = Depends(get_db)):
+    """A one-time install command for this person's laptop. Admins only."""
+    response.headers["Cache-Control"] = "private, no-store"
+    return await laptop_svc.add(db, user, data.user_id)
+
+
+@router.post("/laptops/{laptop_id}/remove")
+async def remove_laptop(laptop_id: int = Path(ge=1, le=2_147_483_647), user: User = Depends(require_permission(svc.VIEW)),
+                        db: AsyncSession = Depends(get_db)):
+    return await laptop_svc.remove(db, user, laptop_id)
+
+
+@router.post("/alerts/{alert_id}/done")
+async def alert_done(alert_id: int = Path(ge=1, le=2**53), user: User = Depends(require_permission(svc.VIEW)),
+                     db: AsyncSession = Depends(get_db)):
+    return await laptop_svc.alert_done(db, user, alert_id)
 
 
 @router.get("/alerts")

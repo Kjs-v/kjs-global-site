@@ -504,7 +504,8 @@ def test_the_name_is_employee_monitoring_everywhere_people_see_it():
             "backend/app/core/permissions.py", "frontend/src/components/portal/SidebarNav.tsx",
             "frontend/src/app/[locale]/(admin)/admin/monitoring/page.tsx",
             "frontend/src/components/portal/monitoring/TeamToday.tsx", "frontend/src/components/portal/monitoring/OneEmployee.tsx",
-            "frontend/src/components/portal/monitoring/Reports.tsx", "frontend/src/app/[locale]/(employee)/employee/monitoring/page.tsx"]
+            "frontend/src/components/portal/monitoring/Reports.tsx",
+            "frontend/src/components/portal/monitoring/Laptops.tsx", "frontend/src/app/[locale]/(employee)/employee/monitoring/page.tsx"]
     for f in seen:
         assert "laptop monitoring" not in (root / f).read_text(encoding="utf-8").lower(), f
 
