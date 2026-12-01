@@ -16,6 +16,7 @@ from app.core.modules import require_visible
 from app.models.user import User
 from app.services import monitoring_service as svc
 from app.services import monitoring_person_service as person_svc
+from app.services import monitoring_report_service as report_svc
 from app.services import monitoring_team_service as team_svc
 from app.services.attendance_service import today_local
 
@@ -97,6 +98,22 @@ async def unlock_requests(status: Literal["pending", "approved", "rejected", "al
 async def decide(request_id: int, data: DecisionIn, user: User = Depends(require_permission(svc.APPROVE)),
                  db: AsyncSession = Depends(get_db)):
     return await svc.decide(db, user, request_id, data.decision, data.comment)
+
+
+@router.get("/reports/team")
+async def team_report(start: date = Query(alias="from"), end: date = Query(alias="to"),
+                      user: User = Depends(require_permission(svc.VIEW)), db: AsyncSession = Depends(get_db)):
+    """Reports: everyone's totals for a range."""
+    return await report_svc.report(db, user, start, end)
+
+
+@router.get("/reports/team.xlsx")
+async def team_report_excel(start: date = Query(alias="from"), end: date = Query(alias="to"),
+                            department: str | None = Query(default=None, max_length=200),
+                            user: User = Depends(require_permission(svc.VIEW)), db: AsyncSession = Depends(get_db)):
+    data = await report_svc.excel(db, user, start, end, department)
+    return Response(data, media_type="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", headers={
+        "Content-Disposition": f'attachment; filename="KJS_Monitoring_{start}_{end}.xlsx"', "Cache-Control": "private, no-store"})
 
 
 @router.get("/reports/daily")
