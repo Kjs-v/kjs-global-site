@@ -13,7 +13,7 @@ import { minutes } from '@/lib/monitoring';
 import type { Person } from '@/lib/people';
 import { clock, hasLaptop, hoursShown, keepLaptop, pastDay, personLink, segments, shotsGone, type Kind, type PersonDay } from '@/lib/person';
 import { NOW_LABEL } from '@/lib/team';
-import { ALERT_LABEL, NOW_STYLE, useLive } from './shared';
+import { ALERT_LABEL, NOW_STYLE, PRINT, useLive } from './shared';
 
 const FIRST_LINES = 60; // of the timeline, then "Show all"
 const SHOTS_SHOWN = 24;
@@ -22,7 +22,6 @@ const KIND: Record<Kind, { label: string; color: string }> = {
   unproductive: { label: 'Unproductive', color: 'bg-red-600' }, idle: { label: 'Idle', color: 'bg-slate-200' }, break: { label: 'Break', color: 'bg-amber-400' },
 };
 const FROM = { crm: 'CRM', attendance: 'Attendance', laptop: 'Laptop' };
-const PRINT = '[print-color-adjust:exact] [-webkit-print-color-adjust:exact]'; // else paper has no bar colours
 const LINK = {
   stale: 'The monitoring server is not answering. Laptop data below is the last answer; the rest is fresh.',
   down: 'The monitoring server is not answering, so laptop data is missing for now. The rest is complete.',

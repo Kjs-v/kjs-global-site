@@ -10,7 +10,7 @@ import LoadError from '@/components/ui/LoadError';
 import { ApiFailure, SAVE_TIMEOUT_MS } from '@/lib/api';
 import { minutes } from '@/lib/monitoring';
 import { dayBars, departments, inDepartment, perDay, type ReportPerson, type TeamReport } from '@/lib/monitoring-report';
-import { NUM, Productive, TH, useLive } from './shared';
+import { NUM, PRINT, Productive, TH, useLive } from './shared';
 
 const LINK = {
   down: 'The monitoring server is not answering, so laptop data is missing for now. The rest is complete.',
@@ -26,7 +26,7 @@ export default function Reports() {
   const [busy, setBusy] = useState(false);
   const backwards = range.to < range.from;
   const path = `/monitoring/reports/team?from=${range.from}&to=${range.to}`;
-  const { data: r, err, load } = useLive<TeamReport>(path, [], !backwards);
+  const { data: r, err, load } = useLive<TeamReport>(path, [], !backwards, undefined, false); // big: again only when asked
   const people = r ? inDepartment(r.people, department) : [];
 
   async function download() {
@@ -66,6 +66,7 @@ export default function Reports() {
         </label>
         <div className="ml-auto flex gap-2">
           <button className="btn-dark" disabled={busy || !r || backwards} onClick={download}>{busy ? 'Making the file...' : 'Export Excel'}</button>
+          <button className="btn-ghost" disabled={!r} onClick={load}>Refresh</button>
           <button className="btn-ghost" disabled={!r} onClick={() => window.print()}>Print or PDF</button>
         </div>
       </div>
@@ -74,6 +75,7 @@ export default function Reports() {
         : (
           <>
             <p className="text-sm text-slate-600">{fmtDay(r.from, true)} to {fmtDay(r.to, true)}{department && ` · ${department}`}</p>
+            {err !== null && <p role="status" className="rounded bg-amber-50 px-4 py-2 text-sm text-amber-900">Could not refresh. This is the last answer. <button className="underline" onClick={load}>Try again</button></p>}
             {r.link !== 'ok' && <p role="status" className="rounded bg-amber-50 px-4 py-2 text-sm text-amber-900">{LINK[r.link]}</p>}
             {r.link === 'ok' && <Chart people={people} />}
             <Table r={r} people={people} />
@@ -91,10 +93,10 @@ function Chart({ people }: { people: ReportPerson[] }) {
   return (
     <section className="card p-4">
       <h2 className="font-bold">Average laptop day, hours per person</h2>
-      <div className="mb-3 mt-2 flex flex-wrap gap-4 text-xs text-slate-700">
+      <div className={`mb-3 mt-2 flex flex-wrap gap-4 text-xs text-slate-700 ${PRINT}`}>
         {parts.map(([k, label, color]) => <span key={k} className="flex items-center gap-1.5"><span className={`h-3 w-3 rounded-sm ring-1 ring-inset ring-slate-300 ${color}`} aria-hidden />{label}</span>)}
       </div>
-      <ul className="max-h-96 space-y-2 overflow-y-auto text-sm print:max-h-none">
+      <ul className={`max-h-96 space-y-2 overflow-y-auto text-sm print:max-h-none ${PRINT}`}>
         {bars.map((b) => (
           <li key={b.id} className="flex items-center gap-3">
             <span className="w-32 shrink-0 truncate" title={b.name}>{b.name}</span>

@@ -93,6 +93,26 @@ async def test_leave_and_absence_are_counted_once_each(mon):
     assert n["absent"] == (0 if monday + timedelta(days=1) in holidays else 1)
 
 
+async def test_someone_still_checked_in_counts_until_now(mon):
+    admin, me = await _admin(), await _person("me@kjsindia.com")
+    async with AsyncSessionLocal() as db:
+        await att.check_in(db, await db.merge(me), now=NOON - timedelta(hours=2))
+    n = (await _report(admin, TODAY, TODAY))["by"]["me"]["attendance"]
+    assert (n["present"], n["worked_min"]) == (1, 120)
+
+
+@pytest.mark.parametrize("came, expect", [(True, (0.5, 0.5, 0)), (False, (0, 0.5, 0.5))])
+async def test_half_a_day_of_leave_is_half_a_day(mon, came, expect):
+    admin, me = await _admin(), await _person("me@kjsindia.com", joined_on=TODAY - timedelta(days=100))
+    day = TODAY - timedelta(days=3)
+    async with AsyncSessionLocal() as db:
+        db.add(Attendance(user_id=me.id, day=day, status="half_day", check_in_at=att.to_utc(day, "14:00") if came else None,
+                          check_out_at=att.to_utc(day, "18:00") if came else None, total_seconds=4 * 3600 if came else 0))
+        await db.commit()
+    n = (await _report(admin, day, day))["by"]["me"]["attendance"]
+    assert (n["present"], n["leave"], n["absent"]) == expect
+
+
 async def test_a_manager_sees_only_their_people_and_allowed_parts(mon):
     boss = await _person("boss@kjsindia.com", permissions=["leads.view", "monitoring.view"])
     mine, other = await _person("mine@kjsindia.com", reporting_to=boss.id), await _person("other@kjsindia.com")
