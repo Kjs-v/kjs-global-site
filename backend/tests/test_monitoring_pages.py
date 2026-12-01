@@ -246,7 +246,7 @@ async def test_with_no_manager_who_can_act_the_admins_hear_it(client, mon):
     assert await _bells(boss.id) == []  # not boss's team: boss can neither see nor decide it
 
 
-@pytest.mark.parametrize("kind", ["lock.requested", "lock.escalated", "agent.tampered"])
+@pytest.mark.parametrize("kind", ["lock.requested", "lock.escalated", "agent.tampered", "extension.silent"])
 async def test_alerts_reach_the_persons_manager_and_the_admins_only(client, mon, kind):
     boss, mine, _ = await _team()
     rival = await _person("rival@kjsindia.com", permissions=["monitoring.view", "monitoring.approve"])
@@ -261,8 +261,16 @@ async def test_alerts_reach_the_persons_manager_and_the_admins_only(client, mon,
 async def test_noisy_alerts_ring_no_bell(client, mon):
     boss, mine, _ = await _team()
     await client.post(PUSH, headers={"x-api-key": FEED_KEY},
-                      json={"alerts": [_alert(3, "agent.offline", mine), _alert(4, "crm.sync_failed", None)]})
+                      json={"alerts": [_alert(3, "agent.offline", mine), _alert(4, "crm.sync_failed", None), _alert(5, "browser.other", mine)]})
     assert await _bells(boss.id) == []
+
+
+@pytest.mark.parametrize("kind, decide", [("lock.requested", True), ("lock.escalated", True), ("extension.silent", False), ("agent.tampered", False)])
+async def test_only_a_request_asks_for_a_decision(client, mon, kind, decide):
+    boss, mine, _ = await _team()
+    await client.post(PUSH, headers={"x-api-key": FEED_KEY}, json={"alerts": [_alert(31, kind, mine)]})
+    (bell,) = await _bells(boss.id)
+    assert ("decide" in bell.body) is decide
 
 
 async def test_the_push_needs_the_key_and_a_sane_body(client, mon):

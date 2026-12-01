@@ -56,8 +56,9 @@ def _merge(spans: list[dict]) -> list[dict]:
             raise ValueError("a time without a zone")
         last = next((x for x in reversed(out) if x["source"] == s.get("source")), None)
         if last and last["label"] == label and start - last["end"] <= MERGE_GAP:
+            # without the gap, and not twice: two laptops can be used at once
+            last["seconds"] += max(0.0, (end - max(start, last["end"])).total_seconds())
             last["end"] = max(last["end"], end)
-            last["seconds"] += (end - start).total_seconds()  # without the gap
         else:
             out.append({"source": s.get("source"), "label": label, "start": start, "end": end, "seconds": (end - start).total_seconds()})
     return out
@@ -240,7 +241,7 @@ async def open_items(db: AsyncSession, user: User, user_id: int, day: date, kind
     if user.role != "admin":
         raise AppError(403, "forbidden", "Only an admin can see open apps and tabs.")
     u = await target(db, user, user_id)
-    q = (q or "").strip()
+    q = (q or "").replace("\x00", "").strip()  # Postgres has no NUL
     asked = {"day": day.isoformat(), **({"kind": kind} if kind else {}), **({"search": q} if q else {}), **({"system": True} if system else {})}
     audit_service.record(db, actor=user, action="monitoring.open_items_viewed", entity_type="user", entity_id=u.id, after=asked)
     await db.commit()  # recorded before they are shown
@@ -262,7 +263,7 @@ async def open_items(db: AsyncSession, user: User, user_id: int, day: date, kind
         if e.code == "monitoring_not_found":
             raise AppError(503, "monitoring_unreachable", "The monitoring server has no list of open apps yet.") from e
         raise
-    except (ValueError, TypeError, KeyError, AttributeError) as e:
+    except (ValueError, TypeError, KeyError, AttributeError, OverflowError) as e:
         raise AppError(503, "monitoring_unreachable", "The monitoring server is not answering. Try again in a minute.") from e
 
 

@@ -4,8 +4,7 @@
 import { useMemo, useState } from 'react';
 import LoadError from '@/components/ui/LoadError';
 import { api } from '@/lib/api';
-import { minutes } from '@/lib/monitoring';
-import { groupItems, type OpenGroup, type OpenItem } from '@/lib/open-items';
+import { clockOf, groupItems, short, type OpenGroup, type OpenItem } from '@/lib/open-items';
 import { shotsGone, type PersonDay, type TimelineItem } from '@/lib/person';
 import { todayIST } from '@/components/portal/ui';
 import { NUM, TH } from './shared';
@@ -15,7 +14,6 @@ type Answer = { items: OpenItem[]; cut: boolean; kept_days: number };
 type Loaded = Answer & { timeline: TimelineItem[] | null; filtered: boolean };
 const KINDS: [string, string][] = [['', 'Everything'], ['tab', 'Websites'], ['window', 'Apps'], ['program', 'Background programs']];
 const TITLES_SHOWN = 200;
-const time = (iso: string) => new Date(iso).toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit', timeZone: 'Asia/Kolkata' });
 
 export default function OpenItems({ p }: { p: PersonDay }) {
   const [data, setData] = useState<Loaded | null>(null);
@@ -59,7 +57,7 @@ export default function OpenItems({ p }: { p: PersonDay }) {
               <thead className="text-left text-xs text-slate-600">
                 <tr><th className="px-4 py-2 font-semibold">App or site</th><th className={TH}>First</th><th className={TH}>Last</th><th className={`${TH} text-right`}>Open</th><th className={`${TH} text-right`}>Used</th><th className={`${TH} text-right`}>Sound</th></tr>
               </thead>
-              <tbody>{groups.map((g) => <Row key={g.key} g={g} />)}</tbody>
+              <tbody>{groups.map((g) => <Row key={g.key} g={g} day={p.day} />)}</tbody>
             </table>
           </div>
         ))}
@@ -67,7 +65,7 @@ export default function OpenItems({ p }: { p: PersonDay }) {
   );
 }
 
-function Row({ g }: { g: OpenGroup }) {
+function Row({ g, day }: { g: OpenGroup; day: string }) {
   const [more, setMore] = useState(false);
   const [shown, setShown] = useState(TITLES_SHOWN);
   return (
@@ -77,15 +75,15 @@ function Row({ g }: { g: OpenGroup }) {
           <button className="text-left font-medium underline-offset-2 hover:underline" aria-expanded={more} onClick={() => setMore(!more)}>{g.name}{g.items.length > 1 && ` (${g.items.length})`}</button>
           {g.kind === 'program' && <span className="ml-2 text-xs text-slate-500">{g.system ? 'Windows' : 'background'}</span>}
         </td>
-        <td className="px-2 py-2 tabular-nums">{time(g.first)}</td><td className="px-2 py-2 tabular-nums">{time(g.last)}</td>
-        <td className={NUM}>{minutes(Math.round(g.openMin))}</td><td className={`${NUM} font-semibold`}>{g.usedMin === null ? '–' : minutes(Math.round(g.usedMin))}</td>
-        <td className={NUM}>{g.soundMin > 0 ? minutes(Math.max(1, Math.round(g.soundMin))) : ''}</td>
+        <td className="px-2 py-2 tabular-nums">{clockOf(g.first, day, false)}</td><td className="px-2 py-2 tabular-nums">{clockOf(g.last, day, true)}</td>
+        <td className={NUM}>{short(g.openMin)}</td><td className={`${NUM} font-semibold`}>{g.usedMin === null ? '–' : short(g.usedMin)}</td>
+        <td className={NUM}>{g.soundMin > 0 ? short(g.soundMin) : ''}</td>
       </tr>
       {more && g.items.slice(0, shown).map((i, n) => (
         <tr key={n} className="bg-slate-50 text-slate-700">
           <td className="max-w-md truncate py-1 pl-8 pr-2" title={i.title ?? ''}>{i.title || i.url || '(no title)'}</td>
-          <td className="px-2 py-1 tabular-nums">{time(i.started_at)}</td><td className="px-2 py-1 tabular-nums">{time(i.ended_at)}</td>
-          <td className={NUM}>{minutes(Math.round((Date.parse(i.ended_at) - Date.parse(i.started_at)) / 60_000))}</td><td /><td />
+          <td className="px-2 py-1 tabular-nums">{clockOf(i.started_at, day, false)}</td><td className="px-2 py-1 tabular-nums">{clockOf(i.ended_at, day, true)}</td>
+          <td className={NUM}>{short((Date.parse(i.ended_at) - Date.parse(i.started_at)) / 60_000)}</td><td /><td />
         </tr>
       ))}
       {more && g.items.length > shown && <tr><td colSpan={6} className="px-8 py-1"><button className="btn-ghost" onClick={() => setShown(shown + TITLES_SHOWN)}>Show more ({g.items.length - shown} left)</button></td></tr>}

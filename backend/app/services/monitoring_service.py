@@ -270,7 +270,8 @@ async def _ring(db: AsyncSession, alerts_in: list[dict]) -> int:
         if who and a.get("type") in TITLES:
             name = a.get("name") or "Someone"
             notification_service.notify(db, who, f"monitoring.{a['type']}", TITLES[a["type"]].format(name=name),
-                                        "Open Employee Monitoring to see it and decide.", _link(a))
+                                        "Open Employee Monitoring to see it and decide." if a["type"].startswith("lock.")
+                                        else "Open Employee Monitoring to see it, and check the laptop.", _link(a))
             rung += 1
     return rung
 

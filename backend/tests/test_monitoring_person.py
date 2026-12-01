@@ -331,6 +331,21 @@ async def test_open_items_are_for_admins_and_every_look_is_recorded(client, mon)
     assert call.headers["x-actor"] == str(admin.id)
 
 
+async def test_a_search_with_a_nul_is_answered(client, mon):
+    await make_user("admin@kjsindia.com", role="admin")
+    me = await _person("me@kjsindia.com")
+    await login(client, "admin@kjsindia.com")
+    r = await client.get(f"/api/v1/monitoring/people/{me.id}/open-items?q=a%00b")
+    assert r.status_code == 200 and mon.calls[-1].url.params["q"] == "ab"
+
+
+async def test_two_laptops_at_once_are_not_used_twice(mon):
+    admin, me = await _admin(), await _person("me@kjsindia.com")
+    mon.spans = [_span(60, 0), _span(60, 0), _span(50, 30)]
+    (one,) = [i for i in (await _day(admin, me))["timeline"] if i["from"] == "laptop"]
+    assert (one["seconds"], one["minutes"]) == (3600, 60)
+
+
 async def test_open_items_without_filters_send_none(client, mon):
     await make_user("admin@kjsindia.com", role="admin")
     me = await _person("me@kjsindia.com")
@@ -365,6 +380,7 @@ async def test_open_items_when_the_server_cannot_answer(client, mon):
 
 
 @pytest.mark.parametrize("bad", [[], {}, {"items": None}, {"items": ["x"]}, {"items": [{**OPEN, "started_at": None}]},
+                                 {"items": [{**OPEN, "started_at": "0001-01-01T00:00:00+05:30"}], "cut": False, "kept_days": 90},
                                  {"items": {}, "cut": False, "kept_days": 90}, {"items": [{**OPEN, "app_name": 5}], "cut": False, "kept_days": 90},
                                  {"items": [{**OPEN, "title": {}}], "cut": False, "kept_days": 90},
                                  {"items": [{**OPEN, "kind": "x"}]}, {"items": [OPEN], "cut": False, "kept_days": "90"}])
