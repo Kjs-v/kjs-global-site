@@ -171,3 +171,9 @@ One subheading per task. Moved into the shared docs after the PR merges (see `do
 1. `breaks = on` in modules.ini. The breaks PRs (#157, #159, #160, #163) are all on main.
 
 2. Reminders and auto check-out need the jobs on (`KJS__APP__JOBS_ENABLED=true`).
+
+## 30 Nov: tests never use the real monitoring server (branch test/no-real-monitoring)
+
+1. `conftest.py` blanks the three MONITORING settings: with a filled-in `.env`, tests pushed fake attendance to that address.
+
+2. Such a push, cut off when its test ended, is the likely cause of a hung local run. CI has no `.env`, so it never hung.

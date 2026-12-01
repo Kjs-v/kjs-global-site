@@ -14,6 +14,10 @@ os.environ.update({
     "MIGRATION_DATABASE_URL": TEST_DB,
     "LLM_PROVIDER": "none",  # no real AI calls in tests
     "FIREBASE_SERVICE_ACCOUNT": "",  # never the real Firebase from tests (conftest fakes it)
+    # never the real monitoring server from tests (a push cut off when its test ends can leave a lock behind)
+    "MONITORING_BASE_URL": "",
+    "MONITORING_API_KEY": "",
+    "MONITORING_FEED_KEY": "",
     "SECRET_KEY": "test-secret",
     "STORAGE_DRIVER": "local",
     "FILE_STORAGE_PATH": tempfile.mkdtemp(prefix="kjs-test-files-"),
