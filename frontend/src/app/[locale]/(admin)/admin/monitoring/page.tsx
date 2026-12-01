@@ -150,7 +150,7 @@ function NeedsYou({ unlocks, alerts, team, who }: {
         <div className="divide-y">
           {empty.length > 0 ? <div className="p-3"><LoadError error={empty[0].err} onRetry={retry} /></div>
             : failed.length > 0 && <p role="status" className="bg-amber-50 px-4 py-2 text-sm text-amber-900">Could not refresh. This may be out of date. <button className="underline" onClick={retry}>Try again</button></p>}
-          {requests.map((r) => <Request key={r.id} r={r} here={r.employee_id === who} show={r.employee_id === who ? show : undefined} reload={unlocks!.load} />)}
+          {requests.map((r) => <Request key={r.id} r={r} here={r.employee_id === who} show={r.employee_id === who ? show : undefined} reload={() => { unlocks!.load(); team?.load(); }} />)}
           {open.map((a) => (
             <div key={a.id} className="flex flex-wrap items-center gap-2 px-4 py-3 text-sm">
               <Pill value={a.type.startsWith('lock') ? 'overdue' : 'due_soon'} label={ALERT_LABEL[a.type] ?? a.type} />
