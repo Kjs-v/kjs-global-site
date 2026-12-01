@@ -1,0 +1,215 @@
+"""Employee Monitoring, One employee: the day, the timeline, and screenshots (admins only)."""
+from datetime import timedelta
+
+import httpx
+import pytest
+from sqlalchemy import select
+
+from app.core.config import ini, settings
+from app.core.database import AsyncSessionLocal
+from app.models.audit import AuditLog
+from app.models.chat import ChatChannel, ChatMessage
+from app.models.lead import Lead, LeadNote
+from app.models.task import Task
+from app.models.user import User
+from app.services import attendance_service as att
+from app.services import break_service
+from app.services import monitoring_link_service as link
+from app.services import monitoring_person_service as svc
+from tests.conftest import login, make_user
+from tests.test_monitoring_team import NOON, _admin, _in, _person
+
+SHOT = "3f0c2b1e-0000-4000-8000-000000000001"
+
+
+def _span(a, b, app="excel.exe", source="app", domain=None, idle=False, category="productive"):
+    return {"source": source, "started_at": (NOON - timedelta(minutes=a)).isoformat(), "ended_at": (NOON - timedelta(minutes=b)).isoformat(),
+            "app_name": app, "domain": domain, "is_idle": idle, "category": category}
+
+
+class FakeMonitoring:
+    def __init__(self):
+        self.calls, self.status, self.spans, self.image = [], 200, [], b"RIFFwebp"
+
+    def __call__(self, r):
+        if r.url.path.endswith("/push"):  # a new person being sent over: not what these tests look at
+            return httpx.Response(200, json={})
+        self.calls.append(r)
+        if self.status == 0:
+            raise httpx.ConnectError("down")
+        if self.status != 200:
+            return httpx.Response(self.status, json={"detail": "no"})
+        if r.url.path.endswith("/person-day"):
+            return httpx.Response(200, json={
+                "employee_id": r.url.params["employee_id"], "live": {"status": "WORKING", "online": True, "devices": [{"hostname": "L"}]},
+                "day": {"active_min": 80}, "spans": self.spans, "locks": [], "alerts": [], "kept": {"activity_days": 365, "screenshots_days": 30}})
+        if r.url.path.endswith("/screenshots"):
+            return httpx.Response(200, json={"screenshots": [{"id": SHOT, "taken_at": NOON.isoformat(), "monitor_count": 1}]})
+        return httpx.Response(200, content=self.image, headers={"content-type": "image/webp"})
+
+
+@pytest.fixture
+def mon(monkeypatch):
+    fake = FakeMonitoring()
+    monkeypatch.setattr(settings, "MONITORING_BASE_URL", "http://mon-api:8000")
+    monkeypatch.setattr(settings, "MONITORING_API_KEY", "mon-key")
+    monkeypatch.setattr(link, "_client", httpx.AsyncClient(transport=httpx.MockTransport(fake), base_url="http://mon-api:8000"))
+    yield fake
+
+
+async def _day(user, target, day=None):
+    async with AsyncSessionLocal() as db:
+        return await svc.person(db, await db.merge(user), target.id, day or att.today_local(), NOON)
+
+
+async def test_an_admin_sees_the_whole_day(mon):
+    admin, me = await _admin(), await _person("me@kjsindia.com")
+    await _in(me)
+    mon.spans = [_span(60, 40), _span(40, 20, idle=True)]
+    d = await _day(admin, me)
+    assert d["now"] == "WORKING" and d["attendance"]["worked_min"] == 120 and d["laptop"]["day"]["active_min"] == 80
+    assert [b["kind"] for b in d["bar"]] == ["productive", "idle"] and len(d["week"]["days"]) == 7
+    assert d["sees"] == {"attendance": True, "work": True, "screenshots": True}
+
+
+async def test_the_timeline_joins_everything_newest_first(mon):
+    admin, me = await _admin(), await _person("me@kjsindia.com")
+    await _in(me, 3)
+    async with AsyncSessionLocal() as db:
+        u = await db.merge(me)
+        await break_service.start(db, u, now=NOON - timedelta(minutes=100))
+        await break_service.end(db, u, now=NOON - timedelta(minutes=90))
+        lead = Lead(source="enquiry_form", name="Buyer", consent=True, consent_at=NOON, status="contacted", assigned_to=me.id)
+        db.add(lead)
+        await db.flush()
+        db.add(LeadNote(lead_id=lead.id, user_id=me.id, kind="call", text="asked for a quote", created_at=NOON - timedelta(minutes=50)))
+        db.add(Task(title="Send sheet", assignee_id=me.id, status="done", completed_at=NOON - timedelta(minutes=30)))
+        await db.commit()
+    mon.spans = [_span(80, 70), _span(69, 60)]
+    d = await _day(admin, me)
+    assert [i["text"] for i in d["timeline"]] == ["Task finished: Send sheet", "Call logged on Buyer: asked for a quote", "excel.exe",
+                                                 "Back from break", "Break started", "Checked in"]
+    assert d["timeline"][2]["minutes"] == 20  # the two spans are one line
+    assert d["lists"]["leads"][0]["name"] == "Buyer" and d["lists"]["tasks"][0]["title"] == "Send sheet"
+    assert len(d["breaks"]) == 1
+
+
+async def test_sites_and_apps_are_separate_lines(mon):
+    admin, me = await _admin(), await _person("me@kjsindia.com")
+    mon.spans = [_span(60, 40, "chrome.exe"), _span(60, 50, source="web", domain="a.com"), _span(50, 40, source="web", domain="b.com"),
+                 _span(40, 30, "chrome.exe")]
+    texts = [i["text"] for i in (await _day(admin, me))["timeline"]]
+    assert sorted(texts) == ["a.com", "b.com", "chrome.exe"]
+
+
+async def test_chats_are_never_shown(mon):
+    admin, me = await _admin(), await _person("me@kjsindia.com")
+    async with AsyncSessionLocal() as db:
+        ch = ChatChannel(kind="channel", name="general", created_by=me.id)
+        db.add(ch)
+        await db.flush()
+        db.add(ChatMessage(channel_id=ch.id, sender_id=me.id, body="private words"))
+        await db.commit()
+    assert "private words" not in str(await _day(admin, me))
+
+
+async def test_a_manager_sees_only_their_people_and_only_allowed_parts(mon):
+    boss = await _person("boss@kjsindia.com", permissions=["leads.view", "monitoring.view"])
+    mine, other = await _person("mine@kjsindia.com", reporting_to=boss.id), await _person("other@kjsindia.com")
+    await _in(mine)
+    d = await _day(boss, mine)
+    assert d["attendance"] is None and d["work"] is None and d["week"] is None and d["lists"] is None and d["breaks"] == []
+    assert [i for i in d["timeline"] if i["from"] != "laptop"] == [] and not d["sees"]["screenshots"]
+    for who in (other, boss):  # not theirs, not even themselves here
+        with pytest.raises(svc.AppError) as e:
+            await _day(boss, who)
+        assert e.value.status_code == 404
+
+
+@pytest.mark.parametrize("status, expect", [(0, "down"), (500, "down"), (404, "ok")])
+async def test_without_the_monitoring_server_our_part_still_shows(mon, status, expect):
+    admin, me = await _admin(), await _person("me@kjsindia.com")
+    await _in(me)
+    mon.status = status
+    d = await _day(admin, me)
+    assert d["link"] == expect and d["laptop"] is None and d["now"] == "IN" and d["timeline"][-1]["text"] == "Checked in"
+
+
+@pytest.mark.parametrize("body", [b"<html>", b"[]", b"{}", b'{"spans": [{"x": 1}]}', b'{"spans": null}'])
+async def test_an_answer_that_is_not_ours_never_breaks_the_page(mon, monkeypatch, body):
+    admin, me = await _admin(), await _person("me@kjsindia.com")
+    monkeypatch.setattr(link, "_client", httpx.AsyncClient(transport=httpx.MockTransport(lambda r: httpx.Response(200, content=body)),
+                                                           base_url="http://mon-api:8000"))
+    d = await _day(admin, me)
+    assert d["link"] == "down" and d["laptop"] is None and d["bar"] == []
+
+
+async def test_screenshots_are_for_admins_and_every_look_is_recorded(client, mon):
+    await make_user("admin@kjsindia.com", role="admin")
+    me = await _person("me@kjsindia.com")
+    boss = await _person("boss@kjsindia.com", permissions=["leads.view", "monitoring.view", "monitoring.approve"])
+    async with AsyncSessionLocal() as db:
+        (await db.get(User, me.id)).reporting_to = boss.id
+        await db.commit()
+    url = f"/api/v1/monitoring/people/{me.id}/screenshots"
+    day = att.today_local().isoformat()
+    await login(client, "boss@kjsindia.com")
+    assert (await client.get(url, params={"date": day})).status_code == 403
+    assert (await client.get(f"{url}/{SHOT}/full")).status_code == 403
+    await login(client, "admin@kjsindia.com")
+    assert [s["id"] for s in (await client.get(url, params={"date": day})).json()["screenshots"]] == [SHOT]
+    r = await client.get(f"{url}/{SHOT}/full")
+    assert r.status_code == 200 and r.content == b"RIFFwebp" and r.headers["content-type"] == "image/webp"
+    assert "no-store" in r.headers["cache-control"] and r.headers["x-content-type-options"] == "nosniff"
+    async with AsyncSessionLocal() as db:
+        admin = await db.scalar(select(User).where(User.email == "admin@kjsindia.com"))
+        rows = (await db.scalars(select(AuditLog).where(AuditLog.action.like("monitoring.screenshot%")).order_by(AuditLog.id))).all()
+    assert [(a.action, a.actor_id, a.entity_id) for a in rows] == [
+        ("monitoring.screenshots_viewed", admin.id, str(me.id)), ("monitoring.screenshot_opened", admin.id, str(me.id))]
+    assert all(c.headers["x-actor"] == str(admin.id) for c in mon.calls)
+
+
+@pytest.mark.parametrize("path", ["nonsense/full", f"{SHOT}/raw", "..%2f..%2fx/full", f"{SHOT}x/full"])
+async def test_a_bad_picture_address_never_reaches_the_monitoring_server(client, mon, path):
+    await make_user("admin@kjsindia.com", role="admin")
+    me = await _person("me@kjsindia.com")
+    await login(client, "admin@kjsindia.com")
+    assert (await client.get(f"/api/v1/monitoring/people/{me.id}/screenshots/{path}")).status_code == 404
+    assert mon.calls == []
+
+
+async def test_an_admin_without_a_linked_account_is_told(client, mon):
+    await make_user("admin@kjsindia.com", role="admin")
+    me = await _person("me@kjsindia.com")
+    await login(client, "admin@kjsindia.com")
+    mon.status = 403
+    r = await client.get(f"/api/v1/monitoring/people/{me.id}/screenshots", params={"date": att.today_local().isoformat()})
+    assert r.status_code == 403 and r.json()["code"] == "not_linked"
+
+
+async def test_a_manager_can_pick_only_their_people():
+    boss = await _person("boss@kjsindia.com", permissions=["leads.view", "monitoring.view"])
+    await _person("mine@kjsindia.com", reporting_to=boss.id)
+    await _person("gone@kjsindia.com", reporting_to=boss.id, status="disabled")
+    async with AsyncSessionLocal() as db:
+        out = await svc.people(db, await db.merge(boss))
+    assert [p["name"] for p in out["people"]] == ["mine"]
+
+
+async def test_over_http(client, mon, monkeypatch):
+    await make_user("admin@kjsindia.com", role="admin")
+    me = await _person("me@kjsindia.com")
+    url = f"/api/v1/monitoring/people/{me.id}"
+    assert (await client.get(url)).status_code == 401
+    await login(client, "me@kjsindia.com")
+    assert (await client.get(url)).status_code == 403
+    await login(client, "admin@kjsindia.com")
+    assert (await client.get(url)).json()["user"]["name"] == "me"
+    assert "me" in [p["name"] for p in (await client.get("/api/v1/monitoring/people")).json()["people"]]
+    assert (await client.get("/api/v1/monitoring/people/999999")).status_code == 404
+    assert (await client.get("/api/v1/monitoring/people/99999999999")).status_code == 422
+    tomorrow = (att.today_local() + timedelta(days=1)).isoformat()
+    assert (await client.get(url, params={"date": tomorrow})).status_code == 422
+    monkeypatch.setenv("KJS__MODULES__MONITORING", "off")
+    ini.reload_now()
+    assert (await client.get(url)).status_code == 404

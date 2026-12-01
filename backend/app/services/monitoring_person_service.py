@@ -1,0 +1,192 @@
+"""Employee Monitoring, One employee: one person's day, our own data joined with the monitoring server's.
+
+The same rules as Team today (monitoring_team_service): admins see everyone, others the people who report to them, and of
+those attendance only with attendance.manage, work and leads only with leads.view_all. Our part never depends on the
+monitoring server. Chats are never shown here (backlog I16).
+
+Screenshots: admins only, and the monitoring server asks for their linked owner / HR / IT account too. Every look is in the
+activity log.
+"""
+import re
+from datetime import date, datetime, timedelta, timezone
+
+from sqlalchemy import select
+from sqlalchemy.ext.asyncio import AsyncSession
+
+from app.core.config.ini import cfg
+from app.core.errors import AppError
+from app.core.modules import visible
+from app.models.attendance import Attendance, AttendancePunch
+from app.models.breaks import Break
+from app.models.lead import Lead, LeadNote
+from app.models.task import Task
+from app.models.user import User
+from app.services import attendance_service as att
+from app.services import audit_service, break_service, lead_service
+from app.services import monitoring_service as svc
+from app.services import monitoring_team_service as team_svc
+
+NOTE_TEXT = {"call": "Call logged", "email": "Email logged", "handover": "Handed over", "outcome": "Outcome saved"}
+MERGE_GAP = timedelta(seconds=90)  # two spans of one app this close together are one line of the timeline
+
+
+async def people(db: AsyncSession, user: User) -> dict:
+    """Who this user may open (for the search box)."""
+    q = select(User.id, User.name, User.employee_code).where(User.status == "active").order_by(User.name, User.id)
+    if user.role != "admin":
+        q = q.where(User.reporting_to == user.id)
+    return {"people": [{"id": i, "name": n, "employee_code": c} for i, n, c in (await db.execute(q)).all()]}
+
+
+async def target(db: AsyncSession, user: User, user_id: int) -> User:
+    """The person, if this user may see them."""
+    person = await db.get(User, user_id)
+    if person is None or (user.role != "admin" and person.reporting_to != user.id):
+        raise AppError(404, "not_found", "No such employee, or not one of the people who report to you.")
+    return person
+
+
+def _merge(spans: list[dict]) -> list[dict]:
+    """Laptop activity as lines: the same app or site, with only short gaps, is one line. Sites are lines of their own."""
+    out: list[dict] = []
+    for s in sorted(spans, key=lambda x: x["started_at"]):
+        label = "Idle" if s.get("is_idle") else (s.get("domain") if s.get("source") == "web" else s.get("app_name")) or "Unknown"
+        start, end = (datetime.fromisoformat(s[k]) for k in ("started_at", "ended_at"))
+        if start.tzinfo is None or end.tzinfo is None:
+            raise ValueError("a time without a zone")
+        last = next((x for x in reversed(out) if x["source"] == s.get("source")), None)
+        if last and last["label"] == label and start - last["end"] <= MERGE_GAP:
+            last["end"] = max(last["end"], end)
+        else:
+            out.append({"source": s.get("source"), "label": label, "start": start, "end": end})
+    return out
+
+
+async def _crm_events(db: AsyncSession, u: User, t0: datetime, t1: datetime, attendance: bool, work: bool) -> list[dict]:
+    items: list[dict] = []
+    if work:
+        for n, name in (await db.execute(select(LeadNote, Lead.name).join(Lead, Lead.id == LeadNote.lead_id).where(
+                LeadNote.user_id == u.id, LeadNote.created_at >= t0, LeadNote.created_at < t1))).all():
+            text = f"{NOTE_TEXT.get(n.kind, 'Note added')} on {name}"
+            items.append({"at": n.created_at, "from": "crm", "text": f"{text}: {n.text[:200]}" if n.text else text})
+        for t in (await db.scalars(select(Task).where(
+                Task.assignee_id == u.id, Task.status == "done", Task.completed_at >= t0, Task.completed_at < t1))).all():
+            items.append({"at": t.completed_at, "from": "crm", "text": f"Task finished: {t.title}"})
+    if attendance:
+        for p in (await db.scalars(select(AttendancePunch).where(
+                AttendancePunch.user_id == u.id, AttendancePunch.punched_at >= t0, AttendancePunch.punched_at < t1))).all():
+            items.append({"at": p.punched_at, "from": "attendance", "text": "Checked in" if p.punch_type == "in" else "Checked out"})
+        for b in (await db.scalars(select(Break).where(
+                Break.user_id == u.id, Break.started_at >= t0, Break.started_at < t1))).all():
+            items.append({"at": b.started_at, "from": "attendance", "text": "Break started"})
+            if b.ended_at:
+                items.append({"at": b.ended_at, "from": "attendance", "text": "Back from break"})
+    return items
+
+
+async def _leads_and_tasks(db: AsyncSession, u: User, t0: datetime, t1: datetime, now: datetime, size: int) -> dict:
+    holidays = await att.holiday_set(db, now.year - 1, now.year + 1)
+    leads = (await db.scalars(select(Lead).where(Lead.assigned_to == u.id, Lead.status != "closed")
+                              .order_by(Lead.updated_at.desc()).limit(size))).all()
+    tasks = (await db.scalars(select(Task).where(
+        Task.assignee_id == u.id,
+        (Task.status != "done") | ((Task.completed_at >= t0) & (Task.completed_at < t1)))
+        .order_by(Task.due_at.is_(None), Task.due_at).limit(size))).all()
+    rows = []
+    for lead in leads:
+        s = lead_service.sla(lead, now, holidays)
+        rows.append({"id": lead.id, "name": lead.name, "status": lead.status, "sla": s["sla_state"], "sla_label": s["sla_label"],
+                     "updated_at": lead.updated_at})
+    return {"leads": rows, "tasks": [{"id": t.id, "title": t.title, "status": t.status, "due_at": t.due_at,
+                                      "completed_at": t.completed_at} for t in tasks]}
+
+
+async def person(db: AsyncSession, user: User, user_id: int, day: date, now: datetime | None = None) -> dict:
+    now = now or datetime.now(timezone.utc)
+    today = att.local_day(now)
+    if day > today:
+        raise AppError(422, "future_day", "Pick today or an earlier day.")
+    u = await target(db, user, user_id)
+    perms = svc.perms(user)
+    see_attendance = "attendance.manage" in perms and visible(user, "attendance")
+    see_work = "leads.view_all" in perms
+    t0, t1 = att.to_utc(day, "00:00"), att.to_utc(day + timedelta(days=1), "00:00")
+    size = cfg().monitoring_link.person_list_size
+
+    attendance = (await team_svc._attendance(db, [u], day, now))[u.id] if see_attendance else None
+    work = (await team_svc._work(db, [u.id], day, day == today, now))[u.id] if see_work else None
+    week = await att.week(db, u.id, day, now) if see_attendance else None
+    lists = await _leads_and_tasks(db, u, t0, t1, now, size) if see_work else None
+    events = await _crm_events(db, u, t0, t1, see_attendance, see_work)
+    breaks = []
+    if see_attendance:
+        rows = (await db.scalars(select(Attendance.id).where(Attendance.user_id == u.id, Attendance.day == day))).all()
+        for b in (await db.scalars(select(Break).where(Break.attendance_id.in_(rows)).order_by(Break.started_at))).all():
+            open_now = b.ended_at is None and (await break_service.current(db, u.id, now)) is not None
+            breaks.append({"start": b.started_at, "end": b.ended_at or (now if open_now else None)})
+    manager = await db.scalar(select(User.name).where(User.id == u.reporting_to)) if u.reporting_to else None
+
+    await svc._let_go(db)
+    link, laptop, lines, spans = "ok", None, [], []
+    try:
+        laptop = await svc.call("GET", "/api/crm/person-day", params={"employee_id": str(u.id), "date": day.isoformat()},
+                                timeout=cfg().monitoring_link.team_timeout_seconds)
+        spans = laptop.pop("spans")
+        lines = _merge(spans)
+    except AppError as e:
+        # 404: the monitoring server does not know this person yet (no laptop ever)
+        link = {"monitoring_not_set_up": "not_set_up", "monitoring_not_found": "ok"}.get(e.code, "down")
+        laptop = None
+    except (ValueError, TypeError, KeyError, AttributeError):
+        link, laptop, lines, spans = "down", None, [], []
+
+    live = (laptop or {}).get("live") or {}
+    has_laptop = bool(live.get("devices"))
+    now_state = team_svc._now_state(attendance, {"status": live.get("status"), "online": bool(live.get("online"))} if has_laptop else None)
+    timeline = sorted(events + [{"at": x["start"], "from": "laptop", "minutes": max(1, round((x["end"] - x["start"]).total_seconds() / 60)),
+                                 "text": x["label"]} for x in lines], key=lambda i: i["at"], reverse=True)
+    return {
+        "user": {"id": u.id, "name": u.name, "department": u.branch, "job_title": u.job_title, "manager": manager, "status": u.status},
+        "day": day, "today": day == today, "now": now_state if day == today else None, "link": link,
+        "sees": {"attendance": see_attendance, "work": see_work, "screenshots": user.role == "admin"},
+        "attendance": attendance, "work": work, "week": week, "breaks": breaks, "lists": lists,
+        "laptop": laptop,
+        "bar": [{"start": s["started_at"], "end": s["ended_at"], "source": s.get("source"),
+                 "kind": "idle" if s.get("is_idle") else s.get("category") or "neutral"} for s in spans],
+        "timeline": timeline,
+    }
+
+
+# ---------- Screenshots ----------
+def _admin_only(user: User) -> None:
+    if user.role != "admin":
+        raise AppError(403, "forbidden", "Only an admin can see screenshots.")
+
+
+async def screenshots(db: AsyncSession, user: User, user_id: int, day: date) -> dict:
+    _admin_only(user)
+    u = await target(db, user, user_id)
+    audit_service.record(db, actor=user, action="monitoring.screenshots_viewed", entity_type="user", entity_id=u.id,
+                         after={"day": day.isoformat()})
+    await db.commit()  # recorded before they are shown
+    try:
+        return await svc.call("GET", "/api/crm/screenshots", params={"employee_id": str(u.id), "date": day.isoformat()}, actor=user,
+                              timeout=cfg().monitoring_link.team_timeout_seconds)
+    except AppError as e:
+        if e.code == "monitoring_not_found":
+            return {"screenshots": []}
+        if e.code == "monitoring_forbidden":
+            raise AppError(403, "not_linked", "Your admin account is not linked to a monitoring account yet.") from e
+        raise
+
+
+async def screenshot(db: AsyncSession, user: User, user_id: int, shot: str, kind: str) -> bytes:
+    _admin_only(user)
+    if not re.fullmatch(r"[0-9a-fA-F-]{36}", shot) or kind not in ("thumb", "full"):
+        raise AppError(404, "not_found", "No such picture.")
+    u = await target(db, user, user_id)
+    if kind == "full":
+        audit_service.record(db, actor=user, action="monitoring.screenshot_opened", entity_type="user", entity_id=u.id,
+                             after={"screenshot": shot})
+    await db.commit()
+    return await svc.call_bytes(f"/api/crm/screenshots/{shot}/{kind}", params={"employee_id": str(u.id)}, actor=user)
