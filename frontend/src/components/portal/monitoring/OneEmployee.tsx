@@ -47,14 +47,26 @@ export default function OneEmployee({ id, date }: { id: string | null; date: str
             onChange={(v) => router.push(personLink(v, day))} />
         </div>
         <label className="text-sm text-slate-600"><span className="mb-1 block">Day</span>
-          <input type="date" className="input w-44" value={day ?? todayIST()} max={todayIST()}
-            onChange={(e) => router.replace(personLink(known, pastDay(e.target.value, todayIST())))} />
+          <DayInput day={day ?? todayIST()} onPick={(v) => router.replace(personLink(known, pastDay(v, todayIST())))} />
         </label>
         {known && <button className="btn-ghost ml-auto" onClick={() => window.print()}>Print this day</button>}
       </div>
       {known ? <Day key={`${known} ${day}`} id={known} day={day} /> : <EmptyState title="Choose an employee" text="Or click a name in Team today." />}
     </>
   );
+}
+
+const TYPING_MS = 600;
+
+/** A date box that keeps what is being typed and only then changes the address: the year 2025 is typed as 0002, 0020... */
+function DayInput({ day, onPick }: { day: string; onPick: (day: string) => void }) {
+  const [draft, setDraft] = useState<string | null>(null); // null = not typing
+  useEffect(() => {
+    if (draft === null) return;
+    const t = setTimeout(() => { setDraft(null); if (draft >= '2000') onPick(draft); }, TYPING_MS);
+    return () => clearTimeout(t);
+  });
+  return <input type="date" className="input w-44" value={draft ?? day} max={todayIST()} onChange={(e) => setDraft(e.target.value)} />;
 }
 
 function Day({ id, day }: { id: string; day: string | null }) {
