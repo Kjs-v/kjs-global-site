@@ -888,6 +888,25 @@ test('screenshots: gone after the days they are kept', () => {
   assert.equal(day1.shotsGone('2026-10-31', '2026-12-01', 30), true);
 });
 
+// ---------- monitoring: reports ----------
+const rep = await load('monitoring-report');
+const repRow = (id, department, laptop) => ({ user_id: id, name: `P${id}`, department, attendance: null, work: null, laptop });
+
+test('reports: departments once each, A to Z, and the filter', () => {
+  const people = [repRow(1, 'Stores', null), repRow(2, 'Sales', null), repRow(3, 'Sales', null), repRow(4, '', null)];
+  assert.deepEqual(rep.departments(people), ['Sales', 'Stores']);
+  assert.deepEqual(rep.inDepartment(people, 'Sales').map((p) => p.user_id), [2, 3]);
+  assert.equal(rep.inDepartment(people, '').length, 4);
+});
+test('reports: an average day is split into productive, other and idle', () => {
+  const bars = rep.dayBars([repRow(1, '', { days: 2, locks: 0, productive_pct: 80, worked_min: 450, active_min: 350, idle_min: 50, productive_min: 300, neutral_min: 30, unproductive_min: 20 }), repRow(2, '', null)]);
+  assert.deepEqual(bars, [{ id: 1, name: 'P1', productive: 300, other: 50, idle: 50 }]);
+});
+test('reports: per day never divides by nothing', () => {
+  assert.equal(rep.perDay(900, 2), 450);
+  assert.equal(rep.perDay(0, 0), null);
+});
+
 // ---------- monitoring: the one live connection per tab ----------
 const { createMonitorStream, createMonitorCount, stateLabel, minutes, FALLBACK_REFRESH_SECONDS } = await load('monitoring', '',
   'const useEffect = () => {}, useRef = () => ({}), useSyncExternalStore = () => null, api = () => {};');
