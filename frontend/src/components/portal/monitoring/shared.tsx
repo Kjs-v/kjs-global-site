@@ -12,6 +12,7 @@ export const NOW_STYLE: Record<NowState, string> = {
 export const ALERT_LABEL: Record<string, string> = {
   'lock.requested': 'Unlock requested', 'lock.escalated': 'Unlock still waiting', 'lock.rejected': 'Unlock rejected',
   'agent.offline': 'Laptop offline', 'agent.tampered': 'Monitoring switched off?', 'crm.sync_failed': 'Attendance link down',
+  'extension.silent': 'Browser extension not reporting', 'browser.other': 'Another browser is open',
 };
 export const LINK_TEXT = {
   stale: 'The monitoring server is not answering. Laptop data below is the last answer; attendance, calls and leads are fresh.',

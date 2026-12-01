@@ -20,6 +20,8 @@ from tests.conftest import login, make_user
 from tests.test_monitoring_team import NOON, _admin, _in, _person
 
 SHOT = "3f0c2b1e-0000-4000-8000-000000000001"
+OPEN = {"kind": "tab", "app_name": "chrome.exe", "title": "Song", "domain": "youtube.com", "url": None, "system": False,
+        "sound_sec": 60, "started_at": NOON.isoformat(), "ended_at": (NOON + timedelta(minutes=5)).isoformat()}
 
 
 def _span(a, b, app="excel.exe", source="app", domain=None, idle=False, category="productive"):
@@ -30,6 +32,7 @@ def _span(a, b, app="excel.exe", source="app", domain=None, idle=False, category
 class FakeMonitoring:
     def __init__(self):
         self.calls, self.status, self.spans, self.image, self.detail = [], 200, [], b"RIFFwebp", "no"
+        self.opened = {"employee_id": "1", "date": "2026-12-01", "kept_days": 90, "cut": False, "items": [OPEN]}
 
     def __call__(self, r):
         if r.url.path.endswith("/push"):  # a new person being sent over: not what these tests look at
@@ -43,6 +46,8 @@ class FakeMonitoring:
             return httpx.Response(200, json={
                 "employee_id": r.url.params["employee_id"], "live": {"status": "WORKING", "online": True, "devices": [{"hostname": "L"}]},
                 "day": {"active_min": 80}, "spans": self.spans, "locks": [], "alerts": [], "kept": {"activity_days": 365, "screenshots_days": 30}})
+        if r.url.path.endswith("/open-items"):
+            return httpx.Response(200, json=self.opened)
         if r.url.path.endswith("/screenshots"):
             return httpx.Response(200, json={"screenshots": [{"id": SHOT, "taken_at": NOON.isoformat(), "monitor_count": 1}]})
         return httpx.Response(200, content=self.image, headers={"content-type": "image/webp"})
@@ -296,3 +301,83 @@ async def test_over_http(client, mon, monkeypatch):
     monkeypatch.setenv("KJS__MODULES__MONITORING", "off")
     ini.reload_now()
     assert (await client.get(url)).status_code == 404
+
+
+# ---------- Open apps and tabs ----------
+async def test_open_items_are_for_admins_and_every_look_is_recorded(client, mon):
+    await make_user("admin@kjsindia.com", role="admin")
+    me = await _person("me@kjsindia.com")
+    boss = await _person("boss@kjsindia.com", permissions=["leads.view", "monitoring.view", "monitoring.approve"])
+    async with AsyncSessionLocal() as db:
+        (await db.get(User, me.id)).reporting_to = boss.id
+        await db.commit()
+    url, day = f"/api/v1/monitoring/people/{me.id}/open-items", att.today_local().isoformat()
+    assert (await client.get(url)).status_code == 401
+    for who in ("boss@kjsindia.com", "me@kjsindia.com"):
+        await login(client, who)
+        assert (await client.get(url, params={"date": day})).status_code == 403
+    assert mon.calls == []
+    await login(client, "admin@kjsindia.com")
+    r = await client.get(url, params={"date": day, "kind": "tab", "q": " You% ", "system": "true"})
+    assert r.json() == {"items": [OPEN], "cut": False, "kept_days": 90} and "no-store" in r.headers["cache-control"]
+    call = mon.calls[-1]
+    assert dict(call.url.params) == {"employee_id": str(me.id), "date": day, "kind": "tab", "q": "You%", "system": "true"}
+    async with AsyncSessionLocal() as db:
+        admin = await db.scalar(select(User).where(User.email == "admin@kjsindia.com"))
+        rows = (await db.scalars(select(AuditLog).where(AuditLog.action == "monitoring.open_items_viewed"))).all()
+    assert [(a.actor_id, a.entity_id) for a in rows] == [(admin.id, str(me.id))]
+    assert call.headers["x-actor"] == str(admin.id)
+
+
+async def test_open_items_without_filters_send_none(client, mon):
+    await make_user("admin@kjsindia.com", role="admin")
+    me = await _person("me@kjsindia.com")
+    await login(client, "admin@kjsindia.com")
+    await client.get(f"/api/v1/monitoring/people/{me.id}/open-items", params={"q": "   "})
+    assert set(mon.calls[-1].url.params) == {"employee_id", "date"}
+
+
+@pytest.mark.parametrize("params", [{"kind": "keylog"}, {"q": "x" * 201}, {"system": "maybe"}, {"date": "2026-13-01"}, {"date": "x"}])
+async def test_odd_open_item_filters_never_reach_the_monitoring_server(client, mon, params):
+    await make_user("admin@kjsindia.com", role="admin")
+    me = await _person("me@kjsindia.com")
+    await login(client, "admin@kjsindia.com")
+    assert (await client.get(f"/api/v1/monitoring/people/{me.id}/open-items", params=params)).status_code == 422
+    assert mon.calls == []
+
+
+async def test_open_items_when_the_server_cannot_answer(client, mon):
+    await make_user("admin@kjsindia.com", role="admin")
+    me = await _person("me@kjsindia.com")
+    await login(client, "admin@kjsindia.com")
+    url = f"/api/v1/monitoring/people/{me.id}/open-items"
+    mon.status = 404
+    assert (await client.get(url)).status_code == 503  # an old version: not "nothing was open"
+    mon.detail = f"employee {me.id} not found"
+    assert (await client.get(url)).json()["items"] == []
+    mon.status = 403
+    assert (await client.get(url)).json()["code"] == "not_linked"
+    for status in (0, 500):
+        mon.status = status
+        assert (await client.get(url)).status_code == 503
+
+
+@pytest.mark.parametrize("bad", [[], {}, {"items": None}, {"items": ["x"]}, {"items": [{**OPEN, "started_at": None}]},
+                                 {"items": [{**OPEN, "kind": "x"}]}, {"items": [OPEN], "cut": False, "kept_days": "90"}])
+async def test_an_odd_answer_is_not_answering_never_a_crash(client, mon, bad):
+    await make_user("admin@kjsindia.com", role="admin")
+    me = await _person("me@kjsindia.com")
+    await login(client, "admin@kjsindia.com")
+    mon.opened = bad
+    r = await client.get(f"/api/v1/monitoring/people/{me.id}/open-items")
+    assert r.status_code == 503 and r.json()["code"] == "monitoring_unreachable"
+
+
+async def test_open_items_are_off_with_the_module(client, mon, monkeypatch):
+    await make_user("admin@kjsindia.com", role="admin")
+    me = await _person("me@kjsindia.com")
+    await login(client, "admin@kjsindia.com")
+    monkeypatch.setenv("KJS__MODULES__MONITORING", "off")
+    ini.reload_now()
+    assert (await client.get(f"/api/v1/monitoring/people/{me.id}/open-items")).status_code == 404
+    assert mon.calls == []

@@ -213,6 +213,50 @@ async def screenshots(db: AsyncSession, user: User, user_id: int, day: date) -> 
         raise
 
 
+# ---------- Open apps and tabs ----------
+def _checked_items(data: dict) -> dict:
+    """The monitoring server's list, if it has the shape the page draws (else ValueError)."""
+    for i in data["items"]:
+        if i["kind"] not in ("window", "tab", "program") or not isinstance(i["sound_sec"], int):
+            raise ValueError("unexpected answer")
+        for k in ("started_at", "ended_at"):
+            if datetime.fromisoformat(i[k]).tzinfo is None:
+                raise ValueError("a time without a zone")
+    if not isinstance(data["kept_days"], int):
+        raise ValueError("unexpected answer")
+    return {"items": data["items"], "cut": bool(data["cut"]), "kept_days": data["kept_days"]}
+
+
+async def open_items(db: AsyncSession, user: User, user_id: int, day: date, kind: str | None, q: str | None, system: bool) -> dict:
+    """Everything that was open that day (never counted as work). The same rules as screenshots: titles can be private."""
+    if user.role != "admin":
+        raise AppError(403, "forbidden", "Only an admin can see open apps and tabs.")
+    u = await target(db, user, user_id)
+    audit_service.record(db, actor=user, action="monitoring.open_items_viewed", entity_type="user", entity_id=u.id,
+                         after={"day": day.isoformat()})
+    await db.commit()  # recorded before they are shown
+    params = {"employee_id": str(u.id), "date": day.isoformat()}
+    if kind:
+        params["kind"] = kind
+    if q and q.strip():
+        params["q"] = q.strip()
+    if system:
+        params["system"] = "true"
+    try:
+        return _checked_items(await svc.call("GET", "/api/crm/open-items", params=params, actor=user,
+                                             timeout=cfg().monitoring_link.team_timeout_seconds))
+    except AppError as e:
+        if _unknown_person(e, u):
+            return {"items": [], "cut": False, "kept_days": 0}
+        if e.code == "monitoring_forbidden":
+            raise AppError(403, "not_linked", "Your admin account is not linked to a monitoring account yet.") from e
+        if e.code == "monitoring_not_found":
+            raise AppError(503, "monitoring_unreachable", "The monitoring server has no list of open apps yet.") from e
+        raise
+    except (ValueError, TypeError, KeyError, AttributeError) as e:
+        raise AppError(503, "monitoring_unreachable", "The monitoring server is not answering. Try again in a minute.") from e
+
+
 async def screenshot(db: AsyncSession, user: User, user_id: int, shot: str, kind: str) -> bytes:
     _admin_only(user)
     if not re.fullmatch(r"[0-9a-fA-F-]{36}", shot) or kind not in ("thumb", "full"):
