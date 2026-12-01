@@ -5,6 +5,7 @@
 import Link from 'next/link';
 import { useSearchParams } from 'next/navigation';
 import { Suspense } from 'react';
+import Laptops from '@/components/portal/monitoring/Laptops';
 import OneEmployee from '@/components/portal/monitoring/OneEmployee';
 import Reports from '@/components/portal/monitoring/Reports';
 import TeamToday from '@/components/portal/monitoring/TeamToday';
@@ -30,6 +31,7 @@ function Monitoring() {
     { key: 'team', label: 'Team today', show: true },
     { key: 'person', label: 'One employee', show: mayView },
     { key: 'reports', label: 'Reports', show: mayView },
+    { key: 'laptops', label: 'Laptops and alerts', show: mayView },
   ].filter((t) => t.show);
   const tab = tabs.find((t) => t.key === at.get('tab'))?.key ?? 'team';
   return (
@@ -44,6 +46,7 @@ function Monitoring() {
         </nav>
       )}
       {tab === 'team' && <TeamToday mayView={mayView} mayApprove={mayApprove} who={at.get('employee')} />}
+      {tab === 'laptops' && <Laptops mayApprove={mayApprove} />}
       {tab === 'reports' && <Reports />}
       {tab === 'person' && <OneEmployee id={at.get('person')} date={at.get('date')} />}
     </div>

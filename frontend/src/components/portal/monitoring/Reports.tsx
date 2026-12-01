@@ -103,7 +103,7 @@ function Chart({ people }: { people: ReportPerson[] }) {
             <span className="flex h-4 min-w-0 flex-1 gap-0.5">
               {parts.map(([k, label, color]) => b[k] > 0 && <span key={k} title={`${label}: ${minutes(b[k])}`} className={`h-4 rounded-sm ${color}`} style={{ width: `${(b[k] / most) * 100}%` }} />)}
             </span>
-            <span className="w-16 shrink-0 text-right tabular-nums">{minutes(b.productive + b.other + b.idle)}</span>
+            <span className="w-24 shrink-0 text-right tabular-nums">{minutes(b.productive + b.other + b.idle)}</span>
           </li>
         ))}
       </ul>
