@@ -565,7 +565,10 @@ def _validate(raw: dict, last: Config | None = None, strict: bool = False) -> Co
         raise ValueError(next(iter(broken.values())))
     if not broken:
         try:
-            return Config.model_validate(raw)
+            good = Config.model_validate(raw)
+            if not strict:
+                REFUSED.clear()  # every file is fine: none of them is refused any more
+            return good
         except ValidationError as e:
             if strict:
                 raise ValueError(_reason(e)) from e
@@ -794,7 +797,8 @@ def effective_with_sources() -> list[dict]:
         env = f"{ENV_PREFIX}{section.upper()}__{name.upper()}"
         source = "env" if env in os.environ else "ini" if key in in_files else "default"
         # The file (or an env value) of this section was refused at the last load: say what is used instead
-        note = f"config/{FILES[section]} was refused; using {REFUSED[section]}" if section in REFUSED else ""
+        kept = REFUSED.get(section)  # read once: another thread may clear it meanwhile
+        note = f"config/{FILES[section]} was refused; using {kept}" if kept else ""
         out.append({"key": key, "value": value, "default": defaults.get(key), "source": source,
                     "file": f"config/{FILES[section]}", "env_var": env, "note": note})
     return out

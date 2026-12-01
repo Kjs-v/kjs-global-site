@@ -74,6 +74,46 @@ def test_typo_is_refused_and_last_good_kept(config_dir, caplog):
     assert any("modules.ini" in getattr(r, "reason", "") and "order_board" in r.reason for r in caplog.records)
 
 
+def test_a_fixed_file_is_no_longer_marked_as_refused(config_dir):
+    write(config_dir / "modules.ini", "[modules]\naudit = maybe\n")
+    ini.reload_now()
+    assert "modules" in ini.REFUSED
+    write(config_dir / "modules.ini", "[modules]\naudit = off\n")
+    assert ini.reload_now().modules.audit == "off" and ini.REFUSED == {}
+    write(config_dir / "modules.ini", "[modules]\naudit = maybe\n")  # wrong again: marked again
+    ini.reload_now()
+    assert "modules" in ini.REFUSED
+
+
+def test_fixing_one_of_two_bad_files_keeps_the_other_marked(config_dir):
+    write(config_dir / "modules.ini", "[modules]\naudit = maybe\n")
+    write(config_dir / "breaks.ini", "[breaks]\nremind_minutes = lots\n")
+    ini.reload_now()
+    assert set(ini.REFUSED) == {"modules", "breaks"}
+    write(config_dir / "modules.ini", "[modules]\naudit = on\n")
+    ini.reload_now()
+    assert set(ini.REFUSED) == {"breaks"}
+
+
+def test_the_strict_check_never_touches_the_mark(config_dir):
+    write(config_dir / "modules.ini", "[modules]\naudit = maybe\n")
+    ini.reload_now()
+    ini._validate({}, strict=True)  # CI checks the repo files this way: all good
+    assert "modules" in ini.REFUSED
+
+
+def test_settings_page_survives_a_mark_cleared_while_it_is_built(config_dir, monkeypatch):
+    class ClearedByAnotherThread(dict):
+        def __contains__(self, key):
+            found = super().__contains__(key)
+            if found:
+                self.clear()
+            return found
+    monkeypatch.setattr(ini, "REFUSED", ClearedByAnotherThread(modules="its last good values"))
+    notes = {r["note"] for r in ini.effective_with_sources() if r["key"].startswith("modules.")}
+    assert notes == {"config/modules.ini was refused; using its last good values"}
+
+
 def test_bad_value_is_refused(config_dir):
     write(config_dir / "modules.ini", "[modules]\naudit = maybe\n")
     assert ini.reload_now().modules.audit == "on"
