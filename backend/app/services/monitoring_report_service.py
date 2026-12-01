@@ -16,7 +16,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.core.config.ini import cfg
 from app.core.errors import AppError
 from app.core.modules import visible
-from app.models.attendance import Attendance
+from app.models.attendance import Attendance, AttendancePunch
 from app.models.lead import Lead, LeadNote
 from app.models.task import Task
 from app.models.user import User
@@ -34,17 +34,38 @@ async def _attendance(db: AsyncSession, people: list[User], start: date, end: da
     holidays = await att.holiday_set(db, start.year, end.year)
     today = att.local_day(now)
     days = [start + timedelta(days=i) for i in range((end - start).days + 1)]
+    # Still checked in: the saved hours stop at the last check-out, so the time since the last check-in is added (as on Team today)
+    oldest = now - timedelta(hours=cfg().attendance.max_shift_hours)
+    open_ids = [a.id for a in rows.values() if a.check_in_at and not a.check_out_at and (a.day == today or a.check_in_at >= oldest)]
+    came = dict((await db.execute(
+        select(AttendancePunch.attendance_id, func.max(AttendancePunch.punched_at))
+        .where(AttendancePunch.attendance_id.in_(open_ids), AttendancePunch.punch_type == "in")
+        .group_by(AttendancePunch.attendance_id))).all()) if open_ids else {}
+
+    def worked(a: Attendance) -> int:
+        if a.id not in open_ids:
+            return round(att.hours(a, now) * 60)
+        return round((a.total_seconds or 0) / 60 + max(0.0, (now - came.get(a.id, a.check_in_at)).total_seconds() / 60))
+
     out = {}
     for u in people:
         n = {"present": 0, "leave": 0, "absent": 0, "worked_min": 0, "break_min": 0}
         for d in days:
             a = rows.get((u.id, d))
             state = att._day_state(d, a, holidays, today, u.joined_on)
-            if a is not None and a.check_in_at:
-                n["present"] += 1
-                n["worked_min"] += round(att.hours(a, now) * 60)
+            came_in = a is not None and a.check_in_at is not None
+            if came_in:
+                n["worked_min"] += worked(a)
                 n["break_min"] += breaks.get(a.id, 0)
-            elif state in ("leave", "half_day"):
+            if state == "half_day":  # as leave counts it: half a day of leave, the other half is attended or not
+                n["leave"] += 0.5
+                if came_in:
+                    n["present"] += 0.5
+                elif d < today:
+                    n["absent"] += 0.5
+            elif came_in:
+                n["present"] += 1
+            elif state == "leave":
                 n["leave"] += 1
             elif state == "absent":
                 n["absent"] += 1

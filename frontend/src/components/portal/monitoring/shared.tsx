@@ -19,6 +19,7 @@ export const LINK_TEXT = {
   not_set_up: 'Employee Monitoring is not connected on this server yet. Attendance, calls and leads below are complete.',
 };
 
+export const PRINT = '[print-color-adjust:exact] [-webkit-print-color-adjust:exact]'; // else paper has no bar colours
 export const TH = 'px-2 py-2 font-semibold';
 export const NUM = 'px-2 py-2 text-right';
 
@@ -26,8 +27,9 @@ export type Loaded<T> = { data: T | null; err: unknown; load: () => void };
 
 /** Loads `path` now and whenever one of `kinds` changes. One request at a time, plus one more after it when something
  *  changed meanwhile (many laptops changing at once must not start many). A failed reload keeps what is on screen
- *  (`err` is then set too). Another path starts empty. `merge` may keep parts of the last answer. */
-export function useLive<T>(path: string, kinds: Change[], enabled: boolean, merge?: (before: T | null, next: T) => T): Loaded<T> {
+ *  (`err` is then set too). Another path starts empty. `merge` may keep parts of the last answer.
+ *  `follow` false: loaded once, then only when asked (a big report). */
+export function useLive<T>(path: string, kinds: Change[], enabled: boolean, merge?: (before: T | null, next: T) => T, follow = true): Loaded<T> {
   const [got, setGot] = useState<{ path: string; data: T } | null>(null);
   const [err, setErr] = useState<unknown>(null);
   const run = useRef({ path: '', busy: false, again: false });
@@ -52,7 +54,7 @@ export function useLive<T>(path: string, kinds: Change[], enabled: boolean, merg
     if (enabled) load();
     return () => { run.current = { path: '', busy: false, again: false }; }; // left: a late answer is ignored
   }, [enabled, load]);
-  useMonitorChanges(kinds, load, enabled);
+  useMonitorChanges(kinds, load, enabled && follow);
   return { data: got?.path === path ? got.data : null, err, load };
 }
 
@@ -60,7 +62,7 @@ export function Productive({ pct }: { pct: number | null }) {
   if (pct === null) return <>-</>;
   return (
     <span className="flex items-center gap-2">
-      <span className="h-2 w-16 overflow-hidden rounded bg-slate-200" aria-hidden><span className="block h-2 bg-forest" style={{ width: `${Math.min(100, Math.max(0, pct))}%` }} /></span>
+      <span className={`h-2 w-16 overflow-hidden rounded bg-slate-200 ${PRINT}`} aria-hidden><span className="block h-2 bg-forest" style={{ width: `${Math.min(100, Math.max(0, pct))}%` }} /></span>
       {Math.round(pct)}%
     </span>
   );
