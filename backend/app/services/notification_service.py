@@ -51,6 +51,10 @@ async def copy_to_admins(db: AsyncSession, kind: str, title: str, body: str = ""
         db.add(Notification(user_id=uid, kind=kind, title=title, body=body, link=link, email_status="skipped", team_copy=True))
 
 
+# Cleared by settle() once decided: an email about one that is read already is not sent
+REQUESTS = ("leave.request", "attendance.request", "staff.signup")
+
+
 async def settle(db: AsyncSession, kind: str, link: str) -> None:
     """A request was decided: its bell goes for everyone who got it, and an email not sent yet is not sent."""
     this = (Notification.kind == kind, Notification.link == link)
@@ -78,10 +82,12 @@ async def list_mine(db: AsyncSession, user: User, limit: int = 30, unread_only: 
          "read": n.read_at is not None, "created_at": n.created_at} for n in rows]}
 
 
-async def mark_read(db: AsyncSession, user: User, ids: list[int] | None, team: bool = False) -> None:
-    """Without ids: all of that group (see list_mine)."""
+async def mark_read(db: AsyncSession, user: User, ids: list[int] | None, team: bool = False, up_to: int | None = None) -> None:
+    """Without ids: all of that group (see list_mine), up to one id if given (one that came meanwhile stays)."""
     q = update(Notification).where(Notification.user_id == user.id, Notification.read_at.is_(None))
     q = q.where(Notification.id.in_(ids)) if ids else q.where(Notification.team_copy.is_(team))
+    if up_to is not None:
+        q = q.where(Notification.id <= up_to)
     await db.execute(q.values(read_at=datetime.now(timezone.utc)))
     await db.commit()
 
@@ -157,7 +163,7 @@ async def send_emails(db: AsyncSession) -> dict:
     sent = skipped = failed = 0
     email_on = "email" in cfg().alerts.channels and bool(settings.SMTP_HOST)
     for n, u in rows:  # claim the whole batch first, so nobody else picks these rows
-        if email_on and u.notify_email and u.status == "active":
+        if email_on and u.notify_email and u.status == "active" and not (n.kind in REQUESTS and n.read_at):
             n.email_status = "sending"
         else:
             n.email_status = "skipped"
@@ -172,9 +178,6 @@ async def send_emails(db: AsyncSession) -> dict:
                 n.email_status = "pending"  # not tried: back in the queue for the next run
                 await db.commit()
                 continue
-            # no link to a portal area hidden from this person (config/modules.ini)
-            link = f"\n\nOpen: {settings.PUBLIC_BASE_URL}{n.link}" if link_for(u, n.link) else ""
-            note = VISITOR_TEXT_NOTE if typed_by_visitor(n.kind) else ""
             if conn is None:
                 try:
                     conn = await asyncio.to_thread(_smtp_connect)
@@ -187,6 +190,16 @@ async def send_emails(db: AsyncSession) -> dict:
                     await db.commit()
                     log.warning("email.server_down", extra={"reason": f"{type(e).__name__}: {str(e)[:200]}"})
                     continue
+            if n.kind in REQUESTS:
+                await db.refresh(n, ["read_at"])
+                if n.read_at:  # decided while this run was sending
+                    n.email_status = "skipped"
+                    skipped += 1
+                    await db.commit()
+                    continue
+            # no link to a portal area hidden from this person (config/modules.ini)
+            link = f"\n\nOpen: {settings.PUBLIC_BASE_URL}{n.link}" if link_for(u, n.link) else ""
+            note = VISITOR_TEXT_NOTE if typed_by_visitor(n.kind) else ""
             try:
                 await asyncio.to_thread(conn.send_message, _message(u.email, f"[KJS] {n.title}", f"{n.body}{link}{note}"))
                 n.email_status = "sent"

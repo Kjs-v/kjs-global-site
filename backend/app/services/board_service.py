@@ -515,8 +515,8 @@ async def set_assignees(db: AsyncSession, user: User, code: str, step_id: int, m
                                 f"/employee/order-boards/{b.code}")
     if new - old:
         await notification_service.copy_to_admins(
-            db, "board.step_assigned", f"{b.code}: {await notification_service.names_of(db, new - old)} on step '{step.name}'",
-            f"By {user.name}.", f"/admin/order-boards/{b.code}", actor=user.id, told=new - old)
+            db, "board.step_assigned", f"{b.code}: new people on step '{step.name}'",
+            f"{await notification_service.names_of(db, new - old)}. By {user.name}.", f"/admin/order-boards/{b.code}", actor=user.id, told=new - old)
     audit_service.record(db, actor=user, action="board.step_people_changed", entity_type="board", entity_id=b.code,
                          before={"step": step.position, "people": sorted(old), "heads": sorted(old_heads)},
                          after={"step": step.position, "people": sorted(new), "heads": sorted(heads),
@@ -661,8 +661,10 @@ async def edit_plan(db: AsyncSession, user: User, code: str, data) -> dict:
                              after={"user_id": uid, "name": names.get(uid, "")})
         notification_service.notify(db, {uid} - {user.id}, "board.added", f"You are on order board {b.code}",
                                     f"{b.name} for {b.client}.", f"/employee/order-boards/{b.code}")
-        await notification_service.copy_to_admins(db, "board.added", f"{b.code}: {names.get(uid, '')} was added", f"By {user.name}.",
-                                                  f"/admin/order-boards/{b.code}", actor=user.id, told=[uid])
+    if joining:  # one copy, however many
+        await notification_service.copy_to_admins(db, "board.added", f"{b.code}: people were added",
+                                                  f"{await notification_service.names_of(db, joining)}. By {user.name}.",
+                                                  f"/admin/order-boards/{b.code}", actor=user.id, told=joining)
 
     c = cfg().app
     b.start_at, b.deadline_at, b.split_mode = to_utc(data.start, c.shift_start), to_utc(data.deadline, c.shift_end), data.split_mode

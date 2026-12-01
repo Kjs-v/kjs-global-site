@@ -70,10 +70,10 @@ export default function ClientSchedulersPage() {
   const [stats, setStats] = useState<HarvestStats | null>(null);
   const [loading, setLoading] = useState(true);
   const [busyRunId, setBusyRunId] = useState<number | null>(null);
-  const [banner, setBanner] = useState<{ ok: boolean; text: string } | null>(null);
+  const [banner, setBanner] = useState<{ ok: boolean; text: string; keep?: boolean } | null>(null);
   const seconds = useMe()?.limits?.confirm_seconds;
-  useEffect(() => { // a confirmation goes away by itself; an error stays
-    if (!banner?.ok) return;
+  useEffect(() => { // a confirmation goes away by itself; an error and a run's result stay
+    if (!banner?.ok || banner.keep) return;
     const t = setTimeout(() => setBanner(null), briefMs(banner.text, seconds));
     return () => clearTimeout(t);
   }, [banner, seconds]);
@@ -187,7 +187,7 @@ export default function ClientSchedulersPage() {
     setBanner(null);
     try {
       const res = await api<HarvestRun>(`/admin/harvest/sources/${src.id}/run`, { method: 'POST' });
-      setBanner({
+      setBanner({ keep: true,
         ok: res.status === 'success' || res.status === 'partial',
         text: `Run finished for ${src.name}: ${res.accepted_count} accepted, ${res.dropped_count} dropped (${res.status}).`,
       });

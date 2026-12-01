@@ -188,8 +188,9 @@ async def updates(user: User = Depends(current_user), db: AsyncSession = Depends
 class ReadIn(BaseModel):
     ids: list[int] = Field(default_factory=list)  # empty = mark all read...
     team: bool = False  # ...of Team activity (else of my own)
+    up_to: int | None = Field(default=None, ge=1, le=2**53)  # ...up to this one: what came meanwhile stays unread
 
 
 @router.post("/notifications/read", status_code=204)
 async def read_notifications(data: ReadIn, user: User = Depends(current_user), db: AsyncSession = Depends(get_db)):
-    await notification_service.mark_read(db, user, data.ids, data.team)
+    await notification_service.mark_read(db, user, data.ids, data.team, data.up_to)

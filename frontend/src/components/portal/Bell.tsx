@@ -46,12 +46,12 @@ function useNotices(meId: number, team: boolean, showing: boolean) {
 
   /** Marks these read: they leave the list and the count at once. Once the server has them and the count is
    *  fresh, they stop being subtracted. If it fails they come back, and the panel says so. */
-  function markRead(ids: number[]) {
+  function markRead(ids: number[], body: { ids: number[] } | { team: true; up_to: number } = { ids }) {
     latest.current++; // a list asked for before this read could still contain them: ignore it
     setErr('');
     setHidden((h) => new Set([...h, ...ids]));
     setPending((p) => new Set([...p, ...ids]));
-    api('/employee/notifications/read', { method: 'POST', body: { ids } })
+    api('/employee/notifications/read', { method: 'POST', body })
       .then(() => { ids.forEach((i) => sent.current.add(i)); return pokeUpdates(); })
       // Stop subtracting only once a fresh count is in; if this check failed, the next one does it (below)
       .then((fresh) => { if (fresh) { setPending((p) => without(p, ids)); ids.forEach((i) => sent.current.delete(i)); } }, () => {
@@ -85,8 +85,12 @@ export default function Bell({ meId, admin }: { meId: number; admin: boolean }) 
   }, []);
 
   const list = admin && tab === 'team' ? team : mine;
-  // Only what is on screen: one that came meanwhile, or beyond the list's 30, is not marked unseen
-  const readAll = () => list.markRead(list.shown.map((n) => n.id));
+  // Mine: only what is on screen, so a request beyond the list's 30 is never marked unseen. Team activity can be
+  // hundreds: all of it, up to the newest one on screen (what came meanwhile stays).
+  const readAll = () => {
+    const ids = list.shown.map((n) => n.id);
+    list.markRead(ids, list === team ? { team: true, up_to: Math.max(...ids) } : { ids });
+  };
   const readOne = (n: Notice) => { setOpen(false); list.markRead([n.id]); };
   const toggle = () => { if (!open) setTab('mine'); setOpen(!open); }; // what waits for you first
 

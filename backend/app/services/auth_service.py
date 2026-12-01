@@ -55,6 +55,11 @@ def _signup_bell(user_id: int) -> str:
     return f"/admin/approvals?signup={user_id}"
 
 
+async def _ring_approvers(db: AsyncSession, user: User) -> None:
+    who = set(await notification_service.users_with(db, "staff.approve")) - {user.id}
+    notification_service.notify(db, who, "staff.signup", f"New sign-up waiting: {user.name}", user.email, _signup_bell(user.id))
+
+
 async def signup(db: AsyncSession, id_token: str, name: str, phone: str, ip_hash: str | None,
                  rate_key: str | None = None) -> User:
     """A new person (already signed up in Firebase by the browser) waits for admin approval."""
@@ -81,8 +86,7 @@ async def signup(db: AsyncSession, id_token: str, name: str, phone: str, ip_hash
         raise AppError(409, "email_taken", "An account with this email already exists.")
     audit_service.record(db, actor=None, action="user.signed_up", entity_type="user", entity_id=user.id,
                          after={"email": user.email, "name": user.name}, ip_hash=ip_hash)
-    notification_service.notify(db, await notification_service.users_with(db, "staff.approve"), "staff.signup",
-                                f"New sign-up waiting: {user.name}", user.email, _signup_bell(user.id))
+    await _ring_approvers(db, user)
     await db.commit()
     return user
 
@@ -169,6 +173,7 @@ async def _link_old_account(db: AsyncSession, claims: dict, ip_hash: str | None)
     user.firebase_uid = claims["uid"]
     if user.role != "admin" and user.status == "active":
         user.status = "pending"
+        await _ring_approvers(db, user)
     audit_service.record(db, actor=None, action="user.linked_firebase", entity_type="user", entity_id=user.id,
                          before=before, after={"status": user.status}, ip_hash=ip_hash)
     await db.commit()

@@ -318,3 +318,103 @@ async def test_a_batch_is_copied(client, team):
         await assign_service.run(db, None, datetime.now(timezone.utc))
     copies = await _rows("batch.assigned", copies=True)
     assert {team["a"].id, team["b"].id} <= {n.user_id for n in copies} and "w got a batch" in copies[0].title
+
+
+# ---------- From the review ----------
+async def test_an_old_account_waiting_again_rings_the_approvers(team):
+    async with AsyncSessionLocal() as db:
+        (await db.get(User, team["me"].id)).firebase_uid = None
+        await db.commit()
+        await auth_service._link_old_account(db, {"uid": "new-uid", "email": team["me"].email}, None)
+    assert await _ids("staff.signup") == _in(team["a"], team["b"])
+
+
+async def test_an_old_admin_account_is_not_a_request(team):
+    async with AsyncSessionLocal() as db:
+        (await db.get(User, team["b"].id)).firebase_uid = None
+        await db.commit()
+        await auth_service._link_old_account(db, {"uid": "new-uid", "email": team["b"].email}, None)
+    assert await _rows("staff.signup") == []
+
+
+async def test_mark_all_read_clears_a_long_team_list_but_not_what_came_meanwhile(client, team):
+    await _fill(team["a"], 40, True)
+    await _fill(team["a"], 1, False)
+    await login(client, "a@kjsindia.com")
+    newest = (await client.get(BELL, params={"unread": 1, "team": 1})).json()["items"][0]["id"]
+    await _fill(team["a"], 1, True)  # comes while the list is open
+    assert (await client.post(f"{BELL}/read", json={"team": True, "up_to": newest}, headers=HDR)).status_code == 204
+    assert (await client.get(BELL, params={"team": 1})).json()["unread"] == 1
+    assert (await client.get(BELL)).json()["unread"] == 1
+
+
+class _Mail:
+    def __init__(self, on_send=None):
+        self.sent, self.on_send = [], on_send
+
+    def send_message(self, m):
+        self.sent.append(m["To"])
+
+    def quit(self): ...
+
+
+@pytest.fixture
+def mail(monkeypatch):
+    box = _Mail()
+    monkeypatch.setattr(notification_service, "_smtp_connect", lambda: box)
+    monkeypatch.setattr(notification_service.settings, "SMTP_HOST", "mail.test")
+    return box
+
+
+async def test_a_request_settled_while_its_email_waited_is_not_emailed(team, mail, monkeypatch):
+    monkeypatch.setattr(notification_service, "cfg", lambda real=notification_service.cfg: _with_email(real()))
+    req = await _do(leave_service.request_leave, team["me"], "sick", MONDAY, MONDAY, "x")
+    async with AsyncSessionLocal() as db:  # claimed by a run, then put back (mail server down), after it was decided
+        await db.execute(update(Notification).where(Notification.kind == "leave.request").values(email_status="sending"))
+        await db.commit()
+        await leave_service.decide_leave(db, await db.merge(team["a"]), req["id"], True)
+        await db.execute(update(Notification).where(Notification.kind == "leave.request").values(email_status="pending"))
+        await db.commit()
+        await notification_service.send_emails(db)
+    assert {n.email_status for n in await _rows("leave.request")} == {"skipped"}
+    assert mail.sent == [team["me"].email]  # only the answer
+
+
+async def test_a_request_settled_during_the_run_is_not_emailed(team, mail, monkeypatch):
+    monkeypatch.setattr(notification_service, "cfg", lambda real=notification_service.cfg: _with_email(real()))
+    req = await _do(leave_service.request_leave, team["me"], "sick", MONDAY, MONDAY, "x")
+    real_connect = notification_service._smtp_connect
+    import asyncio
+    loop = asyncio.get_running_loop()
+
+    async def decide():
+        async with AsyncSessionLocal() as db:
+            await leave_service.decide_leave(db, await db.merge(team["a"]), req["id"], True)
+
+    def connect():  # the rows are claimed already; the decision comes before the first email
+        asyncio.run_coroutine_threadsafe(decide(), loop).result(20)
+        return real_connect()
+
+    monkeypatch.setattr(notification_service, "_smtp_connect", connect)
+    async with AsyncSessionLocal() as db:
+        await notification_service.send_emails(db)
+    assert mail.sent == []
+    assert {n.email_status for n in await _rows("leave.request")} == {"skipped"}
+
+
+def _with_email(c):
+    return c.model_copy(update={"alerts": c.alerts.model_copy(update={"channels": ["in_app", "email"]})})
+
+
+async def test_a_plan_edit_with_many_new_people_is_one_copy(client, team):
+    from tests.test_board_people import B, _team
+    from tests.test_board_plan import _board, keep, plan
+    ids = await _team()
+    blending, packing = await _board(client, ids)
+    await login(client, "a@kjsindia.com")
+    before = len(await _rows("board.added", copies=True))
+    body = plan([keep(blending, size=40), keep(packing, size=30), {"name": "Checking", "size": 30, "member_ids": [ids["extra"], ids["stranger"]]}])
+    r = await client.put(f"{B}/plan", json=body, headers=HDR)
+    assert r.status_code == 200, r.text
+    new = (await _rows("board.added", copies=True))[before:]
+    assert [n.user_id for n in new] == [team["b"].id] and "extra" in new[0].body and "stranger" in new[0].body

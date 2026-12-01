@@ -201,3 +201,6 @@ One subheading per task. Moved into the shared docs after the PR merges (see `do
    ii.   Laptop offline is not in the bell: the monitoring server leaves that alert open when the person checks out while
          offline. Fix it there first.
    iii.  Copies are one row per admin. With 20+ admins, one shared row per event would be better.
+   iv.   A file delete request stays in the other approvers' bells after it is decided (as before): put the file's id in its
+         link and settle it in `decide_delete`.
+   v.    `DELETE_BATCH` and the reading speed in `lib/brief.ts` are constants, not in an ini.

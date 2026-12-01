@@ -124,7 +124,7 @@ export default function ProfilePage() {
           <div><label className="label">New password (10+ characters)</label><input type="password" name="new" required minLength={10} autoComplete="new-password" className="input" /></div>
           <div><label className="label">New password again</label><input type="password" name="repeat" required minLength={10} autoComplete="new-password" className="input" /></div>
         </div>
-        <Msg msg={pwMsg} />
+        <Msg msg={pwMsg} keep />{/* it may ask to log out elsewhere */}
         <button className="btn-dark">Change password</button>
       </form>
       </div>
