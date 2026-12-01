@@ -194,6 +194,29 @@ async def test_a_night_shifts_break_is_on_the_day_it_happened(mon):
     assert (await _day(admin, me, day - timedelta(days=1)))["breaks"] == []
 
 
+async def test_a_break_running_over_midnight_is_on_todays_bar(mon):
+    admin, me = await _admin(), await _person("me@kjsindia.com")
+    day = att.today_local()
+    start, now = att.to_utc(day - timedelta(days=1), "23:50"), att.to_utc(day, "00:20")
+    async with AsyncSessionLocal() as db:
+        u = await db.merge(me)
+        await att.check_in(db, u, now=att.to_utc(day - timedelta(days=1), "22:00"))
+        await break_service.start(db, u, now=start)
+    async with AsyncSessionLocal() as db:
+        d = await svc.person(db, await db.merge(admin), me.id, day, now)
+    assert [(b["start"], b["end"]) for b in d["breaks"]] == [(start, now)]
+
+
+async def test_a_break_forgotten_days_ago_is_not_on_todays_bar(mon):
+    admin, me = await _admin(), await _person("me@kjsindia.com")
+    day = att.today_local()
+    async with AsyncSessionLocal() as db:
+        u = await db.merge(me)
+        await att.check_in(db, u, now=att.to_utc(day - timedelta(days=3), "10:00"))
+        await break_service.start(db, u, now=att.to_utc(day - timedelta(days=3), "11:00"))
+    assert (await _day(admin, me))["breaks"] == []
+
+
 async def test_screenshots_are_for_admins_and_every_look_is_recorded(client, mon):
     await make_user("admin@kjsindia.com", role="admin")
     me = await _person("me@kjsindia.com")

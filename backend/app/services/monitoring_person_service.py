@@ -62,14 +62,17 @@ def _merge(spans: list[dict]) -> list[dict]:
     return out
 
 
-async def _breaks(db: AsyncSession, u: User, t0: datetime, t1: datetime) -> list[Break]:
-    """Every break that touches this day: a night shift's break after midnight belongs to the next day's bar."""
-    return list((await db.scalars(select(Break).where(
-        Break.user_id == u.id, Break.started_at < t1, (Break.ended_at.is_(None) & (Break.started_at >= t0)) | (Break.ended_at > t0))
-        .order_by(Break.started_at))).all())
+async def _breaks(db: AsyncSession, u: User, t0: datetime, t1: datetime, now: datetime) -> list[Break]:
+    """Every break that touches this day: a night shift's break after midnight belongs to the next day's bar. One left
+    open on an earlier day counts only while it is the break they are on now (else it was forgotten)."""
+    rows = (await db.scalars(select(Break).where(
+        Break.user_id == u.id, Break.started_at < t1, Break.ended_at.is_(None) | (Break.ended_at > t0)).order_by(Break.started_at))).all()
+    on_now = await break_service.current(db, u.id, now) if t0 <= now < t1 else None
+    return [b for b in rows if b.ended_at or b.started_at >= t0 or (on_now is not None and on_now.id == b.id)]
 
 
-async def _crm_events(db: AsyncSession, u: User, t0: datetime, t1: datetime, attendance: bool, work: bool, tasks: bool) -> list[dict]:
+async def _crm_events(db: AsyncSession, u: User, t0: datetime, t1: datetime, now: datetime,
+                      attendance: bool, work: bool, tasks: bool) -> list[dict]:
     items: list[dict] = []
     if work:
         for n, name in (await db.execute(select(LeadNote, Lead.name).join(Lead, Lead.id == LeadNote.lead_id).where(
@@ -84,7 +87,7 @@ async def _crm_events(db: AsyncSession, u: User, t0: datetime, t1: datetime, att
         for p in (await db.scalars(select(AttendancePunch).where(
                 AttendancePunch.user_id == u.id, AttendancePunch.punched_at >= t0, AttendancePunch.punched_at < t1))).all():
             items.append({"at": p.punched_at, "from": "attendance", "text": "Checked in" if p.punch_type == "in" else "Checked out"})
-        for b in await _breaks(db, u, t0, t1):
+        for b in await _breaks(db, u, t0, t1, now):
             if b.started_at >= t0:
                 items.append({"at": b.started_at, "from": "attendance", "text": "Break started"})
             if b.ended_at and b.ended_at < t1:
@@ -146,11 +149,12 @@ async def person(db: AsyncSession, user: User, user_id: int, day: date, now: dat
     work = (await team_svc._work(db, [u.id], day, day == today, now))[u.id] if see_work else None
     week = await att.week(db, u.id, day, now) if see_attendance else None
     lists = await _leads_and_tasks(db, u, t0, t1, now, size, see_work, see_tasks) if see_work or see_tasks else None
-    events = await _crm_events(db, u, t0, t1, see_attendance, see_work, see_tasks)
+    events = await _crm_events(db, u, t0, t1, now, see_attendance, see_work, see_tasks)
     breaks = []
     if see_attendance:
-        for b in await _breaks(db, u, t0, t1):
-            open_now = b.ended_at is None and (await break_service.current(db, u.id, now)) is not None
+        on_now = await break_service.current(db, u.id, now)
+        for b in await _breaks(db, u, t0, t1, now):
+            open_now = b.ended_at is None and on_now is not None and on_now.id == b.id
             breaks.append({"start": b.started_at, "end": b.ended_at or (now if open_now else None)})
     manager = await db.scalar(select(User.name).where(User.id == u.reporting_to)) if u.reporting_to else None
 
