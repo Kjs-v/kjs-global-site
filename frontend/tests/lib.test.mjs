@@ -846,6 +846,67 @@ test('items: an emptied list stays empty, and the same number twice is named', (
   assert.match(itemsFromLines('801 | | 25 g | 24 | 6\n801 | x | 30 g | 24 | 6').error, /line 2: item 801/);
 });
 
+// ---------- monitoring: one employee's day ----------
+const day1 = await load('person');
+const span1 = (start, end, kind, source = 'app') => ({ start, end, kind, source });
+
+test('day bar: India time, kept inside the day, joined where it touches, sites left out, breaks on top', () => {
+  const day = '2026-12-01';
+  assert.equal(day1.minuteOfDay('2026-12-01T04:00:00Z', day), 570); // 09:30 IST
+  assert.equal(day1.minuteOfDay('2026-11-30T10:00:00Z', day), 0);
+  assert.equal(day1.minuteOfDay('2026-12-02T10:00:00+00:00', day), 1440);
+  const list = day1.segments({ day, breaks: [{ start: '2026-12-01T07:00:00Z', end: '2026-12-01T07:30:00Z' }, { start: '2026-12-01T08:00:00Z', end: null }], bar: [
+    span1('2026-12-01T04:10:00Z', '2026-12-01T04:20:00Z', 'productive'), span1('2026-12-01T04:00:00Z', '2026-12-01T04:10:00Z', 'productive'),
+    span1('2026-12-01T04:00:00Z', '2026-12-01T04:20:00Z', 'unproductive', 'web'), span1('2026-12-01T04:20:00Z', '2026-12-01T04:30:00Z', 'idle'),
+    span1('2026-12-01T04:30:00Z', '2026-12-01T04:30:00Z', 'idle'), span1('2026-12-01T05:00:00Z', '2026-12-01T05:10:00Z', 'something new')] });
+  assert.deepEqual(list, [{ from: 570, to: 590, kind: 'productive' }, { from: 590, to: 600, kind: 'idle' }, { from: 630, to: 640, kind: 'neutral' }, { from: 750, to: 780, kind: 'break' }]);
+});
+test('day bar: shows 9 to 18, wider when needed', () => {
+  assert.deepEqual(day1.hoursShown([]), { from: 540, to: 1080 });
+  assert.deepEqual(day1.hoursShown([{ from: 455, to: 1130, kind: 'idle' }]), { from: 420, to: 1140 });
+  assert.equal(day1.clock(1439.9), '23:59');
+});
+test('one employee: a failed laptop part keeps the last one of the same person and day', () => {
+  const ok = { user: { id: 1 }, day: '2026-12-01', link: 'ok', laptop: { a: 1 }, bar: [1], timeline: [{ at: '2026-12-01T05:00:00Z', from: 'laptop', text: 'x' }, { at: '2026-12-01T04:00:00Z', from: 'crm', text: 'old' }] };
+  const down = { ...ok, link: 'down', laptop: null, bar: [], timeline: [{ at: '2026-12-01T06:00:00Z', from: 'crm', text: 'new' }] };
+  const kept = day1.keepLaptop(ok, down);
+  assert.deepEqual([kept.link, kept.laptop, kept.bar, kept.timeline.map((i) => i.text)], ['stale', { a: 1 }, [1], ['new', 'x']]);
+  assert.equal(day1.keepLaptop(kept, down).link, 'stale');
+  assert.equal(day1.keepLaptop({ ...ok, day: '2026-11-30' }, down), down);
+  assert.equal(day1.keepLaptop({ ...ok, user: { id: 2 } }, down), down);
+  assert.equal(day1.keepLaptop(null, down), down);
+  assert.equal(day1.keepLaptop(down, ok), ok);
+});
+test('one employee: the day is in the address, only a real past day', () => {
+  assert.equal(day1.personLink(5, '2026-11-30'), '/admin/monitoring?tab=person&person=5&date=2026-11-30');
+  assert.equal(day1.personLink(null), '/admin/monitoring?tab=person');
+  for (const bad of [null, '', 'x', '2026-12-01', '2026-12-02', '2026-13-01', '2026-02-31']) assert.equal(day1.pastDay(bad, '2026-12-01'), null, String(bad));
+  assert.equal(day1.pastDay('2026-11-30', '2026-12-01'), '2026-11-30');
+});
+test('screenshots: gone after the days they are kept', () => {
+  assert.equal(day1.shotsGone('2026-11-01', '2026-12-01', 30), false);
+  assert.equal(day1.shotsGone('2026-10-31', '2026-12-01', 30), true);
+});
+
+// ---------- monitoring: reports ----------
+const rep = await load('monitoring-report');
+const repRow = (id, department, laptop) => ({ user_id: id, name: `P${id}`, department, attendance: null, work: null, laptop });
+
+test('reports: departments once each, A to Z, and the filter', () => {
+  const people = [repRow(1, 'Stores', null), repRow(2, 'Sales', null), repRow(3, 'Sales', null), repRow(4, '', null)];
+  assert.deepEqual(rep.departments(people), ['Sales', 'Stores']);
+  assert.deepEqual(rep.inDepartment(people, 'Sales').map((p) => p.user_id), [2, 3]);
+  assert.equal(rep.inDepartment(people, '').length, 4);
+});
+test('reports: an average day is split into productive, other and idle', () => {
+  const bars = rep.dayBars([repRow(1, '', { days: 2, locks: 0, productive_pct: 80, worked_min: 450, active_min: 350, idle_min: 50, productive_min: 300, neutral_min: 30, unproductive_min: 20 }), repRow(2, '', null)]);
+  assert.deepEqual(bars, [{ id: 1, name: 'P1', productive: 300, other: 50, idle: 50 }]);
+});
+test('reports: per day never divides by nothing', () => {
+  assert.equal(rep.perDay(900, 2), 450);
+  assert.equal(rep.perDay(0, 0), null);
+});
+
 // ---------- monitoring: the one live connection per tab ----------
 const { createMonitorStream, createMonitorCount, stateLabel, minutes, FALLBACK_REFRESH_SECONDS } = await load('monitoring', '',
   'const useEffect = () => {}, useRef = () => ({}), useSyncExternalStore = () => null, api = () => {};');
@@ -1099,6 +1160,62 @@ test('pop-ups: older ones hidden by a full first list never come up as new', () 
   const p = createPopups(memory(), 3);
   p.update(Array.from({ length: 30 }, (_, i) => note(60 - i))); // 60..31; 30 and older exist but don't fit
   assert.deepEqual(ids(p.update([note(60), note(30), note(29)])), []);
+});
+
+// ---------- Employee Monitoring > Team today ----------
+const team = await load('team');
+const person = (id, over = {}) => ({ user_id: id, name: `P${id}`, department: 'Sales', job_title: '', now: 'OUT', attendance: null,
+  work: { calls: 1, emails: 0, notes: 0, tasks_done: 0, open_leads: 0, late_leads: 0 }, laptop: null, ...over });
+const laptopOf = (pct) => ({ status: 'WORKING', online: true, hostname: 'L', last_seen_at: null, using: null, day: pct === undefined ? null : { productive_pct: pct } });
+const teamDay = (people, over = {}) => ({ day: '2026-12-01', today: true, link: 'ok', page_size: 2, sees: { attendance: true, work: true }, people, ...over });
+
+test('team: filters and search work together', () => {
+  const all = [person(1, { now: 'WORKING', laptop: laptopOf(80) }), person(2, { now: 'IN' }), person(3, { now: 'BREAK', department: 'Export' }), person(4, { now: 'LOCKED' })];
+  const ids = (f, q = '') => team.pick(all, f, q).map((p) => p.user_id);
+  assert.deepEqual(ids('all'), [1, 2, 3, 4]);
+  assert.deepEqual(ids('working'), [1, 2]);
+  assert.deepEqual(ids('nolaptop'), [2, 3, 4]);
+  assert.deepEqual(ids('all', ' export '), [3]);
+  assert.deepEqual(ids('locked', 'p1'), []);
+  assert.deepEqual(ids('no such filter'), [1, 2, 3, 4]);
+});
+
+test('team: totals count only what is known', () => {
+  const all = [person(1, { now: 'WORKING', laptop: laptopOf(80) }), person(2, { now: 'IN', laptop: laptopOf(null) }), person(3, { now: 'LEAVE', laptop: laptopOf(61) })];
+  assert.deepEqual(team.totals(teamDay(all)), { working: 2, onBreak: 0, locked: 0, onLeave: 1, productive: 71, calls: 3, late: 0 });
+  const past = team.totals(teamDay(all, { today: false }));
+  assert.deepEqual([past.working, past.late, past.calls], [null, null, 3]); // "now" means nothing for a past day
+  const hidden = team.totals(teamDay([person(1, { work: null })], { sees: { attendance: false, work: false } }));
+  assert.deepEqual([hidden.calls, hidden.late, hidden.productive], [null, null, null]); // never shown as 0
+});
+
+test('team: the page of the person a bell named', () => {
+  const all = [1, 2, 3, 4, 5].map((i) => person(i));
+  assert.equal(team.pageOf(all, 5, 2), 2);
+  assert.equal(team.pageOf(all, 99, 2), 0);
+  assert.equal(team.pageOf(all, null, 2), 0);
+});
+
+test('team: a failed laptop part keeps the last one of the same day, never of another day', () => {
+  const good = teamDay([person(1, { laptop: laptopOf(80) })]);
+  const bad = teamDay([person(1), person(2)], { link: 'down' });
+  const kept = team.keepLaptops(good, bad);
+  assert.equal(kept.link, 'stale');
+  assert.deepEqual(kept.people.map((p) => p.laptop?.day.productive_pct ?? null), [80, null]);
+  assert.equal(team.keepLaptops(kept, bad).people[0].laptop.day.productive_pct, 80); // again
+  assert.equal(team.keepLaptops(good, { ...bad, day: '2026-11-30' }).link, 'down');
+  assert.equal(team.keepLaptops(null, bad).link, 'down');
+  assert.equal(team.keepLaptops(good, teamDay([person(1)], { link: 'not_set_up' })).link, 'not_set_up');
+});
+
+test('team: only filters that mean something, and unknown totals are never 0', () => {
+  const keys = (t) => team.filtersFor(t).map((f) => f.key);
+  assert.deepEqual(keys(teamDay([], { today: false })), ['all', 'nolaptop']);
+  assert.deepEqual(keys(teamDay([], { link: 'down' })).includes('nolaptop'), false);
+  const n = team.totals(teamDay([person(1, { now: 'UNKNOWN' })], { link: 'down', sees: { attendance: false, work: false } }));
+  assert.deepEqual([n.working, n.onBreak, n.locked, n.onLeave], [null, null, null, null]);
+  const down = team.totals(teamDay([person(1, { now: 'IN' })], { link: 'down' }));
+  assert.deepEqual([down.working, down.locked, down.onLeave], [1, null, 0]);
 });
 
 // ---------- confirmations ----------

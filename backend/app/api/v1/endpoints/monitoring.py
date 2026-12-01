@@ -3,7 +3,7 @@ live stream. Rules and who-sees-whom: services/monitoring_service.py."""
 from datetime import date
 from typing import Literal
 
-from fastapi import APIRouter, Depends, Query, Request
+from fastapi import APIRouter, Depends, Path, Query, Request, Response
 from fastapi.responses import StreamingResponse
 from pydantic import BaseModel, Field
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -15,6 +15,11 @@ from app.core.errors import AppError
 from app.core.modules import require_visible
 from app.models.user import User
 from app.services import monitoring_service as svc
+from app.services import monitoring_laptop_service as laptop_svc
+from app.services import monitoring_person_service as person_svc
+from app.services import monitoring_report_service as report_svc
+from app.services import monitoring_team_service as team_svc
+from app.services.attendance_service import today_local
 
 router = APIRouter()  # mounted with area("monitoring")
 stream_router = APIRouter()  # no area dependency: that would hold a DB session for the whole stream
@@ -33,6 +38,71 @@ def _any_monitoring(user: User) -> None:
 @router.get("/live")
 async def live(user: User = Depends(require_permission(svc.VIEW)), db: AsyncSession = Depends(get_db)):
     return await svc.live(db, user)
+
+
+@router.get("/team")
+async def team(day: date | None = Query(default=None, alias="date"), user: User = Depends(require_permission(svc.VIEW)),
+               db: AsyncSession = Depends(get_db)):
+    """Team today: everyone this person may see, for one day."""
+    return await team_svc.team(db, user, day or today_local())
+
+
+PersonId = Path(ge=1, le=2_147_483_647)
+
+
+@router.get("/people")
+async def people(user: User = Depends(require_permission(svc.VIEW)), db: AsyncSession = Depends(get_db)):
+    return await person_svc.people(db, user)
+
+
+@router.get("/people/{user_id}")
+async def person(user_id: int = PersonId, day: date | None = Query(default=None, alias="date"),
+                 user: User = Depends(require_permission(svc.VIEW)), db: AsyncSession = Depends(get_db)):
+    """One employee: everything about one day."""
+    return await person_svc.person(db, user, user_id, day or today_local())
+
+
+@router.get("/people/{user_id}/screenshots")
+async def screenshots(user_id: int = PersonId, day: date | None = Query(default=None, alias="date"),
+                      user: User = Depends(require_permission(svc.VIEW)), db: AsyncSession = Depends(get_db)):
+    return await person_svc.screenshots(db, user, user_id, day or today_local())
+
+
+@router.get("/people/{user_id}/screenshots/{shot}/{kind}")
+async def screenshot(shot: str, kind: str, user_id: int = PersonId, user: User = Depends(require_permission(svc.VIEW)),
+                     db: AsyncSession = Depends(get_db)):
+    data = await person_svc.screenshot(db, user, user_id, shot, kind)
+    return Response(data, media_type="image/webp",
+                    headers={"Cache-Control": "private, no-store", "X-Content-Type-Options": "nosniff"})
+
+
+class LaptopIn(BaseModel):
+    user_id: int = Field(ge=1, le=2_147_483_647)
+
+
+@router.get("/laptops")
+async def laptops(user: User = Depends(require_permission(svc.VIEW)), db: AsyncSession = Depends(get_db)):
+    return await laptop_svc.laptops(db, user)
+
+
+@router.post("/laptops")
+async def add_laptop(data: LaptopIn, response: Response, user: User = Depends(require_permission(svc.VIEW)),
+                     db: AsyncSession = Depends(get_db)):
+    """A one-time install command for this person's laptop. Admins only."""
+    response.headers["Cache-Control"] = "private, no-store"
+    return await laptop_svc.add(db, user, data.user_id)
+
+
+@router.post("/laptops/{laptop_id}/remove")
+async def remove_laptop(laptop_id: int = Path(ge=1, le=2_147_483_647), user: User = Depends(require_permission(svc.VIEW)),
+                        db: AsyncSession = Depends(get_db)):
+    return await laptop_svc.remove(db, user, laptop_id)
+
+
+@router.post("/alerts/{alert_id}/done")
+async def alert_done(alert_id: int = Path(ge=1, le=2**53), user: User = Depends(require_permission(svc.VIEW)),
+                     db: AsyncSession = Depends(get_db)):
+    return await laptop_svc.alert_done(db, user, alert_id)
 
 
 @router.get("/alerts")
@@ -58,6 +128,22 @@ async def unlock_requests(status: Literal["pending", "approved", "rejected", "al
 async def decide(request_id: int, data: DecisionIn, user: User = Depends(require_permission(svc.APPROVE)),
                  db: AsyncSession = Depends(get_db)):
     return await svc.decide(db, user, request_id, data.decision, data.comment)
+
+
+@router.get("/reports/team")
+async def team_report(start: date = Query(alias="from"), end: date = Query(alias="to"),
+                      user: User = Depends(require_permission(svc.VIEW)), db: AsyncSession = Depends(get_db)):
+    """Reports: everyone's totals for a range."""
+    return await report_svc.report(db, user, start, end)
+
+
+@router.get("/reports/team.xlsx")
+async def team_report_excel(start: date = Query(alias="from"), end: date = Query(alias="to"),
+                            department: str | None = Query(default=None, max_length=200),
+                            user: User = Depends(require_permission(svc.VIEW)), db: AsyncSession = Depends(get_db)):
+    data = await report_svc.excel(db, user, start, end, department)
+    return Response(data, media_type="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", headers={
+        "Content-Disposition": f'attachment; filename="KJS_Monitoring_{start}_{end}.xlsx"', "Cache-Control": "private, no-store"})
 
 
 @router.get("/reports/daily")

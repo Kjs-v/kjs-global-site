@@ -62,13 +62,13 @@ def perms(user: User) -> set[str]:
 
 # ---------- Calling the monitoring server ----------
 async def call(method: str, path: str, *, params: dict | None = None, body: dict | None = None,
-               actor: User | None = None) -> dict:
+               actor: User | None = None, timeout: float | None = None) -> dict:
     if not settings.MONITORING_BASE_URL or not settings.MONITORING_API_KEY:
         raise AppError(503, "monitoring_not_set_up", "Employee Monitoring is not connected on this server yet.")
     headers = {"X-Actor": str(actor.id)} if actor else {}
     try:
         r = await monitoring_link_service.http().request(
-            method, path, params=params, json=body, headers=headers, timeout=cfg().monitoring_link.call_timeout_seconds)
+            method, path, params=params, json=body, headers=headers, timeout=timeout or cfg().monitoring_link.call_timeout_seconds)
     except httpx.HTTPError as e:
         log.warning("monitoring.unreachable", extra={"path": path, "error": type(e).__name__})
         raise AppError(503, "monitoring_unreachable", "The monitoring server is not answering. Try again in a minute.")
@@ -85,6 +85,25 @@ async def call(method: str, path: str, *, params: dict | None = None, body: dict
         raise AppError(r.status_code if r.status_code in (403, 404, 409) else 422, code,
                        detail or "The monitoring server refused this.")
     return r.json()
+
+
+async def call_bytes(path: str, *, params: dict, actor: User) -> bytes:
+    """A picture from the monitoring server."""
+    if not settings.MONITORING_BASE_URL or not settings.MONITORING_API_KEY:
+        raise AppError(503, "monitoring_not_set_up", "Employee Monitoring is not connected on this server yet.")
+    try:
+        r = await monitoring_link_service.http().request(
+            "GET", path, params=params, headers={"X-Actor": str(actor.id)}, timeout=cfg().monitoring_link.team_timeout_seconds)
+    except httpx.HTTPError as e:
+        log.warning("monitoring.unreachable", extra={"path": path, "error": type(e).__name__})
+        raise AppError(503, "monitoring_unreachable", "The monitoring server is not answering. Try again in a minute.")
+    if r.status_code == 403:
+        raise AppError(403, "not_linked", "Your admin account is not linked to a monitoring account yet.")
+    if r.status_code == 404:
+        raise AppError(404, "not_found", "No such picture, or it is no longer kept.")
+    if r.status_code != 200 or not r.headers.get("content-type", "").startswith("image/"):
+        raise AppError(503, "monitoring_unreachable", "The monitoring server is not answering. Try again in a minute.")
+    return r.content
 
 
 # ---------- Who may see whom ----------

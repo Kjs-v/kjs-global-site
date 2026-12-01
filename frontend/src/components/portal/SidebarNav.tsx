@@ -322,7 +322,8 @@ export default function SidebarNav({ me, pathname, onNavigate }: { me: Me; pathn
                       className={`relative flex items-center gap-3 rounded-md px-3 py-2 text-sm transition-colors ${active ? 'bg-[#d8c1e1]/10 font-semibold text-white before:absolute before:inset-y-1.5 before:left-0 before:w-1 before:rounded-full before:bg-[#d8c1e1]' : 'text-[#D6D3D1] hover:bg-white/5 hover:text-white'}`}
                     >
                       <Icon name={n.icon} className={`h-[18px] w-[18px] shrink-0 ${active ? 'text-[#d8c1e1]' : 'text-stone-500'}`} />
-                      <span className="flex-1 truncate">{n.label}</span>
+                      {/* Long names wrap: "Employee Monitoring" with its count does not fit on one line */}
+                      <span className="min-w-0 flex-1 leading-tight">{n.label}</span>
                       {count > 0 && (
                         <span className="min-w-[20px] rounded-full bg-gold px-1.5 text-center text-[11px] font-bold leading-5 text-ink">
                           {count > 99 ? '99+' : count}

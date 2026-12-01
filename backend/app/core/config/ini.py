@@ -206,6 +206,11 @@ class MonitoringLinkIni(BaseModel):
     push_timeout_seconds: float = Field(3, ge=0.5, le=30)  # one push to the monitoring server (then the poll catches up)
     call_timeout_seconds: float = Field(5, ge=1, le=30)  # a monitoring page asking the monitoring server
     alerts_catchup_hours: int = Field(12, ge=1, le=72)  # missed alerts older than this ring no bell
+    team_timeout_seconds: float = Field(15, ge=1, le=60)  # the same for Team today (it builds everyone's numbers)
+    person_list_size: int = Field(50, ge=10, le=200)  # leads and tasks shown on One employee
+    history_size: int = Field(30, ge=10, le=200)  # answered unlock requests shown on Laptops and alerts
+    report_max_days: int = Field(92, ge=7, le=92)  # the monitoring server's own limit is 92
+    team_page_size: int = Field(50, ge=10, le=200)  # people per page on Team today
     page_refresh_seconds: int = Field(60, ge=10, le=600)  # pages also reload this often (pushes reload them at once)
     stream_ping_seconds: int = Field(20, ge=5, le=60)  # keep-alive on the live stream (proxies close quiet ones)
     keep_events_days: int = Field(90, ge=31, le=730)  # the monitoring server reads at most 31 days back

@@ -184,6 +184,17 @@ One subheading per task. Moved into the shared docs after the PR merges (see `do
 
 2. Such a push, cut off when its test ended, is the likely cause of a hung local run. CI has no `.env`, so it never hung.
 
+For backlog.md (Employee Monitoring screens 2 to 4):
+
+R132. Employee Monitoring screens 2 to 4, left for later (1 Dec)  🟢
+   i.    Monitoring server: a laptop that uploads more than a day late is missing from the saved daily numbers, so from
+         Reports, until someone opens that day while it is still "yesterday".
+   ii.   Monitoring server: rebuilding a day older than `screenshots_days` sets its saved `screenshot_count` to 0.
+   iii.  Monitoring server: removing a laptop in its own dashboard (not in the CRM) leaves its unlock request waiting.
+   iv.   Agent: a locked laptop that is OFFLINE while it is removed keeps its lock screen (its token is refused, so it never
+         hears). `SetRevoked` in AgentRuntime.cs should drop the lock. Until then: approve or remove while it is online.
+   v.    Team today counts finished tasks with leads.view_all; One employee lists them only with tasks.assign.
+
 
 ## Confirmations go away, and the admin bell (1 Dec, branch `feat/admin-bell`)
 
