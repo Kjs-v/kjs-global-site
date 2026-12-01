@@ -15,6 +15,8 @@ from app.core.errors import AppError
 from app.core.modules import require_visible
 from app.models.user import User
 from app.services import monitoring_service as svc
+from app.services import monitoring_team_service as team_svc
+from app.services.attendance_service import today_local
 
 router = APIRouter()  # mounted with area("monitoring")
 stream_router = APIRouter()  # no area dependency: that would hold a DB session for the whole stream
@@ -33,6 +35,13 @@ def _any_monitoring(user: User) -> None:
 @router.get("/live")
 async def live(user: User = Depends(require_permission(svc.VIEW)), db: AsyncSession = Depends(get_db)):
     return await svc.live(db, user)
+
+
+@router.get("/team")
+async def team(day: date | None = Query(default=None, alias="date"), user: User = Depends(require_permission(svc.VIEW)),
+               db: AsyncSession = Depends(get_db)):
+    """Team today: everyone this person may see, for one day."""
+    return await team_svc.team(db, user, day or today_local())
 
 
 @router.get("/alerts")

@@ -1100,3 +1100,37 @@ test('pop-ups: older ones hidden by a full first list never come up as new', () 
   p.update(Array.from({ length: 30 }, (_, i) => note(60 - i))); // 60..31; 30 and older exist but don't fit
   assert.deepEqual(ids(p.update([note(60), note(30), note(29)])), []);
 });
+
+// ---------- Employee Monitoring > Team today ----------
+const team = await load('team');
+const person = (id, over = {}) => ({ user_id: id, name: `P${id}`, department: 'Sales', job_title: '', now: 'OUT', attendance: null,
+  work: { calls: 1, emails: 0, notes: 0, tasks_done: 0, open_leads: 0, late_leads: 0 }, laptop: null, ...over });
+const laptopOf = (pct) => ({ status: 'WORKING', online: true, hostname: 'L', last_seen_at: null, using: null, day: pct === undefined ? null : { productive_pct: pct } });
+const teamDay = (people, over = {}) => ({ day: '2026-12-01', today: true, link: 'ok', page_size: 2, sees: { attendance: true, work: true }, people, ...over });
+
+test('team: filters and search work together', () => {
+  const all = [person(1, { now: 'WORKING', laptop: laptopOf(80) }), person(2, { now: 'IN' }), person(3, { now: 'BREAK', department: 'Export' }), person(4, { now: 'LOCKED' })];
+  const ids = (f, q = '') => team.pick(all, f, q).map((p) => p.user_id);
+  assert.deepEqual(ids('all'), [1, 2, 3, 4]);
+  assert.deepEqual(ids('working'), [1, 2]);
+  assert.deepEqual(ids('nolaptop'), [2, 3, 4]);
+  assert.deepEqual(ids('all', ' export '), [3]);
+  assert.deepEqual(ids('locked', 'p1'), []);
+  assert.deepEqual(ids('no such filter'), [1, 2, 3, 4]);
+});
+
+test('team: totals count only what is known', () => {
+  const all = [person(1, { now: 'WORKING', laptop: laptopOf(80) }), person(2, { now: 'IN', laptop: laptopOf(null) }), person(3, { now: 'LEAVE', laptop: laptopOf(61) })];
+  assert.deepEqual(team.totals(teamDay(all)), { working: 2, onBreak: 0, locked: 0, onLeave: 1, productive: 71, calls: 3, late: 0 });
+  const past = team.totals(teamDay(all, { today: false }));
+  assert.deepEqual([past.working, past.late, past.calls], [null, null, 3]); // "now" means nothing for a past day
+  const hidden = team.totals(teamDay([person(1, { work: null })], { sees: { attendance: false, work: false } }));
+  assert.deepEqual([hidden.calls, hidden.late, hidden.productive], [null, null, null]); // never shown as 0
+});
+
+test('team: the page of the person a bell named', () => {
+  const all = [1, 2, 3, 4, 5].map((i) => person(i));
+  assert.equal(team.pageOf(all, 5, 2), 2);
+  assert.equal(team.pageOf(all, 99, 2), 0);
+  assert.equal(team.pageOf(all, null, 2), 0);
+});
