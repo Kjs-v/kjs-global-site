@@ -51,14 +51,12 @@ async def copy_to_admins(db: AsyncSession, kind: str, title: str, body: str = ""
         db.add(Notification(user_id=uid, kind=kind, title=title, body=body, link=link, email_status="skipped", team_copy=True))
 
 
-# Cleared by settle() once decided: an email about one that is read already is not sent
-REQUESTS = ("leave.request", "attendance.request", "staff.signup")
-
-
 async def settle(db: AsyncSession, kind: str, link: str) -> None:
-    """A request was decided: its bell goes for everyone who got it, and an email not sent yet is not sent."""
+    """A request was decided: its bell goes for everyone who got it, and an email not sent yet is not sent (also one that
+    send_emails has claimed: it looks again before each email, and before putting one back in the queue)."""
     this = (Notification.kind == kind, Notification.link == link)
-    await db.execute(update(Notification).where(*this, Notification.email_status == "pending").values(email_status="skipped"))
+    await db.execute(update(Notification).where(*this, Notification.email_status.in_(("pending", "sending")))
+                     .values(email_status="skipped"))
     await db.execute(update(Notification).where(*this, Notification.read_at.is_(None)).values(read_at=datetime.now(timezone.utc)))
 
 
@@ -145,6 +143,13 @@ async def delete_old_copies(db: AsyncSession) -> dict:
     return {"deleted": n}
 
 
+async def _put_back(db: AsyncSession, n: Notification) -> None:
+    """A claimed email goes back in the queue, unless settle() has cancelled it meanwhile."""
+    await db.execute(update(Notification).where(Notification.id == n.id, Notification.email_status == "sending")
+                     .values(email_status="pending"), execution_options={"synchronize_session": False})
+    await db.commit()
+
+
 @job("send_emails", any_time=True)  # also at night and on Sundays: a lead shouldn't wait till Monday
 async def send_emails(db: AsyncSession) -> dict:
     """Each email is saved as sent the moment it goes out (commit per email), so a crash or restart
@@ -163,7 +168,7 @@ async def send_emails(db: AsyncSession) -> dict:
     sent = skipped = failed = 0
     email_on = "email" in cfg().alerts.channels and bool(settings.SMTP_HOST)
     for n, u in rows:  # claim the whole batch first, so nobody else picks these rows
-        if email_on and u.notify_email and u.status == "active" and not (n.kind in REQUESTS and n.read_at):
+        if email_on and u.notify_email and u.status == "active":
             n.email_status = "sending"
         else:
             n.email_status = "skipped"
@@ -175,8 +180,7 @@ async def send_emails(db: AsyncSession) -> dict:
             if n.email_status != "sending":
                 continue
             if server_down or time.monotonic() - started > n_cfg.email_time_budget_seconds:
-                n.email_status = "pending"  # not tried: back in the queue for the next run
-                await db.commit()
+                await _put_back(db, n)  # not tried: back in the queue for the next run
                 continue
             if conn is None:
                 try:
@@ -186,17 +190,14 @@ async def send_emails(db: AsyncSession) -> dict:
                     # in the queue WITHOUT using up an attempt, the rest of the batch too, and the next run
                     # tries again. (Counting it lost about one email every 3 minutes during an outage.)
                     server_down = True
-                    n.email_status = "pending"
-                    await db.commit()
+                    await _put_back(db, n)
                     log.warning("email.server_down", extra={"reason": f"{type(e).__name__}: {str(e)[:200]}"})
                     continue
-            if n.kind in REQUESTS:
-                await db.refresh(n, ["read_at"])
-                if n.read_at:  # decided while this run was sending
-                    n.email_status = "skipped"
-                    skipped += 1
-                    await db.commit()
-                    continue
+            now_status = await db.scalar(select(Notification.email_status).where(Notification.id == n.id))
+            await db.commit()  # no open transaction while the mail server takes its time
+            if now_status != "sending":  # settled (or deleted) while this run was sending
+                skipped += 1
+                continue
             # no link to a portal area hidden from this person (config/modules.ini)
             link = f"\n\nOpen: {settings.PUBLIC_BASE_URL}{n.link}" if link_for(u, n.link) else ""
             note = VISITOR_TEXT_NOTE if typed_by_visitor(n.kind) else ""

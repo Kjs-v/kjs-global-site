@@ -349,8 +349,8 @@ async def test_mark_all_read_clears_a_long_team_list_but_not_what_came_meanwhile
 
 
 class _Mail:
-    def __init__(self, on_send=None):
-        self.sent, self.on_send = [], on_send
+    def __init__(self):
+        self.sent = []
 
     def send_message(self, m):
         self.sent.append(m["To"])
@@ -363,47 +363,87 @@ def mail(monkeypatch):
     box = _Mail()
     monkeypatch.setattr(notification_service, "_smtp_connect", lambda: box)
     monkeypatch.setattr(notification_service.settings, "SMTP_HOST", "mail.test")
+    monkeypatch.setenv("KJS__ALERTS__CHANNELS", "in_app, email")
+    ini.reload_now()
     return box
 
 
-async def test_a_request_settled_while_its_email_waited_is_not_emailed(team, mail, monkeypatch):
-    monkeypatch.setattr(notification_service, "cfg", lambda real=notification_service.cfg: _with_email(real()))
-    req = await _do(leave_service.request_leave, team["me"], "sick", MONDAY, MONDAY, "x")
-    async with AsyncSessionLocal() as db:  # claimed by a run, then put back (mail server down), after it was decided
-        await db.execute(update(Notification).where(Notification.kind == "leave.request").values(email_status="sending"))
-        await db.commit()
-        await leave_service.decide_leave(db, await db.merge(team["a"]), req["id"], True)
-        await db.execute(update(Notification).where(Notification.kind == "leave.request").values(email_status="pending"))
-        await db.commit()
-        await notification_service.send_emails(db)
-    assert {n.email_status for n in await _rows("leave.request")} == {"skipped"}
-    assert mail.sent == [team["me"].email]  # only the answer
+async def _send():
+    async with AsyncSessionLocal() as db:
+        return await notification_service.send_emails(db)
 
 
-async def test_a_request_settled_during_the_run_is_not_emailed(team, mail, monkeypatch):
-    monkeypatch.setattr(notification_service, "cfg", lambda real=notification_service.cfg: _with_email(real()))
-    req = await _do(leave_service.request_leave, team["me"], "sick", MONDAY, MONDAY, "x")
-    real_connect = notification_service._smtp_connect
+def _decide_while_connecting(monkeypatch, team, leave_id, then):
+    """The rows are claimed already; the decision comes before the first email."""
     import asyncio
     loop = asyncio.get_running_loop()
 
     async def decide():
         async with AsyncSessionLocal() as db:
-            await leave_service.decide_leave(db, await db.merge(team["a"]), req["id"], True)
+            await leave_service.decide_leave(db, await db.merge(team["a"]), leave_id, True)
 
-    def connect():  # the rows are claimed already; the decision comes before the first email
+    def connect():
         asyncio.run_coroutine_threadsafe(decide(), loop).result(20)
-        return real_connect()
+        return then()
 
     monkeypatch.setattr(notification_service, "_smtp_connect", connect)
-    async with AsyncSessionLocal() as db:
-        await notification_service.send_emails(db)
-    assert mail.sent == []
+
+
+async def test_a_request_decided_during_the_run_is_not_emailed(team, mail, monkeypatch):
+    req = await _do(leave_service.request_leave, team["me"], "sick", MONDAY, MONDAY, "x")
+    _decide_while_connecting(monkeypatch, team, req["id"], lambda: mail)
+    await _send()
+    assert mail.sent == [] and {n.email_status for n in await _rows("leave.request")} == {"skipped"}
+
+
+async def test_a_request_decided_while_the_mail_server_is_down_is_never_emailed(team, mail, monkeypatch):
+    req = await _do(leave_service.request_leave, team["me"], "sick", MONDAY, MONDAY, "x")
+
+    def down():
+        raise OSError("mail server down")
+
+    _decide_while_connecting(monkeypatch, team, req["id"], down)
+    await _send()  # claims them, then puts them back
     assert {n.email_status for n in await _rows("leave.request")} == {"skipped"}
+    monkeypatch.setattr(notification_service, "_smtp_connect", lambda: mail)
+    await _send()
+    assert mail.sent == [team["me"].email]  # only the answer
 
 
-def _with_email(c):
-    return c.model_copy(update={"alerts": c.alerts.model_copy(update={"channels": ["in_app", "email"]})})
+async def test_reading_a_request_in_the_bell_does_not_cancel_its_email(client, team, mail):
+    await _do(leave_service.request_leave, team["me"], "sick", MONDAY, MONDAY, "x")
+    await login(client, "a@kjsindia.com")
+    await client.post(f"{BELL}/read", json={}, headers=HDR)
+    await _send()
+    assert sorted(mail.sent) == sorted(team[k].email for k in ("a", "b", "boss"))  # nobody has decided it
+
+
+async def test_other_emails_still_go_back_in_the_queue(team, mail, monkeypatch):
+    await _do(task_service.create, team["a"], "x", "", None, team["me"].id)
+
+    def down():
+        raise OSError("mail server down")
+
+    monkeypatch.setattr(notification_service, "_smtp_connect", down)
+    await _send()
+    assert [n.email_status for n in await _rows("task.assigned", copies=False)] == ["pending"]
+    monkeypatch.setattr(notification_service, "_smtp_connect", lambda: mail)
+    await _send()
+    assert mail.sent == [team["me"].email]
+
+
+async def test_an_id_that_is_too_big_is_refused(client, team):
+    await login(client, "a@kjsindia.com")
+    assert (await client.post(f"{BELL}/read", json={"team": True, "up_to": 3_000_000_000}, headers=HDR)).status_code == 422
+
+
+async def test_a_sign_up_from_before_firebase_rings_once_when_linked(team):
+    async with AsyncSessionLocal() as db:
+        u = await db.get(User, team["me"].id)
+        u.firebase_uid, u.status = None, "pending"
+        await db.commit()
+        await auth_service._link_old_account(db, {"uid": "new-uid", "email": team["me"].email}, None)
+    assert await _ids("staff.signup") == _in(team["a"], team["b"])
 
 
 async def test_a_plan_edit_with_many_new_people_is_one_copy(client, team):

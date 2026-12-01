@@ -21,6 +21,7 @@ function useNotices(meId: number, team: boolean, showing: boolean) {
   const [items, setItems] = useState<Notice[] | null>(null);
   const [hidden, setHidden] = useState<Set<number>>(new Set()); // opened here: kept out of the list
   const [pending, setPending] = useState<Set<number>>(new Set()); // opened here, the server's count doesn't know yet
+  const [cleared, setCleared] = useState(false); // all of it was marked read, the server's count doesn't know yet
   const [err, setErr] = useState('');
   const latest = useRef(0); // only the newest list answer counts (CodeRabbit on #76)
   const pendingNow = useRef(pending); // the latest `pending`, for answers that arrive later
@@ -42,7 +43,7 @@ function useNotices(meId: number, team: boolean, showing: boolean) {
 
   const shown = (items ?? []).filter((n) => !hidden.has(n.id));
   // Only reads the server's count doesn't include yet are taken off it
-  const unread = Math.max(0, (updates ? countOf(updates) : 0) - pending.size);
+  const unread = cleared ? 0 : Math.max(0, (updates ? countOf(updates) : 0) - pending.size);
 
   /** Marks these read: they leave the list and the count at once. Once the server has them and the count is
    *  fresh, they stop being subtracted. If it fails they come back, and the panel says so. */
@@ -51,10 +52,12 @@ function useNotices(meId: number, team: boolean, showing: boolean) {
     setErr('');
     setHidden((h) => new Set([...h, ...ids]));
     setPending((p) => new Set([...p, ...ids]));
+    if ('up_to' in body) setCleared(true);
     api('/employee/notifications/read', { method: 'POST', body })
       .then(() => { ids.forEach((i) => sent.current.add(i)); return pokeUpdates(); })
       // Stop subtracting only once a fresh count is in; if this check failed, the next one does it (below)
-      .then((fresh) => { if (fresh) { setPending((p) => without(p, ids)); ids.forEach((i) => sent.current.delete(i)); } }, () => {
+      .then((fresh) => { if (fresh) { setCleared(false); setPending((p) => without(p, ids)); ids.forEach((i) => sent.current.delete(i)); } }, () => {
+        setCleared(false);
         setHidden((h) => without(h, ids));
         setPending((p) => without(p, ids));
         setErr('Could not mark them as read. Please try again.');
@@ -65,6 +68,7 @@ function useNotices(meId: number, team: boolean, showing: boolean) {
     if (!updates || sent.current.size === 0) return;
     const done = [...sent.current];
     sent.current.clear();
+    setCleared(false);
     setPending((p) => without(p, done));
   }, [updates]);
   return { loaded: items !== null, shown, unread, err, markRead };

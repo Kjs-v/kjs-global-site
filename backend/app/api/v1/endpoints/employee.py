@@ -188,7 +188,7 @@ async def updates(user: User = Depends(current_user), db: AsyncSession = Depends
 class ReadIn(BaseModel):
     ids: list[int] = Field(default_factory=list)  # empty = mark all read...
     team: bool = False  # ...of Team activity (else of my own)
-    up_to: int | None = Field(default=None, ge=1, le=2**53)  # ...up to this one: what came meanwhile stays unread
+    up_to: int | None = Field(default=None, ge=1, le=2_147_483_647)  # ...up to this one: what came meanwhile stays unread
 
 
 @router.post("/notifications/read", status_code=204)

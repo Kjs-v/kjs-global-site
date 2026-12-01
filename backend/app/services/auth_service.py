@@ -173,6 +173,7 @@ async def _link_old_account(db: AsyncSession, claims: dict, ip_hash: str | None)
     user.firebase_uid = claims["uid"]
     if user.role != "admin" and user.status == "active":
         user.status = "pending"
+    if user.status == "pending":
         await _ring_approvers(db, user)
     audit_service.record(db, actor=None, action="user.linked_firebase", entity_type="user", entity_id=user.id,
                          before=before, after={"status": user.status}, ip_hash=ip_hash)
