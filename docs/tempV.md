@@ -215,3 +215,9 @@ R132. Employee Monitoring screens 2 to 4, left for later (1 Dec)  🟢
    iv.   A file delete request stays in the other approvers' bells after it is decided (as before): put the file's id in its
          link and settle it in `decide_delete`.
    v.    `DELETE_BATCH` and the reading speed in `lib/brief.ts` are constants, not in an ini.
+   vi.   Config loader freeze (old; `core/config/ini.py`, `_Store.load`): a wrong value logs `config.invalid` while the lock is
+         held; the log line calls `cfg()` (`core/logs.py` `mask`), and when the files were last checked over
+         CHECK_EVERY_SECONDS ago that waits for the same lock for ever. Needs a wrong value AND a forced reload (admin's
+         Reload button), so rare, but the whole API stops until a restart. Also hangs test runs (`test_config.py`). Fix: an
+         RLock, and set `checked_at` when a load starts; a test that freezes on the old code.
+   vii.  An idle lock (monitoring #8) still reads "closed N min" in the CRM's unlock request.
