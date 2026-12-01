@@ -11,7 +11,7 @@ import LoadError from '@/components/ui/LoadError';
 import { api } from '@/lib/api';
 import { minutes } from '@/lib/monitoring';
 import type { Person } from '@/lib/people';
-import { clock, hoursShown, segments, shotsGone, type Kind, type PersonDay } from '@/lib/person';
+import { clock, hasLaptop, hoursShown, keepLaptop, pastDay, personLink, segments, shotsGone, type Kind, type PersonDay } from '@/lib/person';
 import { NOW_LABEL } from '@/lib/team';
 import { ALERT_LABEL, NOW_STYLE, useLive } from './shared';
 
@@ -22,16 +22,18 @@ const KIND: Record<Kind, { label: string; color: string }> = {
   unproductive: { label: 'Unproductive', color: 'bg-red-600' }, idle: { label: 'Idle', color: 'bg-slate-200' }, break: { label: 'Break', color: 'bg-amber-400' },
 };
 const FROM = { crm: 'CRM', attendance: 'Attendance', laptop: 'Laptop' };
+const PRINT = '[print-color-adjust:exact] [-webkit-print-color-adjust:exact]'; // else paper has no bar colours
 const LINK = {
+  stale: 'The monitoring server is not answering. Laptop data below is the last answer; the rest is fresh.',
   down: 'The monitoring server is not answering, so laptop data is missing for now. The rest is complete.',
   not_set_up: 'Employee Monitoring is not connected on this server yet. The rest is complete.',
 };
 const DECIDED: Record<string, string> = { approved: 'Approved', rejected: 'Rejected', released: 'Closed without a decision' };
 const time = (iso: string) => new Date(iso).toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit', timeZone: 'Asia/Kolkata' });
 
-export default function OneEmployee({ id }: { id: string | null }) {
+export default function OneEmployee({ id, date }: { id: string | null; date: string | null }) {
   const router = useRouter();
-  const [day, setDay] = useState<string | null>(null); // null = today, also after midnight
+  const day = pastDay(date, todayIST()); // in the address; null = today, also after midnight
   const [people, setPeople] = useState<Person[]>([]);
   useEffect(() => {
     api<{ people: Person[] }>('/monitoring/people').then((d) => setPeople(d.people)).catch(() => {}); // only the search box needs it
@@ -43,11 +45,11 @@ export default function OneEmployee({ id }: { id: string | null }) {
         <div className="w-72">
           <label htmlFor="monitor-person" className="mb-1 block text-sm text-slate-600">Employee</label>
           <PersonPicker id="monitor-person" people={people} value={known ?? ''} emptyLabel="Choose an employee"
-            onChange={(v) => router.push(`/admin/monitoring?tab=person${v ? `&person=${v}` : ''}`)} />
+            onChange={(v) => router.push(personLink(v, day))} />
         </div>
         <label className="text-sm text-slate-600"><span className="mb-1 block">Day</span>
           <input type="date" className="input w-44" value={day ?? todayIST()} max={todayIST()}
-            onChange={(e) => setDay(!e.target.value || e.target.value === todayIST() ? null : e.target.value)} />
+            onChange={(e) => router.replace(personLink(known, pastDay(e.target.value, todayIST())))} />
         </label>
         {known && <button className="btn-ghost ml-auto" onClick={() => window.print()}>Print this day</button>}
       </div>
@@ -58,7 +60,7 @@ export default function OneEmployee({ id }: { id: string | null }) {
 
 function Day({ id, day }: { id: string; day: string | null }) {
   const path = `/monitoring/people/${id}${day ? `?date=${day}` : ''}`;
-  const { data: p, err, load } = useLive<PersonDay>(path, day ? [] : ['live', 'unlock', 'alerts'], true);
+  const { data: p, err, load } = useLive<PersonDay>(path, day ? [] : ['live', 'unlock', 'alerts'], true, keepLaptop);
   if (!p) return err ? <LoadError error={err} onRetry={load} /> : <Loading />;
   const d = p.laptop?.day ?? null;
   const live = p.laptop?.live ?? null;
@@ -93,15 +95,15 @@ function Day({ id, day }: { id: string; day: string | null }) {
           <div key={label} className="card p-4"><p className="text-2xl font-bold tabular-nums">{v}</p><p className="text-sm text-slate-600">{label}</p></div>
         ))}
       </div>
-      {p.link === 'ok' && <Bar p={p} />}
+      {hasLaptop(p) && <Bar p={p} />}
       <div className="grid gap-5 lg:grid-cols-3">
-        {p.link === 'ok' && <Top title="Apps used" rows={d?.top_apps ?? []} />}
-        {p.link === 'ok' && <Top title="Websites visited" rows={d?.top_sites ?? []} />}
+        {hasLaptop(p) && <Top title="Apps used" rows={d?.top_apps ?? []} />}
+        {hasLaptop(p) && <Top title="Websites visited" rows={d?.top_sites ?? []} />}
         {p.work && <Work p={p} />}
       </div>
       <Timeline p={p} />
-      {p.sees.screenshots && p.link === 'ok' && <Screenshots key={p.day} p={p} />}
-      {p.lists && <LeadsTasks lists={p.lists} />}
+      {p.sees.screenshots && hasLaptop(p) && <Screenshots key={p.day} p={p} />}
+      {p.lists && <LeadsTasks p={p} lists={p.lists} />}
       {p.week && <Week week={p.week} />}
       {p.laptop && <Locks laptop={p.laptop} />}
     </>
@@ -127,14 +129,14 @@ function Bar({ p }: { p: PersonDay }) {
     <Box title={`The day, ${clock(from)} to ${clock(to)}`} note={p.laptop?.cut ? 'A very busy day: the earliest activity is not shown here. The totals are complete.' : undefined}>
       {list.length === 0 ? <Empty text="No activity was recorded on a laptop this day." /> : (
         <div className="p-4">
-          <div className="relative h-8 overflow-hidden rounded bg-slate-50 ring-1 ring-inset ring-slate-200" role="img" aria-label="Activity through the day">
+          <div className={`relative h-8 overflow-hidden rounded bg-slate-50 ring-1 ring-inset ring-slate-200 ${PRINT}`} role="img" aria-label="Activity through the day">
             {list.map((s, i) => (
               <span key={i} title={`${KIND[s.kind].label}, ${clock(s.from)} to ${clock(s.to)}`} className={`absolute inset-y-0 ${KIND[s.kind].color}`}
                 style={{ left: pct(s.from), width: `${((s.to - s.from) / (to - from)) * 100}%` }} />
             ))}
           </div>
           <div className="mt-1 flex justify-between text-xs tabular-nums text-slate-600">{ticks.map((m) => <span key={m}>{clock(m)}</span>)}</div>
-          <div className="mt-3 flex flex-wrap gap-4 text-xs text-slate-700">
+          <div className={`mt-3 flex flex-wrap gap-4 text-xs text-slate-700 ${PRINT}`}>
             {Object.values(KIND).map((k) => <span key={k.label} className="flex items-center gap-1.5"><span className={`h-3 w-3 rounded-sm ring-1 ring-inset ring-slate-300 ${k.color}`} aria-hidden />{k.label}</span>)}
           </div>
         </div>
@@ -148,7 +150,7 @@ function Top({ title, rows }: { title: string; rows: { name: string; minutes: nu
   return (
     <Box title={title}>
       {rows.length === 0 ? <Empty text="Nothing recorded." /> : (
-        <ul className="space-y-2 p-4 text-sm">
+        <ul className={`space-y-2 p-4 text-sm ${PRINT}`}>
           {rows.map((r) => (
             <li key={r.name}>
               <p className="flex justify-between gap-2"><span className="truncate" title={r.name}>{r.name}</span><span className="tabular-nums text-slate-600">{minutes(r.minutes)}</span></p>
@@ -178,7 +180,6 @@ function Timeline({ p }: { p: PersonDay }) {
   const [all, setAll] = useState(false);
   const [only, setOnly] = useState<'all' | keyof typeof FROM>('all');
   const rows = p.timeline.filter((i) => only === 'all' || i.from === only);
-  const shown = all ? rows : rows.slice(0, FIRST_LINES);
   return (
     <Box title="Everything in order, newest first">
       <div className="flex flex-wrap gap-1.5 border-b px-4 py-2 print:hidden" role="group" aria-label="Show">
@@ -189,8 +190,8 @@ function Timeline({ p }: { p: PersonDay }) {
       </div>
       {rows.length === 0 ? <Empty text="Nothing this day." /> : (
         <ol className="divide-y text-sm">
-          {shown.map((i, n) => (
-            <li key={`${i.at}-${n}`} className="flex gap-3 px-4 py-2">
+          {rows.map((i, n) => (
+            <li key={`${i.at}-${n}`} className={`gap-3 px-4 py-2 ${all || n < FIRST_LINES ? 'flex' : 'hidden print:flex'}`}>
               <span className="w-12 shrink-0 tabular-nums text-slate-600">{time(i.at)}</span>
               <span className="w-24 shrink-0 text-slate-500">{FROM[i.from]}</span>
               <span className="min-w-0 flex-1 break-words">{i.text}{i.minutes !== undefined && <span className="text-slate-500"> · {minutes(i.minutes)}</span>}</span>
@@ -198,7 +199,7 @@ function Timeline({ p }: { p: PersonDay }) {
           ))}
         </ol>
       )}
-      {rows.length > shown.length && <button className="btn-ghost m-3" onClick={() => setAll(true)}>Show all {rows.length}</button>}
+      {!all && rows.length > FIRST_LINES && <button className="btn-ghost m-3 print:hidden" onClick={() => setAll(true)}>Show all {rows.length}</button>}
     </Box>
   );
 }
@@ -271,10 +272,12 @@ function Viewer({ src, label, onPrev, onNext, onClose }: { src: string; label: s
   );
 }
 
-function LeadsTasks({ lists }: { lists: NonNullable<PersonDay['lists']> }) {
+function LeadsTasks({ p, lists }: { p: PersonDay; lists: NonNullable<PersonDay['lists']> }) {
   const none = lists.leads.length === 0 && lists.tasks.length === 0;
+  const title = [p.sees.work && 'leads', p.sees.tasks && 'tasks'].filter(Boolean).join(' and ');
+  const cut = [lists.more_leads && `the ${lists.leads.length} most urgent leads`, lists.more_tasks && `the first ${lists.tasks.length} tasks`].filter(Boolean).join(' and ');
   return (
-    <Box title="Leads and tasks" note="Open leads, and tasks that are open or were finished this day.">
+    <Box title={title[0].toUpperCase() + title.slice(1)} note={`${[p.sees.work && 'Open leads', p.sees.tasks && 'tasks that are open or were finished this day'].filter(Boolean).join(', and ')}.${cut ? ` Showing only ${cut}.` : ''}`}>
       {none ? <Empty text="None." /> : (
         <div className="overflow-x-auto">
           <table className="w-full min-w-[40rem] text-sm">

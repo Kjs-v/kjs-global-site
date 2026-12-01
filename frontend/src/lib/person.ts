@@ -7,12 +7,13 @@ export type Kind = 'productive' | 'neutral' | 'unproductive' | 'idle' | 'break';
 export type TimelineItem = { at: string; from: 'crm' | 'attendance' | 'laptop'; text: string; minutes?: number };
 export type PersonDay = {
   user: { id: number; name: string; department: string; job_title: string; manager: string | null; status: string };
-  day: string; today: boolean; now: NowState | null; link: 'ok' | 'down' | 'not_set_up';
-  sees: { attendance: boolean; work: boolean; screenshots: boolean };
+  day: string; today: boolean; now: NowState | null; link: 'ok' | 'down' | 'not_set_up' | 'stale';
+  sees: { attendance: boolean; work: boolean; tasks: boolean; screenshots: boolean };
   attendance: TeamPerson['attendance']; work: TeamPerson['work'];
   week: { total_hours: number; days: { day: string; state: string; check_in: string | null; check_out: string | null; hours: number; break_minutes: number }[] } | null;
   breaks: { start: string; end: string | null }[];
   lists: {
+    more_leads: boolean; more_tasks: boolean;
     leads: { id: number; name: string; status: string; sla: string; sla_label: string; updated_at: string }[];
     tasks: { id: number; title: string; status: string; due_at: string | null; completed_at: string | null }[];
   } | null;
@@ -62,6 +63,23 @@ export function hoursShown(list: Segment[]): { from: number; to: number } {
 
 /** "09:30" from minutes after midnight. */
 export const clock = (m: number) => `${String(Math.floor(m / 60)).padStart(2, '0')}:${String(Math.floor(m % 60)).padStart(2, '0')}`;
+
+/** A failed laptop part keeps the last one of the same person and day (`stale`), so the page and an open screenshot stay. */
+export function keepLaptop(before: PersonDay | null, next: PersonDay): PersonDay {
+  if (next.link !== 'down' || !before || before.day !== next.day || before.user.id !== next.user.id || !hasLaptop(before)) return next;
+  const timeline = [...next.timeline, ...before.timeline.filter((i) => i.from === 'laptop')].sort((a, b) => Date.parse(b.at) - Date.parse(a.at));
+  return { ...next, link: 'stale', laptop: before.laptop, bar: before.bar, timeline };
+}
+export const hasLaptop = (p: Pick<PersonDay, 'link'>) => p.link === 'ok' || p.link === 'stale';
+
+/** The address of one person's day; a past day is kept, today (null) is not written. */
+export const personLink = (id: string | number | null, day: string | null = null) =>
+  `/admin/monitoring?tab=person${id ? `&person=${id}` : ''}${day ? `&date=${day}` : ''}`;
+/** The past day an address names, or null (= today) for none, today, a later day or nonsense. */
+export function pastDay(date: string | null, today: string): string | null {
+  if (!date || !/^\d{4}-\d{2}-\d{2}$/.test(date) || Number.isNaN(Date.parse(date)) || new Date(date).toISOString().slice(0, 10) !== date) return null;
+  return date < today ? date : null;
+}
 
 /** Are this day's screenshots already deleted? */
 export function shotsGone(day: string, today: string, keptDays: number): boolean {

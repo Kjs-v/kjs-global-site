@@ -249,7 +249,7 @@ export default function PortalShell({ children, requirePerm }: { children: React
           </div>
         </aside>
         {menuOpen && <div aria-hidden className="fixed inset-0 z-30 bg-black/30 md:hidden" onClick={() => setMenu(false, { focusButton: true })} />}
-        <div inert={overlay} className={`min-w-0 ${isAttendance ? 'flex-1 flex flex-col overflow-hidden' : ''} ${menuOpen ? 'md:pl-60' : ''}`}>
+        <div inert={overlay} className={`min-w-0 ${isAttendance ? 'flex-1 flex flex-col overflow-hidden' : ''} ${menuOpen ? 'md:pl-60 print:!pl-0' : ''}`}>
           <header className={`sticky top-0 z-20 print:hidden flex h-11 items-center justify-between gap-2 border-b border-stone-200 bg-white px-4 shrink-0 ${isAttendance ? 'shadow-none' : 'backdrop-blur'}`}>
             <div className="flex items-center gap-3">
               <button

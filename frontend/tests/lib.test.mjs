@@ -866,6 +866,23 @@ test('day bar: shows 9 to 18, wider when needed', () => {
   assert.deepEqual(day1.hoursShown([{ from: 455, to: 1130, kind: 'idle' }]), { from: 420, to: 1140 });
   assert.equal(day1.clock(1439.9), '23:59');
 });
+test('one employee: a failed laptop part keeps the last one of the same person and day', () => {
+  const ok = { user: { id: 1 }, day: '2026-12-01', link: 'ok', laptop: { a: 1 }, bar: [1], timeline: [{ at: '2026-12-01T05:00:00Z', from: 'laptop', text: 'x' }, { at: '2026-12-01T04:00:00Z', from: 'crm', text: 'old' }] };
+  const down = { ...ok, link: 'down', laptop: null, bar: [], timeline: [{ at: '2026-12-01T06:00:00Z', from: 'crm', text: 'new' }] };
+  const kept = day1.keepLaptop(ok, down);
+  assert.deepEqual([kept.link, kept.laptop, kept.bar, kept.timeline.map((i) => i.text)], ['stale', { a: 1 }, [1], ['new', 'x']]);
+  assert.equal(day1.keepLaptop(kept, down).link, 'stale');
+  assert.equal(day1.keepLaptop({ ...ok, day: '2026-11-30' }, down), down);
+  assert.equal(day1.keepLaptop({ ...ok, user: { id: 2 } }, down), down);
+  assert.equal(day1.keepLaptop(null, down), down);
+  assert.equal(day1.keepLaptop(down, ok), ok);
+});
+test('one employee: the day is in the address, only a real past day', () => {
+  assert.equal(day1.personLink(5, '2026-11-30'), '/admin/monitoring?tab=person&person=5&date=2026-11-30');
+  assert.equal(day1.personLink(null), '/admin/monitoring?tab=person');
+  for (const bad of [null, '', 'x', '2026-12-01', '2026-12-02', '2026-13-01', '2026-02-31']) assert.equal(day1.pastDay(bad, '2026-12-01'), null, String(bad));
+  assert.equal(day1.pastDay('2026-11-30', '2026-12-01'), '2026-11-30');
+});
 test('screenshots: gone after the days they are kept', () => {
   assert.equal(day1.shotsGone('2026-11-01', '2026-12-01', 30), false);
   assert.equal(day1.shotsGone('2026-10-31', '2026-12-01', 30), true);

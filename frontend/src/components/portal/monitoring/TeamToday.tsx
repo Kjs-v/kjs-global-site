@@ -11,6 +11,7 @@ import Loading from '@/components/ui/Loading';
 import LoadError from '@/components/ui/LoadError';
 import { api, ApiFailure } from '@/lib/api';
 import { minutes, type MonitorAlert, type UnlockRequest } from '@/lib/monitoring';
+import { personLink } from '@/lib/person';
 import { filtersFor, hasLaptops, keepLaptops, NOW_LABEL, pageOf, pick, totals, type TeamDay, type TeamPerson } from '@/lib/team';
 import { pokeUpdates } from '@/lib/updates';
 import { ALERT_LABEL, LINK_TEXT, NOW_STYLE, NUM, Productive, TH, useLive, type Loaded } from './shared';
@@ -193,7 +194,7 @@ function Table({ t, rows, who, scroll }: { t: TeamDay; rows: TeamPerson[]; who: 
             const d = p.laptop?.day ?? null;
             return (
               <tr key={p.user_id} ref={here && scroll ? show : undefined} className={here ? HERE : ''}>
-                <td className="px-4 py-2"><Link className="font-semibold underline-offset-2 hover:underline" href={`/admin/monitoring?tab=person&person=${p.user_id}`}>{p.name}</Link><p className="text-xs text-slate-600">{[p.job_title, p.department].filter(Boolean).join(' · ') || '-'}</p></td>
+                <td className="px-4 py-2"><Link className="font-semibold underline-offset-2 hover:underline" href={personLink(p.user_id, t.today ? null : t.day)}>{p.name}</Link><p className="text-xs text-slate-600">{[p.job_title, p.department].filter(Boolean).join(' · ') || '-'}</p></td>
                 {t.today && <td className="px-2 py-2">{p.now && <span className={`inline-block whitespace-nowrap rounded-full px-2.5 py-0.5 text-xs font-semibold ${NOW_STYLE[p.now]}`}>{NOW_LABEL[p.now]}</span>}{laptops && <LaptopNote p={p} />}</td>}
                 {t.today && laptops && <td className="max-w-40 truncate px-2 py-2 text-slate-600" title={p.laptop?.using ?? undefined}>{p.laptop?.using ?? '-'}</td>}
                 {t.sees.attendance && <><td className={NUM}>{p.attendance?.check_in ?? '-'}</td><td className={NUM}>{p.attendance?.check_out ?? '-'}</td><td className={NUM}>{p.attendance?.worked_min ? minutes(p.attendance.worked_min) : '-'}</td><td className={NUM}>{p.attendance?.break_min ? minutes(p.attendance.break_min) : '-'}</td></>}

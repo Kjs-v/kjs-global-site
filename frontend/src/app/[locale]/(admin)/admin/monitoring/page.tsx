@@ -1,6 +1,6 @@
 'use client';
 // Employee Monitoring, one page with a tab per screen (components/portal/monitoring). The tab and the person are in
-// the address (?tab=person&person=12), so Back, a reload and a shared link work. A bell opens Team today with
+// the address (?tab=person&person=12&date=...), so Back, a reload and a shared link work. A bell opens Team today with
 // ?employee=12. Admins see everyone; others the people who report to them.
 import Link from 'next/link';
 import { useSearchParams } from 'next/navigation';
@@ -42,7 +42,7 @@ function Monitoring() {
         </nav>
       )}
       {tab === 'team' && <TeamToday mayView={mayView} mayApprove={mayApprove} who={at.get('employee')} />}
-      {tab === 'person' && <OneEmployee id={at.get('person')} />}
+      {tab === 'person' && <OneEmployee id={at.get('person')} date={at.get('date')} />}
     </div>
   );
 }
