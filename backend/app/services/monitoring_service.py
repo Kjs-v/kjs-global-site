@@ -87,6 +87,25 @@ async def call(method: str, path: str, *, params: dict | None = None, body: dict
     return r.json()
 
 
+async def call_bytes(path: str, *, params: dict, actor: User) -> bytes:
+    """A picture from the monitoring server."""
+    if not settings.MONITORING_BASE_URL or not settings.MONITORING_API_KEY:
+        raise AppError(503, "monitoring_not_set_up", "Employee Monitoring is not connected on this server yet.")
+    try:
+        r = await monitoring_link_service.http().request(
+            "GET", path, params=params, headers={"X-Actor": str(actor.id)}, timeout=cfg().monitoring_link.team_timeout_seconds)
+    except httpx.HTTPError as e:
+        log.warning("monitoring.unreachable", extra={"path": path, "error": type(e).__name__})
+        raise AppError(503, "monitoring_unreachable", "The monitoring server is not answering. Try again in a minute.")
+    if r.status_code == 403:
+        raise AppError(403, "not_linked", "Your admin account is not linked to a monitoring account yet.")
+    if r.status_code == 404:
+        raise AppError(404, "not_found", "No such picture, or it is no longer kept.")
+    if r.status_code != 200 or not r.headers.get("content-type", "").startswith("image/"):
+        raise AppError(503, "monitoring_unreachable", "The monitoring server is not answering. Try again in a minute.")
+    return r.content
+
+
 # ---------- Who may see whom ----------
 async def team(db: AsyncSession, user: User) -> set[str] | None:
     """CRM ids this person may see: None = everyone (admins), else the people who report to them."""

@@ -3,7 +3,7 @@ live stream. Rules and who-sees-whom: services/monitoring_service.py."""
 from datetime import date
 from typing import Literal
 
-from fastapi import APIRouter, Depends, Query, Request
+from fastapi import APIRouter, Depends, Path, Query, Request, Response
 from fastapi.responses import StreamingResponse
 from pydantic import BaseModel, Field
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -15,6 +15,7 @@ from app.core.errors import AppError
 from app.core.modules import require_visible
 from app.models.user import User
 from app.services import monitoring_service as svc
+from app.services import monitoring_person_service as person_svc
 from app.services import monitoring_team_service as team_svc
 from app.services.attendance_service import today_local
 
@@ -42,6 +43,35 @@ async def team(day: date | None = Query(default=None, alias="date"), user: User 
                db: AsyncSession = Depends(get_db)):
     """Team today: everyone this person may see, for one day."""
     return await team_svc.team(db, user, day or today_local())
+
+
+PersonId = Path(ge=1, le=2_147_483_647)
+
+
+@router.get("/people")
+async def people(user: User = Depends(require_permission(svc.VIEW)), db: AsyncSession = Depends(get_db)):
+    return await person_svc.people(db, user)
+
+
+@router.get("/people/{user_id}")
+async def person(user_id: int = PersonId, day: date | None = Query(default=None, alias="date"),
+                 user: User = Depends(require_permission(svc.VIEW)), db: AsyncSession = Depends(get_db)):
+    """One employee: everything about one day."""
+    return await person_svc.person(db, user, user_id, day or today_local())
+
+
+@router.get("/people/{user_id}/screenshots")
+async def screenshots(user_id: int = PersonId, day: date | None = Query(default=None, alias="date"),
+                      user: User = Depends(require_permission(svc.VIEW)), db: AsyncSession = Depends(get_db)):
+    return await person_svc.screenshots(db, user, user_id, day or today_local())
+
+
+@router.get("/people/{user_id}/screenshots/{shot}/{kind}")
+async def screenshot(shot: str, kind: str, user_id: int = PersonId, user: User = Depends(require_permission(svc.VIEW)),
+                     db: AsyncSession = Depends(get_db)):
+    data = await person_svc.screenshot(db, user, user_id, shot, kind)
+    return Response(data, media_type="image/webp",
+                    headers={"Cache-Control": "private, no-store", "X-Content-Type-Options": "nosniff"})
 
 
 @router.get("/alerts")

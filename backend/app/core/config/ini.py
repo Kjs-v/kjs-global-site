@@ -207,6 +207,7 @@ class MonitoringLinkIni(BaseModel):
     call_timeout_seconds: float = Field(5, ge=1, le=30)  # a monitoring page asking the monitoring server
     alerts_catchup_hours: int = Field(12, ge=1, le=72)  # missed alerts older than this ring no bell
     team_timeout_seconds: float = Field(15, ge=1, le=60)  # the same for Team today (it builds everyone's numbers)
+    person_list_size: int = Field(50, ge=10, le=200)  # leads and tasks shown on One employee
     team_page_size: int = Field(50, ge=10, le=200)  # people per page on Team today
     page_refresh_seconds: int = Field(60, ge=10, le=600)  # pages also reload this often (pushes reload them at once)
     stream_ping_seconds: int = Field(20, ge=5, le=60)  # keep-alive on the live stream (proxies close quiet ones)
