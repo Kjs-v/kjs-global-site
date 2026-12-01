@@ -131,6 +131,9 @@ async def test_a_wrong_answer_never_breaks_anything(client, mon, monkeypatch, bo
     assert b["link"] == "down" and b["laptops"] == []
     if body == b"<html>":
         assert (await client.post(f"{URL}/5/remove", headers=H)).status_code == 503
+    me = await _person("me@kjsindia.com")
+    assert (await client.post(URL, json={"user_id": me.id}, headers=H)).status_code == 503
+    assert "monitoring.laptop_added" not in [a.action for a in await _log()]
 
 
 async def test_no_laptop_for_someone_who_left(client, mon):

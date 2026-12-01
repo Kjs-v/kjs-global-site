@@ -2531,12 +2531,3 @@ R131. Employee Monitoring step 1, left for later (30 Nov)  🟢
    iii.  The live-update retry waits (2 s to 60 s) are constants in `lib/monitoring.ts`, not in an ini.
    iv.   Monitoring server: revoking a locked laptop leaves its request and alerts open; `status=released` can't be
          listed on its own (API and dashboard tab).
-
-R132. Employee Monitoring screens 2 to 4, left for later (1 Dec)  🟢
-   i.    Monitoring server: a laptop that uploads more than a day late is missing from the saved daily numbers, so from
-         Reports, until someone opens that day while it is still "yesterday".
-   ii.   Monitoring server: rebuilding a day older than `screenshots_days` sets its saved `screenshot_count` to 0.
-   iii.  Monitoring server: removing a laptop in its own dashboard (not in the CRM) leaves its unlock request waiting.
-   iv.   Agent: a locked laptop that is OFFLINE while it is removed keeps its lock screen (its token is refused, so it never
-         hears). `SetRevoked` in AgentRuntime.cs should drop the lock. Until then: approve or remove while it is online.
-   v.    Team today counts finished tasks with leads.view_all; One employee lists them only with tasks.assign.

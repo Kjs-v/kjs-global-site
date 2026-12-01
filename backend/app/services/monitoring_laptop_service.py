@@ -40,13 +40,16 @@ async def laptops(db: AsyncSession, user: User) -> dict:
     return out
 
 
-async def _change(db: AsyncSession, user: User, action: str, entity: str, entity_id: int, path: str, body: dict | None = None) -> dict:
+async def _change(db: AsyncSession, user: User, action: str, entity: str, entity_id: int, path: str,
+                  body: dict | None = None, needs: tuple[str, ...] = ()) -> dict:
     if user.role != "admin":
         raise AppError(403, "forbidden", "Only an admin can change this.")
     audit_service.record(db, actor=user, action=f"{action}_sent", entity_type=entity, entity_id=entity_id)
     await db.commit()
     try:
         out = await svc.call("POST", path, body=body, actor=user)
+        if not isinstance(out, dict) or not all(isinstance(out.get(k), str) for k in needs):
+            raise ValueError("unexpected answer")
     except AppError as e:
         if e.code == "monitoring_forbidden":
             raise AppError(403, "not_linked", "Your admin account is not linked to a monitoring account yet.") from e
@@ -74,7 +77,7 @@ async def add(db: AsyncSession, user: User, person_id: int) -> dict:
         raise AppError(404, "not_found", "No such active employee.")
     try:
         return await _change(db, user, "monitoring.laptop_added", "user", person.id, "/api/crm/enroll-tokens",
-                             {"crm_employee_id": str(person.id)})
+                             {"crm_employee_id": str(person.id)}, needs=("install_command", "expires_at"))
     except AppError as e:
         if e.code == "monitoring_not_found":
             raise AppError(409, "not_known_yet", "The monitoring server does not know this person yet. Try again in a few minutes.") from e
