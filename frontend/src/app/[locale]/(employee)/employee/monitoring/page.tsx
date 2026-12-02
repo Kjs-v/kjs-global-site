@@ -3,7 +3,7 @@
 // Everyone may see their own day; nothing here is anyone else's.
 import { useCallback, useEffect, useState } from 'react';
 import { EmptyState, PageTitle, todayIST } from '@/shared/ui/ui';
-import { useMe } from '@/shells/portal/PortalShell';
+import { useMe } from '@/shared/lib/me';
 import Loading from '@/shared/ui/Loading';
 import LoadError from '@/shared/ui/LoadError';
 import { api, ApiFailure } from '@/shared/lib/api';

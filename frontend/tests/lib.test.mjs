@@ -14,11 +14,12 @@ import ts from 'typescript';
 
 const SRC = process.env.SRC_DIR || fileURLToPath(new URL('../src/', import.meta.url));
 
-// The path of the file with this name anywhere under src/ (for example 'api.ts'). Exactly one file may have that name: two would make the test ambiguous.
-const FOUND = readdirSync(SRC, { recursive: true }).map(String).filter((p) => !p.includes('node_modules'));
+// Finds a helper under src/. `file` is a path ('shared/lib/api.ts') or just a file name ('safe-url.ts'). A bare name must
+// match exactly one file; when two share a name (every feature has its own api.ts), the test gives the path.
+const FOUND = readdirSync(SRC, { recursive: true }).map((p) => String(p).split('\\').join('/')).filter((p) => !p.includes('node_modules'));
 function srcFile(file) {
-  const hits = FOUND.filter((p) => p.split(/[\\/]/).pop() === file);
-  if (hits.length !== 1) throw new Error(`${file}: expected one file under src/, found ${hits.length}`);
+  const hits = file.includes('/') ? FOUND.filter((p) => p === file) : FOUND.filter((p) => p.split('/').pop() === file);
+  if (hits.length !== 1) throw new Error(`${file}: expected one file under src/, found ${hits.length}${hits.length ? ` (${hits.join(', ')}): give the path` : ''}`);
   return join(SRC, hits[0]);
 }
 const OUT = mkdtempSync(join(tmpdir(), 'kjs-lib-test-'));
@@ -31,7 +32,7 @@ async function load(name, stubs = '', before = '') {
   // the file uses as soon as it loads) define what the file needs instead
   const source = before + '\n' + readFileSync(srcFile(`${name}.ts`), 'utf8').replace(/^import\b[\s\S]*?from\s*['"][^'"]+['"];?/gm, '') + '\n' + stubs;
   const js = ts.transpileModule(source, { compilerOptions: { module: ts.ModuleKind.ESNext, target: ts.ScriptTarget.ES2022 } }).outputText;
-  const file = join(OUT, `${name}.mjs`);
+  const file = join(OUT, `${name.replaceAll("/", "__")}.mjs`);
   writeFileSync(file, js);
   return import(pathToFileURL(file).href);
 }
@@ -85,7 +86,7 @@ test('break clock: minutes, hours, a slow computer clock, a bad date', () => {
 
 // ---------- api(): every answer is either the data or an ApiFailure ----------
 // cache() (React) is used at the top of api.ts, so its stub goes first; here it just returns the function
-const { api, upload, ApiFailure, READ_TIMEOUT_MS, SAVE_TIMEOUT_MS, moduleOffCalls } = await load('api', "const newRequestId = () => 'test-request-id'; const log = () => {}; let offs = 0; const moduleOff = () => { offs++; }; export const moduleOffCalls = () => offs;", 'const cache = (fn) => fn;');
+const { api, upload, ApiFailure, READ_TIMEOUT_MS, SAVE_TIMEOUT_MS, moduleOffCalls } = await load('shared/lib/api', "const newRequestId = () => 'test-request-id'; const log = () => {}; let offs = 0; const moduleOff = () => { offs++; }; export const moduleOffCalls = () => offs;", 'const cache = (fn) => fn;');
 const answer = (body, status = 200, type = 'application/json') => async () => new Response(body, { status, headers: { 'content-type': type } });
 
 test('api returns readable JSON data', async () => {

@@ -241,29 +241,37 @@ R132. Employee Monitoring screens 2 to 4, left for later (1 Dec)  🟢
 
 Plan: `uiRestructUpdate.md` (Part 1, step R1). Move-only: no logic or look changes.
 
-1. What moved (40 files, `git mv`, every import rewritten by a script):
-   i.    `frontend/src/shared/ui/`: LoadError, Loading, Spinner, DataTable, Toast, StatTile, charts, icons, ui, Msg,
-         FileList, FilePreview, Reveal, ErrorPanel.
+1. Layers, one way only: `app` → `shells` → `features` → `shared`. The frames (`shells`) show feature parts such as
+   the bells; features never import a frame; `shared` imports nothing above it.
+
+2. What moved (`git mv`, every import rewritten by a script):
+   i.    `frontend/src/shared/ui/`: LoadError, Loading, Spinner, Toast, StatTile, charts, icons, FilePreview, Reveal,
+         ErrorPanel, and the portal's UI kit used by many features: ui, Msg, DataTable, FileList; NavigationProgress
+         (a feature starts its bar).
    ii.   `frontend/src/shared/lib/`: api, logger, safe-url, history, server-wake, preview, firebase, modules,
          portal-session, assets, people, brief, site (company facts, used by many website parts).
-   iii.  `frontend/src/shells/site/`: SiteHeader, SiteFooter, MobileNav, ThemeToggle, NavigationProgress, ProgressBar,
-         JsonLd, theme.
+   iii.  `frontend/src/shells/site/`: SiteHeader, SiteFooter, MobileNav, ThemeToggle, ProgressBar, JsonLd, theme.
    iv.   `frontend/src/shells/portal/`: PortalShell, SidebarNav, AccountMenu, Bell, nav-order.
 
-2. Two things that would have broken silently, both fixed:
+3. One small code change: `useMe()` (who is signed in) moved from `PortalShell.tsx` to `shared/lib/me.ts`. The frame
+   still provides it (`MeContext.Provider`); 20 files import it from the new place. Same context object, same behaviour.
+
+4. Two things that would have broken silently, both fixed:
    i.    Tailwind only makes the classes it finds in its `content` folders. `tailwind.config.ts` now also scans
          `src/features`, `src/shells` and `src/shared`. Checked: main and this branch give the same 1140 CSS rules.
-   ii.   `tests/lib.test.mjs` read `src/lib/<name>.ts`. It now finds a helper by file name anywhere under `src/`
-         (exactly one file per name), so later moves need no test change.
+   ii.   `tests/lib.test.mjs` read `src/lib/<name>.ts`. It now finds a helper by file name anywhere under `src/`, or by
+         path when two files share a name (`load('shared/lib/api')`; each feature gets its own `api.ts` in R2).
+         Checked with a second `api.ts` (tests pass) and a second `modules.ts` (a clear "give the path" error).
 
-3. `api.ts` moves whole. It is split into the features one by one in R2 (each feature takes its own types and calls).
+5. `api.ts` moves whole. It is split into the features one by one in R2 (each feature takes its own types and calls).
 
-4. Known backwards imports, fixed when those features move in R2 (rule: shared never imports a feature):
+6. Known backwards imports, fixed when those features move in R2:
    `shared/lib/api.ts` → `lib/insights`, `shared/lib/history.ts` → `lib/catalogue`, `shared/lib/portal-session.ts` → `lib/updates`.
 
-5. Ran: `npx next typegen` + `npx tsc --noEmit` (0 errors), `npm test` (126 pass), `npm run build` (passes),
-   Tailwind output compared with main (same). Not run: clicking through in a browser (a move can't change a page;
-   the build compiles every page).
+7. Ran: `npx next typegen` + `npx tsc --noEmit` (0 errors), `npm test` (126 pass), `npm run build` (passes),
+   Tailwind output compared with main (same). Not run: clicking through in a browser (the build compiles every page).
 
-6. For the docs fold after merge: old paths in `kb.md`, `memory.md`, `backlog.md`, `codeReview.md` and
+8. Code review: pass 1 found no bugs, 2 minor points, both fixed (test lookup by path; `shared` importing the frame).
+
+9. For the docs fold after merge: old paths in `kb.md`, `memory.md`, `backlog.md`, `codeReview.md` and
    `docs/prompt.md` (section 3, item iii) point to `frontend/src/lib/...` and `components/...`. Update them then.

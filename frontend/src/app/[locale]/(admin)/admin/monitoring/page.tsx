@@ -9,7 +9,7 @@ import Laptops from '@/components/portal/monitoring/Laptops';
 import OneEmployee from '@/components/portal/monitoring/OneEmployee';
 import Reports from '@/components/portal/monitoring/Reports';
 import TeamToday from '@/components/portal/monitoring/TeamToday';
-import { useMe } from '@/shells/portal/PortalShell';
+import { useMe } from '@/shared/lib/me';
 import { EmptyState, PageTitle } from '@/shared/ui/ui';
 import Loading from '@/shared/ui/Loading';
 import { canSee } from '@/shared/lib/modules';

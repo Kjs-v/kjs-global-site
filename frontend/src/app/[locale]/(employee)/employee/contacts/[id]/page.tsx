@@ -7,7 +7,7 @@ import Link from 'next/link';
 import { useParams } from 'next/navigation';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import FileList from '@/shared/ui/FileList';
-import { useMe } from '@/shells/portal/PortalShell';
+import { useMe } from '@/shared/lib/me';
 import { Icon, type IconName } from '@/shared/ui/icons';
 import { EmptyState, fmtIST, Msg, Pill } from '@/shared/ui/ui';
 import Loading from '@/shared/ui/Loading';

@@ -3,7 +3,7 @@
 import Link from 'next/link';
 import { useCallback, useEffect, useState } from 'react';
 import ApproveCard, { type Perm, type StaffUser as User } from '@/components/portal/ApproveCard';
-import { useMe } from '@/shells/portal/PortalShell';
+import { useMe } from '@/shared/lib/me';
 import StatTile from '@/shared/ui/StatTile';
 import { EmptyState } from '@/shared/ui/ui';
 import { Icon, type IconName } from '@/shared/ui/icons';

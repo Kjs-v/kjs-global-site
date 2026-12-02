@@ -5,7 +5,7 @@ import Link from 'next/link';
 import { useParams } from 'next/navigation';
 import { useCallback, useEffect, useState } from 'react';
 import PermissionsBox from '@/components/portal/PermissionsBox';
-import { useMe } from '@/shells/portal/PortalShell';
+import { useMe } from '@/shared/lib/me';
 import UserForm from '@/components/portal/UserForm';
 import { EmptyState } from '@/shared/ui/ui';
 import Loading from '@/shared/ui/Loading';

@@ -1,5 +1,5 @@
 // Small shared bits for portal screens. Status colours always come with a text label.
-import { Icon, type IconName } from './icons';
+import { Icon, type IconName } from '@/shared/ui/icons';
 
 const PILL: Record<string, string> = {
   present: 'bg-emerald-100 text-emerald-800', late: 'bg-emerald-100 text-emerald-800', absent: 'bg-red-100 text-red-700',

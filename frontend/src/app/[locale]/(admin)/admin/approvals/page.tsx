@@ -6,7 +6,7 @@
 import Link from 'next/link';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import ApproveCard, { type Perm, type StaffUser } from '@/components/portal/ApproveCard';
-import { useMe } from '@/shells/portal/PortalShell';
+import { useMe } from '@/shared/lib/me';
 import { useToast } from '@/shared/ui/Toast';
 import { approvalsChanged } from '@/shared/lib/portal-session';
 import { EmptyState, fmtDay, fmtIST, PageTitle } from '@/shared/ui/ui';

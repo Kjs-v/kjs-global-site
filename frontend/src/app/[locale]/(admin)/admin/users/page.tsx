@@ -7,7 +7,7 @@
 import Link from 'next/link';
 import { useCallback, useEffect, useState } from 'react';
 import DataTable, { type RowAction } from '@/shared/ui/DataTable';
-import { useMe } from '@/shells/portal/PortalShell';
+import { useMe } from '@/shared/lib/me';
 import { useToast } from '@/shared/ui/Toast';
 import { PageTitle, Pill } from '@/shared/ui/ui';
 import { api, ApiFailure, type StaffUser } from '@/shared/lib/api';

@@ -4,7 +4,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { api, ApiFailure, leadPages, type Colleague, type Lead, type LeadNote } from '@/shared/lib/api';
 import { useOnUpdate } from '@/lib/updates';
-import { useMe } from '@/shells/portal/PortalShell';
+import { useMe } from '@/shared/lib/me';
 import { fmtIST, Pill } from '@/shared/ui/ui';
 import Loading from '@/shared/ui/Loading';
 import LoadError from '@/shared/ui/LoadError';

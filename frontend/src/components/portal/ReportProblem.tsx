@@ -8,7 +8,7 @@ import Spinner from '@/shared/ui/Spinner';
 import { uploadOne } from '@/shared/ui/FileList';
 import { Icon } from '@/shared/ui/icons';
 import { useToast } from '@/shared/ui/Toast';
-import { useMe } from '@/shells/portal/PortalShell';
+import { useMe } from '@/shared/lib/me';
 
 // Fallbacks only: the real word minimums come from config/complaints.ini via me.limits
 const MIN_TITLE_DEFAULT = 3;

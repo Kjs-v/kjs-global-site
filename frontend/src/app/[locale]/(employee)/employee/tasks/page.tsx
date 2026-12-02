@@ -2,7 +2,7 @@
 // My tasks: everything I need to do, from every source. Managers (tasks.assign) can give tasks
 // and look at anyone's list.
 import { useCallback, useEffect, useState } from 'react';
-import { useMe } from '@/shells/portal/PortalShell';
+import { useMe } from '@/shared/lib/me';
 import { fmtIST, Msg, PageTitle, Pill } from '@/shared/ui/ui';
 import { api, ApiFailure, type Colleague, type Task } from '@/shared/lib/api';
 import Loading from '@/shared/ui/Loading';

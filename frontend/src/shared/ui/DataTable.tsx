@@ -6,7 +6,7 @@ import Link from 'next/link';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import Loading from '@/shared/ui/Loading';
 import { EmptyState } from './ui';
-import { Icon } from './icons';
+import { Icon } from '@/shared/ui/icons';
 
 export type Column<T> = { label: string; cell: (row: T, n: number) => React.ReactNode; className?: string };
 export type RowAction = { label: string; href?: string; onClick?: () => void };

@@ -7,7 +7,7 @@ import { useEffect, useMemo, useState } from 'react';
 import type { Category } from '@/shared/lib/api';
 import { isUploaded, matchesSearch, searchEntry } from '@/lib/catalogue';
 import { cancelSearch, trackSearch } from '@/lib/insights';
-import { startNavigationProgress } from '@/shells/site/NavigationProgress';
+import { startNavigationProgress } from '@/shared/ui/NavigationProgress';
 import { useCatalogue } from './CatalogueContext';
 
 /** typing: example searches (real product names) type themselves in the empty box (site_ui.ini typing_search) */

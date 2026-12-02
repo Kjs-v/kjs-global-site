@@ -6,7 +6,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { leadPages, type Lead } from '@/shared/lib/api';
 import LoadError from '@/shared/ui/LoadError';
 import DataTable from '@/shared/ui/DataTable';
-import { useMe } from '@/shells/portal/PortalShell';
+import { useMe } from '@/shared/lib/me';
 import { useOnUpdate } from '@/lib/updates';
 import { fmtIST, Pill } from '@/shared/ui/ui';
 

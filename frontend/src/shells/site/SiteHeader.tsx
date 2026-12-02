@@ -2,7 +2,7 @@ import Image from 'next/image';
 import Link from 'next/link';
 import { Suspense } from 'react';
 import MobileNav from './MobileNav';
-import NavigationProgress from './NavigationProgress';
+import NavigationProgress from '@/shared/ui/NavigationProgress';
 import ProgressBar from './ProgressBar';
 import ThemeToggle from './ThemeToggle';
 import { SITE } from '@/shared/lib/site';

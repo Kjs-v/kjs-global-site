@@ -3,7 +3,7 @@
 import Link from 'next/link';
 import { useEffect, useState } from 'react';
 import LeadsTable from '@/components/portal/LeadsTable';
-import { useMe } from '@/shells/portal/PortalShell';
+import { useMe } from '@/shared/lib/me';
 import TodayCard from '@/components/portal/TodayCard';
 import { api, type TaskStats } from '@/shared/lib/api';
 import { canSee } from '@/shared/lib/modules';

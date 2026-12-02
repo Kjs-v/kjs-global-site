@@ -3,7 +3,7 @@
 // read and acted on. `keep`: a result worth studying (an import's skipped rows) stays too.
 import { useEffect, useState } from 'react';
 import { briefMs } from '@/shared/lib/brief';
-import { useMe } from '@/shells/portal/PortalShell';
+import { useMe } from '@/shared/lib/me';
 
 type Message = { ok: boolean; text: string };
 

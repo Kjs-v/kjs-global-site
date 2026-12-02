@@ -4,7 +4,7 @@
 // Compliant with India's DPDP Act: provenance tracking and terms confirmation.
 import { useCallback, useEffect, useState } from 'react';
 import { fmtIST, PageTitle, Pill } from '@/shared/ui/ui';
-import { useMe } from '@/shells/portal/PortalShell';
+import { useMe } from '@/shared/lib/me';
 import { briefMs } from '@/shared/lib/brief';
 import { api, ApiFailure } from '@/shared/lib/api';
 import Loading from '@/shared/ui/Loading';

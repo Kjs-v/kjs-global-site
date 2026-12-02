@@ -1,7 +1,7 @@
 'use client';
 // Website: page text + SEO, offers ticker, partner applications. Changes show within a minute.
 import { useCallback, useEffect, useState } from 'react';
-import { useMe } from '@/shells/portal/PortalShell';
+import { useMe } from '@/shared/lib/me';
 import { fmtIST, Msg, PageTitle, Pill } from '@/shared/ui/ui';
 import { api, ApiFailure } from '@/shared/lib/api';
 import { partnerLabel } from '@/lib/partners';

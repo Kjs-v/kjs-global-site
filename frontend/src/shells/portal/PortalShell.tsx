@@ -5,7 +5,7 @@
 import Image from 'next/image';
 import Link from 'next/link';
 import { usePathname, useRouter } from 'next/navigation';
-import { createContext, useCallback, useContext, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { api, ApiFailure, type Me } from '@/shared/lib/api';
 import { areaOfPath, canSee, onModuleOff } from '@/shared/lib/modules';
 import { accountEpoch, forgetAccount, rememberAccount, rememberedAccount } from '@/shared/lib/portal-session';
@@ -18,9 +18,8 @@ import SidebarNav, { mayOpen } from './SidebarNav';
 import { ToastProvider } from '@/shared/ui/Toast';
 import Loading from '@/shared/ui/Loading';
 import { asset } from '@/shared/lib/assets';
+import { MeContext } from '@/shared/lib/me';
 
-const MeContext = createContext<Me | null>(null);
-export const useMe = () => useContext(MeContext)!;
 
 // "Who am I", asked on every page: loading, ready (the account), or error (server down, unreachable, or no
 // answer within ME_TIMEOUT_MS: never a wait with no end). "Logged out" goes to the login page instead.

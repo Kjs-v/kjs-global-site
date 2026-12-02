@@ -7,7 +7,7 @@
 // Plan and rules: docs/tempV.md, "KJS Chat".
 import { Suspense, useCallback, useEffect, useRef, useState } from 'react';
 import { usePathname, useRouter, useSearchParams } from 'next/navigation';
-import { useMe } from '@/shells/portal/PortalShell';
+import { useMe } from '@/shared/lib/me';
 import ChatList from '@/components/portal/chat/ChatList';
 import MessagePane from '@/components/portal/chat/MessagePane';
 import NewChat from '@/components/portal/chat/NewChat';

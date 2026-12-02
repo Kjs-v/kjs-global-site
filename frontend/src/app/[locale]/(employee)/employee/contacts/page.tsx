@@ -7,7 +7,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import DataTable from '@/shared/ui/DataTable';
 import { PageTitle } from '@/shared/ui/ui';
 import { api, type Contact } from '@/shared/lib/api';
-import { useMe } from '@/shells/portal/PortalShell';
+import { useMe } from '@/shared/lib/me';
 import { useOnUpdate } from '@/lib/updates';
 import LoadError from '@/shared/ui/LoadError';
 

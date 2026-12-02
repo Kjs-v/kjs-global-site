@@ -10,7 +10,7 @@ import { useCallback, useEffect, useState } from 'react';
 import { PhoneInput } from '@/components/public/CountryPicker';
 import { api, ApiFailure, type StaffUser } from '@/shared/lib/api';
 import PersonPicker from './PersonPicker';
-import { useMe } from '@/shells/portal/PortalShell';
+import { useMe } from '@/shared/lib/me';
 import UserCard, { uploadPhoto, usePhoto } from './UserCard';
 import { Msg } from '@/shared/ui/ui';
 import LoadError from '@/shared/ui/LoadError';

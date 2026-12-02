@@ -6,7 +6,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { api, ApiFailure, upload, type StoredFile } from '@/shared/lib/api';
 import { downloadUrl } from '@/shared/lib/preview';
-import FilePreview from './FilePreview';
+import FilePreview from '@/shared/ui/FilePreview';
 import LoadError from '@/shared/ui/LoadError';
 import { fmtIST, Pill } from './ui';
 import Spinner from '@/shared/ui/Spinner';
