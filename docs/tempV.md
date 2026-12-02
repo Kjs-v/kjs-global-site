@@ -644,7 +644,8 @@ Plan: `uiRestructUpdate.md` Part 2, D0 (split: D0a backend settings, D0b fronten
 
 1. Tables (migration 0042; 0041 is notification_copies on main): `site_sections` (page, section, sort_order, on/off;
    one row per page+section) seeded with today's default order (19 rows), and `client_packs` (name, client, photo,
-   on/off, order), empty. A test keeps the migration's frozen defaults equal to the code's `PAGES`.
+   on/off, order), empty. A test keeps migration 0042's defaults frozen (a section added to PAGES later needs no
+   migration: it shows at the end, on).
 2. `services/site_builder_service.py`: `PAGES` (the sections each page can show: code, each is a component). The
    layout always works: no rows, the module off, a section added in code later (shown at the end, on), or a row
    for a section the code dropped (ignored). Saving a page needs every section exactly once and at least one on;
@@ -691,3 +692,8 @@ Plan: `uiRestructUpdate.md` Part 2, D0 (split: D0a backend settings, D0b fronten
    changed, for backlog.md: packs on but without a photo still count towards the limit (counting only packs with a
    photo would let the limit be passed when a photo is added later); a deleted pack's photo stays stored and public
    (older, the hero has it too).
+   Pass 3 (1 important, 5 small; tests first, 4 failed before): with the area at "admin" (try it first) every visitor
+   saw the admins' trial layout: the public site can't tell an admin from a visitor, so visitors get the saved
+   layout and packs only when the area is "on" (else the defaults, no packs). An edit's reply never shows a photo
+   removed since. Lengths are checked after trimming (a 78-character name with spaces around it was refused); very
+   long texts get a clean 422. Not changed, for backlog.md: a deleted pack's photo stays public (older, as before).

@@ -329,3 +329,45 @@ async def test_the_no_empty_fields_rule_is_in_the_service():
     for field in ("name", "client", "is_active", "sort_order"):
         with pytest.raises(AppError):
             await site_builder_service.save_pack(None, None, 1, {field: None})
+
+
+# ---------- review pass 3 ----------
+@pytest.mark.parametrize("level", ["admin", "off"])
+async def test_unless_the_area_is_on_visitors_get_the_default_order_and_no_packs(client, env, level):
+    await _builder(client)
+    fid = (await _photo(client)).json()["id"]
+    await client.post(f"{ADMIN}/packs", json={"name": "Boost Jar", "photo_file_id": fid}, headers=HDR)
+    await client.put(f"{ADMIN}/pages/home", json=_page(("stats", True), ("home_hero", True), ("offer_line", False)), headers=HDR)
+    env(KJS__MODULES__WEBSITE_BUILDER=level)
+    # The public site can't tell an admin from a visitor: "admin" (try it first) must not publish anything
+    assert (await client.get("/api/v1/public/site-layout")).json()["home"] == HOME_DEFAULT
+    assert (await client.get("/api/v1/public/client-packs")).json() == []
+
+
+async def test_an_edit_reply_never_shows_a_removed_photo(client):
+    await _builder(client)
+    fid = (await _photo(client)).json()["id"]
+    pid = (await client.post(f"{ADMIN}/packs", json={"name": "Boost Jar", "photo_file_id": fid}, headers=HDR)).json()["id"]
+    async with AsyncSessionLocal() as db:
+        f = await db.get(StoredFile, fid)
+        f.deleted_at = datetime.now(timezone.utc)
+        await db.commit()
+    for body in ({"name": "Boost Jar 2"}, {}):
+        r = await client.patch(f"{ADMIN}/packs/{pid}", json=body, headers=HDR)
+        assert r.status_code == 200 and r.json()["photo"] is None, (body, r.json())
+
+
+async def test_a_name_with_spaces_around_it_is_measured_after_trimming(client, env):
+    env(KJS__WEBSITE_BUILDER__PACK_NAME_MAX=80)
+    await _builder(client)
+    name = "N" * 78
+    r = await client.post(f"{ADMIN}/packs", json={"name": f"  {name}  "}, headers=HDR)
+    assert r.status_code == 201 and r.json()["name"] == name, r.text
+
+
+@pytest.mark.parametrize("body, code", [({"name": "N" * 10_000}, "too_long"), ({"name": "Pack", "client": "C" * 61}, "too_long")])
+async def test_very_long_texts_are_refused_cleanly(client, body, code):
+    await _builder(client)
+    r = await client.post(f"{ADMIN}/packs", json=body, headers=HDR)
+    assert r.status_code == 422 and r.json()["code"] == code, r.text
+    assert (await client.get(f"{ADMIN}/packs")).json()["packs"] == []

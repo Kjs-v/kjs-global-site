@@ -50,16 +50,16 @@ async def save_page(page: str, data: PageIn, user: User = Depends(builder), db: 
 
 # ---------- Client packs ----------
 class PackIn(BaseModel):
-    name: OneLine = Field(min_length=2, max_length=80)  # the tunable limit (pack_name_max) is checked by the service
-    client: OneLine = Field(default="", max_length=60)
+    name: OneLine  # lengths are checked by the service after trimming (pack_name_max; the client column's size)
+    client: OneLine = ""
     photo_file_id: int | None = None
     is_active: bool = True
     sort_order: int = Field(0, ge=0, le=10_000)
 
 
 class PackPatchIn(BaseModel):
-    name: OneLine | None = Field(default=None, min_length=2, max_length=80)
-    client: OneLine | None = Field(default=None, max_length=60)
+    name: OneLine | None = None
+    client: OneLine | None = None
     photo_file_id: int | None = None  # null = remove the photo (the pack then isn't shown)
     is_active: bool | None = None
     sort_order: int | None = Field(default=None, ge=0, le=10_000)

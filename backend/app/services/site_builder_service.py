@@ -21,6 +21,7 @@ from app.services import audit_service
 from app.services.hero_service import FILE_OWNER, image_url
 
 PACK_FOLDER = "client-packs"
+CLIENT_MAX = 60  # the column's size (a safety limit, not a tunable)
 
 # The sections each page can show, in their default order. Adding one here shows it on the site at the end of the
 # page (on) until an admin moves it; the migration seeded these rows (0042).
@@ -52,9 +53,15 @@ async def _rows(db: AsyncSession, page: str | None = None) -> list[SiteSection]:
     return list((await db.scalars(q)).all())
 
 
+def _published() -> bool:
+    """Visitors get what the builder saved only when its area is "on". "admin" (try it first) and "off" give them
+    the defaults: the public website can't tell an admin from a visitor."""
+    return cfg().modules.website_builder == "on"
+
+
 async def public_layout(db: AsyncSession) -> dict[str, list[str]]:
-    """Every page's sections that are on, in order. The module off: the default order (nothing hidden)."""
-    if cfg().modules.website_builder == "off":
+    """Every page's sections that are on, in order. The area not on: the default order (nothing hidden)."""
+    if not _published():
         return {page: list(sections) for page, sections in PAGES.items()}
     rows = await _rows(db)
     by_page: dict[str, list[SiteSection]] = {}
@@ -147,7 +154,9 @@ async def packs_for_admin(db: AsyncSession) -> dict:
 
 
 async def public_packs(db: AsyncSession) -> list[dict]:
-    """The packs on, with a live photo, in order (at most client_packs_max)."""
+    """The packs on, with a live photo, in order (at most client_packs_max). The area not on: none."""
+    if not _published():
+        return []
     rows = (await db.scalars(select(ClientPack).where(ClientPack.is_active)
                              .order_by(ClientPack.sort_order, ClientPack.id))).all()
     live = await _live_photos(db, rows)
@@ -167,13 +176,16 @@ async def save_pack(db: AsyncSession, user: User, pack_id: int | None, data: dic
     if p is None:
         raise AppError(404, "not_found", "Pack not found.")
     if not new and not data:
-        return pack_out(p)  # an empty edit: nothing to save, nothing to audit
+        return pack_out(p, await _live_photos(db, [p]))  # an empty edit: nothing to save, nothing to audit
     s = cfg().website_builder
+    # Lengths are checked here, after the text is trimmed (a fixed max_length on the field ran before trimming)
     if "name" in data:
         if len(data["name"]) < 2:
             raise AppError(422, "too_short", "The pack name needs at least 2 characters.")
         if len(data["name"]) > s.pack_name_max:
             raise AppError(422, "too_long", f"The pack name can have at most {s.pack_name_max} characters.")
+    if "client" in data and len(data["client"]) > CLIENT_MAX:
+        raise AppError(422, "too_long", f"The client name can have at most {CLIENT_MAX} characters.")
     if "photo_file_id" in data:
         data["photo_file_id"] = await _check_photo(db, data["photo_file_id"])
     switching_on = data.get("is_active", True) if new else bool(data.get("is_active")) and not p.is_active
@@ -195,7 +207,7 @@ async def save_pack(db: AsyncSession, user: User, pack_id: int | None, data: dic
     audit_service.record(db, actor=user, action="client_pack.saved", entity_type="client_pack", entity_id=p.id,
                          before=before, after={k: getattr(p, k) for k in data})
     await db.commit()
-    return pack_out(p)
+    return pack_out(p, await _live_photos(db, [p]))
 
 
 async def delete_pack(db: AsyncSession, user: User, pack_id: int) -> None:
