@@ -52,7 +52,6 @@ export type ApiError = { code: string; message: string; details: Record<string, 
 import { cache } from 'react';
 import { log, newRequestId } from './logger';
 import { moduleOff } from './modules';
-import type { InsightsConfig } from '@/lib/insights';
 
 // ---------- Server side (server components): talk to FastAPI directly ----------
 const INTERNAL = process.env.API_INTERNAL_URL || 'http://127.0.0.1:8000';
@@ -281,6 +280,12 @@ export type Board = BoardSummary & {
 };
 
 // ---------- Public content ----------
+/** Website insights tracker settings (config/site_insights.ini), sent with the public config. */
+export type InsightsConfig = {
+  on: boolean; send_every_seconds: number; max_events_per_send: number;
+  search_pause_ms: number; min_search_chars: number; buttons: string[];
+};
+
 export type PublicConfig = {
   site_name: string;
   features: { koko: boolean; offers_ticker: boolean; configurator: boolean; partners: boolean; gated_actions: boolean; whatsapp_button: boolean; connect_popup?: boolean };
@@ -304,13 +309,6 @@ export const SITE_UI_FALLBACK: SiteUi = {
   reveal_left_to_right: false, steps_light_up: false, partner_strip: false, partner_strip_px_per_second: 45,
   top_strip: false, theme_toggle: false, dark_follows_system: false, steps_gap_ms: 450,
 };
-export type Offer = { id: number; text: string; link: string };
-/** Koko's catalogue card: on the first reply on a product or category page (from the database, not the AI). */
-export type KokoCatalogue = {
-  category_name: string; category_slug: string;
-  products: { name: string; slug: string; image_path: string }[];
-};
-export type KokoReply = { reply: string; suggest_enquiry: boolean; catalogue?: KokoCatalogue | null };
 export type Texts = Record<string, string>;
 
 /** Feature switches from config/features.ini. If the API is down, assume the safe defaults. */
@@ -318,29 +316,6 @@ export async function features(): Promise<PublicConfig['features']> {
   const c = await serverGet<PublicConfig>('/public/config').catch(() => null);
   return c?.features ?? { koko: true, offers_ticker: false, configurator: false, partners: true, gated_actions: true, whatsapp_button: true, connect_popup: true };
 }
-
-/** The website's visitor tracker settings. null (API down or older API) = no tracking. */
-export async function insightsConfig(): Promise<InsightsConfig | null> {
-  const c = await serverGet<PublicConfig>('/public/config').catch(() => null);
-  return c?.insights ?? null;
-}
-
-// ---------- Home page hero (Admin > Website > Hero) ----------
-export type HeroTone = 'gold' | 'rose' | 'cream';
-export type PublicHeroSlide = { id: number; eyebrow: string; title: string; text: string; cta_text: string; cta_link: string; tone: HeroTone; images: string[] };
-export type PublicHero = { slides: PublicHeroSlide[]; stats: { number: string; label: string }[] };
-export type AdminHeroSlide = PublicHeroSlide & { image_ids: number[]; is_active: boolean; sort_order: number };
-export type AdminHeroStat = { id: number; number: string; label: string; is_active: boolean; sort_order: number };
-export type AdminHero = { slides: AdminHeroSlide[]; stats: AdminHeroStat[]; tones: HeroTone[]; max_slides: number; max_stats: number; max_images: number };
-
-/** The admin's slides and stats. Empty (or API down): the home page keeps its built-in ones. */
-export async function publicHero(): Promise<PublicHero> {
-  return (await serverGet<PublicHero>('/public/hero').catch(() => null)) ?? { slides: [], stats: [] };
-}
-
-// ---------- Website showcase (Admin > Website > Pop-up activity; partner logos: features/partners) ----------
-export type ActivityLine = { text: string; happened_at: string };
-export type AdminActivityLine = ActivityLine & { id: number; is_active: boolean; sort_order: number };
 
 /** Home page look and motion (config/site_ui.ini). API down or older: the old look. */
 export async function siteUi(): Promise<SiteUi> {

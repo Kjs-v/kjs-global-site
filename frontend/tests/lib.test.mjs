@@ -691,7 +691,7 @@ test('api: the hosting’s 503 loading page says "starting up", not "Something w
   await assert.rejects(api('/x'), (err) => err.body.code === 'jobs_stalled');
 });
 
-// ---------- Website insights tracker (lib/insights.ts) ----------
+// ---------- Website insights tracker (features/site-insights/insights.ts) ----------
 const insights = await load('insights');
 
 test('insights: enquiry forms count as their button; other sources do not', () => {
@@ -804,7 +804,7 @@ test('insights: a search keeps the page it was typed on; a cleared or abandoned 
   assert.equal(sent.length, 1);
 });
 
-// ---------- The site talks (lib/talk.ts) ----------
+// ---------- The site talks (features/website-content/talk.ts) ----------
 const talk = await load('talk');
 
 test('talk: activity times read like a person would say them', () => {

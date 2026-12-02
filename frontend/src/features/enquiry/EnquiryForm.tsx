@@ -7,7 +7,7 @@ import { useEffect, useState } from 'react';
 import { CountrySelect, PhoneInput } from '@/shared/ui/CountryPicker';
 import { savedPhoneOk } from '@/shared/lib/countries';
 import { api, ApiFailure } from '@/shared/lib/api';
-import { track } from '@/lib/insights';
+import { track } from '@/features/site-insights/insights';
 import Spinner from '@/shared/ui/Spinner';
 
 export type LeadSource = 'enquiry_form' | 'price_sheet' | 'spec_pdf' | 'sample' | 'quote' | 'configurator';

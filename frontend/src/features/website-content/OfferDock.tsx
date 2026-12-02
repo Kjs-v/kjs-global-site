@@ -10,8 +10,9 @@
 // - Stops after popups_per_visit, or once the form is sent. Pauses under a popup window or the Koko chat.
 import { usePathname } from 'next/navigation';
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { api, ApiFailure, type ActivityLine, type SiteUi } from '@/shared/lib/api';
-import { phoneOk, popupAt, relTime } from '@/lib/talk';
+import { api, ApiFailure, type SiteUi } from '@/shared/lib/api';
+import { type ActivityLine } from './api';
+import { phoneOk, popupAt, relTime } from '@/features/website-content/talk';
 import { once, somethingOpen, useTalkPage } from './useTalkPage';
 
 type Props = { texts: Record<string, string>; ui: SiteUi };

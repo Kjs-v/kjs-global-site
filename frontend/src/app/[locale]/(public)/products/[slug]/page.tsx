@@ -6,7 +6,7 @@ import { notFound } from 'next/navigation';
 import { JsonLd } from '@/shells/site/JsonLd';
 import { GatedActions } from '@/features/enquiry';
 import { OfferBadge } from '@/features/catalogue';
-import TrackView from '@/components/public/TrackView';
+import { TrackView } from '@/features/site-insights';
 import { features, serverGetFresh } from '@/shared/lib/api';
 import { type Product, type PublicFile } from '@/features/catalogue';
 import { imageOf, isUploaded, itemsOf, summary } from '@/features/catalogue';

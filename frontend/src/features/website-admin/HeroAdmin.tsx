@@ -7,7 +7,9 @@ import { Msg, Pill } from '@/shared/ui/ui';
 import { useToast } from '@/shared/ui/Toast';
 import Loading from '@/shared/ui/Loading';
 import LoadError from '@/shared/ui/LoadError';
-import { api, ApiFailure, upload, type AdminHero, type AdminHeroSlide, type AdminHeroStat, type HeroTone, type StoredFile } from '@/shared/lib/api';
+import { api, ApiFailure, upload, type StoredFile } from '@/shared/lib/api';
+import { type HeroTone } from '@/features/website-content';
+import { type AdminHero, type AdminHeroSlide, type AdminHeroStat } from './api';
 
 const TONE_LABEL: Record<HeroTone, string> = { gold: 'Gold', rose: 'Rose', cream: 'Light yellow' };
 const TONE_SWATCH: Record<HeroTone, string> = { gold: 'bg-[#F8DDAE]', rose: 'bg-[#F4D3CD]', cream: 'bg-[#FBE7A8]' };

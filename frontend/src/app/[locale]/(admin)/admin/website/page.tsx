@@ -8,8 +8,8 @@ import { partnerLabel } from '@/features/partners/partners';
 import Loading from '@/shared/ui/Loading';
 import LoadError from '@/shared/ui/LoadError';
 import { useToast } from '@/shared/ui/Toast';
-import HeroAdmin from '@/components/portal/HeroAdmin';
-import { ActivityAdmin, PartnerLogosAdmin } from '@/components/portal/ShowcaseAdmin';
+import HeroAdmin from '@/features/website-admin/HeroAdmin';
+import { ActivityAdmin, PartnerLogosAdmin } from '@/features/website-admin/ShowcaseAdmin';
 
 type TextRow = { key: string; label: string; value: string; changed: boolean };
 type OfferRow = { id: number; text: string; link: string; starts_at: string | null; ends_at: string | null; is_active: boolean; sort_order: number };

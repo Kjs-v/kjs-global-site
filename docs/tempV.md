@@ -324,3 +324,24 @@ Plan: `uiRestructUpdate.md` (Part 1, R2). Move-only, one commit per feature grou
          catalogue front door exports only `rememberViewed` from it, so server code can't call the rest by mistake.
    v.    Comments that named moved files point at the new paths (8 files). Not changed:
          `backend/alembic/versions/0036_product_items.py` (an applied migration is never edited, even a comment).
+
+
+## Frontend restructure R2b: website content (3 Dec, branch `refactor/fe-website-content`, stacked on R2a)
+
+1. New feature folders (each with `index.ts`):
+   i.    `features/website-content`: HeroCarousel, CountUp, StepsLightUp, OffersTicker, SiteTopStrip, ConnectPopup,
+         HoverGrowSides, OfferDock, TalkBubble, useTalkPage, talk helpers; Offer / ActivityLine / hero types and
+         `publicHero()` (out of api.ts).
+   ii.   `features/website-admin`: HeroAdmin, ShowcaseAdmin; the Admin > Website types (out of api.ts).
+   iii.  `features/site-insights`: SiteTracker, TrackView, WebsiteInsights (report), the tracker (`insights.ts`),
+         `insightsConfig()`.
+   iv.   `features/koko`: KokoChatWidget and its reply types.
+
+2. `InsightsConfig` (the tracker settings type) moved into `shared/lib/api.ts` next to `PublicConfig`, which carries
+   it. `shared/lib/api.ts` no longer imports a feature. `insights.ts` re-exports the type, so nothing else changed.
+
+3. Ran: `tsc` 0 errors, 126 tests, build, Tailwind same as main, headless Chrome on 8 public pages + login (no JS
+   errors), JS per page = main within 1 KB (`/` 227, `/products` 217, login 236). Not run: Admin > Website and
+   Reports > Website insights in a browser (need a login); the build compiles them.
+
+4. Still backwards (fixed in R2d): `shared/lib/portal-session.ts` → `lib/updates`.

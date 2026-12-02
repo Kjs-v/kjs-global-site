@@ -6,7 +6,8 @@ import { Msg, Pill } from '@/shared/ui/ui';
 import { useToast } from '@/shared/ui/Toast';
 import Loading from '@/shared/ui/Loading';
 import LoadError from '@/shared/ui/LoadError';
-import { api, ApiFailure, upload, type AdminActivityLine, type StoredFile } from '@/shared/lib/api';
+import { api, ApiFailure, upload, type StoredFile } from '@/shared/lib/api';
+import { type AdminActivityLine } from './api';
 import { type AdminBrandPartner } from '@/features/partners';
 
 const fail = (e: unknown, fallback: string) => (e instanceof ApiFailure ? e.message : fallback);

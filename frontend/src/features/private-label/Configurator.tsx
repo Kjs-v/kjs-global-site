@@ -3,7 +3,7 @@
 // then sends it to sales (a lead with source "configurator"). No price until KJS gives price bands.
 import { useState } from 'react';
 import EnquiryForm from '@/features/enquiry/EnquiryForm';
-import { track } from '@/lib/insights';
+import { track } from '@/features/site-insights/insights';
 
 type P = { slug: string; name: string; formats: string; category: string };
 const PACKS = ['Stick pack', 'Sachet', 'Pouch', 'Jar', 'Bulk bag', 'Not sure yet'];

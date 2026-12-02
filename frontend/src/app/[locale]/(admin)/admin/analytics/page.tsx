@@ -5,7 +5,7 @@
 import { useState } from 'react';
 import { useMe } from '@/shared/lib/me';
 import BusinessReport from '@/components/portal/reports/BusinessReport';
-import WebsiteInsights from '@/components/portal/reports/WebsiteInsights';
+import WebsiteInsights from '@/features/site-insights/WebsiteInsights';
 import { PageTitle } from '@/shared/ui/ui';
 import { canSee } from '@/shared/lib/modules';
 

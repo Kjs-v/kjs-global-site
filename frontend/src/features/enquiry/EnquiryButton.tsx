@@ -1,7 +1,7 @@
 'use client';
 import { useState } from 'react';
 import { createPortal } from 'react-dom';
-import { buttonForSource } from '@/lib/insights';
+import { buttonForSource } from '@/features/site-insights/insights';
 import EnquiryForm from './EnquiryForm';
 
 type Props = React.ComponentProps<typeof EnquiryForm> & { label: string; className?: string; onOpen?: () => void; onClose?: () => void };

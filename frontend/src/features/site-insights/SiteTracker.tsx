@@ -1,9 +1,9 @@
 'use client';
-// Website insights tracker (lib/insights.ts): counts page views and clicks on tracked buttons. Draws nothing.
+// Website insights tracker (features/site-insights/insights.ts): counts page views and clicks on tracked buttons. Draws nothing.
 // The page stays server-rendered: this only runs in the browser, after the page has loaded.
 import { usePathname } from 'next/navigation';
 import { useEffect, useRef } from 'react';
-import { linkButton, outsideReferrer, startInsights, track, type InsightsConfig } from '@/lib/insights';
+import { linkButton, outsideReferrer, startInsights, track, type InsightsConfig } from '@/features/site-insights/insights';
 
 export default function SiteTracker({ config }: { config: InsightsConfig | null }) {
   const path = usePathname();

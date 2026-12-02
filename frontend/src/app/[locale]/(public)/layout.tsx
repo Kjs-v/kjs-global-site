@@ -1,17 +1,18 @@
-import ConnectPopup from '@/components/public/ConnectPopup';
-import HoverGrowSides from '@/components/public/HoverGrowSides';
+import { ConnectPopup } from '@/features/website-content';
+import { HoverGrowSides } from '@/features/website-content';
 import { JsonLd, organizationLd } from '@/shells/site/JsonLd';
-import KokoChatWidget from '@/components/public/KokoChatWidget';
-import OffersTicker from '@/components/public/OffersTicker';
+import { KokoChatWidget } from '@/features/koko';
+import { OffersTicker } from '@/features/website-content';
 import SiteFooter from '@/shells/site/SiteFooter';
 import SiteHeader from '@/shells/site/SiteHeader';
-import SiteTopStrip from '@/components/public/SiteTopStrip';
-import SiteTracker from '@/components/public/SiteTracker';
+import { SiteTopStrip } from '@/features/website-content';
+import { SiteTracker } from '@/features/site-insights';
 import { themeScript } from '@/shells/site/theme';
 import { WhatsAppButton } from '@/features/contact';
-import OfferDock from '@/components/public/talk/OfferDock';
-import TalkBubble from '@/components/public/talk/TalkBubble';
-import { features, insightsConfig, serverGet, siteUi, texts } from '@/shared/lib/api';
+import { OfferDock } from '@/features/website-content';
+import { TalkBubble } from '@/features/website-content';
+import { features, serverGet, siteUi, texts } from '@/shared/lib/api';
+import { insightsConfig } from '@/features/site-insights';
 import { type Category } from '@/features/catalogue';
 import { rangeText } from '@/features/catalogue';
 

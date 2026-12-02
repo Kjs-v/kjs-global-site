@@ -8,7 +8,8 @@ import Link from 'next/link';
 import { useTranslations } from 'next-intl';
 import { useEffect, useRef, useState } from 'react';
 import { PhoneInput } from '@/shared/ui/CountryPicker';
-import { api, ApiFailure, type KokoCatalogue, type KokoReply } from '@/shared/lib/api';
+import { api, ApiFailure } from '@/shared/lib/api';
+import { type KokoCatalogue, type KokoReply } from './api';
 import { imageOf } from '@/features/catalogue/catalogue';
 import { SITE } from '@/shared/lib/site';
 

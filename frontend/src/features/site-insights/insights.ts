@@ -8,10 +8,10 @@
 //   search - what was typed in the search box, after a typing pause (trackSearch)
 //   click  - buttons tagged data-track="<name>", phone links (call) and WhatsApp links (whatsapp)
 
-export type InsightsConfig = {
-  on: boolean; send_every_seconds: number; max_events_per_send: number;
-  search_pause_ms: number; min_search_chars: number; buttons: string[];
-};
+import type { InsightsConfig } from '@/shared/lib/api';
+
+// The tracker's settings come with the public config (PublicConfig.insights in shared/lib/api.ts).
+export type { InsightsConfig };
 export type InsightEvent =
   | { kind: 'page'; path: string; referrer?: string }
   | { kind: 'search'; path: string; query: string; results: number }
