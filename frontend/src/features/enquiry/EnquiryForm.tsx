@@ -4,8 +4,8 @@
 // "Asked once, then remembered": after the first form the details stay in this browser only
 // (localStorage, with the visitor's consent), so the next request is one click.
 import { useEffect, useState } from 'react';
-import { CountrySelect, PhoneInput } from '@/components/public/CountryPicker';
-import { savedPhoneOk } from '@/lib/countries';
+import { CountrySelect, PhoneInput } from '@/features/enquiry/CountryPicker';
+import { savedPhoneOk } from '@/features/enquiry/countries';
 import { api, ApiFailure } from '@/shared/lib/api';
 import { track } from '@/lib/insights';
 import Spinner from '@/shared/ui/Spinner';

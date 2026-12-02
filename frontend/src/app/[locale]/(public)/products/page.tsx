@@ -1,6 +1,6 @@
 import type { Metadata } from 'next';
 import { CategoryGrid } from '@/features/catalogue';
-import EnquiryButton from '@/components/public/EnquiryButton';
+import { EnquiryButton } from '@/features/enquiry';
 import { ProductCard } from '@/features/catalogue';
 import Reveal from '@/shared/ui/Reveal';
 import { serverGet, texts } from '@/shared/lib/api';

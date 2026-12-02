@@ -1,5 +1,5 @@
 import type { Metadata } from 'next';
-import EnquiryForm from '@/components/public/EnquiryForm';
+import { EnquiryForm } from '@/features/enquiry';
 import { texts } from '@/shared/lib/api';
 import { SITE } from '@/shared/lib/site';
 

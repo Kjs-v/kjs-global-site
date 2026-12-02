@@ -13,7 +13,7 @@ from app.services import audit_service, file_service
 
 
 # Categories shown inside another one: the parent's page and count include its subcategories' products.
-# The database keeps them as separate categories. Same list in frontend/src/lib/catalogue.ts (menu layout).
+# The database keeps them as separate categories. Same list in frontend/src/features/catalogue/catalogue.ts (menu layout).
 SUBCATEGORIES: dict[str, list[str]] = {
     "confectionery": ["chocolate-bars", "wafers", "biscuits", "marshmallow-cakes"],
 }
@@ -22,7 +22,7 @@ PARENT_OF: dict[str, str] = {child: parent for parent, kids in SUBCATEGORIES.ite
 
 def range_text(cats: list[CategoryOut]) -> str:
     """The categories shown, in words ("coffee, health drinks and confectionery"): top level only. Same rule as
-    rangeText in frontend/src/lib/catalogue.ts. No categories: the full range."""
+    rangeText in frontend/src/features/catalogue/catalogue.ts. No categories: the full range."""
     names = [c.name.lower() for c in cats if c.slug not in PARENT_OF]
     if not names:
         return "coffee, health drinks and confectionery"

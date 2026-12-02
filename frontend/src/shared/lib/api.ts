@@ -1,4 +1,5 @@
-
+// Types mirror the FastAPI schemas. TODO (Phase 1 checklist): generate these from OpenAPI
+// instead of writing them by hand. Types of one feature live in its folder (features/<name>/api.ts).
 
 export type Lead = {
   extra?: Record<string, string>; // "Extra Info": file columns we have no field for, kept by choice
@@ -337,16 +338,9 @@ export async function publicHero(): Promise<PublicHero> {
   return (await serverGet<PublicHero>('/public/hero').catch(() => null)) ?? { slides: [], stats: [] };
 }
 
-// ---------- Website showcase (Admin > Website > Partner logos, Pop-up activity) ----------
-export type BrandPartner = { name: string; logo: string | null };
-export type AdminBrandPartner = BrandPartner & { id: number; logo_file_id: number | null; is_active: boolean; sort_order: number };
+// ---------- Website showcase (Admin > Website > Pop-up activity; partner logos: features/partners) ----------
 export type ActivityLine = { text: string; happened_at: string };
 export type AdminActivityLine = ActivityLine & { id: number; is_active: boolean; sort_order: number };
-
-/** The partners in the home page strip. Empty (or API down): the built-in names (shared/lib/site.ts). */
-export async function brandPartners(): Promise<BrandPartner[]> {
-  return (await serverGet<BrandPartner[]>('/public/brand-partners').catch(() => null)) ?? [];
-}
 
 /** Home page look and motion (config/site_ui.ini). API down or older: the old look. */
 export async function siteUi(): Promise<SiteUi> {

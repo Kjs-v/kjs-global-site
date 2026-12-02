@@ -64,7 +64,7 @@ async def test_referral_partner_keeps_saved_value_broker(client):
 
 def test_partner_labels_match_the_types_the_api_accepts():
     # One label per accepted type, so a new type can't reach staff as a raw value
-    # (the frontend keeps the same list in lib/partners.ts)
+    # (the frontend keeps the same list in features/partners/partners.ts)
     from typing import get_args
 
     from app.api.v1.endpoints.public import PartnerIn

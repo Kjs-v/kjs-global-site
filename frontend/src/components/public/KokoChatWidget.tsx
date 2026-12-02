@@ -7,7 +7,7 @@ import Image from 'next/image';
 import Link from 'next/link';
 import { useTranslations } from 'next-intl';
 import { useEffect, useRef, useState } from 'react';
-import { PhoneInput } from '@/components/public/CountryPicker';
+import { PhoneInput } from '@/features/enquiry';
 import { api, ApiFailure, type KokoCatalogue, type KokoReply } from '@/shared/lib/api';
 import { imageOf } from '@/features/catalogue';
 import { SITE } from '@/shared/lib/site';

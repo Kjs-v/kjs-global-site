@@ -8,7 +8,7 @@ import SiteHeader from '@/shells/site/SiteHeader';
 import SiteTopStrip from '@/components/public/SiteTopStrip';
 import SiteTracker from '@/components/public/SiteTracker';
 import { themeScript } from '@/shells/site/theme';
-import WhatsAppButton from '@/components/public/WhatsAppButton';
+import { WhatsAppButton } from '@/features/contact';
 import OfferDock from '@/components/public/talk/OfferDock';
 import TalkBubble from '@/components/public/talk/TalkBubble';
 import { features, insightsConfig, serverGet, siteUi, texts } from '@/shared/lib/api';

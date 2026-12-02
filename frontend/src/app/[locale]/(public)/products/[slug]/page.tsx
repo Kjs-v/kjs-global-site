@@ -4,7 +4,7 @@ import Image from 'next/image';
 import Link from 'next/link';
 import { notFound } from 'next/navigation';
 import { JsonLd } from '@/shells/site/JsonLd';
-import GatedActions from '@/components/public/GatedActions';
+import { GatedActions } from '@/features/enquiry';
 import { OfferBadge } from '@/features/catalogue';
 import TrackView from '@/components/public/TrackView';
 import { features, serverGetFresh } from '@/shared/lib/api';

@@ -2,7 +2,7 @@
 // Private-label configurator: the visitor picks product, pack, monthly quantity and market,
 // then sends it to sales (a lead with source "configurator"). No price until KJS gives price bands.
 import { useState } from 'react';
-import EnquiryForm from './EnquiryForm';
+import { EnquiryForm } from '@/features/enquiry';
 import { track } from '@/lib/insights';
 
 type P = { slug: string; name: string; formats: string; category: string };

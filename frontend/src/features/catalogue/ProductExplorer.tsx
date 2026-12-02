@@ -7,7 +7,7 @@
 import Image from 'next/image';
 import Link from 'next/link';
 import { useEffect, useMemo, useRef, useState } from 'react';
-import EnquiryButton from '@/components/public/EnquiryButton';
+import { EnquiryButton } from '@/features/enquiry';
 import OfferBadge from '@/features/catalogue/OfferBadge';
 import Reveal from '@/shared/ui/Reveal';
 import type { Category } from './api';

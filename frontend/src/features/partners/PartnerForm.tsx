@@ -1,8 +1,8 @@
 'use client';
 import { useState } from 'react';
-import { CountrySelect, PhoneInput } from '@/components/public/CountryPicker';
+import { CountrySelect, PhoneInput } from '@/features/enquiry';
 import { api, ApiFailure } from '@/shared/lib/api';
-import { PARTNER_TYPES } from '@/lib/partners';
+import { PARTNER_TYPES } from '@/features/partners/partners';
 import Spinner from '@/shared/ui/Spinner';
 
 export default function PartnerForm() {

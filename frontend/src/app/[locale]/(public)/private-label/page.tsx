@@ -1,8 +1,8 @@
 // Private label: how it works and the configurator (pick product, pack, quantity,
 // market -> send to sales). No price is shown until KJS gives price bands (backlog I3, A23).
 import type { Metadata } from 'next';
-import Configurator from '@/components/public/Configurator';
-import EnquiryButton from '@/components/public/EnquiryButton';
+import { Configurator } from '@/features/private-label';
+import { EnquiryButton } from '@/features/enquiry';
 import { features, serverGet } from '@/shared/lib/api';
 import { type Product } from '@/features/catalogue';
 

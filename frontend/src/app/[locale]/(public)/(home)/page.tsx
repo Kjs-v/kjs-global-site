@@ -2,20 +2,21 @@
 // quick view and an enquiry list. Server-rendered so Google sees everything. All data comes from the API.
 import Image from 'next/image';
 import Link from 'next/link';
-import EnquiryButton from '@/components/public/EnquiryButton';
+import { EnquiryButton } from '@/features/enquiry';
 import { CatalogueProvider } from '@/features/catalogue';
 import { CategoryMenu } from '@/features/catalogue';
 import HeroCarousel, { type Slide } from '@/components/public/home/HeroCarousel';
 import { HomeProductCard } from '@/features/catalogue';
 import { HomeSearch } from '@/features/catalogue';
-import PartnerStrip, { type StripPartner } from '@/components/public/home/PartnerStrip';
+import { PartnerStrip, type StripPartner } from '@/features/partners';
 import { ProductExplorer } from '@/features/catalogue';
 import { RecommendedProducts } from '@/features/catalogue';
 import StepsLightUp from '@/components/public/home/StepsLightUp';
 import Reveal from '@/shared/ui/Reveal';
 import type { Metadata } from 'next';
 import CountUp from '@/components/public/home/CountUp';
-import { brandPartners, publicHero, serverGet, siteUi, texts, type HeroTone } from '@/shared/lib/api';
+import { publicHero, serverGet, siteUi, texts, type HeroTone } from '@/shared/lib/api';
+import { brandPartners } from '@/features/partners';
 import { type Category, type Product } from '@/features/catalogue';
 import { coffeeOnly, focusText, isUploaded, toHomeProduct, type HomeProduct } from '@/features/catalogue';
 import { SITE } from '@/shared/lib/site';

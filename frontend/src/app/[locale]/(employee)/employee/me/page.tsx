@@ -5,7 +5,7 @@
 import { useCallback, useEffect, useState } from 'react';
 import { Msg, PageTitle } from '@/shared/ui/ui';
 import UserCard, { uploadPhoto, usePhoto } from '@/components/portal/UserCard';
-import { PhoneInput } from '@/components/public/CountryPicker';
+import { PhoneInput } from '@/features/enquiry';
 import { api, ApiFailure } from '@/shared/lib/api';
 import Loading from '@/shared/ui/Loading';
 import LoadError from '@/shared/ui/LoadError';

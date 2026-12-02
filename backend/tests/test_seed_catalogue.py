@@ -8,7 +8,7 @@ from app.models.catalog import Category, Product
 from app.seed_catalogue import BEVERAGES, CATALOGUE_CATEGORIES, PRODUCTS, add_catalogue
 
 IMAGES = Path(__file__).parent.parent.parent / "frontend" / "public" / "images" / "products"
-# The same line format the home page reads back (frontend/src/lib/catalogue.ts)
+# The same line format the home page reads back (frontend/src/features/catalogue/catalogue.ts)
 
 
 async def test_catalogue_seed_adds_once_and_keeps_old_categories(client):

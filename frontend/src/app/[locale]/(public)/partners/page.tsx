@@ -4,10 +4,10 @@
 import type { Metadata } from 'next';
 import Link from 'next/link';
 import { notFound } from 'next/navigation';
-import PartnerForm from '@/components/public/PartnerForm';
+import { PartnerForm } from '@/features/partners';
 import { features, serverGet, texts } from '@/shared/lib/api';
 import { type Category } from '@/features/catalogue';
-import { partnerLabel, type PartnerType } from '@/lib/partners';
+import { partnerLabel, type PartnerType } from '@/features/partners';
 
 export const metadata: Metadata = {
   title: 'Partner programme',

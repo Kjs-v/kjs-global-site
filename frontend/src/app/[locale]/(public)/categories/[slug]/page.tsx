@@ -2,7 +2,7 @@
 import type { Metadata } from 'next';
 import Link from 'next/link';
 import { notFound } from 'next/navigation';
-import EnquiryButton from '@/components/public/EnquiryButton';
+import { EnquiryButton } from '@/features/enquiry';
 import { ProductCard } from '@/features/catalogue';
 import Reveal from '@/shared/ui/Reveal';
 import { serverGetFresh } from '@/shared/lib/api';

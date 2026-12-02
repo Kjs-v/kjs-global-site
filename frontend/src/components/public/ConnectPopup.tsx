@@ -10,8 +10,8 @@
 // Switched on/off with connect_popup in config/features.ini.
 import { usePathname } from 'next/navigation';
 import { useCallback, useEffect, useRef, useState } from 'react';
-import EnquiryButton from './EnquiryButton';
-import { WhatsAppIcon } from './WhatsAppButton';
+import { EnquiryButton } from '@/features/enquiry';
+import { WhatsAppIcon } from '@/features/contact';
 import { SITE } from '@/shared/lib/site';
 
 // Wait before each popup, in ms. The first counts from the start of the visit, the others from
