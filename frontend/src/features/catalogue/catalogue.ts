@@ -94,7 +94,7 @@ export function imageOf(p: Pick<Product, 'image_path'> & Partial<Pick<Product, '
 export const isUploaded = (src: string): boolean => src.startsWith('/api/');
 
 /** What the home page needs per product: small, with the item list already read.
- *  Sent to the browser once (see components/public/home/CatalogueContext.tsx). */
+ *  Sent to the browser once (see features/catalogue/CatalogueContext.tsx). */
 export type HomeProduct = {
   slug: string; name: string; categorySlug: string; categoryName: string; image: string | null;
   summary: string; packFormats: string; moq: string; privateLabel: boolean; items: CatalogueItem[];

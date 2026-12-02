@@ -6,7 +6,7 @@ export function JsonLd({ data }: { data: Record<string, unknown> }) {
   return <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: JSON.stringify(data).replace(/</g, '\\u003c') }} />;
 }
 
-/** range: the categories shown, in words (lib/catalogue.ts rangeText). */
+/** range: the categories shown, in words (features/catalogue/catalogue.ts rangeText). */
 export const organizationLd = (range: string) => ({
   '@context': 'https://schema.org',
   '@type': 'Organization',

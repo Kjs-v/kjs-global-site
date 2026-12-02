@@ -9,7 +9,7 @@ import { useEffect, useId, useMemo, useRef, useState } from 'react';
 import {
   composePhone, countryByCode, countryByName, DEFAULT_COUNTRY, filterCountries, NO_FLAG, phoneLooksValid, splitPhone,
   type Country,
-} from '@/features/enquiry/countries';
+} from '@/shared/lib/countries';
 import { asset } from '@/shared/lib/assets';
 
 const LAST_KEY = 'kjs_phone_country'; // the last phone code picked on this device (decision 2a)

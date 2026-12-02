@@ -106,7 +106,7 @@ export default function TalkBubble({ texts, ui }: Props) {
       timers.push(setTimeout(() => nudge(document.querySelector('[data-say="koko"]'), 'koko', 'phone-koko'), (ui.phone_koko_seconds ?? 6) * 1000));
       timers.push(setTimeout(() => nudge(document.querySelector('[data-say="whatsapp"]'), 'whatsapp', 'phone-whatsapp'), (ui.phone_whatsapp_seconds ?? 16) * 1000));
     }
-    // The enquiry list (shared/lib/history.ts) says when it changes: the first product added gets a cheer
+    // The enquiry list (features/catalogue/history.ts) says when it changes: the first product added gets a cheer
     let count: number | null = null;
     const listChanged = (e: Event) => {
       const n = (e as CustomEvent<number>).detail;

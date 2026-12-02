@@ -2,7 +2,7 @@
 // Left-hand category menu. Hovering (or tabbing to) a category opens a panel with its products
 // (desktop); on phones it becomes a row of chips.
 // Confectionery is a dropdown: Chocolate bars, Wafers, Biscuits, Marshmallow & cakes sit inside it
-// (SUBCATEGORIES in lib/catalogue.ts). It opens on hover, or with its arrow button (touch, keyboard).
+// (SUBCATEGORIES in features/catalogue/catalogue.ts). It opens on hover, or with its arrow button (touch, keyboard).
 import Image from 'next/image';
 import Link from 'next/link';
 import { useState } from 'react';

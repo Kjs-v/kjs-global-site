@@ -7,7 +7,7 @@
 // Reporting To, searchable by name or employee code.
 import Link from 'next/link';
 import { useCallback, useEffect, useState } from 'react';
-import { PhoneInput } from '@/features/enquiry';
+import { PhoneInput } from '@/shared/ui/CountryPicker';
 import { api, ApiFailure, type StaffUser } from '@/shared/lib/api';
 import PersonPicker from './PersonPicker';
 import { useMe } from '@/shared/lib/me';

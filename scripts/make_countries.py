@@ -1,4 +1,4 @@
-"""Builds frontend/src/features/enquiry/countries-data.ts: every country / region with its English name and phone code.
+"""Builds frontend/src/shared/lib/countries-data.ts: every country / region with its English name and phone code.
 
     cd backend && .venv/Scripts/python ../scripts/make_countries.py
 
@@ -12,7 +12,7 @@ from pathlib import Path
 
 import phonenumbers
 
-OUT = Path(__file__).resolve().parents[1] / "frontend" / "src" / "features" / "enquiry" / "countries-data.ts"
+OUT = Path(__file__).resolve().parents[1] / "frontend" / "src" / "shared" / "lib" / "countries-data.ts"
 
 codes = {region: phonenumbers.country_code_for_region(region) for region in sorted(phonenumbers.SUPPORTED_REGIONS)}
 names = json.loads(subprocess.run(

@@ -6,7 +6,7 @@
 import Image from 'next/image';
 import Link from 'next/link';
 import { useEffect, useState } from 'react';
-import { isUploaded } from '@/features/catalogue';
+import { isUploaded } from '@/features/catalogue/catalogue';
 
 export type Slide = { eyebrow: string; title: string; text: string; href: string; cta: string; images: string[]; tone: string };
 

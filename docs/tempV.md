@@ -309,3 +309,18 @@ Plan: `uiRestructUpdate.md` (Part 1, R2). Move-only, one commit per feature grou
    compiles them and no portal file moved in this step except imports.
 
 4. Still backwards (fixed in R2b/R2d): `shared/lib/api.ts` → `lib/insights`, `shared/lib/portal-session.ts` → `lib/updates`.
+
+5. Review pass 1 (no bugs; 3 points, all handled):
+   i.    Bundle size. Measured the gzipped JS each page declares (prefetches for other pages not counted), main vs
+         branch. Front doors made public pages 8-10 KB bigger (server pages import a front door and the bundler kept
+         its unused browser parts). Fix: `"sideEffects": ["*.css"]` in `frontend/package.json` (only CSS is
+         imported for its side effects; not a dependency change). Now every page is the same size as main
+         (e.g. `/` 227 KB, `/products` 217 KB, login 236 KB) and the CSS is the same (95,876 bytes).
+   ii.   Rule 2 refined (plan): outside a feature, import its front door or a file the front door re-exports;
+         browser files import the exact public file (8 files changed).
+   iii.  CountryPicker + countries + countries-data moved to `shared/`: used by 5 features (enquiry, partners, users,
+         Koko, sign-in). `make_countries.py` writes there.
+   iv.   `history.ts`: kept `'use client'` (one store with a React hook; splitting it would change logic). The
+         catalogue front door exports only `rememberViewed` from it, so server code can't call the rest by mistake.
+   v.    Comments that named moved files point at the new paths (8 files). Not changed:
+         `backend/alembic/versions/0036_product_items.py` (an applied migration is never edited, even a comment).

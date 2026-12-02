@@ -2,7 +2,7 @@ import Image from 'next/image';
 import { SITE } from '@/shared/lib/site';
 import { asset } from '@/shared/lib/assets';
 
-/** range: the categories shown, in words (lib/catalogue.ts rangeText; Admin > Products switches them). */
+/** range: the categories shown, in words (features/catalogue/catalogue.ts rangeText; Admin > Products switches them). */
 export default function SiteFooter({ range }: { range: string }) {
   return (
     <footer className="mt-20 bg-ink text-slate-300">

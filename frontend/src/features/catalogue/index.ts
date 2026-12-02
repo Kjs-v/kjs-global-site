@@ -12,4 +12,6 @@ export { default as ProductExplorer } from './ProductExplorer';
 export { default as RecommendedProducts } from './RecommendedProducts';
 export * from './api';
 export * from './catalogue';
-export * from './history';
+// The product history is browser-only ('use client' in history.ts: it is one store with a React hook). Only
+// what another feature needs is exported, so server code can't call it by mistake.
+export { rememberViewed } from './history';

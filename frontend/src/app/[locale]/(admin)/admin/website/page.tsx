@@ -4,7 +4,7 @@ import { useCallback, useEffect, useState } from 'react';
 import { useMe } from '@/shared/lib/me';
 import { fmtIST, Msg, PageTitle, Pill } from '@/shared/ui/ui';
 import { api, ApiFailure } from '@/shared/lib/api';
-import { partnerLabel } from '@/features/partners';
+import { partnerLabel } from '@/features/partners/partners';
 import Loading from '@/shared/ui/Loading';
 import LoadError from '@/shared/ui/LoadError';
 import { useToast } from '@/shared/ui/Toast';

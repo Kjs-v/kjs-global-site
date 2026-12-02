@@ -5,7 +5,7 @@ import Link from 'next/link';
 import { useRouter, useSearchParams } from 'next/navigation';
 import { Suspense, useEffect, useRef, useState, useTransition } from 'react';
 import Spinner from '@/shared/ui/Spinner';
-import { PhoneInput } from '@/features/enquiry';
+import { PhoneInput } from '@/shared/ui/CountryPicker';
 import { api, ApiFailure, SERVER_WAKING, type Me } from '@/shared/lib/api';
 import { serverAwake, waitForServer } from '@/shared/lib/server-wake';
 import { forgetAccount } from '@/shared/lib/portal-session';

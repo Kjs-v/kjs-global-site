@@ -11,7 +11,7 @@ import ExtraColumns, { extraColumns, pickExtra, type ExtraDecision } from '@/com
 import { useCallback, useEffect, useRef, useState } from 'react';
 import LeadSourceList, { useSourceLeads } from '@/components/portal/LeadSourceList';
 import { Msg, PageTitle } from '@/shared/ui/ui';
-import { PhoneInput } from '@/features/enquiry';
+import { PhoneInput } from '@/shared/ui/CountryPicker';
 import { api, ApiFailure, upload, type Lead } from '@/shared/lib/api';
 import { type Category } from '@/features/catalogue';
 import LoadError from '@/shared/ui/LoadError';
