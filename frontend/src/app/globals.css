@@ -2,9 +2,10 @@
 @tailwind components;
 @tailwind utilities;
 
-/* Public site headings: a display font with slightly tighter letters (font set in [locale]/layout.tsx) */
+/* Public site headings: a display font with slightly tighter letters (font set in [locale]/layout.tsx).
+   Today's look only: with the new look on (.site-new), shells/site/tokens.css sets the headings. */
 @layer base {
-  .site-public :is(h1, h2, h3) { font-family: var(--font-display), ui-sans-serif, system-ui, sans-serif; letter-spacing: -0.015em; }
+  .site-shell:not(.site-new) .site-public :is(h1, h2, h3) { font-family: var(--font-display), ui-sans-serif, system-ui, sans-serif; letter-spacing: -0.015em; }
 }
 
 @layer components {

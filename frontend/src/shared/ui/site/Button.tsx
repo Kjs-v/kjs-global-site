@@ -8,7 +8,7 @@ type AsLink = Common & { href: string; onClick?: never; type?: never; disabled?:
 type AsButton = Common & { href?: undefined; onClick?: () => void; type?: 'button' | 'submit'; disabled?: boolean };
 
 const TONE = {
-  accent: 'bg-site-accent text-site-on-accent hover:shadow-[0_0_26px_rgb(244_185_82_/_0.45)]',
+  accent: 'bg-site-accent text-site-on-accent hover:shadow-[0_0_26px_rgb(var(--site-accent)/0.45)]',
   navy: 'bg-site-navy text-site-bg hover:opacity-90',
   ghost: 'border border-site-line bg-site-card text-site-navy hover:border-site-gold',
 };

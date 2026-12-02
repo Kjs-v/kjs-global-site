@@ -1,7 +1,8 @@
 'use client';
 // The new website look: "Copy address" / "Copy phone" in the contact footer. Copies `text` (shared/lib/copy.ts),
-// then says "Copied" for as long as a short confirmation stays readable (briefMs). If the browser refuses, the text
-// shows next to the button, selectable, for as long as it takes to read it, so it can be copied by hand.
+// then says "Copied" for as long as a short confirmation stays readable (briefMs; the public site has no
+// confirm_seconds of its own, so briefMs's fallback applies). If the browser refuses, the text shows next to the
+// button, selectable, and stays until the next click, so it can be copied by hand.
 import { useEffect, useRef, useState } from 'react';
 import { briefMs } from '@/shared/lib/brief';
 import { copyText } from '@/shared/lib/copy';
@@ -25,7 +26,7 @@ export default function CopyButton({ text, label, copiedLabel = 'Copied', classN
     if (!mounted.current) return; // left the page while the browser was copying
     setDone(ok);
     if (timer.current) clearTimeout(timer.current);
-    timer.current = setTimeout(() => setDone(null), briefMs(ok ? copiedLabel : text));
+    if (ok) timer.current = setTimeout(() => setDone(null), briefMs(copiedLabel));
   };
 
   return (

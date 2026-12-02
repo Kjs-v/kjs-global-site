@@ -36,9 +36,15 @@ def test_defaults_when_the_lines_are_missing(config_dir):
     assert {k: getattr(ui(), k) for k in DEFAULTS} == DEFAULTS
 
 
-def test_the_repo_file_keeps_the_new_look_off():
-    # config/site_ui.ini as shipped: visitors see today's website until go-live
-    assert ini.reload_now().site_ui.new_look is False
+def test_the_repo_file_keeps_the_new_look_off(monkeypatch):
+    # config/site_ui.ini as shipped: visitors see today's website until go-live (a developer's own
+    # KJS__SITE_UI__NEW_LOOK, used to try the new look, must not decide this test)
+    monkeypatch.delenv("KJS__SITE_UI__NEW_LOOK", raising=False)
+    try:
+        assert ini.reload_now().site_ui.new_look is False
+    finally:
+        monkeypatch.undo()
+        ini.reload_now()
 
 
 @pytest.mark.parametrize("key, low, high", [

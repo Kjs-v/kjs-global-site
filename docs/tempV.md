@@ -603,3 +603,15 @@ Plan: `uiRestructUpdate.md` Part 2, D0 (split: D0a backend settings, D0b fronten
          for as long as it takes to read it. No timer runs after the button is gone. No fixed 2 s in code.
    Ran: tsc, 138 frontend tests, build, headless Chrome with the switch on (7 pages, no JS errors), backend batch 1
    of the full suite: 314 pass (batches 2-4 next, one at a time).
+
+8. Review pass 2 (2 important, 6 small; fixed, checked in the browser with the switch off and on):
+   i.    Headings in <main> kept the old -0.015em: globals.css's `.site-public h1` outweighed the new default. That old
+         rule now applies only when the new look is off (`.site-shell:not(.site-new) .site-public ...`). Browser: off,
+         h1 -0.45px at 30px (today's -0.015em, unchanged); on, -0.9px (-0.03em); a heading's own class still wins.
+   ii.   Popups placed on <body> (the enquiry form) got no tokens. The values now sit on `body:has(.site-new)`, like
+         globals.css's dark mode. Browser: a `bg-site-card` div on <body> is white with the switch on.
+   iii.  SITE_UI_FALLBACK (API down on a cold start) has the new keys with the ini defaults, so no sum with undefined.
+   iv.   A refused copy keeps the text until the next click (it is for copying by hand). The hover glow uses the token.
+         Dark mode's shadow is a transparent one, not `none` (which drops Tailwind's focus rings).
+   v.    `test_the_repo_file_keeps_the_new_look_off` ignores a developer's own KJS__SITE_UI__NEW_LOOK.
+   Ran: tsc, 138 frontend tests, build; backend batches 2 and 3: 329 and 430 pass.

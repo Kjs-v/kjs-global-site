@@ -4,8 +4,10 @@
    A restyle later = change the values here; the parts in shared/ui/site use them through Tailwind's site-* names.
    Colours are RGB channels ("248 250 252"), so Tailwind's opacity forms work (bg-site-card/90).
    Fonts: the body keeps Inter from [locale]/layout.tsx (next/font, a hashed name: never write "Inter" here);
-   headings use Plus Jakarta Sans (--font-display). */
-.site-new {
+   headings use Plus Jakarta Sans (--font-display).
+   The values sit on body:has(.site-new) (not only .site-new), so popups placed straight on <body> (the enquiry
+   form) get them too, the same way globals.css scopes dark mode. */
+body:has(.site-new) {
   --site-bg: 248 250 252;
   --site-card: 255 255 255;
   --site-cream: 255 253 248;
@@ -21,12 +23,14 @@
   --site-radius: 1.25rem;        /* cards */
   --site-shadow: 0 8px 22px rgb(15 23 42 / 0.07);
   --site-max: 1440px;            /* widest content */
+}
 
+.site-new {
   background: rgb(var(--site-bg));
   color: rgb(var(--site-ink));
 }
 
-.dark .site-new {
+html.dark body:has(.site-new) {
   --site-bg: 10 16 28;
   --site-card: 19 28 46;
   --site-cream: 19 28 46;
@@ -39,25 +43,25 @@
   --site-gold: 217 169 48;
   --site-rust: 242 193 78;
   --site-focus: 217 169 48;
-  --site-shadow: none;
+  --site-shadow: 0 0 #0000;      /* no shadow; "none" would break Tailwind's ring + shadow list (focus rings) */
 }
 
 /* Defaults only: :where() has no weight, so a class on a heading (text-white, tracking-wide) always wins */
-:where(.site-new) :where(h1, h2, h3, h4) {
+:where(body:has(.site-new)) :where(h1, h2, h3, h4) {
   font-family: var(--font-display), ui-sans-serif, system-ui, sans-serif;
   letter-spacing: -0.03em;
   color: rgb(var(--site-navy));
 }
 
-:where(.site-new) :focus-visible {
+:where(body:has(.site-new)) :focus-visible {
   outline: 3px solid rgb(var(--site-focus));
   outline-offset: 3px;
 }
 
 @media (prefers-reduced-motion: reduce) {
-  :where(.site-new) *,
-  :where(.site-new) *::before,
-  :where(.site-new) *::after {
+  :where(body:has(.site-new)) *,
+  :where(body:has(.site-new)) *::before,
+  :where(body:has(.site-new)) *::after {
     animation-duration: 0.01ms !important;
     animation-iteration-count: 1 !important;
     transition-duration: 0.01ms !important;

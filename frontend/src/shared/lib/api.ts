@@ -209,6 +209,8 @@ export const SITE_UI_FALLBACK: SiteUi = {
   enabled: false, slide_seconds: 6, glow: false, glow_seconds: 3,
   reveal_left_to_right: false, steps_light_up: false, partner_strip: false, partner_strip_px_per_second: 45,
   top_strip: false, theme_toggle: false, dark_follows_system: false, steps_gap_ms: 450,
+  // The new look: off, with config/site_ui.ini's defaults, so no code ever does sums with a missing value
+  new_look: false, products_page_size: 8, pack_carousel_seconds: 30, featured_ring_seconds: 40, whatsapp_after_px: 300,
 };
 export type Texts = Record<string, string>;
 
