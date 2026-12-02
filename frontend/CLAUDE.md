@@ -6,7 +6,8 @@ Project rules: `docs/prompt.md` section 3. This file: how to run and check.
 
 1. Typecheck: `npx next typegen` once (route types are generated, not in git), then `npx tsc --noEmit`.
 
-2. Tests: `npm test` (Node's built-in runner, `tests/lib.test.mjs`, covers the helpers under `src/`).
+2. Tests: `npm test` (Node's built-in runner): `tests/lib.test.mjs` covers the helpers under `src/`;
+   `tests/boundaries.test.mjs` checks the folder rules of item 6 on every import.
 
 3. Build: `npm run build`. Dev server: `npm run dev`.
 

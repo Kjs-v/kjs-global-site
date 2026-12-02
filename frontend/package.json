@@ -9,7 +9,7 @@
     "dev": "next dev",
     "build": "next build",
     "start": "next start",
-    "test": "node --test tests/lib.test.mjs"
+    "test": "node --test tests/lib.test.mjs tests/boundaries.test.mjs"
   },
   "dependencies": {
     "firebase": "^13.3.0",

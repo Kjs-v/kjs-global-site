@@ -433,3 +433,21 @@ Plan: `uiRestructUpdate.md` (Part 1, R2). Move-only, one commit per feature grou
    Pass 2 (no bugs; 2 points, both done in R3): front doors list plain helpers of browser files (`minutes`,
    `chatUnreadChanged`...) that browser code elsewhere uses: R3's boundaries test refuses a server file taking one
    (rule 4); the dead `./src/components/**` line in `tailwind.config.ts` goes in R3.
+
+
+## Frontend restructure R3: the folder rules as a test (3 Dec, branch `chore/fe-boundaries`, stacked on R2d)
+
+1. `frontend/tests/boundaries.test.mjs` (Node's runner, no package; `npm test` and CI run it). It reads every import
+   under `src/` and checks: every feature has an `index.ts`; layers one way (app → shells → features → shared);
+   outside a feature only its front door or public files and names; no loop between features (value imports);
+   a server file can't take a browser file's plain value through a front door; browser files import exact files of
+   other features (types excepted); a feature's own files by relative path; `src/lib` and `src/components` stay empty.
+
+2. Proved it fails: on a copy of `src/` (SRC_DIR), one planted violation per rule. Each one made exactly its rule
+   fail (the first try missed two: the parser ran on from code after an `export default function`; now an import
+   clause may not contain `;` or quotes, and all 8 catch their violation).
+
+3. `tailwind.config.ts`: the dead `./src/components/**` line removed (same 1140 CSS rules as main).
+   `frontend/CLAUDE.md` item 2 names the new test.
+
+4. Ran: `npm test` 134 pass (126 + 8), `tsc` 0 errors, build, Tailwind same as main.
