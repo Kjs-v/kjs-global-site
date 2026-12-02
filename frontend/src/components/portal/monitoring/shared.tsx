@@ -1,7 +1,7 @@
 'use client';
 // What the screens of Employee Monitoring share: loading that follows live changes, labels and small pieces.
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { api } from '@/lib/api';
+import { api } from '@/shared/lib/api';
 import { useMonitorChanges, type Change } from '@/lib/monitoring';
 import type { NowState } from '@/lib/team';
 

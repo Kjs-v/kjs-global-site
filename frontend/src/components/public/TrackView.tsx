@@ -1,8 +1,8 @@
 'use client';
-// Put on a product page: remembers in this browser that the visitor opened it (lib/history.ts),
+// Put on a product page: remembers in this browser that the visitor opened it (shared/lib/history.ts),
 // so the home page can recommend similar products. Renders nothing.
 import { useEffect } from 'react';
-import { rememberViewed } from '@/lib/history';
+import { rememberViewed } from '@/shared/lib/history';
 
 export default function TrackView({ slug }: { slug: string }) {
   useEffect(() => rememberViewed(slug), [slug]);

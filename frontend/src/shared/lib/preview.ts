@@ -1,4 +1,4 @@
-// Small helpers for the in-page file preview (components/portal/FilePreview.tsx), kept here so the
+// Small helpers for the in-page file preview (shared/ui/FilePreview.tsx), kept here so the
 // unit tests (tests/lib.test.mjs) can check them.
 
 export type PreviewKind = 'pdf' | 'image' | 'text' | 'sheet' | 'word' | 'none';

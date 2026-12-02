@@ -6,6 +6,10 @@ const config: Config = {
   content: [
     "./src/components/**/*.{js,ts,jsx,tsx,mdx}",
     "./src/app/**/*.{js,ts,jsx,tsx,mdx}",
+    // Feature folders (uiRestructUpdate.md): a file outside these globs would lose its Tailwind classes, silently
+    "./src/features/**/*.{js,ts,jsx,tsx,mdx}",
+    "./src/shells/**/*.{js,ts,jsx,tsx,mdx}",
+    "./src/shared/**/*.{js,ts,jsx,tsx,mdx}",
   ],
   theme: {
     extend: {

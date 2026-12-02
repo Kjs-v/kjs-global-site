@@ -6,7 +6,7 @@
 // notFound() runs). Those pages get the progress bar in NavigationProgress instead.
 // All motion stops for visitors who ask their system for reduced motion.
 import Image from 'next/image';
-import { asset } from '@/lib/assets';
+import { asset } from '@/shared/lib/assets';
 
 // Shown before any data arrives, so it can't know which categories are switched on (Admin > Products):
 // coffee packs, which the site shows in every setup

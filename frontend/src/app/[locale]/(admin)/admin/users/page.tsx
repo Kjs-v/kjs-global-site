@@ -6,12 +6,12 @@
 // staff may disable, only an admin turns an account back on. Nobody acts on their own account here.
 import Link from 'next/link';
 import { useCallback, useEffect, useState } from 'react';
-import DataTable, { type RowAction } from '@/components/portal/DataTable';
-import { useMe } from '@/components/portal/PortalShell';
-import { useToast } from '@/components/portal/Toast';
-import { PageTitle, Pill } from '@/components/portal/ui';
-import { api, ApiFailure, type StaffUser } from '@/lib/api';
-import LoadError from '@/components/ui/LoadError';
+import DataTable, { type RowAction } from '@/shared/ui/DataTable';
+import { useMe } from '@/shells/portal/PortalShell';
+import { useToast } from '@/shared/ui/Toast';
+import { PageTitle, Pill } from '@/shared/ui/ui';
+import { api, ApiFailure, type StaffUser } from '@/shared/lib/api';
+import LoadError from '@/shared/ui/LoadError';
 
 type Tab = 'active' | 'rejected' | 'pending' | 'disabled' | 'all';
 const TABS: [Tab, string][] = [['active', 'Accepted'], ['rejected', 'Rejected'], ['pending', 'Pending'], ['disabled', 'Disabled'], ['all', 'All']];

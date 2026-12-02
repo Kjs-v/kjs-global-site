@@ -3,11 +3,11 @@
 // The CRM part shows even when the monitoring server is down (Excel then waits: a file must not miss its laptop half).
 import Link from 'next/link';
 import { useState } from 'react';
-import { useToast } from '@/components/portal/Toast';
-import { addDays, fmtDay, todayIST } from '@/components/portal/ui';
-import Loading from '@/components/ui/Loading';
-import LoadError from '@/components/ui/LoadError';
-import { ApiFailure, SAVE_TIMEOUT_MS } from '@/lib/api';
+import { useToast } from '@/shared/ui/Toast';
+import { addDays, fmtDay, todayIST } from '@/shared/ui/ui';
+import Loading from '@/shared/ui/Loading';
+import LoadError from '@/shared/ui/LoadError';
+import { ApiFailure, SAVE_TIMEOUT_MS } from '@/shared/lib/api';
 import { minutes } from '@/lib/monitoring';
 import { dayBars, departments, inDepartment, perDay, type ReportPerson, type TeamReport } from '@/lib/monitoring-report';
 import { NUM, PRINT, Productive, TH, useLive } from './shared';

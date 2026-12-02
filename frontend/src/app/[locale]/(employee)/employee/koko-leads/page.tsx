@@ -1,7 +1,7 @@
 'use client';
 // Lead Management > Koko Lead: leads that came from a chat with Koko, our website assistant.
 import LeadSourceList, { useSourceLeads } from '@/components/portal/LeadSourceList';
-import { PageTitle } from '@/components/portal/ui';
+import { PageTitle } from '@/shared/ui/ui';
 
 export default function KokoLeadsPage() {
   const { rows, reload, error, more, loadMore } = useSourceLeads('koko');

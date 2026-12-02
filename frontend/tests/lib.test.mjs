@@ -1,25 +1,35 @@
-// Unit tests for small helpers in src/lib, with Node's built-in test runner (no extra package):
+// Unit tests for small helpers (the .ts files under src/shared, src/shells and src/features), with Node's
+// built-in test runner (no extra package):
 //   npm test        (from frontend/)
 // Each TypeScript file is compiled on the fly with the project's own TypeScript, then imported.
-// SRC_DIR=<folder> runs the same tests on another copy of src/lib (e.g. old code, to see them fail).
+// A helper is found by its file name wherever it lives under src/, so moving it to another folder needs no change here.
+// SRC_DIR=<folder> runs the same tests on another copy of src/ (e.g. old code, to see them fail).
 import assert from 'node:assert/strict';
-import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { after, test } from 'node:test';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import ts from 'typescript';
 
-const SRC = process.env.SRC_DIR || fileURLToPath(new URL('../src/lib/', import.meta.url));
+const SRC = process.env.SRC_DIR || fileURLToPath(new URL('../src/', import.meta.url));
+
+// The path of the file with this name anywhere under src/ (for example 'api.ts'). Exactly one file may have that name: two would make the test ambiguous.
+const FOUND = readdirSync(SRC, { recursive: true }).map(String).filter((p) => !p.includes('node_modules'));
+function srcFile(file) {
+  const hits = FOUND.filter((p) => p.split(/[\\/]/).pop() === file);
+  if (hits.length !== 1) throw new Error(`${file}: expected one file under src/, found ${hits.length}`);
+  return join(SRC, hits[0]);
+}
 const OUT = mkdtempSync(join(tmpdir(), 'kjs-lib-test-'));
 process.on('exit', () => rmSync(OUT, { recursive: true, force: true }));
 const ORIGIN = 'http://localhost:3002';
 
-/** Compiles src/lib/<name>.ts (with its imports replaced by `stubs`) and imports it. */
+/** Compiles src/.../<name>.ts (with its imports replaced by `stubs`) and imports it. */
 async function load(name, stubs = '', before = '') {
   // Every import (one line or several) is removed; `stubs` (added after) and `before` (added first, for what
   // the file uses as soon as it loads) define what the file needs instead
-  const source = before + '\n' + readFileSync(join(SRC, `${name}.ts`), 'utf8').replace(/^import\b[\s\S]*?from\s*['"][^'"]+['"];?/gm, '') + '\n' + stubs;
+  const source = before + '\n' + readFileSync(srcFile(`${name}.ts`), 'utf8').replace(/^import\b[\s\S]*?from\s*['"][^'"]+['"];?/gm, '') + '\n' + stubs;
   const js = ts.transpileModule(source, { compilerOptions: { module: ts.ModuleKind.ESNext, target: ts.ScriptTarget.ES2022 } }).outputText;
   const file = join(OUT, `${name}.mjs`);
   writeFileSync(file, js);
@@ -222,7 +232,7 @@ test('recommend: excluded products are never shown, even to fill up the row', ()
   assert.equal(picks.products.length, CATALOGUE.length - 1);
 });
 
-// ---------- site pictures on Cloudflare R2 (lib/assets.ts) ----------
+// ---------- site pictures on Cloudflare R2 (shared/lib/assets.ts) ----------
 const { asset } = await load('assets');
 const R2 = 'https://pub-test.r2.dev';
 
@@ -238,7 +248,7 @@ test('asset: unchanged without an address, and for anything that is not a site p
 });
 
 // ---------- offer badge (UI step 6): "Up to X% OFF", only when staff set an offer ----------
-const assetsSource = readFileSync(join(SRC, 'assets.ts'), 'utf8').replace(/export /g, '');
+const assetsSource = readFileSync(srcFile('assets.ts'), 'utf8').replace(/export /g, '');
 const catalogueLib = await load('catalogue', '', assetsSource);
 const { offerLabel, toHomeProduct, imageOf, isUploaded, coffeeOnly, focusText, rangeText } = catalogueLib;
 
@@ -293,7 +303,7 @@ test('toHomeProduct keeps the offer for the home cards', () => {
 });
 
 // ---------- phone code and country pickers (UI step 7) ----------
-const countriesData = readFileSync(join(SRC, 'countries-data.ts'), 'utf8').replace('export const', 'const');
+const countriesData = readFileSync(srcFile('countries-data.ts'), 'utf8').replace('export const', 'const');
 const countriesLib = await load('countries', '', countriesData);
 const { filterCountries, composePhone, splitPhone, phoneLooksValid, countryByName, COUNTRIES } = countriesLib;
 const names = (list) => list.map((c) => c.name);
@@ -406,7 +416,7 @@ test('approvalsChanged() asks for updates at once (the sidebar badge drops now, 
   assert.equal(globalThis.__pokes, 1);
 });
 
-// ---------- in-page file preview (lib/preview.ts, order boards PR 2) ----------
+// ---------- in-page file preview (shared/lib/preview.ts, order boards PR 2) ----------
 const previewLib = await load('preview');
 const { previewKind, colName } = previewLib;
 
@@ -454,7 +464,7 @@ test('CSV preview: UTF-8 text (₹, Hindi) and a row limit that stops reading ea
   assert.equal(XLSX.utils.sheet_to_json(wb2.Sheets[wb2.SheetNames[0]], { header: 1 }).length, 1001);
 });
 
-// ---------- Portal areas switched on / off (lib/modules.ts, config/modules.ini) ----------
+// ---------- Portal areas switched on / off (shared/lib/modules.ts, config/modules.ini) ----------
 test('api: a 404 "module_off" tells the portal frame; other errors do not', async () => {
   const before = moduleOffCalls();
   globalThis.fetch = answer('{"code":"not_found","message":"Not found"}', 404);
@@ -598,7 +608,7 @@ test('updates: the timer stops when nothing listens; reset forgets the numbers',
   assert.equal(s.get(), null);
 });
 
-// ---------- Reporting To search (lib/people.ts) ----------
+// ---------- Reporting To search (shared/lib/people.ts) ----------
 const { matchPeople, enterPick } = await load('people');
 
 test('matchPeople: finds by name or employee code, any case; starts-with first; at most 8', () => {

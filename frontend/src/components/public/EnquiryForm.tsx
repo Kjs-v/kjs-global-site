@@ -6,9 +6,9 @@
 import { useEffect, useState } from 'react';
 import { CountrySelect, PhoneInput } from '@/components/public/CountryPicker';
 import { savedPhoneOk } from '@/lib/countries';
-import { api, ApiFailure } from '@/lib/api';
+import { api, ApiFailure } from '@/shared/lib/api';
 import { track } from '@/lib/insights';
-import Spinner from '@/components/ui/Spinner';
+import Spinner from '@/shared/ui/Spinner';
 
 export type LeadSource = 'enquiry_form' | 'price_sheet' | 'spec_pdf' | 'sample' | 'quote' | 'configurator';
 type Visitor = { name: string; company: string; email: string; phone: string; country: string; buyer_type: string };

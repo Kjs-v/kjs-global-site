@@ -1,6 +1,6 @@
 import Image from 'next/image';
-import { SITE } from '@/lib/site';
-import { asset } from '@/lib/assets';
+import { SITE } from '@/shared/lib/site';
+import { asset } from '@/shared/lib/assets';
 
 /** range: the categories shown, in words (lib/catalogue.ts rangeText; Admin > Products switches them). */
 export default function SiteFooter({ range }: { range: string }) {

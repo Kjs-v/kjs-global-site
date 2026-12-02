@@ -1,9 +1,9 @@
 'use client';
 import { useState } from 'react';
 import { CountrySelect, PhoneInput } from '@/components/public/CountryPicker';
-import { api, ApiFailure } from '@/lib/api';
+import { api, ApiFailure } from '@/shared/lib/api';
 import { PARTNER_TYPES } from '@/lib/partners';
-import Spinner from '@/components/ui/Spinner';
+import Spinner from '@/shared/ui/Spinner';
 
 export default function PartnerForm() {
   const [state, setState] = useState<'idle' | 'sending' | 'done'>('idle');

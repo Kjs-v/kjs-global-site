@@ -1,5 +1,5 @@
 // Structured data (JSON-LD) helps Google show the company name, address and products correctly.
-import { SITE } from '@/lib/site';
+import { SITE } from '@/shared/lib/site';
 
 export function JsonLd({ data }: { data: Record<string, unknown> }) {
   // JSON.stringify output is safe here; we escape "<" so no one can close the script tag.

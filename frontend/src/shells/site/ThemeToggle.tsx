@@ -5,7 +5,7 @@
 // The first paint is set by themeScript (in the public layout, before anything shows), so a dark-mode
 // visitor never sees a white flash. This button only keeps that in step after it loads.
 import { useEffect, useState } from 'react';
-import { THEME_KEY as KEY } from '@/lib/theme';
+import { THEME_KEY as KEY } from '@/shells/site/theme';
 
 function saved(): string | null {
   try { return localStorage.getItem(KEY); } catch { return null; }

@@ -2,8 +2,8 @@
 // The message next to a form. A confirmation goes away by itself; an error stays until the next try, so it can be
 // read and acted on. `keep`: a result worth studying (an import's skipped rows) stays too.
 import { useEffect, useState } from 'react';
-import { briefMs } from '@/lib/brief';
-import { useMe } from './PortalShell';
+import { briefMs } from '@/shared/lib/brief';
+import { useMe } from '@/shells/portal/PortalShell';
 
 type Message = { ok: boolean; text: string };
 

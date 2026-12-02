@@ -3,9 +3,9 @@
 // job title / reporting to. The admin's form shows it live while typing; the Profile page shows the saved one.
 // Photos are files owned by ("user", id); the newest one is the photo.
 import { useEffect, useState } from 'react';
-import { api, type StoredFile } from '@/lib/api';
-import { uploadOne } from './FileList';
-import { Icon } from './icons';
+import { api, type StoredFile } from '@/shared/lib/api';
+import { uploadOne } from '@/shared/ui/FileList';
+import { Icon } from '@/shared/ui/icons';
 
 export type CardValues = {
   name: string; email: string; phone: string; employee_code: string; branch: string; job_title: string; role: string; reporting_to: string;

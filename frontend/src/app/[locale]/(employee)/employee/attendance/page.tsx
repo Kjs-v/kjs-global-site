@@ -2,12 +2,12 @@
 // Complete Zoho People Attendance Screen:
 // List View (Timeline Graphic Bar), Tabular View, Calendar View, Overtime View, Regularization, Reports, Shifts.
 import { useCallback, useEffect, useMemo, useState } from 'react';
-import { addDays, fmtDay, Msg, Pill, todayIST } from '@/components/portal/ui';
-import { api, ApiFailure, type Holiday, type LeaveRequest, type MonthView, type Regularization, type Shift, type Today, type Week } from '@/lib/api';
+import { addDays, fmtDay, Msg, Pill, todayIST } from '@/shared/ui/ui';
+import { api, ApiFailure, type Holiday, type LeaveRequest, type MonthView, type Regularization, type Shift, type Today, type Week } from '@/shared/lib/api';
 import { breakClock, canStartBreak } from '@/lib/breaks';
-import { useMe } from '@/components/portal/PortalShell';
-import Loading from '@/components/ui/Loading';
-import LoadError from '@/components/ui/LoadError';
+import { useMe } from '@/shells/portal/PortalShell';
+import Loading from '@/shared/ui/Loading';
+import LoadError from '@/shared/ui/LoadError';
 
 type ActiveNav = 'list' | 'tabular' | 'calendar' | 'overtime' | 'leaves' | 'regularization' | 'reports' | 'shifts';
 // The four views: picked from the ••• menu at the top right

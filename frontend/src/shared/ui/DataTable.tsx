@@ -4,7 +4,7 @@
 // lists are small (a few thousand rows at most), so there is nothing to ask the server again.
 import Link from 'next/link';
 import { useEffect, useMemo, useRef, useState } from 'react';
-import Loading from '@/components/ui/Loading';
+import Loading from '@/shared/ui/Loading';
 import { EmptyState } from './ui';
 import { Icon } from './icons';
 

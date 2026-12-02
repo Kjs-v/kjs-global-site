@@ -8,13 +8,13 @@
 import Link from 'next/link';
 import { useCallback, useEffect, useState } from 'react';
 import { PhoneInput } from '@/components/public/CountryPicker';
-import { api, ApiFailure, type StaffUser } from '@/lib/api';
+import { api, ApiFailure, type StaffUser } from '@/shared/lib/api';
 import PersonPicker from './PersonPicker';
-import { useMe } from './PortalShell';
+import { useMe } from '@/shells/portal/PortalShell';
 import UserCard, { uploadPhoto, usePhoto } from './UserCard';
-import { Msg } from './ui';
-import LoadError from '@/components/ui/LoadError';
-import Spinner from '@/components/ui/Spinner';
+import { Msg } from '@/shared/ui/ui';
+import LoadError from '@/shared/ui/LoadError';
+import Spinner from '@/shared/ui/Spinner';
 
 const DEPARTMENTS = ['Main Branch']; // suggestions only: any department can be typed (KJS to send the real list)
 const ADD_TITLE = '__add__';

@@ -1,5 +1,5 @@
 // Floating click-to-chat button (bottom left, so it doesn't cover Koko on the right).
-import { SITE } from '@/lib/site';
+import { SITE } from '@/shared/lib/site';
 
 /** The WhatsApp logo (also used in the "let's connect" popup) */
 export function WhatsAppIcon({ size = 26 }: { size?: number }) {

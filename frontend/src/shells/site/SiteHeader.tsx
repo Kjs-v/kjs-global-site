@@ -5,8 +5,8 @@ import MobileNav from './MobileNav';
 import NavigationProgress from './NavigationProgress';
 import ProgressBar from './ProgressBar';
 import ThemeToggle from './ThemeToggle';
-import { SITE } from '@/lib/site';
-import { asset } from '@/lib/assets';
+import { SITE } from '@/shared/lib/site';
+import { asset } from '@/shared/lib/assets';
 
 const NAV = [
   { href: '/', label: 'Home' },

@@ -3,10 +3,10 @@
 // with a reason (required: the person may ask why). A rejected sign-up shows here again for an admin, who
 // can still approve it later.
 import { useState } from 'react';
-import { api, ApiFailure } from '@/lib/api';
-import { approvalsChanged } from '@/lib/portal-session';
-import { useToast } from './Toast';
-import { fmtIST } from './ui';
+import { api, ApiFailure } from '@/shared/lib/api';
+import { approvalsChanged } from '@/shared/lib/portal-session';
+import { useToast } from '@/shared/ui/Toast';
+import { fmtIST } from '@/shared/ui/ui';
 
 export type StaffUser = {
   id: number; name: string; email: string; phone: string | null; role: string; status: string; permissions: string[];

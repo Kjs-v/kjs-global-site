@@ -2,10 +2,10 @@
 // "+" on the chat page: start a direct message, a group chat (2 or more other people) or a channel.
 // The people picker uses GET /employee/colleagues (active staff).
 import { useEffect, useRef, useState } from 'react';
-import { api, type Colleague } from '@/lib/api';
+import { api, type Colleague } from '@/shared/lib/api';
 import type { ChatChannel } from '@/lib/chat';
-import { errorText } from '@/components/ui/LoadError';
-import Spinner from '@/components/ui/Spinner';
+import { errorText } from '@/shared/ui/LoadError';
+import Spinner from '@/shared/ui/Spinner';
 
 type Mode = 'dm' | 'group' | 'channel';
 const TABS: { mode: Mode; label: string }[] = [

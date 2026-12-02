@@ -235,3 +235,35 @@ R132. Employee Monitoring screens 2 to 4, left for later (1 Dec)  🟢
    permission of their own), because titles can be private.
 
 4. New terms for `kb.md`: open item (something open on a laptop, used or not), per-monitor screenshot.
+
+
+## Frontend restructure R1: shared and shells (2 Dec, branch `refactor/fe-shared-shells`)
+
+Plan: `uiRestructUpdate.md` (Part 1, step R1). Move-only: no logic or look changes.
+
+1. What moved (40 files, `git mv`, every import rewritten by a script):
+   i.    `frontend/src/shared/ui/`: LoadError, Loading, Spinner, DataTable, Toast, StatTile, charts, icons, ui, Msg,
+         FileList, FilePreview, Reveal, ErrorPanel.
+   ii.   `frontend/src/shared/lib/`: api, logger, safe-url, history, server-wake, preview, firebase, modules,
+         portal-session, assets, people, brief, site (company facts, used by many website parts).
+   iii.  `frontend/src/shells/site/`: SiteHeader, SiteFooter, MobileNav, ThemeToggle, NavigationProgress, ProgressBar,
+         JsonLd, theme.
+   iv.   `frontend/src/shells/portal/`: PortalShell, SidebarNav, AccountMenu, Bell, nav-order.
+
+2. Two things that would have broken silently, both fixed:
+   i.    Tailwind only makes the classes it finds in its `content` folders. `tailwind.config.ts` now also scans
+         `src/features`, `src/shells` and `src/shared`. Checked: main and this branch give the same 1140 CSS rules.
+   ii.   `tests/lib.test.mjs` read `src/lib/<name>.ts`. It now finds a helper by file name anywhere under `src/`
+         (exactly one file per name), so later moves need no test change.
+
+3. `api.ts` moves whole. It is split into the features one by one in R2 (each feature takes its own types and calls).
+
+4. Known backwards imports, fixed when those features move in R2 (rule: shared never imports a feature):
+   `shared/lib/api.ts` → `lib/insights`, `shared/lib/history.ts` → `lib/catalogue`, `shared/lib/portal-session.ts` → `lib/updates`.
+
+5. Ran: `npx next typegen` + `npx tsc --noEmit` (0 errors), `npm test` (126 pass), `npm run build` (passes),
+   Tailwind output compared with main (same). Not run: clicking through in a browser (a move can't change a page;
+   the build compiles every page).
+
+6. For the docs fold after merge: old paths in `kb.md`, `memory.md`, `backlog.md`, `codeReview.md` and
+   `docs/prompt.md` (section 3, item iii) point to `frontend/src/lib/...` and `components/...`. Update them then.

@@ -3,11 +3,11 @@
 // No slide switched on: the home page shows its built-in slides. No number on: the live catalogue counts.
 // Pictures go up through the normal files route (owner website/hero) and are shrunk by the server.
 import { useCallback, useEffect, useState } from 'react';
-import { Msg, Pill } from '@/components/portal/ui';
-import { useToast } from '@/components/portal/Toast';
-import Loading from '@/components/ui/Loading';
-import LoadError from '@/components/ui/LoadError';
-import { api, ApiFailure, upload, type AdminHero, type AdminHeroSlide, type AdminHeroStat, type HeroTone, type StoredFile } from '@/lib/api';
+import { Msg, Pill } from '@/shared/ui/ui';
+import { useToast } from '@/shared/ui/Toast';
+import Loading from '@/shared/ui/Loading';
+import LoadError from '@/shared/ui/LoadError';
+import { api, ApiFailure, upload, type AdminHero, type AdminHeroSlide, type AdminHeroStat, type HeroTone, type StoredFile } from '@/shared/lib/api';
 
 const TONE_LABEL: Record<HeroTone, string> = { gold: 'Gold', rose: 'Rose', cream: 'Light yellow' };
 const TONE_SWATCH: Record<HeroTone, string> = { gold: 'bg-[#F8DDAE]', rose: 'bg-[#F4D3CD]', cream: 'bg-[#FBE7A8]' };

@@ -9,8 +9,8 @@
 //   anything else  "Download to open" (old .doc, zip)
 // SheetJS and mammoth are big, so they load only when someone opens such a file.
 import { useEffect, useState } from 'react';
-import type { StoredFile } from '@/lib/api';
-import { colName, previewKind, safeLinks, viewUrl } from '@/lib/preview';
+import type { StoredFile } from '@/shared/lib/api';
+import { colName, previewKind, safeLinks, viewUrl } from '@/shared/lib/preview';
 
 const MAX_READ = 10 * 1024 * 1024; // bigger files: Download (reading them could freeze the tab)
 const MAX_ROWS = 1000;

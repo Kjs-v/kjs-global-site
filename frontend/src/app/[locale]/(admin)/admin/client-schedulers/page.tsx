@@ -3,11 +3,11 @@
 // from APIs, Open Data files, RSS feeds, and Scraping into Record Lists for Auto-Assign.
 // Compliant with India's DPDP Act: provenance tracking and terms confirmation.
 import { useCallback, useEffect, useState } from 'react';
-import { fmtIST, PageTitle, Pill } from '@/components/portal/ui';
-import { useMe } from '@/components/portal/PortalShell';
-import { briefMs } from '@/lib/brief';
-import { api, ApiFailure } from '@/lib/api';
-import Loading from '@/components/ui/Loading';
+import { fmtIST, PageTitle, Pill } from '@/shared/ui/ui';
+import { useMe } from '@/shells/portal/PortalShell';
+import { briefMs } from '@/shared/lib/brief';
+import { api, ApiFailure } from '@/shared/lib/api';
+import Loading from '@/shared/ui/Loading';
 
 type SourceType = 'api' | 'open_data' | 'rss' | 'scrape';
 

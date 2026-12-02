@@ -1,11 +1,11 @@
 'use client';
 // Reports > Business: native charts from real database numbers only (D6). Empty data shows zeros.
 import { useCallback, useEffect, useState } from 'react';
-import { Bars, C1, C2, Columns, Legend, Panel, StackedColumns } from '@/components/portal/charts';
-import { fmtDay } from '@/components/portal/ui';
-import { api } from '@/lib/api';
-import Loading from '@/components/ui/Loading';
-import LoadError from '@/components/ui/LoadError';
+import { Bars, C1, C2, Columns, Legend, Panel, StackedColumns } from '@/shared/ui/charts';
+import { fmtDay } from '@/shared/ui/ui';
+import { api } from '@/shared/lib/api';
+import Loading from '@/shared/ui/Loading';
+import LoadError from '@/shared/ui/LoadError';
 
 type Data = {
   leads_per_week: { week: string; count: number }[];

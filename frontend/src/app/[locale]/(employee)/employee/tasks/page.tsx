@@ -2,11 +2,11 @@
 // My tasks: everything I need to do, from every source. Managers (tasks.assign) can give tasks
 // and look at anyone's list.
 import { useCallback, useEffect, useState } from 'react';
-import { useMe } from '@/components/portal/PortalShell';
-import { fmtIST, Msg, PageTitle, Pill } from '@/components/portal/ui';
-import { api, ApiFailure, type Colleague, type Task } from '@/lib/api';
-import Loading from '@/components/ui/Loading';
-import LoadError, { errorText } from '@/components/ui/LoadError';
+import { useMe } from '@/shells/portal/PortalShell';
+import { fmtIST, Msg, PageTitle, Pill } from '@/shared/ui/ui';
+import { api, ApiFailure, type Colleague, type Task } from '@/shared/lib/api';
+import Loading from '@/shared/ui/Loading';
+import LoadError, { errorText } from '@/shared/ui/LoadError';
 
 const SOURCES = ['own', 'manager', 'lead', 'board', 'batch'];
 

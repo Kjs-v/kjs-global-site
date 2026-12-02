@@ -6,9 +6,9 @@
 //   moves for visitors who turned on "reduce motion".
 import Image from 'next/image';
 import Link from 'next/link';
-import Reveal from '@/components/public/Reveal';
-import type { Category } from '@/lib/api';
-import { asset } from '@/lib/assets';
+import Reveal from '@/shared/ui/Reveal';
+import type { Category } from '@/shared/lib/api';
+import { asset } from '@/shared/lib/assets';
 import { isUploaded } from '@/lib/catalogue';
 
 const TONES = [

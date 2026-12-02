@@ -2,11 +2,11 @@
 // Reports > Website insights: what website visitors view, search and click (backend site_insights_service).
 // Real numbers only (D6): an empty table shows zeros. Ranges and list sizes come from config/site_insights.ini.
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { Bars, Columns, Panel } from '@/components/portal/charts';
-import { fmtDay } from '@/components/portal/ui';
-import { api, ApiFailure } from '@/lib/api';
-import Loading from '@/components/ui/Loading';
-import LoadError from '@/components/ui/LoadError';
+import { Bars, Columns, Panel } from '@/shared/ui/charts';
+import { fmtDay } from '@/shared/ui/ui';
+import { api, ApiFailure } from '@/shared/lib/api';
+import Loading from '@/shared/ui/Loading';
+import LoadError from '@/shared/ui/LoadError';
 
 type Data = {
   days: number; default_days: number; day_choices: number[]; keep_days: number;

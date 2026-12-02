@@ -6,9 +6,9 @@
 // number, so it never hides what waits for them (the red number is theirs only), and no pop-ups.
 import Link from 'next/link';
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { api, type Notice } from '@/lib/api';
+import { api, type Notice } from '@/shared/lib/api';
 import { pokeUpdates, useOnUpdate, useUpdates, type Updates } from '@/lib/updates';
-import { fmtIST } from './ui';
+import { fmtIST } from '@/shared/ui/ui';
 
 const without = (set: Set<number>, ids: number[]) => { const x = new Set(set); ids.forEach((i) => x.delete(i)); return x; };
 const mineOf = (u: Updates) => u.notifications;

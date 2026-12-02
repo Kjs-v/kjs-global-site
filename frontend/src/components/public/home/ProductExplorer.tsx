@@ -1,7 +1,7 @@
 'use client';
 // The product range on the home page: category tabs, product cards, a quick-view window and an
 // "enquiry list". Buyers collect several products and send one enquiry for all of them.
-// The list is kept in this browser only (lib/history.ts); nothing is sent until they submit the form.
+// The list is kept in this browser only (shared/lib/history.ts); nothing is sent until they submit the form.
 // It is read through useHistory, so a change made in another tab shows here at once and is never
 // overwritten by this tab's older copy.
 import Image from 'next/image';
@@ -9,10 +9,10 @@ import Link from 'next/link';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import EnquiryButton from '@/components/public/EnquiryButton';
 import OfferBadge from '@/components/public/OfferBadge';
-import Reveal from '@/components/public/Reveal';
-import type { Category } from '@/lib/api';
+import Reveal from '@/shared/ui/Reveal';
+import type { Category } from '@/shared/lib/api';
 import { isUploaded, type CatalogueItem, type HomeProduct } from '@/lib/catalogue';
-import { addToEnquiryList, cleanEnquiryList, readEnquiryList, rememberViewed, saveEnquiryList, useHistory } from '@/lib/history';
+import { addToEnquiryList, cleanEnquiryList, readEnquiryList, rememberViewed, saveEnquiryList, useHistory } from '@/shared/lib/history';
 import { useCatalogue } from './CatalogueContext';
 import HomeProductCard from './HomeProductCard';
 

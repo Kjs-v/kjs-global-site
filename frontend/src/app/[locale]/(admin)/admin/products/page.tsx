@@ -4,12 +4,12 @@
 // No prices yet (backlog I3).
 import Link from 'next/link';
 import { useCallback, useEffect, useState } from 'react';
-import FileList, { uploadOne } from '@/components/portal/FileList';
-import { useToast } from '@/components/portal/Toast';
-import { Msg, PageTitle, Pill } from '@/components/portal/ui';
-import { api, ApiFailure, type AdminCategory, type Product } from '@/lib/api';
+import FileList, { uploadOne } from '@/shared/ui/FileList';
+import { useToast } from '@/shared/ui/Toast';
+import { Msg, PageTitle, Pill } from '@/shared/ui/ui';
+import { api, ApiFailure, type AdminCategory, type Product } from '@/shared/lib/api';
 import { itemsFromLines, itemsToLines } from '@/lib/catalogue';
-import LoadError from '@/components/ui/LoadError';
+import LoadError from '@/shared/ui/LoadError';
 
 type Row = Product & { is_active: boolean };
 

@@ -9,10 +9,10 @@ import Laptops from '@/components/portal/monitoring/Laptops';
 import OneEmployee from '@/components/portal/monitoring/OneEmployee';
 import Reports from '@/components/portal/monitoring/Reports';
 import TeamToday from '@/components/portal/monitoring/TeamToday';
-import { useMe } from '@/components/portal/PortalShell';
-import { EmptyState, PageTitle } from '@/components/portal/ui';
-import Loading from '@/components/ui/Loading';
-import { canSee } from '@/lib/modules';
+import { useMe } from '@/shells/portal/PortalShell';
+import { EmptyState, PageTitle } from '@/shared/ui/ui';
+import Loading from '@/shared/ui/Loading';
+import { canSee } from '@/shared/lib/modules';
 
 // useSearchParams needs a Suspense boundary
 export default function MonitoringPage() {

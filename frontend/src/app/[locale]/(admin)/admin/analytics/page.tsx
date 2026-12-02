@@ -3,11 +3,11 @@
 // Each tab shows only for someone who may see it: Website insights needs insights.view and the site_insights
 // area on (config/modules.ini); Business needs staff.approve. The API checks the same rules.
 import { useState } from 'react';
-import { useMe } from '@/components/portal/PortalShell';
+import { useMe } from '@/shells/portal/PortalShell';
 import BusinessReport from '@/components/portal/reports/BusinessReport';
 import WebsiteInsights from '@/components/portal/reports/WebsiteInsights';
-import { PageTitle } from '@/components/portal/ui';
-import { canSee } from '@/lib/modules';
+import { PageTitle } from '@/shared/ui/ui';
+import { canSee } from '@/shared/lib/modules';
 
 type Tab = 'website' | 'business';
 

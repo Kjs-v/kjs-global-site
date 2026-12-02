@@ -5,13 +5,13 @@
 import { useRouter } from 'next/navigation';
 import { useEffect, useState } from 'react';
 import PersonPicker from '@/components/portal/PersonPicker';
-import { EmptyState, fmtDay, fmtIST, Pill, todayIST } from '@/components/portal/ui';
-import Loading from '@/components/ui/Loading';
-import LoadError from '@/components/ui/LoadError';
-import { api } from '@/lib/api';
+import { EmptyState, fmtDay, fmtIST, Pill, todayIST } from '@/shared/ui/ui';
+import Loading from '@/shared/ui/Loading';
+import LoadError from '@/shared/ui/LoadError';
+import { api } from '@/shared/lib/api';
 import { minutes } from '@/lib/monitoring';
 import { screenName } from '@/lib/open-items';
-import type { Person } from '@/lib/people';
+import type { Person } from '@/shared/lib/people';
 import { clock, hasLaptop, hoursShown, keepLaptop, pastDay, personLink, segments, shotsGone, type Kind, type PersonDay } from '@/lib/person';
 import { NOW_LABEL } from '@/lib/team';
 import OpenItems from './OpenItems';

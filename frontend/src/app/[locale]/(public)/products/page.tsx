@@ -2,8 +2,8 @@ import type { Metadata } from 'next';
 import CategoryGrid from '@/components/public/CategoryGrid';
 import EnquiryButton from '@/components/public/EnquiryButton';
 import ProductCard from '@/components/public/ProductCard';
-import Reveal from '@/components/public/Reveal';
-import { serverGet, texts, type Category, type Product } from '@/lib/api';
+import Reveal from '@/shared/ui/Reveal';
+import { serverGet, texts, type Category, type Product } from '@/shared/lib/api';
 import { imageOf } from '@/lib/catalogue';
 
 // Admin > Website > Text & SEO "Products: page title / description" (R100.ii: saved but never read before).

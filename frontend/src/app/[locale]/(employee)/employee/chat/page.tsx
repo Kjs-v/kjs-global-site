@@ -7,13 +7,13 @@
 // Plan and rules: docs/tempV.md, "KJS Chat".
 import { Suspense, useCallback, useEffect, useRef, useState } from 'react';
 import { usePathname, useRouter, useSearchParams } from 'next/navigation';
-import { useMe } from '@/components/portal/PortalShell';
+import { useMe } from '@/shells/portal/PortalShell';
 import ChatList from '@/components/portal/chat/ChatList';
 import MessagePane from '@/components/portal/chat/MessagePane';
 import NewChat from '@/components/portal/chat/NewChat';
-import Loading from '@/components/ui/Loading';
-import LoadError from '@/components/ui/LoadError';
-import { api, ApiFailure } from '@/lib/api';
+import Loading from '@/shared/ui/Loading';
+import LoadError from '@/shared/ui/LoadError';
+import { api, ApiFailure } from '@/shared/lib/api';
 import { useOnUpdate } from '@/lib/updates';
 import {
   chatUnreadChanged, useChatSocket,

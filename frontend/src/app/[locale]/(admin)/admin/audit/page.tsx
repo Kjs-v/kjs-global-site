@@ -1,6 +1,6 @@
 'use client';
 import { useEffect, useState } from 'react';
-import { api, ApiFailure } from '@/lib/api';
+import { api, ApiFailure } from '@/shared/lib/api';
 
 type Row = { id: number; at: string; actor_label: string; action: string; entity_type: string; entity_id: string | null; after: Record<string, unknown> | null };
 

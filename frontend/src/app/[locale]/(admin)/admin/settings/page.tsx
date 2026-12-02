@@ -2,11 +2,11 @@
 // Settings: every tunable value, where it comes from (env var / ini file / built-in default)
 // and which file to edit. Secrets are never shown (they live only in .env).
 import { useCallback, useEffect, useState } from 'react';
-import { useToast } from '@/components/portal/Toast';
-import { PageTitle, Pill } from '@/components/portal/ui';
-import { api, ApiFailure } from '@/lib/api';
-import Loading from '@/components/ui/Loading';
-import LoadError from '@/components/ui/LoadError';
+import { useToast } from '@/shared/ui/Toast';
+import { PageTitle, Pill } from '@/shared/ui/ui';
+import { api, ApiFailure } from '@/shared/lib/api';
+import Loading from '@/shared/ui/Loading';
+import LoadError from '@/shared/ui/LoadError';
 
 type Row = { key: string; value: unknown; default: unknown; source: 'env' | 'ini' | 'default'; file: string; env_var: string };
 

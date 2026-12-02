@@ -4,15 +4,15 @@
 // included) or the owner mark it done. The owner (or boards.manage) changes people and finishes it.
 import Link from 'next/link';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { api, ApiFailure, type Board, type BoardStep, type BoardSummary, type Colleague } from '@/lib/api';
+import { api, ApiFailure, type Board, type BoardStep, type BoardSummary, type Colleague } from '@/shared/lib/api';
 import BoardHistory from './BoardHistory';
-import FileList from './FileList';
+import FileList from '@/shared/ui/FileList';
 import PlanEditor from './PlanEditor';
-import { Icon } from './icons';
-import { useToast } from './Toast';
-import { fmtDay, Pill } from './ui';
-import Loading from '@/components/ui/Loading';
-import LoadError from '@/components/ui/LoadError';
+import { Icon } from '@/shared/ui/icons';
+import { useToast } from '@/shared/ui/Toast';
+import { fmtDay, Pill } from '@/shared/ui/ui';
+import Loading from '@/shared/ui/Loading';
+import LoadError from '@/shared/ui/LoadError';
 
 const STATE_LABEL: Record<string, string> = { on_track: 'On track', at_risk: 'At risk', late_board: 'Late', finished: 'Finished' };
 

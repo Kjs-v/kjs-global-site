@@ -3,14 +3,14 @@
 import Link from 'next/link';
 import { useCallback, useEffect, useState } from 'react';
 import ApproveCard, { type Perm, type StaffUser as User } from '@/components/portal/ApproveCard';
-import { useMe } from '@/components/portal/PortalShell';
-import StatTile from '@/components/portal/StatTile';
-import { EmptyState } from '@/components/portal/ui';
-import { Icon, type IconName } from '@/components/portal/icons';
-import { api } from '@/lib/api';
-import { canSee } from '@/lib/modules';
-import Loading from '@/components/ui/Loading';
-import LoadError from '@/components/ui/LoadError';
+import { useMe } from '@/shells/portal/PortalShell';
+import StatTile from '@/shared/ui/StatTile';
+import { EmptyState } from '@/shared/ui/ui';
+import { Icon, type IconName } from '@/shared/ui/icons';
+import { api } from '@/shared/lib/api';
+import { canSee } from '@/shared/lib/modules';
+import Loading from '@/shared/ui/Loading';
+import LoadError from '@/shared/ui/LoadError';
 
 type Stats = {
   // null: this person can't see every lead (no leads.view_all), so the lead tiles are hidden

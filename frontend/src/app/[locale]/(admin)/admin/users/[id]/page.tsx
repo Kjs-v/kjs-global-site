@@ -5,12 +5,12 @@ import Link from 'next/link';
 import { useParams } from 'next/navigation';
 import { useCallback, useEffect, useState } from 'react';
 import PermissionsBox from '@/components/portal/PermissionsBox';
-import { useMe } from '@/components/portal/PortalShell';
+import { useMe } from '@/shells/portal/PortalShell';
 import UserForm from '@/components/portal/UserForm';
-import { EmptyState } from '@/components/portal/ui';
-import Loading from '@/components/ui/Loading';
-import LoadError from '@/components/ui/LoadError';
-import { api, type StaffUser } from '@/lib/api';
+import { EmptyState } from '@/shared/ui/ui';
+import Loading from '@/shared/ui/Loading';
+import LoadError from '@/shared/ui/LoadError';
+import { api, type StaffUser } from '@/shared/lib/api';
 
 export default function EditUserPage() {
   const { id } = useParams<{ id: string }>();

@@ -1,5 +1,5 @@
 // The Break button (attendance page). Breaks are saved on the server; work hours don't change.
-import type { Me } from './api';
+import type { Me } from '@/shared/lib/api';
 
 /** May this person START a break? Unlike other areas, an answer without `breaks` (an older server) = no:
  *  a button that saves nothing would leave the laptop tracked during the break. */

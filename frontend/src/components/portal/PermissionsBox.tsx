@@ -3,10 +3,10 @@
 // checks it too). Saved with its own button; it applies on the person's next click, no log out needed.
 // "See and work on leads" (leads.view) is always on. /admin/users/<id>#permissions opens the page at this box.
 import { useEffect, useRef, useState } from 'react';
-import { api, ApiFailure, type StaffUser } from '@/lib/api';
+import { api, ApiFailure, type StaffUser } from '@/shared/lib/api';
 import type { Perm } from './ApproveCard';
-import { useToast } from './Toast';
-import Spinner from '@/components/ui/Spinner';
+import { useToast } from '@/shared/ui/Toast';
+import Spinner from '@/shared/ui/Spinner';
 
 export default function PermissionsBox({ user, onSaved }: { user: StaffUser; onSaved: (u: StaffUser) => void }) {
   const [perms, setPerms] = useState<Perm[] | null>(null);

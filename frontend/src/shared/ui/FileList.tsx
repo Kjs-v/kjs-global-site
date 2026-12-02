@@ -4,12 +4,12 @@
 // Preview: click a file to see it beside the list (half the width on a computer, below it on a phone),
 // or full screen (Esc closes). Download is always there too.
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { api, ApiFailure, upload, type StoredFile } from '@/lib/api';
-import { downloadUrl } from '@/lib/preview';
+import { api, ApiFailure, upload, type StoredFile } from '@/shared/lib/api';
+import { downloadUrl } from '@/shared/lib/preview';
 import FilePreview from './FilePreview';
-import LoadError from '@/components/ui/LoadError';
+import LoadError from '@/shared/ui/LoadError';
 import { fmtIST, Pill } from './ui';
-import Spinner from '@/components/ui/Spinner';
+import Spinner from '@/shared/ui/Spinner';
 
 function size(n: number) {
   return n > 1024 * 1024 ? `${(n / 1024 / 1024).toFixed(1)} MB` : `${Math.max(1, Math.round(n / 1024))} KB`;

@@ -3,12 +3,12 @@
 // table as Contacts. A name opens the contact page. leads.view_all sees everyone's, others own + unassigned.
 import Link from 'next/link';
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { leadPages, type Lead } from '@/lib/api';
-import LoadError from '@/components/ui/LoadError';
-import DataTable from './DataTable';
-import { useMe } from './PortalShell';
+import { leadPages, type Lead } from '@/shared/lib/api';
+import LoadError from '@/shared/ui/LoadError';
+import DataTable from '@/shared/ui/DataTable';
+import { useMe } from '@/shells/portal/PortalShell';
 import { useOnUpdate } from '@/lib/updates';
-import { fmtIST, Pill } from './ui';
+import { fmtIST, Pill } from '@/shared/ui/ui';
 
 export function useSourceLeads(source: string) {
   const me = useMe();

@@ -2,11 +2,11 @@
 // Employee Monitoring > One employee > Open apps and tabs: everything that was open, also what was not used. Admins only,
 // loaded on demand because every look is written to the activity log. Open is not used: only "Used" is activity.
 import { useMemo, useState } from 'react';
-import LoadError from '@/components/ui/LoadError';
-import { api } from '@/lib/api';
+import LoadError from '@/shared/ui/LoadError';
+import { api } from '@/shared/lib/api';
 import { clockOf, groupItems, short, type OpenGroup, type OpenItem } from '@/lib/open-items';
 import { shotsGone, type PersonDay, type TimelineItem } from '@/lib/person';
-import { todayIST } from '@/components/portal/ui';
+import { todayIST } from '@/shared/ui/ui';
 import { NUM, TH } from './shared';
 
 type Answer = { items: OpenItem[]; cut: boolean; kept_days: number };

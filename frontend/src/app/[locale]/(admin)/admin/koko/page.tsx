@@ -3,9 +3,9 @@
 // Model, tone and languages: model in .env, temperature/length in config/koko.ini; it always
 // replies in the visitor's language.
 import { useCallback, useEffect, useState } from 'react';
-import { EmptyState, fmtIST, Msg, PageTitle, Pill } from '@/components/portal/ui';
-import { api, ApiFailure } from '@/lib/api';
-import LoadError from '@/components/ui/LoadError';
+import { EmptyState, fmtIST, Msg, PageTitle, Pill } from '@/shared/ui/ui';
+import { api, ApiFailure } from '@/shared/lib/api';
+import LoadError from '@/shared/ui/LoadError';
 
 type TextRow = { key: string; label: string; value: string; changed: boolean };
 type Chat = { id: number; page: string; messages: { role: string; content: string }[]; suggested_enquiry: boolean; updated_at: string };

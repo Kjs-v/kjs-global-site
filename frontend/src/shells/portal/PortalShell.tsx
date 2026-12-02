@@ -6,18 +6,18 @@ import Image from 'next/image';
 import Link from 'next/link';
 import { usePathname, useRouter } from 'next/navigation';
 import { createContext, useCallback, useContext, useEffect, useRef, useState } from 'react';
-import { api, ApiFailure, type Me } from '@/lib/api';
-import { areaOfPath, canSee, onModuleOff } from '@/lib/modules';
-import { accountEpoch, forgetAccount, rememberAccount, rememberedAccount } from '@/lib/portal-session';
+import { api, ApiFailure, type Me } from '@/shared/lib/api';
+import { areaOfPath, canSee, onModuleOff } from '@/shared/lib/modules';
+import { accountEpoch, forgetAccount, rememberAccount, rememberedAccount } from '@/shared/lib/portal-session';
 import AccountMenu, { Avatar, LogoutDialog, LogoutIcon, RoleBadge } from './AccountMenu';
 import Bell from './Bell';
-import MonitorBell from './MonitorBell';
-import NoticePopups from './NoticePopups';
-import ReportProblem from './ReportProblem';
+import MonitorBell from '@/components/portal/MonitorBell';
+import NoticePopups from '@/components/portal/NoticePopups';
+import ReportProblem from '@/components/portal/ReportProblem';
 import SidebarNav, { mayOpen } from './SidebarNav';
-import { ToastProvider } from './Toast';
-import Loading from '@/components/ui/Loading';
-import { asset } from '@/lib/assets';
+import { ToastProvider } from '@/shared/ui/Toast';
+import Loading from '@/shared/ui/Loading';
+import { asset } from '@/shared/lib/assets';
 
 const MeContext = createContext<Me | null>(null);
 export const useMe = () => useContext(MeContext)!;
@@ -27,7 +27,7 @@ export const useMe = () => useContext(MeContext)!;
 type Status = { state: 'loading' } | { state: 'ready'; me: Me } | { state: 'error'; requestId: string | null };
 const ME_TIMEOUT_MS = 15_000;
 
-// The account is remembered for the tab (lib/portal-session.ts): moving between admin and employee pages
+// The account is remembered for the tab (shared/lib/portal-session.ts): moving between admin and employee pages
 // then shows the page at once.
 
 // The sidebar. Phone = below Tailwind's `md` (768 px): there it slides OVER the page like a dialog; on a

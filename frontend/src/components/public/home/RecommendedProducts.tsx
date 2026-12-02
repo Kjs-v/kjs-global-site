@@ -9,8 +9,8 @@
 //   the section is off screen, so nothing reshuffles under the visitor's eyes.
 // - Always the same number of cards (recommend() tops up), so nothing below ever jumps.
 import { useEffect, useMemo, useRef, useState } from 'react';
-import Reveal from '@/components/public/Reveal';
-import { recommend, sameList, useHistory, type Reason } from '@/lib/history';
+import Reveal from '@/shared/ui/Reveal';
+import { recommend, sameList, useHistory, type Reason } from '@/shared/lib/history';
 import { useCatalogue } from './CatalogueContext';
 import HomeProductCard from './HomeProductCard';
 

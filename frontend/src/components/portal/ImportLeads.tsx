@@ -3,10 +3,10 @@
 // Step 1 reads and checks every row (nothing saved): rows with a problem can't be ticked, and people
 // already in our leads or repeated in the file start unticked. Step 2 saves the ticked rows, all or none.
 import { useRef, useState } from 'react';
-import { api, ApiFailure, upload } from '@/lib/api';
+import { api, ApiFailure, upload } from '@/shared/lib/api';
 import ExtraColumns, { extraColumns, pickExtra, type ExtraColumn, type ExtraDecision } from './ExtraColumns';
-import { Msg } from './ui';
-import Spinner from '@/components/ui/Spinner';
+import { Msg } from '@/shared/ui/ui';
+import Spinner from '@/shared/ui/Spinner';
 
 type Fields = Record<'name' | 'company' | 'email' | 'phone' | 'country' | 'buyer_type' | 'category_slug' | 'quantity' | 'message', string>;
 type Row = { fields: Fields; extra: Record<string, string>; problems: string[]; duplicate: 'existing' | 'file' | null };

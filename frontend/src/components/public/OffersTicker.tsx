@@ -1,8 +1,8 @@
 // Offers ticker (P1): a thin scrolling strip of live offers set in Admin > Website.
 // Hidden when there are no live offers or the feature is switched off (config/features.ini).
 import Link from 'next/link';
-import { serverGet, type Offer } from '@/lib/api';
-import { safeLink } from '@/lib/safe-url';
+import { serverGet, type Offer } from '@/shared/lib/api';
+import { safeLink } from '@/shared/lib/safe-url';
 
 export default async function OffersTicker() {
   const offers = (await serverGet<Offer[]>('/public/offers').catch(() => null)) ?? [];

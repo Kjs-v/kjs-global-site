@@ -5,9 +5,9 @@
 // and at once for monitoring (MonitorBell). Only the tab you look at shows them.
 import Link from 'next/link';
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { api, type Me, type Notice } from '@/lib/api';
+import { api, type Me, type Notice } from '@/shared/lib/api';
 import { createPopups, isUrgent, sharedFor, type Popups } from '@/lib/notice-popups';
-import { accountEpoch } from '@/lib/portal-session';
+import { accountEpoch } from '@/shared/lib/portal-session';
 import { pokeUpdates, useUpdates } from '@/lib/updates';
 
 const NONE: Popups = { shown: [], more: 0 };

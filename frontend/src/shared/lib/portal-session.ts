@@ -1,6 +1,6 @@
 // Small shared state for the staff portal, in this browser tab only.
 import type { Me } from './api';
-import { pokeUpdates } from './updates';
+import { pokeUpdates } from '@/lib/updates';
 
 // ----- The remembered account -----
 // Admin and employee pages each have their own frame (PortalShell), so moving between them starts a new

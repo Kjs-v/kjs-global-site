@@ -2,11 +2,11 @@
 // Admin > Website: Partner logos (the home page's sliding strip) and Pop-up activity (true, recent activity the
 // website shows as pop-ups, "A brand in Dubai requested a sample · 2 hours ago").
 import { useCallback, useEffect, useState } from 'react';
-import { Msg, Pill } from '@/components/portal/ui';
-import { useToast } from '@/components/portal/Toast';
-import Loading from '@/components/ui/Loading';
-import LoadError from '@/components/ui/LoadError';
-import { api, ApiFailure, upload, type AdminActivityLine, type AdminBrandPartner, type StoredFile } from '@/lib/api';
+import { Msg, Pill } from '@/shared/ui/ui';
+import { useToast } from '@/shared/ui/Toast';
+import Loading from '@/shared/ui/Loading';
+import LoadError from '@/shared/ui/LoadError';
+import { api, ApiFailure, upload, type AdminActivityLine, type AdminBrandPartner, type StoredFile } from '@/shared/lib/api';
 
 const fail = (e: unknown, fallback: string) => (e instanceof ApiFailure ? e.message : fallback);
 type Note = { ok: boolean; text: string } | null;

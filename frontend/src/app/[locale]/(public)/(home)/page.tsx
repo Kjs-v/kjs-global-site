@@ -12,12 +12,12 @@ import PartnerStrip, { type StripPartner } from '@/components/public/home/Partne
 import ProductExplorer from '@/components/public/home/ProductExplorer';
 import RecommendedProducts from '@/components/public/home/RecommendedProducts';
 import StepsLightUp from '@/components/public/home/StepsLightUp';
-import Reveal from '@/components/public/Reveal';
+import Reveal from '@/shared/ui/Reveal';
 import type { Metadata } from 'next';
 import CountUp from '@/components/public/home/CountUp';
-import { brandPartners, publicHero, serverGet, siteUi, texts, type Category, type HeroTone, type Product } from '@/lib/api';
+import { brandPartners, publicHero, serverGet, siteUi, texts, type Category, type HeroTone, type Product } from '@/shared/lib/api';
 import { coffeeOnly, focusText, isUploaded, toHomeProduct, type HomeProduct } from '@/lib/catalogue';
-import { SITE } from '@/lib/site';
+import { SITE } from '@/shared/lib/site';
 
 // Title, description and headline are editable in Admin > Website (defaults in content_service.py).
 export async function generateMetadata(): Promise<Metadata> {

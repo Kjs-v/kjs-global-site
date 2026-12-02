@@ -2,7 +2,7 @@
 // and our phone, WhatsApp and email, so a buyer who hits an error can still reach sales.
 // Used by error.tsx, global-error.tsx and not-found.tsx. Plain links (<a>), not next/link: after a crash
 // a full page load is the safest way back.
-import { SITE } from '@/lib/site';
+import { SITE } from '@/shared/lib/site';
 
 export default function ErrorPanel({ title, text, onRetry }: { title: string; text: string; onRetry?: () => void }) {
   return (

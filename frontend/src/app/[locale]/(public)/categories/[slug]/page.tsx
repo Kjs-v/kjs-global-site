@@ -4,8 +4,8 @@ import Link from 'next/link';
 import { notFound } from 'next/navigation';
 import EnquiryButton from '@/components/public/EnquiryButton';
 import ProductCard from '@/components/public/ProductCard';
-import Reveal from '@/components/public/Reveal';
-import { serverGetFresh, type Category, type Product } from '@/lib/api';
+import Reveal from '@/shared/ui/Reveal';
+import { serverGetFresh, type Category, type Product } from '@/shared/lib/api';
 
 // Next 15+: params arrive as a Promise.
 type Props = { params: Promise<{ slug: string }> };

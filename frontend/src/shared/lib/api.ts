@@ -46,7 +46,7 @@ export type LeadNote = { id: number; kind: string; text: string; user_name: stri
 export type Colleague = { id: number; name: string };
 export type Notice = { id: number; kind: string; title: string; body: string; link: string; read: boolean; created_at: string };
 
-/** `modules`: portal area -> can this person use it (config/modules.ini, see lib/modules.ts). */
+/** `modules`: portal area -> can this person use it (config/modules.ini, see shared/lib/modules.ts). */
 // limits: from config/*.ini via /auth/me, so the portal never keeps its own copy of a server limit
 export type PortalLimits = {
   chat_body_max: number; chat_page_max: number; complaint_min_title_words: number; complaint_min_description_words: number;
@@ -73,7 +73,7 @@ export type ApiError = { code: string; message: string; details: Record<string, 
 import { cache } from 'react';
 import { log, newRequestId } from './logger';
 import { moduleOff } from './modules';
-import type { InsightsConfig } from './insights';
+import type { InsightsConfig } from '@/lib/insights';
 
 // ---------- Server side (server components): talk to FastAPI directly ----------
 const INTERNAL = process.env.API_INTERNAL_URL || 'http://127.0.0.1:8000';
@@ -151,7 +151,7 @@ async function readAnswer<T>(res: Response, requestId: string, signal: AbortSign
   }
   if (!res.ok) {
     if (res.status === 404 && data.code === 'module_off') moduleOff(); // the portal frame shows "Not available yet"
-    // A 503 that isn't our JSON: the hosting's "application loading" page while the API wakes up (lib/server-wake.ts).
+    // A 503 that isn't our JSON: the hosting's "application loading" page while the API wakes up (shared/lib/server-wake.ts).
     // The request never reached our app, so nothing was saved: say so plainly instead of "Something went wrong".
     // (nginx's own 503 on an API address now has a JSON body with code server_error: the same case)
     if (res.status === 503 && (!data.code || data.code === 'server_error'))
@@ -366,7 +366,7 @@ export type AdminBrandPartner = BrandPartner & { id: number; logo_file_id: numbe
 export type ActivityLine = { text: string; happened_at: string };
 export type AdminActivityLine = ActivityLine & { id: number; is_active: boolean; sort_order: number };
 
-/** The partners in the home page strip. Empty (or API down): the built-in names (lib/site.ts). */
+/** The partners in the home page strip. Empty (or API down): the built-in names (shared/lib/site.ts). */
 export async function brandPartners(): Promise<BrandPartner[]> {
   return (await serverGet<BrandPartner[]>('/public/brand-partners').catch(() => null)) ?? [];
 }

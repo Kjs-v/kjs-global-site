@@ -6,7 +6,7 @@
 // shows. The note carries no data (each part reloads only what this person may see).
 // Pages also reload every `refresh_seconds` (sent by the server on connect), in case a note was missed.
 import { useEffect, useRef, useSyncExternalStore } from 'react';
-import { api } from './api';
+import { api } from '@/shared/lib/api';
 
 export type MonitorState = 'WORKING' | 'BREAK' | 'LOCKED' | 'OFF_DUTY' | 'NO_DEVICE';
 export type LiveDevice = { device_id: number; hostname: string; state: MonitorState; online: boolean; last_seen_at: string | null; last_screenshot_at: string | null };

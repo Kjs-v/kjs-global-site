@@ -5,11 +5,11 @@
 // (lib/monitoring.ts), and every refresh_seconds anyway. The CRM part shows even when that server is down.
 import Link from 'next/link';
 import { useCallback, useMemo, useRef, useState } from 'react';
-import { fmtIST, Pill, todayIST } from '@/components/portal/ui';
-import { useToast } from '@/components/portal/Toast';
-import Loading from '@/components/ui/Loading';
-import LoadError from '@/components/ui/LoadError';
-import { api, ApiFailure } from '@/lib/api';
+import { fmtIST, Pill, todayIST } from '@/shared/ui/ui';
+import { useToast } from '@/shared/ui/Toast';
+import Loading from '@/shared/ui/Loading';
+import LoadError from '@/shared/ui/LoadError';
+import { api, ApiFailure } from '@/shared/lib/api';
 import { minutes, type MonitorAlert, type UnlockRequest } from '@/lib/monitoring';
 import { personLink } from '@/lib/person';
 import { filtersFor, hasLaptops, keepLaptops, NOW_LABEL, pageOf, pick, totals, type TeamDay, type TeamPerson } from '@/lib/team';

@@ -1,8 +1,8 @@
 // Catalogue items. Since R19 a product has its own `items` list. Older API answers kept them inside the
 // description, one line per item: "• Item 801 (variant): 25 g, 24 pieces per box, 6 per case"; parseItems
 // still reads those, so a page never loses its items during a deploy.
-import type { Category, Product, ProductItem } from './api';
-import { asset } from './assets';
+import type { Category, Product, ProductItem } from '@/shared/lib/api';
+import { asset } from '@/shared/lib/assets';
 
 export type CatalogueItem = { no: string; variant: string; weight: string; pieces: string; perCase: string };
 
@@ -82,7 +82,7 @@ export function rangeText(cats: Category[] | null | undefined): string {
   return names.length === 1 ? names[0] : `${names.slice(0, -1).join(', ')} and ${names[names.length - 1]}`;
 }
 
-/** A picture from our own site folder (served from R2 when set, see lib/assets.ts), else the first photo
+/** A picture from our own site folder (served from R2 when set, see shared/lib/assets.ts), else the first photo
  *  uploaded in Admin > Products, else null (empty, or an outside address Next.js would refuse). */
 export function imageOf(p: Pick<Product, 'image_path'> & Partial<Pick<Product, 'photo_url'>>): string | null {
   if (p.image_path.startsWith('/') && !p.image_path.startsWith('//')) return asset(p.image_path);

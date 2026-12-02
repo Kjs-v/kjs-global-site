@@ -2,10 +2,10 @@
 // Order boards I am a member of.
 import { useCallback, useEffect, useState } from 'react';
 import { BoardList } from '@/components/portal/BoardDetail';
-import { PageTitle } from '@/components/portal/ui';
-import { api, type BoardSummary } from '@/lib/api';
-import Loading from '@/components/ui/Loading';
-import LoadError from '@/components/ui/LoadError';
+import { PageTitle } from '@/shared/ui/ui';
+import { api, type BoardSummary } from '@/shared/lib/api';
+import Loading from '@/shared/ui/Loading';
+import LoadError from '@/shared/ui/LoadError';
 
 export default function MyBoards() {
   const [boards, setBoards] = useState<BoardSummary[] | null>(null);

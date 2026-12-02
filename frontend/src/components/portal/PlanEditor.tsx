@@ -4,9 +4,9 @@
 // preview shows them before saving. Running and done steps stay first and can't be removed; only steps
 // that haven't started can be moved or removed. Anyone on the board while unlocked; the owner when locked.
 import { useEffect, useMemo, useState } from 'react';
-import { api, ApiFailure, type Board, type Colleague } from '@/lib/api';
-import { fmtDay, Pill } from './ui';
-import Spinner from '@/components/ui/Spinner';
+import { api, ApiFailure, type Board, type Colleague } from '@/shared/lib/api';
+import { fmtDay, Pill } from '@/shared/ui/ui';
+import Spinner from '@/shared/ui/Spinner';
 
 type Draft = {
   key: string; id: number | null; name: string; size: number; status: 'pending' | 'active' | 'done';

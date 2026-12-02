@@ -4,7 +4,7 @@
 // arrows; otherwise Enter closes the list and submits the form as usual), Escape closes. Empty = nobody ("No one" in `emptyLabel`).
 // A small combobox of our own (no extra package); the value is the person's id as a string, '' for nobody.
 import { useId, useMemo, useState } from 'react';
-import { enterPick, matchPeople, type Person } from '@/lib/people';
+import { enterPick, matchPeople, type Person } from '@/shared/lib/people';
 
 export default function PersonPicker({ id, people, value, onChange, emptyLabel }: {
   id: string; people: Person[]; value: string; onChange: (id: string) => void; emptyLabel: string;

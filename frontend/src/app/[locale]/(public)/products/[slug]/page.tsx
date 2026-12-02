@@ -3,13 +3,13 @@ import type { Metadata } from 'next';
 import Image from 'next/image';
 import Link from 'next/link';
 import { notFound } from 'next/navigation';
-import { JsonLd } from '@/components/public/JsonLd';
+import { JsonLd } from '@/shells/site/JsonLd';
 import GatedActions from '@/components/public/GatedActions';
 import OfferBadge from '@/components/public/OfferBadge';
 import TrackView from '@/components/public/TrackView';
-import { features, serverGetFresh, type Product, type PublicFile } from '@/lib/api';
+import { features, serverGetFresh, type Product, type PublicFile } from '@/shared/lib/api';
 import { imageOf, isUploaded, itemsOf, summary } from '@/lib/catalogue';
-import { SITE } from '@/lib/site';
+import { SITE } from '@/shared/lib/site';
 
 // Next 15+: params arrive as a Promise.
 type Props = { params: Promise<{ slug: string }> };

@@ -3,8 +3,8 @@
 // menu under it (who you are, My profile, Log out), and the "are you sure?" popup before logging out.
 import Link from 'next/link';
 import { useEffect, useRef, useState } from 'react';
-import type { Me } from '@/lib/api';
-import Spinner from '@/components/ui/Spinner';
+import type { Me } from '@/shared/lib/api';
+import Spinner from '@/shared/ui/Spinner';
 
 /** "Nishita Shirvi" -> "NS", "Vineet" -> "V". */
 function initials(name: string) {

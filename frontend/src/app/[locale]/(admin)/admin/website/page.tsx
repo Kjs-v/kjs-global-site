@@ -1,13 +1,13 @@
 'use client';
 // Website: page text + SEO, offers ticker, partner applications. Changes show within a minute.
 import { useCallback, useEffect, useState } from 'react';
-import { useMe } from '@/components/portal/PortalShell';
-import { fmtIST, Msg, PageTitle, Pill } from '@/components/portal/ui';
-import { api, ApiFailure } from '@/lib/api';
+import { useMe } from '@/shells/portal/PortalShell';
+import { fmtIST, Msg, PageTitle, Pill } from '@/shared/ui/ui';
+import { api, ApiFailure } from '@/shared/lib/api';
 import { partnerLabel } from '@/lib/partners';
-import Loading from '@/components/ui/Loading';
-import LoadError from '@/components/ui/LoadError';
-import { useToast } from '@/components/portal/Toast';
+import Loading from '@/shared/ui/Loading';
+import LoadError from '@/shared/ui/LoadError';
+import { useToast } from '@/shared/ui/Toast';
 import HeroAdmin from '@/components/portal/HeroAdmin';
 import { ActivityAdmin, PartnerLogosAdmin } from '@/components/portal/ShowcaseAdmin';
 

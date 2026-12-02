@@ -6,13 +6,13 @@
 import Link from 'next/link';
 import { useParams } from 'next/navigation';
 import { useCallback, useEffect, useRef, useState } from 'react';
-import FileList from '@/components/portal/FileList';
-import { useMe } from '@/components/portal/PortalShell';
-import { Icon, type IconName } from '@/components/portal/icons';
-import { EmptyState, fmtIST, Msg, Pill } from '@/components/portal/ui';
-import Loading from '@/components/ui/Loading';
-import LoadError from '@/components/ui/LoadError';
-import { api, ApiFailure, type Colleague, type ContactDetail, type Lead, type LeadNote, type Task } from '@/lib/api';
+import FileList from '@/shared/ui/FileList';
+import { useMe } from '@/shells/portal/PortalShell';
+import { Icon, type IconName } from '@/shared/ui/icons';
+import { EmptyState, fmtIST, Msg, Pill } from '@/shared/ui/ui';
+import Loading from '@/shared/ui/Loading';
+import LoadError from '@/shared/ui/LoadError';
+import { api, ApiFailure, type Colleague, type ContactDetail, type Lead, type LeadNote, type Task } from '@/shared/lib/api';
 
 const SOURCE: Record<string, string> = {
   enquiry_form: 'Website enquiry', price_sheet: 'Price sheet', spec_pdf: 'Spec sheet', sample: 'Sample request',

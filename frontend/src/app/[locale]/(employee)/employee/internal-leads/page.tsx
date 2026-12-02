@@ -4,17 +4,17 @@
 // "Fill from file" reads an Excel / CSV file into the form (nothing is saved until Save is clicked).
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
-import { uploadFiles } from '@/components/portal/FileList';
-import { Icon } from '@/components/portal/icons';
+import { uploadFiles } from '@/shared/ui/FileList';
+import { Icon } from '@/shared/ui/icons';
 import ImportLeads from '@/components/portal/ImportLeads';
 import ExtraColumns, { extraColumns, pickExtra, type ExtraDecision } from '@/components/portal/ExtraColumns';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import LeadSourceList, { useSourceLeads } from '@/components/portal/LeadSourceList';
-import { Msg, PageTitle } from '@/components/portal/ui';
+import { Msg, PageTitle } from '@/shared/ui/ui';
 import { PhoneInput } from '@/components/public/CountryPicker';
-import { api, ApiFailure, upload, type Category, type Lead } from '@/lib/api';
-import LoadError from '@/components/ui/LoadError';
-import Spinner from '@/components/ui/Spinner';
+import { api, ApiFailure, upload, type Category, type Lead } from '@/shared/lib/api';
+import LoadError from '@/shared/ui/LoadError';
+import Spinner from '@/shared/ui/Spinner';
 
 const BUYER_TYPES = ['Distributor', 'Retailer', 'Importer', 'Brand (private label)', 'Other']; // same list in lead_reader.py
 const NOT_SPECIFIED = 'Not specified'; // shown in a field the file didn't have; saved as empty

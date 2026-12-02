@@ -3,7 +3,7 @@
 // needs its own <html> and <body> and imports the styles itself.
 import '@/app/globals.css';
 import { useEffect } from 'react';
-import ErrorPanel from '@/components/public/ErrorPanel';
+import ErrorPanel from '@/shared/ui/ErrorPanel';
 
 export default function GlobalError({ error, retry }: { error: unknown; retry: () => void }) {
   useEffect(() => console.error(error), [error]);

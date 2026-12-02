@@ -2,11 +2,11 @@
 // Auto-assign: import buyer lists, choose each person's categories, preview, run now.
 // Settings (batch size, max per day, hours) live in config/assign.ini.
 import { useCallback, useEffect, useState } from 'react';
-import { Msg, PageTitle, Pill } from '@/components/portal/ui';
-import { api, ApiFailure, upload, type Category } from '@/lib/api';
-import Loading from '@/components/ui/Loading';
-import LoadError from '@/components/ui/LoadError';
-import Spinner from '@/components/ui/Spinner';
+import { Msg, PageTitle, Pill } from '@/shared/ui/ui';
+import { api, ApiFailure, upload, type Category } from '@/shared/lib/api';
+import Loading from '@/shared/ui/Loading';
+import LoadError from '@/shared/ui/LoadError';
+import Spinner from '@/shared/ui/Spinner';
 
 type StaffRow = {
   user_id: number; name: string; categories: string[]; is_available: boolean; checked_in: boolean;

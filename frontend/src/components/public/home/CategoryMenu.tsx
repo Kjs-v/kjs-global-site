@@ -6,10 +6,10 @@
 import Image from 'next/image';
 import Link from 'next/link';
 import { useState } from 'react';
-import type { Category } from '@/lib/api';
+import type { Category } from '@/shared/lib/api';
 import { isUploaded, SUBCATEGORIES } from '@/lib/catalogue';
 import { useCatalogue } from './CatalogueContext';
-import { asset } from '@/lib/assets';
+import { asset } from '@/shared/lib/assets';
 
 const CHILDREN = new Set(Object.values(SUBCATEGORIES).flat());
 

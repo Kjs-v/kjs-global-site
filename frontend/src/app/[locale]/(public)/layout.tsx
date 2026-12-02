@@ -1,17 +1,17 @@
 import ConnectPopup from '@/components/public/ConnectPopup';
 import HoverGrowSides from '@/components/public/HoverGrowSides';
-import { JsonLd, organizationLd } from '@/components/public/JsonLd';
+import { JsonLd, organizationLd } from '@/shells/site/JsonLd';
 import KokoChatWidget from '@/components/public/KokoChatWidget';
 import OffersTicker from '@/components/public/OffersTicker';
-import SiteFooter from '@/components/public/SiteFooter';
-import SiteHeader from '@/components/public/SiteHeader';
+import SiteFooter from '@/shells/site/SiteFooter';
+import SiteHeader from '@/shells/site/SiteHeader';
 import SiteTopStrip from '@/components/public/SiteTopStrip';
 import SiteTracker from '@/components/public/SiteTracker';
-import { themeScript } from '@/lib/theme';
+import { themeScript } from '@/shells/site/theme';
 import WhatsAppButton from '@/components/public/WhatsAppButton';
 import OfferDock from '@/components/public/talk/OfferDock';
 import TalkBubble from '@/components/public/talk/TalkBubble';
-import { features, insightsConfig, serverGet, siteUi, texts, type Category } from '@/lib/api';
+import { features, insightsConfig, serverGet, siteUi, texts, type Category } from '@/shared/lib/api';
 import { rangeText } from '@/lib/catalogue';
 
 export default async function PublicLayout({ children }: { children: React.ReactNode }) {

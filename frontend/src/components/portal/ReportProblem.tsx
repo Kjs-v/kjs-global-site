@@ -3,12 +3,12 @@
 // The page it is sent from and the date and time are added by themselves (the time by the server).
 // Saved in the database for now; admins read them on /admin/complaints.
 import { useEffect, useRef, useState } from 'react';
-import { api, ApiFailure } from '@/lib/api';
-import Spinner from '@/components/ui/Spinner';
-import { uploadOne } from './FileList';
-import { Icon } from './icons';
-import { useToast } from './Toast';
-import { useMe } from './PortalShell';
+import { api, ApiFailure } from '@/shared/lib/api';
+import Spinner from '@/shared/ui/Spinner';
+import { uploadOne } from '@/shared/ui/FileList';
+import { Icon } from '@/shared/ui/icons';
+import { useToast } from '@/shared/ui/Toast';
+import { useMe } from '@/shells/portal/PortalShell';
 
 // Fallbacks only: the real word minimums come from config/complaints.ini via me.limits
 const MIN_TITLE_DEFAULT = 3;

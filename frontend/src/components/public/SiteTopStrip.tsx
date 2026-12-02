@@ -1,6 +1,6 @@
 // Thin strip above the website header (site_ui.ini top_strip): since when, certificates, phone, email.
 // Not sticky: it scrolls away and the header stays. Phones show only the first item.
-import { SITE } from '@/lib/site';
+import { SITE } from '@/shared/lib/site';
 
 export default function SiteTopStrip() {
   const certs = SITE.certifications.filter((c) => c.name !== 'Sodexo').map((c) => c.name).join(' · ');

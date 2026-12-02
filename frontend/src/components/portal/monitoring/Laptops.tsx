@@ -3,13 +3,13 @@
 // Admins add and remove laptops and mark alerts done; managers see their own people's.
 import { useEffect, useState } from 'react';
 import PersonPicker from '@/components/portal/PersonPicker';
-import { useToast } from '@/components/portal/Toast';
-import { fmtIST, Pill } from '@/components/portal/ui';
-import Loading from '@/components/ui/Loading';
-import LoadError from '@/components/ui/LoadError';
-import { api, ApiFailure } from '@/lib/api';
+import { useToast } from '@/shared/ui/Toast';
+import { fmtIST, Pill } from '@/shared/ui/ui';
+import Loading from '@/shared/ui/Loading';
+import LoadError from '@/shared/ui/LoadError';
+import { api, ApiFailure } from '@/shared/lib/api';
 import { minutes, stateLabel, type MonitorAlert, type MonitorState, type UnlockRequest } from '@/lib/monitoring';
-import type { Person } from '@/lib/people';
+import type { Person } from '@/shared/lib/people';
 import { pokeUpdates } from '@/lib/updates';
 import { ALERT_LABEL, TH, useLive } from './shared';
 

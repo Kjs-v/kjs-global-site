@@ -2,12 +2,12 @@
 // Leads list used by "My day" (own + unassigned) and the admin "All leads" page (everyone's).
 // Each card shows the SLA timer; logging a call/email or marking "contacted" stops the respond timer.
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { api, ApiFailure, leadPages, type Colleague, type Lead, type LeadNote } from '@/lib/api';
+import { api, ApiFailure, leadPages, type Colleague, type Lead, type LeadNote } from '@/shared/lib/api';
 import { useOnUpdate } from '@/lib/updates';
-import { useMe } from './PortalShell';
-import { fmtIST, Pill } from './ui';
-import Loading from '@/components/ui/Loading';
-import LoadError from '@/components/ui/LoadError';
+import { useMe } from '@/shells/portal/PortalShell';
+import { fmtIST, Pill } from '@/shared/ui/ui';
+import Loading from '@/shared/ui/Loading';
+import LoadError from '@/shared/ui/LoadError';
 
 const SOURCE_LABEL: Record<string, string> = { enquiry_form: 'Enquiry', price_sheet: 'Price sheet', koko: 'Koko chat', website_offer: 'Website offer', gated: 'Gated form' };
 const OUTCOMES = ['quote_sent', 'sample_sent', 'order_won', 'not_interested', 'no_reply', 'spam'];

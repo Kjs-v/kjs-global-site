@@ -8,9 +8,9 @@ import Link from 'next/link';
 import { useTranslations } from 'next-intl';
 import { useEffect, useRef, useState } from 'react';
 import { PhoneInput } from '@/components/public/CountryPicker';
-import { api, ApiFailure, type KokoCatalogue, type KokoReply } from '@/lib/api';
+import { api, ApiFailure, type KokoCatalogue, type KokoReply } from '@/shared/lib/api';
 import { imageOf } from '@/lib/catalogue';
-import { SITE } from '@/lib/site';
+import { SITE } from '@/shared/lib/site';
 
 // card: shown under that reply only; never sent back to the server (the AI gets the words, not the card).
 // local: a line this widget wrote itself (an error, "thank you"): shown, but never sent to the server, so the AI

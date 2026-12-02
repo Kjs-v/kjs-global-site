@@ -6,14 +6,14 @@
 import Link from 'next/link';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import ApproveCard, { type Perm, type StaffUser } from '@/components/portal/ApproveCard';
-import { useMe } from '@/components/portal/PortalShell';
-import { useToast } from '@/components/portal/Toast';
-import { approvalsChanged } from '@/lib/portal-session';
-import { EmptyState, fmtDay, fmtIST, PageTitle } from '@/components/portal/ui';
-import { api, ApiFailure, type Regularization, type StoredFile } from '@/lib/api';
+import { useMe } from '@/shells/portal/PortalShell';
+import { useToast } from '@/shared/ui/Toast';
+import { approvalsChanged } from '@/shared/lib/portal-session';
+import { EmptyState, fmtDay, fmtIST, PageTitle } from '@/shared/ui/ui';
+import { api, ApiFailure, type Regularization, type StoredFile } from '@/shared/lib/api';
 import { useOnUpdate } from '@/lib/updates';
-import Loading from '@/components/ui/Loading';
-import LoadError from '@/components/ui/LoadError';
+import Loading from '@/shared/ui/Loading';
+import LoadError from '@/shared/ui/LoadError';
 
 type Inbox = {
   email_checks_off?: boolean;

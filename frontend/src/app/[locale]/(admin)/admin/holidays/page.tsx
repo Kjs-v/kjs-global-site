@@ -1,10 +1,10 @@
 'use client';
 // Holiday calendar: used by attendance, order-board deadlines and auto-assign.
 import { useCallback, useEffect, useState } from 'react';
-import { useToast } from '@/components/portal/Toast';
-import { fmtDay, Msg, PageTitle } from '@/components/portal/ui';
-import { api, ApiFailure, type Holiday } from '@/lib/api';
-import LoadError from '@/components/ui/LoadError';
+import { useToast } from '@/shared/ui/Toast';
+import { fmtDay, Msg, PageTitle } from '@/shared/ui/ui';
+import { api, ApiFailure, type Holiday } from '@/shared/lib/api';
+import LoadError from '@/shared/ui/LoadError';
 
 export default function HolidaysPage() {
   const [year, setYear] = useState(new Date().getFullYear());

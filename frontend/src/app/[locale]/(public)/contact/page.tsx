@@ -1,7 +1,7 @@
 import type { Metadata } from 'next';
 import EnquiryForm from '@/components/public/EnquiryForm';
-import { texts } from '@/lib/api';
-import { SITE } from '@/lib/site';
+import { texts } from '@/shared/lib/api';
+import { SITE } from '@/shared/lib/site';
 
 export const metadata: Metadata = { title: 'Contact', description: 'Send KJS India an enquiry for contract manufacturing or private label.' };
 

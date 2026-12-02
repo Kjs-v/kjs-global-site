@@ -1,7 +1,7 @@
 import Image from 'next/image';
 import Link from 'next/link';
 import OfferBadge from '@/components/public/OfferBadge';
-import type { Product } from '@/lib/api';
+import type { Product } from '@/shared/lib/api';
 import { imageOf, isUploaded } from '@/lib/catalogue';
 
 export default function ProductCard({ p }: { p: Product }) {

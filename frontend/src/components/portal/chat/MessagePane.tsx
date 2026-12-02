@@ -2,10 +2,10 @@
 // Middle of the chat page: one chat's messages and the message box.
 // Messages are shown as plain text only (React escapes them), never as HTML: that blocks XSS.
 import { Fragment, useEffect, useLayoutEffect, useRef, useState } from 'react';
-import { api, type Colleague, type Me } from '@/lib/api';
+import { api, type Colleague, type Me } from '@/shared/lib/api';
 import { BODY_MAX, mentionIds, mentionParts, type ChatChannel, type ChatMessage, type ChatPerson } from '@/lib/chat';
-import { errorText } from '@/components/ui/LoadError';
-import { fmtDay, todayIST, addDays } from '../ui';
+import { errorText } from '@/shared/ui/LoadError';
+import { fmtDay, todayIST, addDays } from '@/shared/ui/ui';
 
 const OLDER_RETRY_MS = 3000;
 const dayOf = (iso: string) => new Date(iso).toLocaleDateString('en-CA', { timeZone: 'Asia/Kolkata' });

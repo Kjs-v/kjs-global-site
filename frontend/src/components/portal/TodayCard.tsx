@@ -1,10 +1,10 @@
 'use client';
 // Top of "My day" and the attendance page: check in / out + "receiving tasks" switch.
 import { useCallback, useEffect, useState } from 'react';
-import { api, ApiFailure, type Today } from '@/lib/api';
-import { Pill } from './ui';
-import Loading from '@/components/ui/Loading';
-import LoadError from '@/components/ui/LoadError';
+import { api, ApiFailure, type Today } from '@/shared/lib/api';
+import { Pill } from '@/shared/ui/ui';
+import Loading from '@/shared/ui/Loading';
+import LoadError from '@/shared/ui/LoadError';
 
 export default function TodayCard({
   onChange,

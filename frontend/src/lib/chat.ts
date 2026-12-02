@@ -2,7 +2,7 @@
 // KJS Chat: types (mirror backend/app/services/chat_service.py), the live connection, and the sidebar's
 // unread count. Plan and rules: docs/tempV.md, "KJS Chat".
 import { useEffect, useRef, useState } from 'react';
-import { api } from './api';
+import { api } from '@/shared/lib/api';
 import { pokeUpdates } from './updates';
 
 export type ChatKind = 'channel' | 'group' | 'dm';

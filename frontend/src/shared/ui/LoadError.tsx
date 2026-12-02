@@ -1,6 +1,6 @@
 // What a staff page shows when its data could not be loaded (R40), instead of "Loading…" forever or an
 // empty list that looks like "nothing here": the reason, the error code for support, and "Try again".
-import { ApiFailure } from '@/lib/api';
+import { ApiFailure } from '@/shared/lib/api';
 
 /** The text to show for a failed request: the server's message, a message the page already wrote (a
  *  string), or a plain one for a network error. */

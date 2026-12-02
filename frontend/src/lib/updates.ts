@@ -7,7 +7,7 @@
 // One check per tab, shared by everything on the page (not one timer per component). Updates show 0-30 s
 // late; server push over the live connection makes them instant later (next task).
 import { useEffect, useRef, useSyncExternalStore } from 'react';
-import { api } from './api';
+import { api } from '@/shared/lib/api';
 
 export type Updates = {
   notifications: number;
