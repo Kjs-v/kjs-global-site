@@ -481,3 +481,11 @@ Plan: `uiRestructUpdate.md` (Part 1, R2). Move-only, one commit per feature grou
    file's names; a capitalised class that extends Component is a component; a `dynamic(() => import(...))` takes the
    default only, a side-effect import takes nothing; `.js`, `.jsx` and `.mjs` files are scanned too. Proved on 26
    planted violations (each caught by its own rule) and 6 legal cases (all pass).
+
+8. Review pass 4 (6 points, all closed): a front door that imports then exports a name now makes that file public
+   (it gave a false failure on legal code); a lowercase default function is a value, not a component; a dynamic
+   import that isn't inside `dynamic()` / `lazy()` counts as taking the whole module; a type-only or `export * as`
+   re-export makes nothing public; `import * as X` of a browser file is checked for `X.default`; `require()` and
+   `import x = require()` count as imports. Proved on 31 planted violations and 7 legal cases.
+   Stopping here: a checker of patterns can always be pushed one pattern further, and the codebase uses none of
+   these. A later review's new edge cases go to backlog.md (with a planted case each) instead of more rounds.
