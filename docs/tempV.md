@@ -433,3 +433,7 @@ Plan: `uiRestructUpdate.md` (Part 1, R2). Move-only, one commit per feature grou
    Pass 2 (no bugs; 2 points, both done in R3): front doors list plain helpers of browser files (`minutes`,
    `chatUnreadChanged`...) that browser code elsewhere uses: R3's boundaries test refuses a server file taking one
    (rule 4); the dead `./src/components/**` line in `tailwind.config.ts` goes in R3.
+   Pass 3 (no bugs). Left: rule 4 only looks one step deep. `features/monitoring/open-items.ts` has no 'use client' but
+   calls `minutes` from the browser file `monitoring.ts`, so `groupItems` (exported through the front door) would
+   fail on the server too. Nothing server-side uses it today. Options for later: mark `open-items.ts` 'use client', or
+   move `minutes` (a pure formatter) into a file without 'use client'.
