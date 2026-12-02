@@ -430,3 +430,6 @@ Plan: `uiRestructUpdate.md` (Part 1, R2). Move-only, one commit per feature grou
 
 5. Review pass 1 (no bugs): one comment still named `components/portal/monitoring` (Admin > Monitoring page): fixed.
    Searched all of `frontend/src` and `frontend/tests`: no other mention of the old folders.
+   Pass 2 (no bugs; 2 points, both done in R3): front doors list plain helpers of browser files (`minutes`,
+   `chatUnreadChanged`...) that browser code elsewhere uses: R3's boundaries test refuses a server file taking one
+   (rule 4); the dead `./src/components/**` line in `tailwind.config.ts` goes in R3.
