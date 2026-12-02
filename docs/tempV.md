@@ -615,3 +615,15 @@ Plan: `uiRestructUpdate.md` Part 2, D0 (split: D0a backend settings, D0b fronten
          Dark mode's shadow is a transparent one, not `none` (which drops Tailwind's focus rings).
    v.    `test_the_repo_file_keeps_the_new_look_off` ignores a developer's own KJS__SITE_UI__NEW_LOOK.
    Ran: tsc, 138 frontend tests, build; backend batches 2 and 3: 329 and 430 pass.
+   Full backend suite in 4 batches (low memory): 314 + 329 + 430 + 232 = 1,305 pass.
+
+9. Review pass 3 (3 important, 3 small; fixed; checked in the browser and by tests):
+   i.    Headings no longer get a colour from tokens.css: a heading in a box with `text-white` stays white (it was
+         navy, unreadable on navy); Section's title says `text-site-navy` itself. Browser: white in a white-text box.
+   ii.   The tokens sit on `.site-new` too, so a browser without `:has()` (older Firefox / Safari) still gets them
+         inside the box (only popups on <body> miss out there). Browser: `--site-card` set on the box itself.
+   iii.  copy: without a clipboard API the old way runs during the click, before any wait (browsers refuse it once
+         the click is over); a clipboard API that throws at once still falls back. 2 new tests.
+   iv.   A double click shows only the latest click's result; the page body behind the box uses the same colour,
+         light and dark (overscroll, short pages); the copy tests put the real navigator/document back.
+   Ran: tsc, 140 frontend tests, build, headless Chrome (switch on, 4 pages, no JS errors).

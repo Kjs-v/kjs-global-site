@@ -1311,12 +1311,23 @@ test('open items: short is never shown as none, and the end of the day is 24:00'
 // ---------- copy to clipboard (shared/lib/copy.ts; the contact footer's copy buttons) ----------
 // A fake browser: the clipboard can work, refuse, or be missing; the old way (execCommand) can work or fail
 const { copyText } = await load('copy');
+// The real globals, put back after these tests (so later tests never see the fakes)
+const realNavigator = Object.getOwnPropertyDescriptor(globalThis, 'navigator');
+const realDocument = Object.getOwnPropertyDescriptor(globalThis, 'document');
+after(() => {
+  if (realNavigator) Object.defineProperty(globalThis, 'navigator', realNavigator); else delete globalThis.navigator;
+  if (realDocument) Object.defineProperty(globalThis, 'document', realDocument); else delete globalThis.document;
+});
 function fakeCopyBrowser({ clipboard = 'ok', exec = true } = {}) {
   const log = { clipboard: [], exec: 0, appended: 0, removed: 0, focused: [] };
   const button = { focus: () => log.focused.push('button') };
   const area = { value: '', style: {}, setAttribute() {}, select() {}, remove: () => { log.removed++; } };
   const nav = clipboard === 'missing' ? {} : {
-    clipboard: { writeText: async (t) => { if (clipboard === 'refuse') throw new Error('NotAllowedError'); log.clipboard.push(t); } },
+    clipboard: {
+      writeText: clipboard === 'throw-now'
+        ? () => { throw new Error('throws at once'); }
+        : async (t) => { if (clipboard === 'refuse') throw new Error('NotAllowedError'); log.clipboard.push(t); },
+    },
   };
   Object.defineProperty(globalThis, 'navigator', { value: nav, configurable: true, writable: true });
   globalThis.document = {
@@ -1357,4 +1368,17 @@ test('copyText: everything refused or broken: false (the button then shows the t
   Object.defineProperty(globalThis, 'navigator', { value: {}, configurable: true, writable: true });
   delete globalThis.document;
   assert.equal(await copyText('x'), false);
+});
+
+test('copyText: without a clipboard API the old way runs during the click (before any wait)', async () => {
+  const { log } = fakeCopyBrowser({ clipboard: 'missing' });
+  const pending = copyText('+91 97037 35666');
+  assert.equal(log.exec, 1, 'execCommand already ran: browsers refuse it once the click is over');
+  assert.equal(await pending, true);
+});
+
+test('copyText: a clipboard API that throws at once (instead of refusing later) still falls back', async () => {
+  const { log } = fakeCopyBrowser({ clipboard: 'throw-now' });
+  assert.equal(await copyText('x'), true);
+  assert.equal(log.exec, 1);
 });

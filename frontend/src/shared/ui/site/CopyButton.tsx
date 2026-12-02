@@ -13,6 +13,7 @@ export default function CopyButton({ text, label, copiedLabel = 'Copied', classN
   const [done, setDone] = useState<null | boolean>(null); // null = not clicked yet; false = the browser refused
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const mounted = useRef(true);
+  const latest = useRef(0); // a double click: only the latest click's result is shown
   useEffect(() => {
     mounted.current = true;
     return () => {
@@ -22,8 +23,9 @@ export default function CopyButton({ text, label, copiedLabel = 'Copied', classN
   }, []);
 
   const onClick = async () => {
+    const mine = ++latest.current;
     const ok = await copyText(text);
-    if (!mounted.current) return; // left the page while the browser was copying
+    if (!mounted.current || mine !== latest.current) return; // left the page, or a newer click is in charge
     setDone(ok);
     if (timer.current) clearTimeout(timer.current);
     if (ok) timer.current = setTimeout(() => setDone(null), briefMs(copiedLabel));

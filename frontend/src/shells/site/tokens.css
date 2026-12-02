@@ -5,8 +5,9 @@
    Colours are RGB channels ("248 250 252"), so Tailwind's opacity forms work (bg-site-card/90).
    Fonts: the body keeps Inter from [locale]/layout.tsx (next/font, a hashed name: never write "Inter" here);
    headings use Plus Jakarta Sans (--font-display).
-   The values sit on body:has(.site-new) (not only .site-new), so popups placed straight on <body> (the enquiry
-   form) get them too, the same way globals.css scopes dark mode. */
+   The values sit on .site-new AND on body:has(.site-new): popups placed straight on <body> (the enquiry form) get
+   them too, the way globals.css scopes dark mode; a browser without :has() still gets them inside the box. */
+.site-new,
 body:has(.site-new) {
   --site-bg: 248 250 252;
   --site-card: 255 255 255;
@@ -30,6 +31,7 @@ body:has(.site-new) {
   color: rgb(var(--site-ink));
 }
 
+html.dark .site-new,
 html.dark body:has(.site-new) {
   --site-bg: 10 16 28;
   --site-card: 19 28 46;
@@ -46,14 +48,21 @@ html.dark body:has(.site-new) {
   --site-shadow: 0 0 #0000;      /* no shadow; "none" would break Tailwind's ring + shadow list (focus rings) */
 }
 
-/* Defaults only: :where() has no weight, so a class on a heading (text-white, tracking-wide) always wins */
-:where(body:has(.site-new)) :where(h1, h2, h3, h4) {
-  font-family: var(--font-display), ui-sans-serif, system-ui, sans-serif;
-  letter-spacing: -0.03em;
-  color: rgb(var(--site-navy));
+/* Overscroll and short pages show <body>: the same colour as the box, light and dark */
+body:has(.site-new),
+html.dark body:has(.site-new) {
+  background-color: rgb(var(--site-bg));
 }
 
-:where(body:has(.site-new)) :focus-visible {
+/* Defaults only: :where() has no weight, so a class on a heading (tracking-wide) always wins. No colour here:
+   headings inherit their box's colour (a navy card with text-white keeps white headings); the parts that want navy
+   titles say so with text-site-navy (Section does). */
+:where(.site-new, body:has(.site-new)) :where(h1, h2, h3, h4) {
+  font-family: var(--font-display), ui-sans-serif, system-ui, sans-serif;
+  letter-spacing: -0.03em;
+}
+
+:where(.site-new, body:has(.site-new)) :focus-visible {
   outline: 3px solid rgb(var(--site-focus));
   outline-offset: 3px;
 }

@@ -22,7 +22,7 @@ export default function Section({ children, id, eyebrow, title, aside, className
           <div className="mb-6 flex flex-wrap items-end justify-between gap-4">
             <div>
               {eyebrow && <Eyebrow>{eyebrow}</Eyebrow>}
-              {title && <h2 id={id ? `${id}-title` : undefined} className="mt-2 text-3xl font-extrabold md:text-5xl">{title}</h2>}
+              {title && <h2 id={id ? `${id}-title` : undefined} className="mt-2 text-3xl font-extrabold text-site-navy md:text-5xl">{title}</h2>}
             </div>
             {aside}
           </div>
