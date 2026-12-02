@@ -1307,3 +1307,54 @@ test('open items: short is never shown as none, and the end of the day is 24:00'
   assert.equal(open.clockOf('2026-11-30T18:30:00.000Z', '2026-12-01', false), '00:00');
   assert.equal(open.clockOf('2026-12-01T05:00:00+00:00', '2026-12-01', true), '10:30');
 });
+
+// ---------- copy to clipboard (shared/lib/copy.ts; the contact footer's copy buttons) ----------
+// A fake browser: the clipboard can work, refuse, or be missing; the old way (execCommand) can work or fail
+const { copyText } = await load('copy');
+function fakeCopyBrowser({ clipboard = 'ok', exec = true } = {}) {
+  const log = { clipboard: [], exec: 0, appended: 0, removed: 0, focused: [] };
+  const button = { focus: () => log.focused.push('button') };
+  const area = { value: '', style: {}, setAttribute() {}, select() {}, remove: () => { log.removed++; } };
+  const nav = clipboard === 'missing' ? {} : {
+    clipboard: { writeText: async (t) => { if (clipboard === 'refuse') throw new Error('NotAllowedError'); log.clipboard.push(t); } },
+  };
+  Object.defineProperty(globalThis, 'navigator', { value: nav, configurable: true, writable: true });
+  globalThis.document = {
+    activeElement: button,
+    createElement: () => area,
+    body: { appendChild: () => { log.appended++; } },
+    execCommand: () => { log.exec++; if (exec === 'throw') throw new Error('nope'); return exec; },
+  };
+  return { log, area };
+}
+
+test('copyText: the clipboard works', async () => {
+  const { log } = fakeCopyBrowser();
+  assert.equal(await copyText('+91 97037 35666'), true);
+  assert.deepEqual(log.clipboard, ['+91 97037 35666']);
+  assert.equal(log.exec, 0, 'the old way is not needed');
+});
+
+test('copyText: clipboard refused (not https) or missing (old browser): the old way, and focus comes back', async () => {
+  for (const clipboard of ['refuse', 'missing']) {
+    const { log, area } = fakeCopyBrowser({ clipboard });
+    assert.equal(await copyText('13th Floor, Gowra Fountainhead'), true, clipboard);
+    assert.equal(area.value, '13th Floor, Gowra Fountainhead');
+    assert.equal(log.exec, 1);
+    assert.equal(log.removed, 1, 'the hidden copy is removed');
+    assert.deepEqual(log.focused, ['button'], 'a keyboard user stays on the button');
+  }
+});
+
+test('copyText: everything refused or broken: false (the button then shows the text to copy by hand), never throws', async () => {
+  for (const exec of [false, 'throw']) {
+    const { log } = fakeCopyBrowser({ clipboard: 'refuse', exec });
+    assert.equal(await copyText('contact@kjsindia.com'), false, String(exec));
+    assert.equal(log.removed, 1, 'the hidden copy is removed even when copying fails');
+    assert.deepEqual(log.focused, ['button']);
+  }
+  // No document at all (server render): false, no crash
+  Object.defineProperty(globalThis, 'navigator', { value: {}, configurable: true, writable: true });
+  delete globalThis.document;
+  assert.equal(await copyText('x'), false);
+});

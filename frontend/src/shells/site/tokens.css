@@ -1,62 +1,63 @@
-/* The new website look (Dec 2026 redesign, uiRestructUpdate.md Part 2): its colours, fonts and shapes in ONE place.
+/* The new website look (Dec 2026 redesign, uiRestructUpdate.md Part 2): its colours and shapes in ONE place.
    Everything is scoped to .site-new (the public layout adds it when site_ui.ini new_look = true), so the staff
    portal and today's website never see these values. Dark mode is our .dark class on <html> (themeScript).
-   A restyle later = change the values here; the parts in shared/ui/site use them through Tailwind's site-* names. */
+   A restyle later = change the values here; the parts in shared/ui/site use them through Tailwind's site-* names.
+   Colours are RGB channels ("248 250 252"), so Tailwind's opacity forms work (bg-site-card/90).
+   Fonts: the body keeps Inter from [locale]/layout.tsx (next/font, a hashed name: never write "Inter" here);
+   headings use Plus Jakarta Sans (--font-display). */
 .site-new {
-  --site-bg: #f8fafc;
-  --site-card: #ffffff;
-  --site-cream: #fffdf8;
-  --site-navy: #0f172a;        /* headings, buttons */
-  --site-ink: #1e293b;         /* body text */
-  --site-muted: #475569;       /* secondary text */
-  --site-line: #e2e8f0;        /* borders */
-  --site-accent: #f4b952;      /* gold call-to-action */
-  --site-on-accent: #16213a;   /* text on the accent */
-  --site-gold: #d9a930;
-  --site-rust: #92400e;        /* small labels, links on cards */
-  --site-focus: #d97706;       /* keyboard focus ring */
-  --site-radius: 1.25rem;      /* cards */
-  --site-radius-pill: 999px;   /* buttons, chips */
+  --site-bg: 248 250 252;
+  --site-card: 255 255 255;
+  --site-cream: 255 253 248;
+  --site-navy: 15 23 42;         /* headings, buttons */
+  --site-ink: 30 41 59;          /* body text */
+  --site-muted: 71 85 105;       /* secondary text */
+  --site-line: 226 232 240;      /* borders */
+  --site-accent: 244 185 82;     /* gold call-to-action */
+  --site-on-accent: 22 33 58;    /* text on the accent */
+  --site-gold: 217 169 48;
+  --site-rust: 146 64 14;        /* small labels, links on cards */
+  --site-focus: 217 119 6;       /* keyboard focus ring */
+  --site-radius: 1.25rem;        /* cards */
   --site-shadow: 0 8px 22px rgb(15 23 42 / 0.07);
-  --site-max: 1440px;          /* widest content */
+  --site-max: 1440px;            /* widest content */
 
-  background: var(--site-bg);
-  color: var(--site-ink);
-  font-family: Inter, ui-sans-serif, system-ui, sans-serif;
+  background: rgb(var(--site-bg));
+  color: rgb(var(--site-ink));
 }
 
 .dark .site-new {
-  --site-bg: #0a101c;
-  --site-card: #131c2e;
-  --site-cream: #131c2e;
-  --site-navy: #f5f7fb;
-  --site-ink: #e6ebf3;
-  --site-muted: #b5c1d3;
-  --site-line: #2a3850;
-  --site-accent: #f4b952;
-  --site-on-accent: #111714;
-  --site-gold: #d9a930;
-  --site-rust: #f2c14e;
-  --site-focus: #d9a930;
+  --site-bg: 10 16 28;
+  --site-card: 19 28 46;
+  --site-cream: 19 28 46;
+  --site-navy: 245 247 251;
+  --site-ink: 230 235 243;
+  --site-muted: 181 193 211;
+  --site-line: 42 56 80;
+  --site-accent: 244 185 82;
+  --site-on-accent: 17 23 20;
+  --site-gold: 217 169 48;
+  --site-rust: 242 193 78;
+  --site-focus: 217 169 48;
   --site-shadow: none;
 }
 
-/* Headings: Plus Jakarta Sans (decision 10), already loaded as --font-display in [locale]/layout.tsx */
-.site-new :is(h1, h2, h3, h4) {
+/* Defaults only: :where() has no weight, so a class on a heading (text-white, tracking-wide) always wins */
+:where(.site-new) :where(h1, h2, h3, h4) {
   font-family: var(--font-display), ui-sans-serif, system-ui, sans-serif;
   letter-spacing: -0.03em;
-  color: var(--site-navy);
+  color: rgb(var(--site-navy));
 }
 
-.site-new :focus-visible {
-  outline: 3px solid var(--site-focus);
+:where(.site-new) :focus-visible {
+  outline: 3px solid rgb(var(--site-focus));
   outline-offset: 3px;
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .site-new *,
-  .site-new *::before,
-  .site-new *::after {
+  :where(.site-new) *,
+  :where(.site-new) *::before,
+  :where(.site-new) *::after {
     animation-duration: 0.01ms !important;
     animation-iteration-count: 1 !important;
     transition-duration: 0.01ms !important;

@@ -587,3 +587,19 @@ Plan: `uiRestructUpdate.md` Part 2, D0 (split: D0a backend settings, D0b fronten
    show an empty state instead.
 6. Ran: frontend `tsc`, 135 tests, build, Tailwind (no rule lost; 25 new for the new parts), no feature loops;
    backend: the new test file (21). Low memory: one site at a time, compared with main's recorded numbers.
+
+7. Review pass 1 (2 important, 5 small; all fixed, each checked by a test or in the browser):
+   i.    Body font: tokens.css named plain "Inter", but next/font loads it under its own name, so with the switch on
+         the body would have fallen back to the system font. The font line is gone; the body keeps next/font's Inter.
+         Browser: the body font is Inter and it is loaded.
+   ii.   Heading classes ignored: `.site-new h2` outweighed a class like `text-white` (navy on navy = invisible).
+         Now `:where()` (no weight). Browser: an h3 with `text-white tracking-wide` is white with its spacing; a
+         plain h2 is navy, Plus Jakarta Sans, -0.03em.
+   iii.  Colours are RGB channels, so opacity forms work: `bg-site-card/90` compiles to `rgb(var(--site-card) / 0.9)`
+         (before: no CSS at all).
+   iv.   CopyButton: the copy logic is `shared/lib/copy.ts`, tested with a fake browser (clipboard works; refused /
+         missing → the old way; everything fails → false, never throws; the hidden copy is always removed; keyboard
+         focus comes back; no document → false). If copying fails, the text shows next to the button, selectable,
+         for as long as it takes to read it. No timer runs after the button is gone. No fixed 2 s in code.
+   Ran: tsc, 138 frontend tests, build, headless Chrome with the switch on (7 pages, no JS errors), backend batch 1
+   of the full suite: 314 pass (batches 2-4 next, one at a time).

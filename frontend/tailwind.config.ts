@@ -20,10 +20,19 @@ const config: Config = {
         paper: "#F7F5F0",
         // The new website look: names only, the values are CSS variables in src/shells/site/tokens.css (set inside
         // .site-new, light and dark). New names only, so nothing existing changes.
+        // RGB channels, so opacity forms work (bg-site-card/90)
         site: {
-          bg: "var(--site-bg)", card: "var(--site-card)", cream: "var(--site-cream)", navy: "var(--site-navy)",
-          ink: "var(--site-ink)", muted: "var(--site-muted)", line: "var(--site-line)", accent: "var(--site-accent)",
-          "on-accent": "var(--site-on-accent)", gold: "var(--site-gold)", rust: "var(--site-rust)",
+          "bg": "rgb(var(--site-bg) / <alpha-value>)",
+          "card": "rgb(var(--site-card) / <alpha-value>)",
+          "cream": "rgb(var(--site-cream) / <alpha-value>)",
+          "navy": "rgb(var(--site-navy) / <alpha-value>)",
+          "ink": "rgb(var(--site-ink) / <alpha-value>)",
+          "muted": "rgb(var(--site-muted) / <alpha-value>)",
+          "line": "rgb(var(--site-line) / <alpha-value>)",
+          "accent": "rgb(var(--site-accent) / <alpha-value>)",
+          "on-accent": "rgb(var(--site-on-accent) / <alpha-value>)",
+          "gold": "rgb(var(--site-gold) / <alpha-value>)",
+          "rust": "rgb(var(--site-rust) / <alpha-value>)",
         },
       },
       borderRadius: { site: "var(--site-radius)" },
