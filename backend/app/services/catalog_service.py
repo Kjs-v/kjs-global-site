@@ -16,37 +16,40 @@ from app.services import audit_service, file_service
 # Categories shown inside another one (config/catalogue.ini [catalogue.groups], read live): the parent's page and
 # count include its subcategories' products. The database keeps them as separate categories. The website gets each
 # category's `parent` from the API (CategoryOut.parent), so the groups live in one place only.
-def subcategories(slug: str) -> list[str]:
+# A request reads the groups once (`cfg().catalogue`) and passes them on, so a live edit of the file can't mix
+# old and new groups in one answer.
+def subcategories(slug: str, groups=None) -> list[str]:
     """The categories shown inside `slug` (none for most)."""
-    return list(cfg().catalogue.groups.get(slug, []))
+    return list((groups or cfg().catalogue).groups.get(slug, []))
 
 
-def parent_of(slug: str) -> str | None:
-    """The category `slug` sits inside, if any."""
-    return cfg().catalogue.parent_of.get(slug)
+def parent_of(slug: str, groups=None, existing: set[str] | None = None) -> str | None:
+    """The category `slug` sits inside, if any. With `existing`: only a parent that is there (a typo or a group
+    written before its category exists leaves the child at the top level, never off the site)."""
+    parent = (groups or cfg().catalogue).parent_of.get(slug)
+    return parent if existing is None or parent in existing else None
 
 
 def range_text(cats: list[CategoryOut]) -> str:
     """The categories shown, in words ("coffee, health drinks and confectionery"): top level only. Same rule as
     rangeText in frontend/src/features/catalogue/catalogue.ts. No categories: the full range."""
-    parents = cfg().catalogue.parent_of
-    names = [c.name.lower() for c in cats if c.slug not in parents]
+    names = [c.name.lower() for c in cats if not c.parent]
     if not names:
         return "coffee, health drinks and confectionery"
     return names[0] if len(names) == 1 else f"{', '.join(names[:-1])} and {names[-1]}"
 
 
-async def hidden_slugs(db: AsyncSession) -> set[str]:
+async def hidden_slugs(db: AsyncSession, groups=None) -> set[str]:
     """Categories off the public site: switched off in Admin > Products, or inside a parent that is.
     Worked out when reading, so a subcategory keeps its own switch: showing the parent again brings
     back only the subcategories that were on."""
     off = set((await db.scalars(select(Category.slug).where(Category.is_active.is_(False)))).all())
-    return _with_children(off)
+    return _with_children(off, groups)
 
 
-def _with_children(off: set[str]) -> set[str]:
+def _with_children(off: set[str], groups=None) -> set[str]:
     """Switched-off slugs plus the subcategories of the switched-off parents."""
-    return off | {child for child, parent in cfg().catalogue.parent_of.items() if parent in off}
+    return off | {child for child, parent in (groups or cfg().catalogue).parent_of.items() if parent in off}
 
 
 def slugify(text: str) -> str:
@@ -77,6 +80,7 @@ async def _first_photos(db: AsyncSession, slugs: list[str]) -> dict[str, str]:
 
 
 async def list_categories(db: AsyncSession) -> list[CategoryOut]:
+    groups = cfg().catalogue
     counts = (
         select(Product.category_id, func.count().label("n"))
         .where(Product.is_active)
@@ -86,16 +90,17 @@ async def list_categories(db: AsyncSession) -> list[CategoryOut]:
     rows = await db.execute(
         select(Category, func.coalesce(counts.c.n, 0))
         .outerjoin(counts, counts.c.category_id == Category.id)
-        .where(Category.slug.not_in(await hidden_slugs(db)))
+        .where(Category.slug.not_in(await hidden_slugs(db, groups)))
         .order_by(Category.sort_order, Category.name)
     )
     rows = rows.all()
     own = {c.slug: n for c, n in rows}
+    shown = set(own)
     return [
         CategoryOut(
             id=c.id, slug=c.slug, name=c.name, description=c.description,
-            parent=parent_of(c.slug),
-            product_count=n + sum(own.get(s, 0) for s in subcategories(c.slug)),
+            parent=parent_of(c.slug, groups, shown),
+            product_count=n + sum(own.get(s, 0) for s in subcategories(c.slug, groups)),
         )
         for c, n in rows
     ]
@@ -114,14 +119,16 @@ async def admin_categories(db: AsyncSession) -> list[AdminCategoryOut]:
     public site shows it (a subcategory of a hidden parent is off the site whatever its own switch says)."""
     counts = dict((await db.execute(select(Product.category_id, func.count()).group_by(Product.category_id))).all())
     cats = (await db.scalars(select(Category).order_by(Category.sort_order, Category.name))).all()
+    groups = cfg().catalogue
     # From these same rows (not a second read), so a row's switch and "visible" always agree
-    hidden = _with_children({c.slug for c in cats if not c.is_active})
-    return [_admin_category_out(c, hidden, counts.get(c.id, 0)) for c in cats]
+    hidden = _with_children({c.slug for c in cats if not c.is_active}, groups)
+    existing = {c.slug for c in cats}
+    return [_admin_category_out(c, hidden, counts.get(c.id, 0), parent_of(c.slug, groups, existing)) for c in cats]
 
 
-def _admin_category_out(c: Category, hidden: set[str], product_count: int) -> AdminCategoryOut:
+def _admin_category_out(c: Category, hidden: set[str], product_count: int, parent: str | None) -> AdminCategoryOut:
     return AdminCategoryOut(id=c.id, slug=c.slug, name=c.name, is_active=c.is_active, visible=c.slug not in hidden,
-                            parent=parent_of(c.slug), product_count=product_count)
+                            parent=parent, product_count=product_count)
 
 
 async def set_category_active(db: AsyncSession, actor: User, category_id: int, is_active: bool) -> AdminCategoryOut:
@@ -137,7 +144,11 @@ async def set_category_active(db: AsyncSession, actor: User, category_id: int, i
                          before={"is_active": before}, after={"is_active": is_active})
     await db.flush()
     count = await db.scalar(select(func.count()).select_from(Product).where(Product.category_id == c.id))
-    out = _admin_category_out(c, await hidden_slugs(db), count or 0)
+    groups = cfg().catalogue
+    parent = parent_of(c.slug, groups)
+    if parent and not await db.scalar(select(Category.id).where(Category.slug == parent)):
+        parent = None  # a group whose parent category doesn't exist: the child is top level
+    out = _admin_category_out(c, await hidden_slugs(db, groups), count or 0, parent)
     await db.commit()
     return out
 
@@ -150,10 +161,11 @@ async def list_products(
         .join(Category, Category.id == Product.category_id)
         .order_by(Product.name)
     )
+    groups = cfg().catalogue
     if not include_hidden:  # the admin list shows hidden products too, so they can be shown again
-        q = q.where(Product.is_active, Category.slug.not_in(await hidden_slugs(db)))
+        q = q.where(Product.is_active, Category.slug.not_in(await hidden_slugs(db, groups)))
     if category_slug:
-        q = q.where(Category.slug.in_([category_slug, *subcategories(category_slug)]))
+        q = q.where(Category.slug.in_([category_slug, *subcategories(category_slug, groups)]))
     if best_sellers:
         q = q.where(Product.is_best_seller)
     rows = (await db.execute(q)).all()

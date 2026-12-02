@@ -62,6 +62,8 @@ def test_an_empty_groups_section_means_no_groups(config_dir):
     ("tea = tea, green-tea", "inside itself"),
     ("tea = green-tea\ngreen-tea = matcha", "one level only"),
     ("tea = green_tea", "not a category slug"),
+    ("Tea = green-tea\ntea = black-tea", "twice"),
+    ("tea = green-tea, green-tea", "twice in the tea group"),
 ])
 def test_a_bad_group_is_refused_and_the_last_good_stays(config_dir, caplog, line, why):
     write(config_dir / "catalogue.ini", "[catalogue]\n[catalogue.groups]\ntea = green-tea\n")
@@ -124,3 +126,17 @@ async def test_a_tea_group_from_the_file_changes_count_list_menu_and_hiding(clie
     admin = {c["slug"]: c for c in (await client.get("/api/v1/admin/categories")).json()}
     assert admin["green-tea"]["is_active"] is True and admin["green-tea"]["visible"] is False
     assert admin["green-tea"]["parent"] == "tea"
+
+
+async def test_a_parent_that_does_not_exist_leaves_its_children_on_the_site(client, config_dir):
+    # A typo (teas) or a group written before its category exists: the children stay visible, at the top level
+    await _tea()
+    write(config_dir / "catalogue.ini", "[catalogue]\n[catalogue.groups]\nteas = green-tea\n")
+    ini.reload_now()
+    pub = await _public(client)
+    assert pub["green-tea"]["parent"] is None  # no "teas" category: green-tea stays on the site, at the top level
+    assert pub["tea"]["product_count"] == 1  # chai only: green-tea is not tea's child
+    await make_user("cat@kjsindia.com", permissions=["leads.view", "catalog.edit"])
+    await login(client, "cat@kjsindia.com")
+    admin = {c["slug"]: c for c in (await client.get("/api/v1/admin/categories")).json()}
+    assert admin["green-tea"]["parent"] is None and admin["green-tea"]["visible"] is True

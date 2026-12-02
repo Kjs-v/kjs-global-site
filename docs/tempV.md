@@ -536,3 +536,13 @@ Plan: `uiRestructUpdate.md` Part 2, D0 (split: D0a backend settings, D0b fronten
    content: 144 pass); frontend `tsc` + 135 tests + build + Tailwind same as main + no feature loops; headless
    Chrome on 8 pages with the new API: no JS errors. Not run: the full backend suite (stopped: the machine ran low
    on memory). Run it before merging.
+
+7. Review pass 1 (1 important, 4 small; all fixed, tests first: 3 failed before the fix):
+   i.    A parent that isn't a category (a typo `teas =`, or a group written before its category) made its children
+         vanish from the website. Now `parent` is sent only when that parent is in the list; else the child is top
+         level (public and admin lists, and the switch's reply).
+   ii.   "Tea" and "tea" as two lines were silently merged: refused ("written twice"). A slug twice in one group:
+         a clear message ("twice in the tea group").
+   iii.  A request reads the groups once and passes them on, so a live edit can't mix old and new groups in one answer.
+   iv.   `catalogue.ini` says the groups can't be set by a KJS__ env var, and that an unknown parent is ignored.
+   Ran: the related backend tests, 147 pass.

@@ -325,11 +325,21 @@ class CatalogueIni(BaseModel):
     @field_validator("groups", mode="before")
     @classmethod
     def split(cls, v):
-        # Each line is "parent = child, child" (strings from the file): split, trim, drop empties
-        if isinstance(v, dict):
-            return {str(k).strip().lower(): ([x.strip().lower() for x in c.split(",") if x.strip()] if isinstance(c, str) else c)
-                    for k, c in v.items()}
-        return v
+        # Each line is "parent = child, child" (strings from the file): split, trim, drop empties. The file keeps
+        # key case, so "Tea" and "tea" would be two lines for one group: refused, never silently merged.
+        if not isinstance(v, dict):
+            return v
+        out: dict = {}
+        for k, c in v.items():
+            key = str(k).strip().lower()
+            if key in out:
+                raise ValueError(f"[catalogue.groups] {key} is written twice (letter case doesn't count)")
+            kids = [x.strip().lower() for x in c.split(",") if x.strip()] if isinstance(c, str) else c
+            for kid in kids:
+                if kids.count(kid) > 1:
+                    raise ValueError(f"[catalogue.groups] {kid} is twice in the {key} group")
+            out[key] = kids
+        return out
 
     @model_validator(mode="after")
     def valid_groups(self):
