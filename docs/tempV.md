@@ -282,3 +282,30 @@ Plan: `uiRestructUpdate.md` (Part 1, step R1). Move-only: no logic or look chang
 
 9. For the docs fold after merge: old paths in `kb.md`, `memory.md`, `backlog.md`, `codeReview.md` and
    `docs/prompt.md` (section 3, item iii) point to `frontend/src/lib/...` and `components/...`. Update them then.
+
+
+## Frontend restructure R2a: website catalogue side (3 Dec, branch `refactor/fe-website-catalogue`, stacked on R1)
+
+Plan: `uiRestructUpdate.md` (Part 1, R2). Move-only, one commit per feature group.
+
+1. New feature folders, each with `index.ts` (its front door; files outside the folder import from it):
+   i.    `features/catalogue`: product cards, lists and menus, CatalogueContext, catalogue helpers, this browser's
+         product history (`history.ts`, was in shared), and the Category/Product/AdminCategory/PublicFile types (out of api.ts).
+   ii.   `features/enquiry`: EnquiryButton, EnquiryForm, CountryPicker, GatedActions, countries and countries-data.
+   iii.  `features/private-label`: Configurator.
+   iv.   `features/partners`: PartnerForm, PartnerStrip, partner types, BrandPartner types and `brandPartners()`.
+   v.    `features/contact`: WhatsAppButton.
+
+2. Edge cases found and fixed:
+   i.    `history.ts` uses a browser-only React hook. Server pages now reach it through the catalogue front door, so it
+         got `'use client'` (the build refused it otherwise). Checked: no server file uses anything from it.
+   ii.   `scripts/make_countries.py` wrote `countries-data.ts` to `src/lib/`; it would have recreated the old file.
+         Now writes to `features/enquiry/`.
+   iii.  Comments in `catalog_service.py`, `test_seed_catalogue.py`, `test_content.py` point at the new frontend paths.
+
+3. Ran: `tsc` (0 errors), `npm test` (126 pass), `npm run build` (passes), Tailwind vs main (same 1140 rules),
+   `next start` with the local API: every public page and the login page answer 200, and a headless Chrome opens
+   all 8 with the right heading and no JS error. Not run: staff portal pages in a browser (need a login); the build
+   compiles them and no portal file moved in this step except imports.
+
+4. Still backwards (fixed in R2b/R2d): `shared/lib/api.ts` → `lib/insights`, `shared/lib/portal-session.ts` → `lib/updates`.
