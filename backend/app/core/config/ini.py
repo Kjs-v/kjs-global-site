@@ -329,6 +329,9 @@ class CatalogueIni(BaseModel):
 
     groups: dict[str, list[str]] = Field(default_factory=lambda: {
         "confectionery": ["chocolate-bars", "wafers", "biscuits", "marshmallow-cakes"]})
+    # A product's pack lists (blends, bulk sizes, pack kinds): characters per entry, entries per list
+    pack_word_max: int = Field(default=40, ge=10, le=100)
+    pack_words_max: int = Field(default=20, ge=1, le=100)
 
     @field_validator("groups", mode="before")
     @classmethod

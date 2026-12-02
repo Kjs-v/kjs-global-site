@@ -3,6 +3,8 @@ from typing import Annotated
 
 from pydantic import AfterValidator, BaseModel, BeforeValidator, Field, field_validator, model_validator
 
+from app.core.config.ini import cfg
+
 
 COUNT_MAX = 100000  # most pieces per box / boxes per case (a sanity limit, not a business number)
 
@@ -64,11 +66,7 @@ def _stored_items(v) -> list[dict]:
     return out
 
 
-PACK_WORD_MAX = 40  # one blend / bulk size / pack kind ("Stick pack 18 g"): a sanity limit, not a business number
-PACK_WORDS_MAX = 20  # how many in one list
-
-
-def _pack_word(v):
+def _check_word(v, word_max: int | None):
     """One word of a list, trimmed. Admin > Products writes a list as one line split by commas, so a comma, "|", a
     line break or a tab inside a word would split it (or the product could never be saved in Admin again)."""
     if not isinstance(v, str):
@@ -76,30 +74,43 @@ def _pack_word(v):
     v = v.strip()
     if not v:
         raise ValueError("an entry can't be empty")
-    if len(v) > PACK_WORD_MAX:
-        raise ValueError(f"each entry may have at most {PACK_WORD_MAX} characters")
+    word_max = word_max or cfg().catalogue.pack_word_max  # config/catalogue.ini, read at use (a live edit counts)
+    if len(v) > word_max:
+        raise ValueError(f"each entry may have at most {word_max} characters")
     if any(ch in v for ch in ",|\r\n\t"):
         raise ValueError('may not contain ",", "|", a line break or a tab')
     return v
 
 
 def _unique_words(words: list[str]) -> list[str]:
+    most = cfg().catalogue.pack_words_max
+    if len(words) > most:
+        raise ValueError(f"at most {most} entries")
     if len({w.casefold() for w in words}) != len(words):
         raise ValueError("each entry may appear only once")
     return words
 
 
-PackWords = Annotated[list[Annotated[str, BeforeValidator(_pack_word)]], Field(max_length=PACK_WORDS_MAX),
-                      AfterValidator(_unique_words)]
+def _pack_word(v):
+    return _check_word(v, None)
+
+
+PackWords = Annotated[list[Annotated[str, BeforeValidator(_pack_word)]], AfterValidator(_unique_words)]
 
 
 def _stored_words(v) -> list[str]:
-    """Stored words made safe to show: not a list → none; anything that isn't text, empty, or a repeat is skipped.
-    One odd value (a hand edit of the database) never breaks a product."""
+    """Stored words made safe to show: not a list → none; an entry a save would refuse (not text, empty, a comma or
+    other separator, a repeat) is skipped. One odd value (a hand edit of the database) never breaks a product, and
+    Admin never shows "25 kg, 50 kg" as one entry that its next save would quietly split into two.
+    Length isn't checked here: a limit lowered in catalogue.ini keeps showing what was saved before."""
     out: list[str] = []
     for w in v if isinstance(v, list) else []:
-        if isinstance(w, str) and w.strip() and w.strip().casefold() not in {o.casefold() for o in out}:
-            out.append(w.strip())
+        try:
+            w = _check_word(w, word_max=10**6)
+        except ValueError:
+            continue
+        if w.casefold() not in {o.casefold() for o in out}:
+            out.append(w)
     return out
 
 

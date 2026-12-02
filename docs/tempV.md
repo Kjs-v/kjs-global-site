@@ -783,3 +783,11 @@ Plan: `uiRestructUpdate.md` Part 2, D0 (split: D0a backend settings, D0b fronten
    +1 (wordsFromText / wordsToText incl. junk and round trip). Browser (headless, dummy session): boxes filled from
    the product; an edit sends only blends, trimmed; the server's refusal is shown.
 5. Ran: 189 catalogue / product / public / Koko / builder backend tests, tsc, 144 frontend tests, boundaries, build.
+
+6. Review pass 1 (no blocking bugs; 2 small, both fixed):
+   i.    A stored entry a save would refuse (a comma, "|", line break) was shown; Admin's next save would then quietly
+         split "25 kg, 50 kg" into two. Reading now skips such entries (length excepted: a limit lowered later keeps
+         showing what was saved). Test added.
+   ii.   The limits (40 characters, 20 entries) were numbers in code; now config/catalogue.ini pack_word_max and
+         pack_words_max, read at use. Test sets them through env vars and reloads.
+   Ran: test_product_pack_fields.py + test_catalogue_ini.py (36).

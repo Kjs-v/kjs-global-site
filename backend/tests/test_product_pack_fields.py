@@ -79,6 +79,36 @@ async def test_odd_stored_values_never_break_a_product(client):
     assert (await client.get("/api/v1/public/products")).status_code == 200
 
 
+async def test_a_stored_entry_a_save_would_refuse_is_not_shown(client):
+    """Admin shows a list as one comma line: a stored "25 kg, 50 kg" would be split in two by the next save without
+    the admin touching it. Such an entry (comma, "|", line break) is skipped when read, like other junk."""
+    await _editor(client)
+    p = await _add(client, bulk_sizes=["25 kg bag"])
+    async with SessionLocal() as db:
+        await db.execute(update(Product).where(Product.id == p["id"]).values(
+            bulk_sizes=["25 kg, 50 kg", "Tote|Bag", "Line\nbreak", "25 kg bag", "x" * 60]))
+        await db.commit()
+    got = (await client.get(f"/api/v1/public/products/{p['slug']}")).json()
+    assert got["bulk_sizes"] == ["25 kg bag", "x" * 60], "a long entry saved under an older limit still shows"
+
+
+async def test_the_limits_come_from_catalogue_ini(client, monkeypatch):
+    from app.core.config import ini
+    await _editor(client)
+    p = await _add(client)
+    monkeypatch.setenv("KJS__CATALOGUE__PACK_WORDS_MAX", "2")
+    monkeypatch.setenv("KJS__CATALOGUE__PACK_WORD_MAX", "10")
+    ini.reload_now()
+    try:
+        url = f"/api/v1/admin/products/{p['id']}"
+        assert (await client.patch(url, headers=HDR, json={"blends": ["A", "B", "C"]})).status_code == 422
+        assert (await client.patch(url, headers=HDR, json={"blends": ["x" * 11]})).status_code == 422
+        assert (await client.patch(url, headers=HDR, json={"blends": ["A", "x" * 10]})).status_code == 200
+    finally:
+        monkeypatch.undo()
+        ini.reload_now()
+
+
 async def test_only_catalog_edit_can_change_them(client):
     await _editor(client)
     p = await _add(client)
