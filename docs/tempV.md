@@ -473,6 +473,9 @@ Plan: `uiRestructUpdate.md` (Part 1, R2). Move-only, one commit per feature grou
    paths (`frontend/src/lib/...`, `components/...`). They go in the docs fold after the R PRs merge, together with the
    backlog items noted in R1 to R3 (`StaffUser` twice, `leadPages(0)`, `open-items` on the server).
 
-4. Review pass 1 (docs only; 3 points, fixed): `frontend/CLAUDE.md` item 6 now lists all the folder rules the test
-   checks (it held only the layer order and pointed at `uiRestructUpdate.md`, which isn't in git). The checklist no
-   longer reads as if one feature may never use another: through its front door is fine, without loops.
+4. Review pass 1 (docs only; 3 points, fixed): `frontend/CLAUDE.md` item 6 lists the folder rules (it held only the
+   layer order and pointed at `uiRestructUpdate.md`, which isn't in git). The checklist no longer reads as if one
+   feature may never use another: through its front door is fine, without loops.
+   Pass 2 (docs only; 5 points, fixed): item 6 now matches the test exactly: i to vii are checked (old folders
+   added; type-only imports don't count for loops; components are fine on the server; `i18n/` and `proxy.ts` are
+   outside the layers); viii (no side-effect-only imports) says it is not checked by the test.
