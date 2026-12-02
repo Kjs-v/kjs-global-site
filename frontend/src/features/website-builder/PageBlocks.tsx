@@ -5,9 +5,16 @@ import { Fragment, type ReactNode } from 'react';
 import { siteLayout, type SiteLayout } from './api';
 import { orderBlocks } from './order';
 
-type Props = { page: string; blocks: Record<string, () => ReactNode>; layout?: SiteLayout };
+type Props = {
+  page: string;
+  blocks: Record<string, () => ReactNode>;
+  layout?: SiteLayout;
+  /** Shown when none of the sections switched on has a block on this page yet (never a blank page) */
+  fallback?: ReactNode;
+};
 
-export default async function PageBlocks({ page, blocks, layout }: Props) {
+export default async function PageBlocks({ page, blocks, layout, fallback = null }: Props) {
   const names = orderBlocks((layout ?? (await siteLayout()))[page], blocks);
+  if (names.length === 0) return <>{fallback}</>;
   return <>{names.map((name) => <Fragment key={name}>{blocks[name]()}</Fragment>)}</>;
 }

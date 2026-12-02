@@ -25,10 +25,12 @@ export default function PagesAdmin() {
   return (
     <div className="space-y-6">
       <p className="text-xs text-slate-500">
-        Only the new website look uses this (site_ui.ini new_look). Changes show on the website within about a minute.
+        Only the new website look uses this (site_ui.ini new_look). Saved changes show on the website within about a
+        minute once the Website builder area is on for everyone (modules.ini); before that visitors see the default order.
       </p>
       {Object.entries(saved.pages).map(([page, rows]) => (
-        <PageCard key={page} page={page} saved={rows} onSaved={(next) => setSaved({ pages: { ...saved.pages, [page]: next } })} />
+        // A functional update: two pages saved close together each keep their own result (never the other's old rows)
+        <PageCard key={page} page={page} saved={rows} onSaved={(next) => setSaved((s) => s && { pages: { ...s.pages, [page]: next } })} />
       ))}
     </div>
   );
@@ -49,7 +51,7 @@ function PageCard({ page, saved, onSaved }: { page: string; saved: SectionRow[];
     try {
       const r = await api<{ sections: SectionRow[] }>(`/admin/site-builder/pages/${page}`, { method: 'PUT', body: { sections: rows } });
       onSaved(r.sections);
-      setMsg({ ok: true, text: 'Saved. The website shows it within about a minute.' });
+      setMsg({ ok: true, text: 'Saved.' });
     } catch (e) {
       setMsg({ ok: false, text: fail(e, 'Could not save. Please try again.') });
     } finally {

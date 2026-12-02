@@ -726,3 +726,19 @@ Plan: `uiRestructUpdate.md` Part 2, D0 (split: D0a backend settings, D0b fronten
    Client packs tab: the row, "on, no photo: not shown", the counter. One JS error comes from the portal frame's
    notice pop-ups with the fake (empty) answers: the same error on every portal page on main; not this screen.
 5. Ran: tsc, 143 frontend tests, boundaries, build, the browser run above.
+
+6. Review pass 1 (4 important, 5 small; fixed; each important one checked in headless Chrome with a deliberate break):
+   i.    Two pages saved close together: the second save wrote the first page's old rows back on screen (a later
+         save would then revert the website). Now a functional state update. Browser: Home's save answered slowly,
+         Products saved meanwhile: Home keeps its new order, no false "unsaved".
+   ii.   Add form: a failed second photo upload left the first photo, so the pack went live with the wrong one. Now a
+         failed upload clears the photo and the file box. Browser: a.png ok, b.png refused → the pack is sent with
+         no photo.
+   iii.  At the limit nothing could be added. Now the new pack is added switched off, with a message. Browser: 1 of 1
+         on → sent with is_active false.
+   iv.   orderBlocks: when nothing the admin kept on has a block on that page yet, it showed every block (switched-off
+         ones too). Now none, and PageBlocks shows the page's `fallback`. Test changed first (failed before).
+   v.    Small: Order box 0-10000 whole numbers; a row's photo upload error is a toast on that row (browser: shown
+         once); the Partner logos link also needs the website_admin area; the screen says saves reach visitors once
+         the Website builder area is on for everyone; the client-name limit comes from the API (`client_max`).
+   Ran: tsc, 143 frontend tests, boundaries, build, 41 backend builder tests, the browser scenarios above.

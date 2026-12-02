@@ -7,7 +7,7 @@ export type AdminPack = {
   id: number; name: string; client: string; photo_file_id: number | null; photo: string | null;
   is_active: boolean; sort_order: number;
 };
-export type AdminPacks = { packs: AdminPack[]; max_packs: number; name_max: number };
+export type AdminPacks = { packs: AdminPack[]; max_packs: number; name_max: number; client_max: number };
 export type PublicPack = { name: string; client: string; photo: string };
 export type SiteLayout = Record<string, string[]>;
 

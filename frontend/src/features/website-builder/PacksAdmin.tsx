@@ -39,31 +39,50 @@ export default function PacksAdmin() {
   const on = data.packs.filter((p) => p.is_active).length;
   const shown = data.packs.filter((p) => p.is_active && p.photo).length;
 
-  async function pickPhoto(file: File | undefined, then?: (id: number) => Promise<void>) {
+  /** The Add form's photo. A failed upload clears it (and the file box): the new pack never takes an older photo. */
+  async function pickNewPhoto(input: HTMLInputElement) {
+    const file = input.files?.[0];
+    setPhoto(null);
     if (!file) return;
     setBusy(true);
     setMsg(null);
     try {
-      const f = await uploadPhoto(file);
-      if (then) await then(f.id);
-      else setPhoto(f);
+      setPhoto(await uploadPhoto(file));
     } catch (e) {
+      input.value = '';
       setMsg({ ok: false, text: fail(e, 'Could not upload the photo.') });
+    } finally {
+      setBusy(false);
+    }
+  }
+  /** A pack row's photo: errors show as a toast, next to where the admin clicked (not in the Add form). */
+  async function changePhoto(p: AdminPack, file: File | undefined) {
+    if (!file) return;
+    setBusy(true);
+    try {
+      const f = await uploadPhoto(file);
+      await patch(p, { photo_file_id: f.id });
+    } catch (e) {
+      toast(fail(e, 'Could not upload the photo.'), 'error');
     } finally {
       setBusy(false);
     }
   }
   async function add(e: React.FormEvent<HTMLFormElement>) {
     e.preventDefault();
+    if (!data) return;
     if (busy) return setMsg({ ok: false, text: 'Please wait: the photo is still uploading.' });
     const form = e.currentTarget;
     const f = Object.fromEntries(new FormData(form)) as Record<string, string>;
     setBusy(true); // one save at a time: a double click must not add the pack twice
     try {
+      // At the limit a new pack is added switched off (a draft to switch on later), never refused
+      const full = on >= data.max_packs;
       await api('/admin/site-builder/packs', { method: 'POST', body: {
-        name: f.name, client: f.client ?? '', photo_file_id: photo?.id ?? null, sort_order: Math.max(0, Number(f.sort_order || 0)),
+        name: f.name, client: f.client ?? '', photo_file_id: photo?.id ?? null, is_active: !full,
+        sort_order: Math.min(10000, Math.max(0, Math.round(Number(f.sort_order) || 0))),
       } });
-      setMsg({ ok: true, text: 'Pack added.' });
+      setMsg({ ok: true, text: full ? `Pack added, switched off: ${data.max_packs} packs are already on.` : 'Pack added.' });
       form.reset();
       setPhoto(null);
       reload();
@@ -93,14 +112,14 @@ export default function PacksAdmin() {
         <div className="md:col-span-2"><label className="label" htmlFor="pk-name">Pack name</label>
           <input id="pk-name" name="name" required minLength={2} maxLength={data.name_max} className="input" placeholder="Nescafé Sunrise" /></div>
         <div><label className="label" htmlFor="pk-client">Client</label>
-          <input id="pk-client" name="client" maxLength={60} className="input" placeholder="Nestlé" /></div>
+          <input id="pk-client" name="client" maxLength={data.client_max} className="input" placeholder="Nestlé" /></div>
         <div className="md:col-span-2">
           <label className="label" htmlFor="pk-photo">Photo</label>
-          <input id="pk-photo" type="file" accept="image/png,image/jpeg,image/webp" disabled={busy} onChange={(e) => pickPhoto(e.target.files?.[0])} className="block w-full text-xs" />
+          <input id="pk-photo" type="file" accept="image/png,image/jpeg,image/webp" disabled={busy} onChange={(e) => pickNewPhoto(e.target)} className="block w-full text-xs" />
           {photo && <p className="mt-1 text-xs text-slate-500">Uploaded: {photo.name}</p>}
         </div>
         <div><label className="label" htmlFor="pk-order">Order</label>
-          <input id="pk-order" type="number" min={0} name="sort_order" defaultValue={data.packs.length} className="input" /></div>
+          <input id="pk-order" type="number" min={0} max={10000} step={1} name="sort_order" defaultValue={data.packs.length} className="input" /></div>
         <div className="flex items-end md:col-span-6"><button disabled={busy} className="btn-dark">Add pack</button></div>
         <div className="md:col-span-6"><Msg msg={msg} /></div>
       </form>
@@ -119,7 +138,7 @@ export default function PacksAdmin() {
               <label className="cursor-pointer underline">
                 {p.photo ? 'Change photo' : 'Add photo'}
                 <input type="file" accept="image/png,image/jpeg,image/webp" className="sr-only" disabled={busy}
-                  onChange={(e) => { pickPhoto(e.target.files?.[0], (id) => patch(p, { photo_file_id: id })); e.target.value = ''; }} />
+                  onChange={(e) => { changePhoto(p, e.target.files?.[0]); e.target.value = ''; }} />
               </label>
               {p.photo && <button onClick={() => patch(p, { photo_file_id: null })} className="underline">Remove photo</button>}
               <button onClick={() => patch(p, { is_active: !p.is_active })} className="underline">{p.is_active ? 'Switch off' : 'Switch on'}</button>

@@ -1414,6 +1414,8 @@ test('orderBlocks: the saved order, only sections the page has, each once, never
   assert.deepEqual(orderBlocks(['stats', 'hero'], blocks), ['stats', 'hero'], 'offer switched off');
   assert.deepEqual(orderBlocks(['stats', 'gone', 'stats', 42, 'hero'], blocks), ['stats', 'hero'], 'unknown, repeated, junk');
   for (const bad of [undefined, null, 'x', {}]) assert.deepEqual(orderBlocks(bad, blocks), ['hero', 'stats', 'offer'], String(bad));
-  assert.deepEqual(orderBlocks([], blocks), ['hero', 'stats', 'offer'], 'an empty list: the defaults, never blank');
-  assert.deepEqual(orderBlocks(['gone'], blocks), ['hero', 'stats', 'offer'], 'nothing usable: the defaults');
+  assert.deepEqual(orderBlocks([], blocks), ['hero', 'stats', 'offer'], 'an empty list (the server never sends one): the defaults');
+  // The admin kept only a section this page has no block for yet: what they switched off stays off (the page then
+  // shows its fallback), never the whole page in the default order
+  assert.deepEqual(orderBlocks(['gone'], blocks), [], 'switched-off sections never come back');
 });

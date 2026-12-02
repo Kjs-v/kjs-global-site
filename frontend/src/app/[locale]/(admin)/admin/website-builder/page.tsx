@@ -4,6 +4,7 @@
 import Link from 'next/link';
 import { useState } from 'react';
 import { useMe } from '@/shared/lib/me';
+import { canSee } from '@/shared/lib/modules';
 import { PageTitle } from '@/shared/ui/ui';
 import PagesAdmin from '@/features/website-builder/PagesAdmin';
 import PacksAdmin from '@/features/website-builder/PacksAdmin';
@@ -21,7 +22,7 @@ export default function WebsiteBuilder() {
             {t === 'pages' ? 'Pages' : 'Client packs'}
           </button>
         ))}
-        {me.permissions.includes('content.edit') && (
+        {me.permissions.includes('content.edit') && canSee(me, 'website_admin') && (
           <Link href="/admin/website" className="ml-auto text-xs underline">Client logos: SEO &amp; Partners › Partner logos</Link>
         )}
       </div>

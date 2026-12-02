@@ -171,7 +171,9 @@ async def test_a_pack_shows_on_the_website_only_with_a_live_photo_and_switched_o
     await client.post(f"{ADMIN}/packs", json={"name": "Switched off", "photo_file_id": fid, "is_active": False}, headers=HDR)
     assert (await client.get("/api/v1/public/client-packs")).json() == [
         {"name": "Nescafé Sunrise", "client": "Nestlé", "photo": f"/api/v1/public/files/{fid}"}]
-    assert len((await client.get(f"{ADMIN}/packs")).json()["packs"]) == 3  # the admin sees all
+    admin = (await client.get(f"{ADMIN}/packs")).json()
+    assert len(admin["packs"]) == 3  # the admin sees all
+    assert (admin["max_packs"], admin["name_max"], admin["client_max"]) == (24, 60, 60)  # the screen's limits
     # The photo removed (a file delete is soft: deleted_at is set once approved): the pack disappears from the
     # website, never a broken picture
     async with AsyncSessionLocal() as db:

@@ -150,7 +150,8 @@ async def packs_for_admin(db: AsyncSession) -> dict:
     rows = (await db.scalars(select(ClientPack).order_by(ClientPack.sort_order, ClientPack.id))).all()
     live = await _live_photos(db, rows)
     s = cfg().website_builder
-    return {"packs": [pack_out(p, live) for p in rows], "max_packs": s.client_packs_max, "name_max": s.pack_name_max}
+    return {"packs": [pack_out(p, live) for p in rows], "max_packs": s.client_packs_max, "name_max": s.pack_name_max,
+            "client_max": CLIENT_MAX}  # the screen uses these (frontend keeps no second copy)
 
 
 async def public_packs(db: AsyncSession) -> list[dict]:
