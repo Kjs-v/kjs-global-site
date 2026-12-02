@@ -5,6 +5,7 @@ import SiteFooter from '@/shells/site/SiteFooter';
 import SiteHeader from '@/shells/site/SiteHeader';
 import { SiteTracker, insightsConfig } from '@/features/site-insights';
 import { themeScript } from '@/shells/site/theme';
+import '@/shells/site/tokens.css'; // the new look's colours and fonts, only inside .site-new
 import { WhatsAppButton } from '@/features/contact';
 import { features, serverGet, siteUi, texts } from '@/shared/lib/api';
 import { type Category, rangeText } from '@/features/catalogue';
@@ -24,7 +25,9 @@ export default async function PublicLayout({ children }: { children: React.React
   const themed = ui.enabled && ui.theme_toggle;
   return (
     // site-shell: the website's own box. Dark-mode colours (globals.css) apply only inside it, never to the portal.
-    <div className="site-shell min-h-screen">
+    // site-new: the new look (site_ui.ini new_look, off until go-live). Its tokens (shells/site/tokens.css) apply
+    // only inside this box, so today's website and the portal stay as they are while it is built.
+    <div className={`site-shell min-h-screen${ui.new_look ? ' site-new' : ''}`}>
       {/* Before anything paints: the remembered theme, so a dark-mode visitor never sees a white flash */}
       <script dangerouslySetInnerHTML={{ __html: themed ? themeScript(ui.dark_follows_system) : "document.documentElement.classList.remove('dark')" }} />
       <JsonLd data={organizationLd(range)} />

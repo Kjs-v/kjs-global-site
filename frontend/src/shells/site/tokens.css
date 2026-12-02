@@ -1,0 +1,65 @@
+/* The new website look (Dec 2026 redesign, uiRestructUpdate.md Part 2): its colours, fonts and shapes in ONE place.
+   Everything is scoped to .site-new (the public layout adds it when site_ui.ini new_look = true), so the staff
+   portal and today's website never see these values. Dark mode is our .dark class on <html> (themeScript).
+   A restyle later = change the values here; the parts in shared/ui/site use them through Tailwind's site-* names. */
+.site-new {
+  --site-bg: #f8fafc;
+  --site-card: #ffffff;
+  --site-cream: #fffdf8;
+  --site-navy: #0f172a;        /* headings, buttons */
+  --site-ink: #1e293b;         /* body text */
+  --site-muted: #475569;       /* secondary text */
+  --site-line: #e2e8f0;        /* borders */
+  --site-accent: #f4b952;      /* gold call-to-action */
+  --site-on-accent: #16213a;   /* text on the accent */
+  --site-gold: #d9a930;
+  --site-rust: #92400e;        /* small labels, links on cards */
+  --site-focus: #d97706;       /* keyboard focus ring */
+  --site-radius: 1.25rem;      /* cards */
+  --site-radius-pill: 999px;   /* buttons, chips */
+  --site-shadow: 0 8px 22px rgb(15 23 42 / 0.07);
+  --site-max: 1440px;          /* widest content */
+
+  background: var(--site-bg);
+  color: var(--site-ink);
+  font-family: Inter, ui-sans-serif, system-ui, sans-serif;
+}
+
+.dark .site-new {
+  --site-bg: #0a101c;
+  --site-card: #131c2e;
+  --site-cream: #131c2e;
+  --site-navy: #f5f7fb;
+  --site-ink: #e6ebf3;
+  --site-muted: #b5c1d3;
+  --site-line: #2a3850;
+  --site-accent: #f4b952;
+  --site-on-accent: #111714;
+  --site-gold: #d9a930;
+  --site-rust: #f2c14e;
+  --site-focus: #d9a930;
+  --site-shadow: none;
+}
+
+/* Headings: Plus Jakarta Sans (decision 10), already loaded as --font-display in [locale]/layout.tsx */
+.site-new :is(h1, h2, h3, h4) {
+  font-family: var(--font-display), ui-sans-serif, system-ui, sans-serif;
+  letter-spacing: -0.03em;
+  color: var(--site-navy);
+}
+
+.site-new :focus-visible {
+  outline: 3px solid var(--site-focus);
+  outline-offset: 3px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .site-new *,
+  .site-new *::before,
+  .site-new *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+}

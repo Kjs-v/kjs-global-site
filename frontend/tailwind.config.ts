@@ -18,7 +18,17 @@ const config: Config = {
         ink: { DEFAULT: "#111714", soft: "#1E2823" },
         forest: { DEFAULT: "#123A2B", light: "#1E5641" },
         paper: "#F7F5F0",
+        // The new website look: names only, the values are CSS variables in src/shells/site/tokens.css (set inside
+        // .site-new, light and dark). New names only, so nothing existing changes.
+        site: {
+          bg: "var(--site-bg)", card: "var(--site-card)", cream: "var(--site-cream)", navy: "var(--site-navy)",
+          ink: "var(--site-ink)", muted: "var(--site-muted)", line: "var(--site-line)", accent: "var(--site-accent)",
+          "on-accent": "var(--site-on-accent)", gold: "var(--site-gold)", rust: "var(--site-rust)",
+        },
       },
+      borderRadius: { site: "var(--site-radius)" },
+      boxShadow: { site: "var(--site-shadow)" },
+      maxWidth: { site: "var(--site-max)" },
       keyframes: {
         // Offers ticker: slide left by half its width (the list is doubled), then repeat
         ticker: { from: { transform: "translateX(0)" }, to: { transform: "translateX(-50%)" } },

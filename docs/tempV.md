@@ -560,3 +560,30 @@ Plan: `uiRestructUpdate.md` Part 2, D0 (split: D0a backend settings, D0b fronten
    one read down); (b) older: on the home page ProductExplorer, a parent's tab count includes its subcategories'
    products but the tab lists only its own (filter on the parent and `childrenOf`), more likely now that any
    category can become a parent. The redesign replaces ProductExplorer, so fix it there.
+
+
+## Redesign D0b: the new look's foundation (3 Dec, branch `feat/site-foundation`, stacked on D0a)
+
+1. `frontend/src/shells/site/tokens.css`: the new look's colours, fonts and shapes as CSS variables, only inside
+   `.site-new` (light) and `.dark .site-new` (dark). The public layout adds `site-new` when `site_ui.ini new_look`
+   is true (off until go-live). Headings: Plus Jakarta Sans (already loaded). "Reduce motion" respected.
+2. `tailwind.config.ts`: new names only (`site-*` colours, `rounded-site`, `shadow-site`, `max-w-site`), pointing at
+   the variables. A restyle later = change the values in tokens.css.
+3. `frontend/src/shared/ui/site/`: Container, Eyebrow, Card, Section, Button (link or button; outside links open a
+   new tab), CopyButton (clipboard, with a fallback when the browser blocks it). Not used by a page yet (D4 on).
+4. Checks, including corner cases and deliberate breaks:
+   i.    Switch off: the page has no `site-new`, the JS per page is exactly main's (227 / 217 / 236 KB), no JS errors.
+   ii.   Switch on (env override): `site-new` on, light tokens resolve; with `.dark` the dark ones; nothing outside
+         the box gets them (the portal can't); headings use Plus Jakarta Sans. A change shows on the second visit
+         after the 60 s cache (the first visit refreshes it in the background), as the ini files say.
+   iii.  API down with the switch on: pages keep their last good settings, 200, no JS errors. Cold start (cache
+         cleared) with the API down: the switch falls back to off (today's look).
+   iv.   `tests/test_site_ui_new_look.py` (21): missing lines → defaults; both edges of every range accepted; just
+         outside, not a number, 8.5, `maybe` → the whole file refused and the last good values kept (not the
+         defaults); switch spellings; env beats file; the public config carries the new keys.
+   v.    Not yet: CopyButton's break cases (clipboard blocked, not https): tested in D4 where the footer uses it.
+5. Found by the break test, older than this work: with the API down, `/products` answers 500 (Next's error page):
+   `products/page.tsx` doesn't catch a failed fetch (same on main). For backlog.md; D6 rebuilds that page and will
+   show an empty state instead.
+6. Ran: frontend `tsc`, 135 tests, build, Tailwind (no rule lost; 25 new for the new parts), no feature loops;
+   backend: the new test file (21). Low memory: one site at a time, compared with main's recorded numbers.
