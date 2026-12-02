@@ -455,3 +455,13 @@ Plan: `uiRestructUpdate.md` (Part 1, R2). Move-only, one commit per feature grou
    `frontend/CLAUDE.md` item 2 names the new test.
 
 4. Ran: `npm test` 134 pass (126 + 8), `tsc` 0 errors, build, Tailwind same as main.
+
+
+## Frontend restructure R4: docs (3 Dec, branch `docs/fe-structure`, stacked on R3)
+
+1. `docs/prompt.md` section 3, new-feature checklist: item iii points at `frontend/src/shared/lib/modules.ts`; new item
+   viii says where a feature's frontend code goes and that `npm test` checks the folder rules.
+2. Root `CLAUDE.md`: one line saying the frontend is organised by feature, pointing at `frontend/CLAUDE.md` item 6.
+3. Not touched here (task-branch rule): `memory.md`, `kb.md`, `backlog.md`, `codeReview.md` still name old frontend
+   paths (`frontend/src/lib/...`, `components/...`). They go in the docs fold after the R PRs merge, together with the
+   backlog items noted in R1 to R3 (`StaffUser` twice, `leadPages(0)`, `open-items` on the server).
