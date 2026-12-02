@@ -291,7 +291,8 @@ Plan: `uiRestructUpdate.md` (Part 1, R2). Move-only, one commit per feature grou
 1. New feature folders, each with `index.ts` (its front door; files outside the folder import from it):
    i.    `features/catalogue`: product cards, lists and menus, CatalogueContext, catalogue helpers, this browser's
          product history (`history.ts`, was in shared), and the Category/Product/AdminCategory/PublicFile types (out of api.ts).
-   ii.   `features/enquiry`: EnquiryButton, EnquiryForm, CountryPicker, GatedActions, countries and countries-data.
+   ii.   `features/enquiry`: EnquiryButton, EnquiryForm, GatedActions. (CountryPicker, countries and countries-data went
+         to `shared/` in review pass 1: see 5.iii.)
    iii.  `features/private-label`: Configurator.
    iv.   `features/partners`: PartnerForm, PartnerStrip, partner types, BrandPartner types and `brandPartners()`.
    v.    `features/contact`: WhatsAppButton.
@@ -300,7 +301,7 @@ Plan: `uiRestructUpdate.md` (Part 1, R2). Move-only, one commit per feature grou
    i.    `history.ts` uses a browser-only React hook. Server pages now reach it through the catalogue front door, so it
          got `'use client'` (the build refused it otherwise). Checked: no server file uses anything from it.
    ii.   `scripts/make_countries.py` wrote `countries-data.ts` to `src/lib/`; it would have recreated the old file.
-         Now writes to `features/enquiry/`.
+         Now writes to `shared/lib/`.
    iii.  Comments in `catalog_service.py`, `test_seed_catalogue.py`, `test_content.py` point at the new frontend paths.
 
 3. Ran: `tsc` (0 errors), `npm test` (126 pass), `npm run build` (passes), Tailwind vs main (same 1140 rules),
@@ -322,5 +323,7 @@ Plan: `uiRestructUpdate.md` (Part 1, R2). Move-only, one commit per feature grou
          Koko, sign-in). `make_countries.py` writes there.
    iv.   `history.ts`: kept `'use client'` (one store with a React hook; splitting it would change logic). The
          catalogue front door exports only `rememberViewed` from it, so server code can't call the rest by mistake.
-   v.    Comments that named moved files point at the new paths (8 files). Not changed:
+   v.    Comments that named moved files point at the new paths (8 files).
+   vi.   Pass 2: rule written down in `frontend/CLAUDE.md` (item 6): no import of an app file only for its side
+         effects, because `sideEffects` lets the bundler drop it. Checked: none today. Not changed:
          `backend/alembic/versions/0036_product_items.py` (an applied migration is never edited, even a comment).
