@@ -157,11 +157,17 @@ async def public_packs(db: AsyncSession) -> list[dict]:
 
 
 async def save_pack(db: AsyncSession, user: User, pack_id: int | None, data: dict) -> dict:
-    """New pack: every field. Edit: only the fields in `data` change."""
+    """New pack: every field. Edit: only the fields in `data` change (none: nothing changes, no audit row). A field
+    can be changed, never set to nothing, except the photo (no photo = the pack isn't shown)."""
+    for k, v in data.items():
+        if v is None and k != "photo_file_id":
+            raise AppError(422, "bad_value", f"{k} can't be empty.")
     new = pack_id is None  # an id of 0 is a (missing) pack, never "new"
     p = ClientPack() if new else await db.get(ClientPack, pack_id, with_for_update=True)
     if p is None:
         raise AppError(404, "not_found", "Pack not found.")
+    if not new and not data:
+        return pack_out(p)  # an empty edit: nothing to save, nothing to audit
     s = cfg().website_builder
     if "name" in data:
         if len(data["name"]) < 2:
@@ -172,6 +178,8 @@ async def save_pack(db: AsyncSession, user: User, pack_id: int | None, data: dic
         data["photo_file_id"] = await _check_photo(db, data["photo_file_id"])
     switching_on = data.get("is_active", True) if new else bool(data.get("is_active")) and not p.is_active
     if switching_on:
+        # Two packs switched on at once: the second waits, then counts the first (never past the limit)
+        await db.execute(text("SELECT pg_advisory_xact_lock(hashtext('client_packs.on'))"))
         q = select(func.count()).select_from(ClientPack).where(ClientPack.is_active)
         if not new:
             q = q.where(ClientPack.id != pack_id)

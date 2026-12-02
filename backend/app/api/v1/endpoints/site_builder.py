@@ -8,7 +8,6 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.database import get_db
 from app.core.deps import require_permission
-from app.core.errors import AppError
 from app.models.user import User
 from app.schemas.common import OneLine
 from app.services import site_builder_service
@@ -66,13 +65,6 @@ class PackPatchIn(BaseModel):
     sort_order: int | None = Field(default=None, ge=0, le=10_000)
 
 
-def _no_nulls(changes: dict) -> dict:
-    for k, v in changes.items():  # a field can be changed, never set to nothing (except the photo)
-        if v is None and k != "photo_file_id":
-            raise AppError(422, "bad_value", f"{k} can't be empty.")
-    return changes
-
-
 @router.get("/packs")
 async def packs(_: User = Depends(builder), db: AsyncSession = Depends(get_db)):
     return await site_builder_service.packs_for_admin(db)
@@ -85,7 +77,7 @@ async def add_pack(data: PackIn, user: User = Depends(builder), db: AsyncSession
 
 @router.patch("/packs/{pack_id}")
 async def edit_pack(data: PackPatchIn, pack_id: int = Path(ge=1), user: User = Depends(builder), db: AsyncSession = Depends(get_db)):
-    return await site_builder_service.save_pack(db, user, pack_id, _no_nulls(data.model_dump(exclude_unset=True)))
+    return await site_builder_service.save_pack(db, user, pack_id, data.model_dump(exclude_unset=True))
 
 
 @router.delete("/packs/{pack_id}", status_code=204)

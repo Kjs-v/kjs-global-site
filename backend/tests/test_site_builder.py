@@ -301,3 +301,31 @@ async def test_two_first_saves_of_a_page_at_once_both_work(client):
     assert (r1.status_code, r2.status_code) == (200, 200), (r1.text, r2.text)
     async with AsyncSessionLocal() as db:
         assert len((await db.scalars(select(SiteSection).where(SiteSection.page == "home"))).all()) == 3
+
+
+# ---------- review pass 2 ----------
+async def test_two_packs_switched_on_at_once_never_pass_the_limit(client, env):
+    import asyncio
+    env(KJS__WEBSITE_BUILDER__CLIENT_PACKS_MAX=1)
+    await _builder(client)
+    r1, r2 = await asyncio.gather(client.post(f"{ADMIN}/packs", json={"name": "Pack A"}, headers=HDR),
+                                  client.post(f"{ADMIN}/packs", json={"name": "Pack B"}, headers=HDR))
+    assert sorted([r1.status_code, r2.status_code]) == [201, 422], (r1.text, r2.text)
+    assert len([p for p in (await client.get(f"{ADMIN}/packs")).json()["packs"] if p["is_active"]]) == 1
+
+
+async def test_an_empty_edit_changes_nothing_and_writes_no_audit_row(client):
+    await _builder(client)
+    pid = (await client.post(f"{ADMIN}/packs", json={"name": "Boost Jar"}, headers=HDR)).json()["id"]
+    r = await client.patch(f"{ADMIN}/packs/{pid}", json={}, headers=HDR)
+    assert r.status_code == 200 and r.json()["name"] == "Boost Jar"
+    async with AsyncSessionLocal() as db:
+        n = len((await db.scalars(select(AuditLog).where(AuditLog.entity_type == "client_pack"))).all())
+    assert n == 1  # only the create
+
+
+async def test_the_no_empty_fields_rule_is_in_the_service():
+    from app.core.errors import AppError
+    for field in ("name", "client", "is_active", "sort_order"):
+        with pytest.raises(AppError):
+            await site_builder_service.save_pack(None, None, 1, {field: None})

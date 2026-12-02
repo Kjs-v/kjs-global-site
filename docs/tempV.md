@@ -685,3 +685,9 @@ Plan: `uiRestructUpdate.md` Part 2, D0 (split: D0a backend settings, D0b fronten
          migration when PAGES grows; a new section needs no migration).
    vi.   For backlog.md (older, the hero has it too): deleting a pack leaves its photo file stored and public.
    Ran: 32 builder tests; full backend suite in 4 batches, each alone: 332 + 311 + 441 + 232 = 1,316 pass.
+   Pass 2 (no bugs; 5 small points; tests first, 3 failed before): two packs switched on at once could both pass the
+   limit: a lock before counting (proved: without it the test fails 3 of 3); an empty edit (`{}`) changes nothing and
+   writes no audit row; the "a field can't be set to nothing" rule moved from the route into the service. Not
+   changed, for backlog.md: packs on but without a photo still count towards the limit (counting only packs with a
+   photo would let the limit be passed when a photo is added later); a deleted pack's photo stays stored and public
+   (older, the hero has it too).
