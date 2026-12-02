@@ -140,3 +140,13 @@ async def test_a_parent_that_does_not_exist_leaves_its_children_on_the_site(clie
     await login(client, "cat@kjsindia.com")
     admin = {c["slug"]: c for c in (await client.get("/api/v1/admin/categories")).json()}
     assert admin["green-tea"]["parent"] is None and admin["green-tea"]["visible"] is True
+
+
+def test_the_groups_cant_come_from_an_env_var(config_dir, monkeypatch):
+    monkeypatch.setenv("KJS__CATALOGUE__GROUPS", "tea=green-tea")
+    c = ini.reload_now()
+    assert c.catalogue.groups == TODAY  # ignored: the file (here: none, so today's groups) decides
+    assert "catalogue.ini" not in ini.REFUSED
+    assert any("KJS__CATALOGUE__GROUPS" in p and "only be set in" in p for p in ini.env_problems())
+    row = next(r for r in ini.effective_with_sources() if r.get("key") == "catalogue.groups" or r.get("name") == "groups")
+    assert row.get("source") != "env"

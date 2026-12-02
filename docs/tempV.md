@@ -546,3 +546,9 @@ Plan: `uiRestructUpdate.md` Part 2, D0 (split: D0a backend settings, D0b fronten
    iii.  A request reads the groups once and passes them on, so a live edit can't mix old and new groups in one answer.
    iv.   `catalogue.ini` says the groups can't be set by a KJS__ env var, and that an unknown parent is ignored.
    Ran: the related backend tests, 147 pass.
+   Pass 2 (no bugs; 5 small points): fixed 3. `catalogue.ini`'s header says the file is strict (a misspelt key
+   refuses it); a `KJS__CATALOGUE__GROUPS` env var is ignored, reported by `env_problems`, and no longer shown as
+   the source on the Settings page nor marks the file refused (`NO_ENV`, with a test). Not changed: Koko reads the
+   groups once more inside one reply (an edit landing mid-reply could mix them; tiny window, threading the groups
+   through three functions isn't worth it now); the new-look keys stay in `site_ui.ini` as the plan decided;
+   deploy order is covered by item 4 (a new container starts with an empty page cache).

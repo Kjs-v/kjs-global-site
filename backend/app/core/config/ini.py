@@ -35,6 +35,8 @@ log = logging.getLogger("app.config")
 CONFIG_DIR = Path(os.environ.get("CONFIG_DIR") or Path(__file__).resolve().parents[4] / "config")
 CHECK_EVERY_SECONDS = 3
 ENV_PREFIX = "KJS__"
+# Settings a KJS__ env var can't set (a whole table, only in its file): the env value is ignored and reported
+NO_ENV = {("catalogue", "groups")}
 
 
 # ---------- The shape of every file (types, ranges, defaults) ----------
@@ -576,7 +578,7 @@ def _read_raw() -> dict:
     for key, value in os.environ.items():
         if key.startswith(ENV_PREFIX):
             parts = key[len(ENV_PREFIX):].lower().split("__")
-            if len(parts) == 2 and parts[0] in raw:
+            if len(parts) == 2 and parts[0] in raw and tuple(parts) not in NO_ENV:
                 raw[parts[0]][parts[1]] = value
                 from_env.setdefault(parts[0], {})[parts[1]] = value
 
@@ -728,6 +730,8 @@ def env_problems() -> list[str]:
         model = Config.model_fields[parts[0]].annotation if parts[0] in Config.model_fields else None
         if len(parts) != 2 or model is None or (parts[1] not in model.model_fields and parts[0] != "modules"):
             problems.append(f"{key}: no such setting (misspelt?), ignored")
+        elif tuple(parts) in NO_ENV:
+            problems.append(f"{key}: this setting can only be set in config/{FILES[parts[0]]}, ignored")
         else:
             sections.add(parts[0])
     try:
@@ -871,7 +875,8 @@ def effective_with_sources() -> list[dict]:
     for key, value in current.items():
         section, name = key.split(".", 1)
         env = f"{ENV_PREFIX}{section.upper()}__{name.upper()}"
-        source = "env" if env in os.environ else "ini" if key in in_files else "default"
+        source = ("env" if env in os.environ and (section, name) not in NO_ENV
+                  else "ini" if key in in_files else "default")
         # The file (or an env value) of this section was refused at the last load: say what is used instead
         kept = REFUSED.get(section)  # read once: another thread may clear it meanwhile
         note = f"config/{FILES[section]} was refused; using {kept}" if kept else ""
