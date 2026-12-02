@@ -6,3 +6,4 @@ export { default as EnquiryButton } from './EnquiryButton';
 export { default as EnquiryForm } from './EnquiryForm';
 export type * from './EnquiryForm';
 export { default as GatedActions } from './GatedActions';
+export { default as OfferLine } from './OfferLine';

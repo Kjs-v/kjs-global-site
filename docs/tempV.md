@@ -867,3 +867,21 @@ Plan: `uiRestructUpdate.md` Part 2, D0 (split: D0a backend settings, D0b fronten
    iv.   Backlog: the ☀/☾ button is 36 px in the new header (neighbours 44 px): pass h-11 w-11 for phones.
    v.    Backlog: each scroll reads scrollHeight / clientHeight (a layout read); keep maxScroll from the resize
          callbacks and read only scrollY on scroll; or remove the listeners once the button is shown (it stays).
+
+
+## Redesign D5: the new look's home page (3 Dec, branch `feat/site-home`, stacked on D4)
+
+1. `features/showcase/` (new): HomeHero (headline from texts home.hero_title / hero_text, client logos, Explore
+   Products, Get a quote, the pack carousel), PackCarousel (CSS only, the row drawn twice and slid half its width:
+   no seam; pauses on hover / focus; reduced motion: still, scroll sideways, the copy left out), Stats, showcase.ts
+   (heroLogos, cleanStats, loopSeconds). `features/enquiry/OfferLine` ("Planning a bulk order?").
+2. Home page: with new_look, `NewHome` draws the "home" sections through PageBlocks in the Website builder's order;
+   fallback = the hero (never blank). new_look false: today's page, untouched.
+3. No coffee special cases (6.1): no coffeeOnly / coffee texts in the new page.
+4. Tests: lib.test +1 (logos: trimmed, repeats / nameless skipped, a bad logo = no logo, only junk → the built-in
+   names; numbers: only rows with both parts; loop seconds in 5-120, odd values → 30). Browser, 4 fake-API
+   scenarios: full (order offer_line, stats, home_hero kept; junk number dropped; carousel 30 s; reduced motion:
+   no slide, copies hidden, scrollable), empty (built-in names, no numbers, no carousel), only an unknown section
+   saved (the hero fallback), layout and packs answering 500 (default order). Every scenario: one h1, no side
+   scroll at 375 px, Get a quote opens the form, no JS errors. new_look false: today's home page.
+5. Ran: tsc, 147 frontend tests, boundaries, build, the browser scenarios.

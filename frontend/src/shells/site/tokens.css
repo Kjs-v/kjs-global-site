@@ -72,6 +72,19 @@ html.dark body:has(.site-shell.site-new) {
   outline-offset: 3px;
 }
 
+/* The pack carousel (features/showcase/PackCarousel): the row is drawn twice and slides half its width per loop,
+   so there is no seam. Paused while hovered or focused. */
+@keyframes site-slide { to { transform: translateX(-50%); } }
+.site-new .site-slide { animation: site-slide var(--site-slide-s, 30s) linear infinite; }
+.site-new .site-slide-box:hover .site-slide,
+.site-new .site-slide-box:focus-within .site-slide { animation-play-state: paused; }
+@media (prefers-reduced-motion: reduce) {
+  /* No sliding: one still row the visitor scrolls sideways; the second copy is left out */
+  .site-new .site-slide { animation: none !important; }
+  .site-new .site-slide-box { overflow-x: auto; }
+  .site-new .site-slide > [aria-hidden="true"] { display: none; }
+}
+
 /* "Reduce motion": decorations stop. Loading spinners keep turning (a frozen one looks like a hung page) */
 @media (prefers-reduced-motion: reduce) {
   :where(.site-new, body:has(.site-new)) :not(.animate-spin),

@@ -1462,3 +1462,21 @@ test('showWhatsApp: after the set scroll; 0 or a bad setting = always; a bad scr
   assert.equal(showWhatsApp(298, 300, 300), false, '2 px short: not yet');
   assert.equal(showWhatsApp(290, 300, 305), false, 'not yet at the bottom, not yet at 300');
 });
+
+// ---------- D5: the new home page's rules ----------
+test('heroLogos / cleanStats / loopSeconds: junk skipped, never an empty hero, odd settings in range', async () => {
+  const { heroLogos, cleanStats, loopSeconds } = await load('showcase');
+  const built = ['Nestlé', 'Unilever'];
+  assert.deepEqual(heroLogos([], built), [{ name: 'Nestlé', logo: null }, { name: 'Unilever', logo: null }]);
+  for (const junk of [null, undefined, 'x', {}]) assert.equal(heroLogos(junk, built).length, 2, String(junk));
+  assert.deepEqual(heroLogos([{ name: ' Mayora ', logo: '/f/1.png' }, { name: 'mayora', logo: null }, { name: '', logo: '/x' }, { name: 'Dr', logo: 7 }, null], built),
+    [{ name: 'Mayora', logo: '/f/1.png' }, { name: 'Dr', logo: null }], 'trimmed, repeats and nameless rows skipped, a bad logo is no logo');
+  assert.deepEqual(heroLogos([{ name: '  ', logo: null }], built).map((l) => l.name), built, 'only junk rows: the built-in names');
+  assert.deepEqual(cleanStats([{ number: '400+', label: 'tons per day' }, { number: '', label: 'x' }, { number: '9', label: ' ' }, null, { number: 5, label: 'n' }]),
+    [{ number: '400+', label: 'tons per day' }]);
+  for (const junk of [null, undefined, 'x', {}]) assert.deepEqual(cleanStats(junk), []);
+  assert.equal(loopSeconds(30), 30);
+  assert.equal(loopSeconds(1), 5);
+  assert.equal(loopSeconds(9999), 120);
+  for (const odd of [NaN, Infinity, '30', null, undefined]) assert.equal(loopSeconds(odd), 30, String(odd));
+});

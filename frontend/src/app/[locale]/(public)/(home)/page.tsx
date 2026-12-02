@@ -2,13 +2,15 @@
 // quick view and an enquiry list. Server-rendered so Google sees everything. All data comes from the API.
 import Image from 'next/image';
 import Link from 'next/link';
-import { EnquiryButton } from '@/features/enquiry';
+import { EnquiryButton, OfferLine } from '@/features/enquiry';
+import { HomeHero, Stats, cleanStats, heroLogos } from '@/features/showcase';
+import { PageBlocks, clientPacks, siteLayout } from '@/features/website-builder';
 import { CatalogueProvider, CategoryMenu, HomeProductCard, HomeSearch, ProductExplorer, RecommendedProducts, type Category, type Product, coffeeOnly, focusText, isUploaded, toHomeProduct, type HomeProduct } from '@/features/catalogue';
 import { HeroCarousel, type Slide, StepsLightUp, CountUp, publicHero, type HeroTone } from '@/features/website-content';
 import { PartnerStrip, type StripPartner, brandPartners } from '@/features/partners';
 import Reveal from '@/shared/ui/Reveal';
 import type { Metadata } from 'next';
-import { serverGet, siteUi, texts } from '@/shared/lib/api';
+import { serverGet, siteUi, SITE_UI_FALLBACK, texts } from '@/shared/lib/api';
 import { SITE } from '@/shared/lib/site';
 
 // Title, description and headline are editable in Admin > Website (defaults in content_service.py).
@@ -44,7 +46,32 @@ const STEPS = [
   { title: 'Production and dispatch', text: 'Made in our Hyderabad factory under ISO and FSSC 22000 quality systems.' },
 ];
 
+/** The new look (site_ui.ini new_look, D5): the sections the Website builder lists for "home", in its order.
+ *  Each section shows only what it has (no client packs: no carousel; no numbers: no numbers section). */
+async function NewHome({ carouselSeconds }: { carouselSeconds: number }) {
+  const [t, hero, brands, packs, layout] = await Promise.all([texts(), publicHero(), brandPartners(), clientPacks(), siteLayout()]);
+  const heroBlock = () => (
+    <HomeHero
+      title={t['home.hero_title'] || SITE.tagline}
+      text={t['home.hero_text'] || 'Made and packed for your brand in Hyderabad, India.'}
+      logos={heroLogos(brands, SITE.trustedBy)}
+      packs={packs}
+      carouselSeconds={carouselSeconds}
+    />
+  );
+  return (
+    <PageBlocks
+      page="home"
+      layout={layout}
+      blocks={{ home_hero: heroBlock, stats: () => <Stats stats={cleanStats(hero.stats)} />, offer_line: () => <OfferLine /> }}
+      fallback={heroBlock()}
+    />
+  );
+}
+
 export default async function HomePage() {
+  const look = await siteUi();
+  if (look.new_look) return <NewHome carouselSeconds={look.pack_carousel_seconds ?? SITE_UI_FALLBACK.pack_carousel_seconds ?? 30} />;
   const [categories, productList, t, ui, hero, brands] = await Promise.all([
     serverGet<Category[]>('/public/categories'),
     serverGet<Product[]>('/public/products'),
