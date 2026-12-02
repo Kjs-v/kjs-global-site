@@ -52,16 +52,14 @@ export function summary(description: string): string {
   return description.split('\n\n')[0];
 }
 
-/** Categories shown inside another one (a dropdown in the home page menu). The database keeps them as
- *  separate categories; the API counts and lists them under the parent too (same list in
- *  backend/app/services/catalog_service.py). */
+/** Categories shown inside another one (a dropdown in the home page menu). The groups live in one place:
+ *  config/catalogue.ini [catalogue.groups]. The API counts and lists a parent's subcategories under it, and sends
+ *  each category's `parent`, so a new group (tea = green-tea, black-tea) needs no code here. */
+export const topLevel = (cats: Category[] | null | undefined): Category[] => (cats ?? []).filter((c) => !c.parent);
 
-export const SUBCATEGORIES: Record<string, string[]> = {
-  confectionery: ['chocolate-bars', 'wafers', 'biscuits', 'marshmallow-cakes'],
-};
-
-const CHILD_SLUGS = new Set(Object.values(SUBCATEGORIES).flat());
-const topLevel = (cats: Category[] | null | undefined): Category[] => (cats ?? []).filter((c) => !CHILD_SLUGS.has(c.slug));
+/** The categories shown inside `slug`, in the order the API lists them. */
+export const childrenOf = (cats: Category[] | null | undefined, slug: string): Category[] =>
+  (cats ?? []).filter((c) => c.parent === slug);
 
 /** The site follows the category switches (Admin > Products): coffee-only when Coffee is the only top-level
  *  category the public sees. No list (API down) = the full site. */

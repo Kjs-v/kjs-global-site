@@ -1,6 +1,9 @@
 // Catalogue: the types of categories and products the API sends (/public/categories, /public/products, Admin > Products).
 
-export type Category = { id: number; slug: string; name: string; description: string; product_count: number };
+export type Category = {
+  id: number; slug: string; name: string; description: string; product_count: number;
+  parent?: string | null; // the category it sits inside (config/catalogue.ini [catalogue.groups]); none = top level
+};
 
 /** One catalogue item of a product (R19): item number, optional variant, pack weight, pieces per box, boxes per case. */
 export type ProductItem = { no: string; variant: string; weight: string; pieces: number; per_case: number };

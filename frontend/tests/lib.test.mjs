@@ -255,7 +255,9 @@ const assetsSource = readFileSync(srcFile('assets.ts'), 'utf8').replace(/export 
 const catalogueLib = await load('catalogue', '', assetsSource);
 const { offerLabel, toHomeProduct, imageOf, isUploaded, coffeeOnly, focusText, rangeText } = catalogueLib;
 
-const cat = (slug, name = slug) => ({ id: 1, slug, name, description: '', product_count: 1 });
+// `parent`: the category it sits inside, as the API sends it (config/catalogue.ini [catalogue.groups])
+const GROUP = { 'chocolate-bars': 'confectionery', wafers: 'confectionery', biscuits: 'confectionery', 'marshmallow-cakes': 'confectionery' };
+const cat = (slug, name = slug, parent = GROUP[slug] ?? null) => ({ id: 1, slug, name, description: '', product_count: 1, parent });
 
 test('coffeeOnly: Coffee is the only top-level category the public sees', () => {
   assert.equal(coffeeOnly([cat('coffee')]), true);
@@ -277,6 +279,14 @@ test('rangeText: the visible top-level categories in words, or the full range wi
   assert.equal(rangeText([cat('coffee', 'Coffee'), cat('health-drinks', 'Health drinks'), cat('wafers', 'Wafers')]), 'coffee and health drinks');
   assert.equal(rangeText([cat('coffee', 'Coffee'), cat('tea', 'Tea'), cat('confectionery', 'Confectionery')]), 'coffee, tea and confectionery');
   assert.equal(rangeText(null), 'coffee, health drinks and confectionery');
+});
+
+test('a new group needs no code: the top level follows the parent each category gets from the API', () => {
+  // tea = green-tea, black-tea in config/catalogue.ini: the API sends parent: 'tea' on both
+  assert.equal(rangeText([cat('tea', 'Tea'), cat('green-tea', 'Green tea', 'tea'), cat('black-tea', 'Black tea', 'tea')]), 'tea');
+  assert.equal(coffeeOnly([cat('coffee'), cat('green-tea', 'Green tea', 'tea')]), true, 'a subcategory alone never shows');
+  // wafers moved out of its group in catalogue.ini (parent null): a top-level category again
+  assert.equal(rangeText([cat('coffee', 'Coffee'), cat('wafers', 'Wafers', null)]), 'coffee and wafers');
 });
 
 test('imageOf: own site paths only (served from public/ when no R2 address is set)', () => {

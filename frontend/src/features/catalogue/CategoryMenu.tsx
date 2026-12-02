@@ -1,17 +1,16 @@
 'use client';
 // Left-hand category menu. Hovering (or tabbing to) a category opens a panel with its products
 // (desktop); on phones it becomes a row of chips.
-// Confectionery is a dropdown: Chocolate bars, Wafers, Biscuits, Marshmallow & cakes sit inside it
-// (SUBCATEGORIES in features/catalogue/catalogue.ts). It opens on hover, or with its arrow button (touch, keyboard).
+// A category with subcategories is a dropdown (today Confectionery: Chocolate bars, Wafers, Biscuits, Marshmallow &
+// cakes; the groups are in config/catalogue.ini, each category's `parent` comes from the API). It opens on hover, or
+// with its arrow button (touch, keyboard).
 import Image from 'next/image';
 import Link from 'next/link';
 import { useState } from 'react';
 import type { Category } from './api';
-import { isUploaded, SUBCATEGORIES } from './catalogue';
+import { childrenOf as childrenIn, isUploaded, topLevel } from './catalogue';
 import { useCatalogue } from './CatalogueContext';
 import { asset } from '@/shared/lib/assets';
-
-const CHILDREN = new Set(Object.values(SUBCATEGORIES).flat());
 
 export default function CategoryMenu({ categories }: { categories: Category[] }) {
   const products = useCatalogue();
@@ -19,10 +18,10 @@ export default function CategoryMenu({ categories }: { categories: Category[] })
   const [open, setOpen] = useState<string | null>(null); // the dropdown that is open
   const active = categories.find((c) => c.slug === hover);
   // A parent's panel shows the products of all its subcategories
-  const activeSlugs = active ? [active.slug, ...(SUBCATEGORIES[active.slug] ?? [])] : [];
+  const activeSlugs = active ? [active.slug, ...childrenIn(categories, active.slug).map((c) => c.slug)] : [];
   const inActive = products.filter((p) => activeSlugs.includes(p.categorySlug));
-  const top = categories.filter((c) => !CHILDREN.has(c.slug));
-  const childrenOf = (slug: string) => (SUBCATEGORIES[slug] ?? []).map((s) => categories.find((c) => c.slug === s)).filter((c): c is Category => !!c);
+  const top = topLevel(categories);
+  const childrenOf = (slug: string) => childrenIn(categories, slug);
 
   const row = (c: Category, sub = false) => {
     const count = c.product_count; // a parent's count already includes its subcategories (API)

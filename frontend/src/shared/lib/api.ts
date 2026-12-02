@@ -200,6 +200,9 @@ export type SiteUi = {
   phone_koko_seconds?: number; phone_whatsapp_seconds?: number; offer_box?: boolean; popup_times?: number[];
   popup_show_seconds?: number; popup_fade_ms?: number; popups_on_screen?: number; popups_on_screen_phone?: number;
   popups_per_visit?: number; form_open_seconds?: number; form_warn_seconds?: number;
+  // The new website look (Dec 2026 redesign); optional: an older API doesn't send them, and then it's today's site
+  new_look?: boolean; products_page_size?: number; pack_carousel_seconds?: number; featured_ring_seconds?: number;
+  whatsapp_after_px?: number;
 };
 /** Fallback when the API is down or older: today's look (refresh off), today's 6 s slides. */
 export const SITE_UI_FALLBACK: SiteUi = {

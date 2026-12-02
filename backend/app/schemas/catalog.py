@@ -80,6 +80,7 @@ class CategoryOut(BaseModel):
     name: str
     description: str
     product_count: int = 0
+    parent: str | None = None  # slug of the category it sits inside (config/catalogue.ini [catalogue.groups])
 
 
 class AdminCategoryOut(BaseModel):
@@ -89,7 +90,7 @@ class AdminCategoryOut(BaseModel):
     name: str
     is_active: bool  # its own switch
     visible: bool  # on the public site: its switch is on and its parent's (if any) too
-    parent: str | None = None  # slug of the category it sits inside (SUBCATEGORIES)
+    parent: str | None = None  # slug of the category it sits inside (config/catalogue.ini [catalogue.groups])
     product_count: int = 0  # its own products, shown or hidden
 
 

@@ -309,6 +309,53 @@ class SiteInsightsIni(BaseModel):
         return [w.lower() for w in v]
 
 
+SLUG = re.compile(r"^[a-z0-9]+(?:-[a-z0-9]+)*$")  # a category slug: lower-case words joined by "-"
+
+
+class CatalogueIni(BaseModel):
+    """Catalogue layout (catalogue.ini). [catalogue.groups]: a category shown inside another one.
+    `confectionery = chocolate-bars, wafers` puts those two inside Confectionery: the API counts and lists
+    them under it, hides them with it, and the website menu shows them in its dropdown. A new group needs no code.
+    A missing [catalogue.groups] section keeps today's groups; an empty one means no groups at all."""
+    model_config = ConfigDict(extra="forbid")
+
+    groups: dict[str, list[str]] = Field(default_factory=lambda: {
+        "confectionery": ["chocolate-bars", "wafers", "biscuits", "marshmallow-cakes"]})
+
+    @field_validator("groups", mode="before")
+    @classmethod
+    def split(cls, v):
+        # Each line is "parent = child, child" (strings from the file): split, trim, drop empties
+        if isinstance(v, dict):
+            return {str(k).strip().lower(): ([x.strip().lower() for x in c.split(",") if x.strip()] if isinstance(c, str) else c)
+                    for k, c in v.items()}
+        return v
+
+    @model_validator(mode="after")
+    def valid_groups(self):
+        seen: dict[str, str] = {}
+        for parent, kids in self.groups.items():
+            for slug in [parent, *kids]:
+                if not SLUG.match(slug):
+                    raise ValueError(f"[catalogue.groups] {slug!r} is not a category slug (lower-case words joined by -)")
+            if parent in kids:
+                raise ValueError(f"[catalogue.groups] {parent} can't sit inside itself")
+            for kid in kids:
+                if kid in seen:
+                    raise ValueError(f"[catalogue.groups] {kid} is in two groups ({seen[kid]} and {parent})")
+                seen[kid] = parent
+        for parent in self.groups:
+            if parent in seen:
+                raise ValueError(f"[catalogue.groups] {parent} has its own group but also sits inside "
+                                 f"{seen[parent]}: one level only")
+        return self
+
+    @property
+    def parent_of(self) -> dict[str, str]:
+        """child slug -> the slug of the category it sits inside."""
+        return {kid: parent for parent, kids in self.groups.items() for kid in kids}
+
+
 class SiteUiIni(BaseModel):
     """Home page look and motion (site_ui.ini). Only display settings: everything here is safe for browsers."""
     enabled: bool = True  # off = the home page stays as it was before the refresh
@@ -349,6 +396,12 @@ class SiteUiIni(BaseModel):
     popups_per_visit: int = Field(20, ge=1, le=200)  # then they stop for the visit
     form_open_seconds: int = Field(14, ge=5, le=120)  # an untouched form closes itself after this long
     form_warn_seconds: int = Field(4, ge=1, le=30)  # "about to slip away" shows this long before
+    # The new website look (Dec 2026 redesign): off = today's website. Only while building; removed at go-live.
+    new_look: bool = False
+    products_page_size: int = Field(8, ge=4, le=48)  # products shown before "Show more"
+    pack_carousel_seconds: int = Field(30, ge=5, le=120)  # home pack carousel: seconds per turn
+    featured_ring_seconds: int = Field(40, ge=5, le=120)  # products page featured ring: seconds per turn
+    whatsapp_after_px: int = Field(300, ge=0, le=2000)  # the WhatsApp button shows after scrolling this far
 
     @field_validator("popup_times")
     @classmethod
@@ -430,6 +483,7 @@ class Config(BaseModel):
     analytics: AnalyticsIni = AnalyticsIni()
     site_insights: SiteInsightsIni = SiteInsightsIni()
     site_ui: SiteUiIni = SiteUiIni()
+    catalogue: CatalogueIni = CatalogueIni()
     monitoring_link: MonitoringLinkIni = MonitoringLinkIni()
     breaks: BreaksIni = BreaksIni()
 
@@ -499,6 +553,8 @@ def _read_raw() -> dict:
                     values.update(parser[section])
                 if section == "logging" and parser.has_section("logging.levels"):
                     values["levels"] = dict(parser["logging.levels"])
+                if section == "catalogue" and parser.has_section("catalogue.groups"):
+                    values["groups"] = dict(parser["catalogue.groups"])
             except (configparser.Error, UnicodeDecodeError) as e:
                 broken[section] = f"config/{filename}: {e}"
                 values = {}
@@ -799,6 +855,8 @@ def effective_with_sources() -> list[dict]:
                 in_files |= {f"{section}.{k}" for k in parser[section]}
             if section == "logging" and parser.has_section("logging.levels"):
                 in_files.add("logging.levels")
+            if section == "catalogue" and parser.has_section("catalogue.groups"):
+                in_files.add("catalogue.groups")
     out = []
     for key, value in current.items():
         section, name = key.split(".", 1)

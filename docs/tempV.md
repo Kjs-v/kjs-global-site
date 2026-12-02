@@ -509,3 +509,30 @@ Plan: `uiRestructUpdate.md` (Part 1, R2). Move-only, one commit per feature grou
    `export *` never makes the default public; item 6 iv describes the parser-based component check; the 21 front
    doors and `tailwind.config.ts` point at `frontend/CLAUDE.md` item 6 instead of `uiRestructUpdate.md` (not in git);
    the empty, untracked `src/components/ui/` folder left on disk removed.
+
+
+## Redesign D0a: settings for the new look, groups from config (3 Dec, branch `feat/site-config`, stacked on R4)
+
+Plan: `uiRestructUpdate.md` Part 2, D0 (split: D0a backend settings, D0b frontend foundation).
+
+1. `config/catalogue.ini` (new, `CatalogueIni`): `[catalogue.groups]` holds the categories shown inside another one
+   (`confectionery = chocolate-bars, wafers, biscuits, marshmallow-cakes`). Read like `[logging.levels]`. A new group
+   (tea = green-tea, black-tea) needs no code. Refused, the last good groups kept: a slug in two groups, a bad slug,
+   a parent inside itself, a parent that is also a child (one level only). No section = today's group; an empty
+   section = no groups.
+2. The two typed-in lists are gone: `catalog_service.SUBCATEGORIES/PARENT_OF` (now `subcategories()`, `parent_of()`
+   reading `cfg()` live; Koko uses them too) and `SUBCATEGORIES` in `features/catalogue/catalogue.ts`.
+   `/public/categories` now sends each category's `parent`; the website works out the top level and the menu
+   dropdowns from it (`topLevel`, `childrenOf`).
+3. `config/site_ui.ini`: `new_look` (false; only while building), `products_page_size` (8), `pack_carousel_seconds`
+   (30), `featured_ring_seconds` (40), `whatsapp_after_px` (300), with ranges; the frontend `SiteUi` type knows them
+   (optional, so an older API means today's site).
+4. Deploy: backend first (or together). A new frontend on an old API sees no `parent` and would show the
+   subcategories at the top level of the menu.
+5. Tests: `tests/test_catalogue_ini.py` (12: file rules, refused files, the API following the file live: parent,
+   counts, product list, hiding with the parent). Frontend: a new test that a new group needs no code (failed first
+   on the old code: "tea, green tea and black tea" instead of "tea"); the catalogue test categories carry `parent`.
+6. Ran: the backend tests this touches (catalogue_ini, category_switch, koko_catalogue, seed_catalogue, config x3,
+   content: 144 pass); frontend `tsc` + 135 tests + build + Tailwind same as main + no feature loops; headless
+   Chrome on 8 pages with the new API: no JS errors. Not run: the full backend suite (stopped: the machine ran low
+   on memory). Run it before merging.

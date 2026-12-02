@@ -3,6 +3,7 @@ import re
 from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.core.config.ini import cfg
 from app.core.errors import AppError
 from app.core.permissions import effective_permissions
 from app.models.catalog import Category, Product
@@ -12,18 +13,24 @@ from app.schemas.catalog import AdminCategoryOut, CategoryOut, ProductIn, Produc
 from app.services import audit_service, file_service
 
 
-# Categories shown inside another one: the parent's page and count include its subcategories' products.
-# The database keeps them as separate categories. Same list in frontend/src/features/catalogue/catalogue.ts (menu layout).
-SUBCATEGORIES: dict[str, list[str]] = {
-    "confectionery": ["chocolate-bars", "wafers", "biscuits", "marshmallow-cakes"],
-}
-PARENT_OF: dict[str, str] = {child: parent for parent, kids in SUBCATEGORIES.items() for child in kids}
+# Categories shown inside another one (config/catalogue.ini [catalogue.groups], read live): the parent's page and
+# count include its subcategories' products. The database keeps them as separate categories. The website gets each
+# category's `parent` from the API (CategoryOut.parent), so the groups live in one place only.
+def subcategories(slug: str) -> list[str]:
+    """The categories shown inside `slug` (none for most)."""
+    return list(cfg().catalogue.groups.get(slug, []))
+
+
+def parent_of(slug: str) -> str | None:
+    """The category `slug` sits inside, if any."""
+    return cfg().catalogue.parent_of.get(slug)
 
 
 def range_text(cats: list[CategoryOut]) -> str:
     """The categories shown, in words ("coffee, health drinks and confectionery"): top level only. Same rule as
     rangeText in frontend/src/features/catalogue/catalogue.ts. No categories: the full range."""
-    names = [c.name.lower() for c in cats if c.slug not in PARENT_OF]
+    parents = cfg().catalogue.parent_of
+    names = [c.name.lower() for c in cats if c.slug not in parents]
     if not names:
         return "coffee, health drinks and confectionery"
     return names[0] if len(names) == 1 else f"{', '.join(names[:-1])} and {names[-1]}"
@@ -39,7 +46,7 @@ async def hidden_slugs(db: AsyncSession) -> set[str]:
 
 def _with_children(off: set[str]) -> set[str]:
     """Switched-off slugs plus the subcategories of the switched-off parents."""
-    return off | {child for child, parent in PARENT_OF.items() if parent in off}
+    return off | {child for child, parent in cfg().catalogue.parent_of.items() if parent in off}
 
 
 def slugify(text: str) -> str:
@@ -87,7 +94,8 @@ async def list_categories(db: AsyncSession) -> list[CategoryOut]:
     return [
         CategoryOut(
             id=c.id, slug=c.slug, name=c.name, description=c.description,
-            product_count=n + sum(own.get(s, 0) for s in SUBCATEGORIES.get(c.slug, [])),
+            parent=parent_of(c.slug),
+            product_count=n + sum(own.get(s, 0) for s in subcategories(c.slug)),
         )
         for c, n in rows
     ]
@@ -113,7 +121,7 @@ async def admin_categories(db: AsyncSession) -> list[AdminCategoryOut]:
 
 def _admin_category_out(c: Category, hidden: set[str], product_count: int) -> AdminCategoryOut:
     return AdminCategoryOut(id=c.id, slug=c.slug, name=c.name, is_active=c.is_active, visible=c.slug not in hidden,
-                            parent=PARENT_OF.get(c.slug), product_count=product_count)
+                            parent=parent_of(c.slug), product_count=product_count)
 
 
 async def set_category_active(db: AsyncSession, actor: User, category_id: int, is_active: bool) -> AdminCategoryOut:
@@ -145,7 +153,7 @@ async def list_products(
     if not include_hidden:  # the admin list shows hidden products too, so they can be shown again
         q = q.where(Product.is_active, Category.slug.not_in(await hidden_slugs(db)))
     if category_slug:
-        q = q.where(Category.slug.in_([category_slug, *SUBCATEGORIES.get(category_slug, [])]))
+        q = q.where(Category.slug.in_([category_slug, *subcategories(category_slug)]))
     if best_sellers:
         q = q.where(Product.is_best_seller)
     rows = (await db.execute(q)).all()
