@@ -509,7 +509,7 @@ async def test_the_badge_is_a_clear_503_when_monitoring_is_down_and_404_when_off
 def test_the_name_is_employee_monitoring_everywhere_people_see_it():
     root = Path(__file__).resolve().parents[2]
     seen = ["backend/app/services/monitoring_service.py", "backend/app/services/monitoring_link_service.py",
-            "backend/app/core/permissions.py", "frontend/src/components/portal/SidebarNav.tsx",
+            "backend/app/core/permissions.py", "frontend/src/shells/portal/SidebarNav.tsx",
             "frontend/src/app/[locale]/(admin)/admin/monitoring/page.tsx",
             "frontend/src/components/portal/monitoring/TeamToday.tsx", "frontend/src/components/portal/monitoring/OneEmployee.tsx",
             "frontend/src/components/portal/monitoring/Reports.tsx",

@@ -18,7 +18,9 @@ const SRC = process.env.SRC_DIR || fileURLToPath(new URL('../src/', import.meta.
 // match exactly one file; when two share a name (every feature has its own api.ts), the test gives the path.
 const FOUND = readdirSync(SRC, { recursive: true }).map((p) => String(p).split('\\').join('/')).filter((p) => !p.includes('node_modules'));
 function srcFile(file) {
-  const hits = file.includes('/') ? FOUND.filter((p) => p === file) : FOUND.filter((p) => p.split('/').pop() === file);
+  const byName = () => FOUND.filter((p) => p.split('/').pop() === file.split('/').pop());
+  // A path that isn't there (SRC_DIR = an older src/ with the old folders): fall back to the file name
+  const hits = file.includes('/') && FOUND.includes(file) ? [file] : byName();
   if (hits.length !== 1) throw new Error(`${file}: expected one file under src/, found ${hits.length}${hits.length ? ` (${hits.join(', ')}): give the path` : ''}`);
   return join(SRC, hits[0]);
 }

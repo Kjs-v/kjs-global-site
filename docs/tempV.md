@@ -272,6 +272,10 @@ Plan: `uiRestructUpdate.md` (Part 1, step R1). Move-only: no logic or look chang
    Tailwind output compared with main (same). Not run: clicking through in a browser (the build compiles every page).
 
 8. Code review: pass 1 found no bugs, 2 minor points, both fixed (test lookup by path; `shared` importing the frame).
+   Pass 2: `backend/tests/test_monitoring_pages.py` reads `SidebarNav.tsx` by its path (backend CI would fail): fixed,
+   and every R step now checks that the frontend paths written in backend tests, scripts and deploy files still exist.
+   `SRC_DIR` (tests on an older `src/`) works again: a path that isn't there falls back to the file name.
+   Ran the whole backend suite: 1244 pass.
 
 9. For the docs fold after merge: old paths in `kb.md`, `memory.md`, `backlog.md`, `codeReview.md` and
    `docs/prompt.md` (section 3, item iii) point to `frontend/src/lib/...` and `components/...`. Update them then.
