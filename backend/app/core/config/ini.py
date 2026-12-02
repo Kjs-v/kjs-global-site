@@ -565,8 +565,14 @@ def _read_raw() -> dict:
                     values.update(parser[section])
                 if section == "logging" and parser.has_section("logging.levels"):
                     values["levels"] = dict(parser["logging.levels"])
-                if section == "catalogue" and parser.has_section("catalogue.groups"):
-                    values["groups"] = dict(parser["catalogue.groups"])
+                if section == "catalogue":
+                    # A strict file: a misnamed groups section ([catalogue.group], [Catalogue.Groups]) would
+                    # otherwise be skipped silently and today's groups would come back
+                    other = [n for n in parser.sections() if n not in ("catalogue", "catalogue.groups")]
+                    if other:
+                        raise configparser.Error(f"unknown section [{other[0]}] (allowed: [catalogue], [catalogue.groups])")
+                    if parser.has_section("catalogue.groups"):
+                        values["groups"] = dict(parser["catalogue.groups"])
             except (configparser.Error, UnicodeDecodeError) as e:
                 broken[section] = f"config/{filename}: {e}"
                 values = {}

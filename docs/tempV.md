@@ -552,3 +552,11 @@ Plan: `uiRestructUpdate.md` Part 2, D0 (split: D0a backend settings, D0b fronten
    groups once more inside one reply (an edit landing mid-reply could mix them; tiny window, threading the groups
    through three functions isn't worth it now); the new-look keys stay in `site_ui.ini` as the plan decided;
    deploy order is covered by item 4 (a new container starts with an empty page cache).
+   Pass 3 (no bugs): fixed the important one: a misnamed groups section (`[catalogue.group]`, `[Catalogue.Groups]`)
+   was skipped silently and today's group came back; now any section other than [catalogue] and [catalogue.groups]
+   refuses the file (3 tests, failed first). `catalogue.ini`'s header no longer says an env var beats it, and says
+   the API takes a change in ~3 s and the website within ~1 min; it says a dropdown's order comes from the
+   categories' sort order. Left for backlog.md: (a) Koko's `_in_category` reads the groups again per call (pass the
+   one read down); (b) older: on the home page ProductExplorer, a parent's tab count includes its subcategories'
+   products but the tab lists only its own (filter on the parent and `childrenOf`), more likely now that any
+   category can become a parent. The redesign replaces ProductExplorer, so fix it there.

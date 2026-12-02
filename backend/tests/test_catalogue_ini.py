@@ -150,3 +150,13 @@ def test_the_groups_cant_come_from_an_env_var(config_dir, monkeypatch):
     assert any("KJS__CATALOGUE__GROUPS" in p and "only be set in" in p for p in ini.env_problems())
     row = next(r for r in ini.effective_with_sources() if r.get("key") == "catalogue.groups" or r.get("name") == "groups")
     assert row.get("source") != "env"
+
+
+@pytest.mark.parametrize("header", ["[catalogue.group]", "[Catalogue.Groups]", "[groups]"])
+def test_a_misnamed_section_is_refused_never_silently_ignored(config_dir, caplog, header):
+    write(config_dir / "catalogue.ini", "[catalogue]\n[catalogue.groups]\ntea = green-tea\n")
+    assert ini.reload_now().catalogue.groups == {"tea": ["green-tea"]}
+    write(config_dir / "catalogue.ini", f"[catalogue]\n{header}\n")
+    with caplog.at_level(logging.ERROR, logger="app.config"):
+        assert ini.reload_now().catalogue.groups == {"tea": ["green-tea"]}  # the last good groups stay
+    assert any("catalogue.ini" in getattr(r, "reason", "") for r in caplog.records)
