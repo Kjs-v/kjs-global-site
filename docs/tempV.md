@@ -456,7 +456,13 @@ Plan: `uiRestructUpdate.md` (Part 1, R2). Move-only, one commit per feature grou
 
 4. Ran: `npm test` 134 pass (126 + 8), `tsc` 0 errors, build, Tailwind same as main.
 
-<<<<<<< HEAD
+5. Review pass 1: no product bugs, but holes in the test itself (fixed; a guard test with holes is a bug):
+   capitalised constants (`MAX_EXTRA`, `PRINT`) passed as components; `export { a }` lists, `import * as`,
+   side-effect `import 'x'` and dynamic `import('x')` were not seen; `'use client'` after a comment was missed;
+   `export *` wrongly made a file's default public; the front-door reader only took one-line re-exports.
+   The test now reads every import form and front doors with the same parser. Proved again on a copy of `src/`:
+   16 planted violations (the 8 rules plus each hole), each caught by its own rule; a legal multi-line front door
+   passes.
 
 ## Frontend restructure R4: docs (3 Dec, branch `docs/fe-structure`, stacked on R3)
 
@@ -470,12 +476,3 @@ Plan: `uiRestructUpdate.md` (Part 1, R2). Move-only, one commit per feature grou
 4. Review pass 1 (docs only; 3 points, fixed): `frontend/CLAUDE.md` item 6 now lists all the folder rules the test
    checks (it held only the layer order and pointed at `uiRestructUpdate.md`, which isn't in git). The checklist no
    longer reads as if one feature may never use another: through its front door is fine, without loops.
-=======
-5. Review pass 1: no product bugs, but holes in the test itself (fixed; a guard test with holes is a bug):
-   capitalised constants (`MAX_EXTRA`, `PRINT`) passed as components; `export { a }` lists, `import * as`,
-   side-effect `import 'x'` and dynamic `import('x')` were not seen; `'use client'` after a comment was missed;
-   `export *` wrongly made a file's default public; the front-door reader only took one-line re-exports.
-   The test now reads every import form and front doors with the same parser. Proved again on a copy of `src/`:
-   16 planted violations (the 8 rules plus each hole), each caught by its own rule; a legal multi-line front door
-   passes.
->>>>>>> chore/fe-boundaries
