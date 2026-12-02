@@ -4,7 +4,7 @@
 // here, not editable. My photo I can change myself.
 import { useCallback, useEffect, useState } from 'react';
 import { Msg, PageTitle } from '@/shared/ui/ui';
-import UserCard, { uploadPhoto, usePhoto } from '@/components/portal/UserCard';
+import UserCard, { uploadPhoto, usePhoto } from '@/features/users/UserCard';
 import { PhoneInput } from '@/shared/ui/CountryPicker';
 import { api, ApiFailure } from '@/shared/lib/api';
 import Loading from '@/shared/ui/Loading';

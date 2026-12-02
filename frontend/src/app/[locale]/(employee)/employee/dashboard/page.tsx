@@ -2,10 +2,11 @@
 // E1 "My day": attendance + availability, task numbers, then leads to work on (with SLA timers).
 import Link from 'next/link';
 import { useEffect, useState } from 'react';
-import LeadsTable from '@/components/portal/LeadsTable';
+import LeadsTable from '@/features/leads/LeadsTable';
 import { useMe } from '@/shared/lib/me';
 import TodayCard from '@/components/portal/TodayCard';
-import { api, type TaskStats } from '@/shared/lib/api';
+import { api } from '@/shared/lib/api';
+import { type TaskStats } from '@/features/tasks/api';
 import { canSee } from '@/shared/lib/modules';
 
 export default function EmployeeDashboard() {

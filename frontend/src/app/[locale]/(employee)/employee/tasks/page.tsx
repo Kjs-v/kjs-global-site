@@ -4,7 +4,8 @@
 import { useCallback, useEffect, useState } from 'react';
 import { useMe } from '@/shared/lib/me';
 import { fmtIST, Msg, PageTitle, Pill } from '@/shared/ui/ui';
-import { api, ApiFailure, type Colleague, type Task } from '@/shared/lib/api';
+import { api, ApiFailure, type Colleague } from '@/shared/lib/api';
+import { type Task } from '@/features/tasks/api';
 import Loading from '@/shared/ui/Loading';
 import LoadError, { errorText } from '@/shared/ui/LoadError';
 

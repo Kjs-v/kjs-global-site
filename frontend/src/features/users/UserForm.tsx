@@ -8,8 +8,9 @@
 import Link from 'next/link';
 import { useCallback, useEffect, useState } from 'react';
 import { PhoneInput } from '@/shared/ui/CountryPicker';
-import { api, ApiFailure, type StaffUser } from '@/shared/lib/api';
-import PersonPicker from './PersonPicker';
+import { api, ApiFailure } from '@/shared/lib/api';
+import { type StaffUser } from './api';
+import PersonPicker from '@/shared/ui/PersonPicker';
 import { useMe } from '@/shared/lib/me';
 import UserCard, { uploadPhoto, usePhoto } from './UserCard';
 import { Msg } from '@/shared/ui/ui';

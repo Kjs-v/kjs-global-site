@@ -5,7 +5,7 @@
 // when the portal's 30-second check sees the number waiting change.
 import Link from 'next/link';
 import { useCallback, useEffect, useRef, useState } from 'react';
-import ApproveCard, { type Perm, type StaffUser } from '@/components/portal/ApproveCard';
+import ApproveCard, { type Perm, type StaffUser } from '@/features/approvals/ApproveCard';
 import { useMe } from '@/shared/lib/me';
 import { useToast } from '@/shared/ui/Toast';
 import { approvalsChanged } from '@/shared/lib/portal-session';

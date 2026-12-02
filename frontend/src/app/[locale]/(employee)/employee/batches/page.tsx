@@ -2,7 +2,8 @@
 // My batches: buyer records given to me automatically. Work through each one and mark it done or skipped.
 import { useCallback, useEffect, useState } from 'react';
 import { fmtDay, PageTitle, Pill } from '@/shared/ui/ui';
-import { api, ApiFailure, type BatchInfo, type BuyerRecord } from '@/shared/lib/api';
+import { api, ApiFailure } from '@/shared/lib/api';
+import { type BatchInfo, type BuyerRecord } from '@/features/assign/api';
 import Loading from '@/shared/ui/Loading';
 import LoadError from '@/shared/ui/LoadError';
 

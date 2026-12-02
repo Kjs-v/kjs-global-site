@@ -3,8 +3,9 @@
 // checks it too). Saved with its own button; it applies on the person's next click, no log out needed.
 // "See and work on leads" (leads.view) is always on. /admin/users/<id>#permissions opens the page at this box.
 import { useEffect, useRef, useState } from 'react';
-import { api, ApiFailure, type StaffUser } from '@/shared/lib/api';
-import type { Perm } from './ApproveCard';
+import { api, ApiFailure } from '@/shared/lib/api';
+import { type StaffUser } from './api';
+import type { Perm } from '@/features/approvals/ApproveCard';
 import { useToast } from '@/shared/ui/Toast';
 import Spinner from '@/shared/ui/Spinner';
 

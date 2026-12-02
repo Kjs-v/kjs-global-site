@@ -2,7 +2,7 @@
 // Screen 09 (first slice): real numbers + approve new staff with per-person permissions (D5).
 import Link from 'next/link';
 import { useCallback, useEffect, useState } from 'react';
-import ApproveCard, { type Perm, type StaffUser as User } from '@/components/portal/ApproveCard';
+import ApproveCard, { type Perm, type StaffUser as User } from '@/features/approvals/ApproveCard';
 import { useMe } from '@/shared/lib/me';
 import StatTile from '@/shared/ui/StatTile';
 import { EmptyState } from '@/shared/ui/ui';

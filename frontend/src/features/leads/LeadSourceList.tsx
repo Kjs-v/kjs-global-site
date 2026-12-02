@@ -3,7 +3,7 @@
 // table as Contacts. A name opens the contact page. leads.view_all sees everyone's, others own + unassigned.
 import Link from 'next/link';
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { leadPages, type Lead } from '@/shared/lib/api';
+import { leadPages, type Lead } from './api';
 import LoadError from '@/shared/ui/LoadError';
 import DataTable from '@/shared/ui/DataTable';
 import { useMe } from '@/shared/lib/me';

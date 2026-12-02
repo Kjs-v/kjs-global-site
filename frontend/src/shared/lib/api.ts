@@ -1,27 +1,4 @@
-// Types mirror the FastAPI schemas. TODO (Phase 1 checklist): generate these from OpenAPI
-// instead of writing them by hand. Types of one feature live in its folder (features/<name>/api.ts).
 
-export type Lead = {
-  extra?: Record<string, string>; // "Extra Info": file columns we have no field for, kept by choice
-  id: number; source: string; name: string; company: string; email: string; phone: string; country: string;
-  buyer_type: string; quantity: string; message: string; chat_summary: string; source_page: string;
-  status: 'new' | 'contacted' | 'closed'; product_name: string | null; category_name: string | null; created_at: string;
-  assigned_to: number | null; owner_name: string | null; responded_at: string | null; resolved_at: string | null;
-  outcome: string; note_count: number; sla_state: 'ok' | 'due_soon' | 'overdue' | 'done'; sla_label: string;
-  updated_at: string | null; created_by_name: string | null;
-};
-/** One person who sent enquiries (Lead Management > Contacts). `lead_id` = their newest enquiry. */
-export type Contact = { lead_id: number; name: string; email: string; phone: string; active: number; inactive: number; total: number; last_at: string };
-export type ContactDetail = { lead: Lead; enquiries: Lead[] };
-/** A staff account, as the admin sees it (Users page, User Creation Form). */
-export type StaffUser = {
-  id: number; name: string; email: string; phone: string | null; role: 'admin' | 'employee'; status: string;
-  permissions: string[]; created_at: string; employee_code: string; branch: string; reporting_to: number | null;
-  job_title: string; // a label ("Sales Executive"); access comes from permissions (and role: "Admin access")
-  // The sign-up decision: who approved or rejected it, when, and why it was rejected
-  approved_by: number | null; approved_at: string | null; rejection_reason: string | null;
-};
-export type LeadNote = { id: number; kind: string; text: string; user_name: string; created_at: string };
 export type Colleague = { id: number; name: string };
 export type Notice = { id: number; kind: string; title: string; body: string; link: string; read: boolean; created_at: string };
 
@@ -32,19 +9,6 @@ export type PortalLimits = {
   leads_page_employee: number; leads_page_admin: number; // leads per page (config/leads.ini)
   popup_max?: number; popup_seconds?: number; confirm_seconds?: number; // pop-ups for new notifications (config/notifications.ini)
 };
-
-/** The first `pages` pages of a lead list, joined (newest first, no lead twice). `full`: the last page came back
- *  full, so there may be more ("Load more"). Re-reading every shown page keeps a refresh up to date. */
-export async function leadPages(path: string, qs: URLSearchParams, pages: number, size: number): Promise<{ rows: Lead[]; full: boolean }> {
-  const all = await Promise.all(Array.from({ length: pages }, (_, i) => {
-    const q = new URLSearchParams(qs);
-    if (i) q.set('offset', String(i * size));
-    return api<Lead[]>(`${path}?${q}`);
-  }));
-  const seen = new Set<number>();
-  const rows = all.flat().filter((l) => !seen.has(l.id) && seen.add(l.id));
-  return { rows, full: all[all.length - 1].length >= size };
-}
 export type Me = { id: number; name: string; email: string; role: 'admin' | 'employee'; permissions: string[]; modules?: Record<string, boolean>; limits?: PortalLimits };
 
 export type ApiError = { code: string; message: string; details: Record<string, unknown>; request_id: string | null };
@@ -327,18 +291,3 @@ export async function siteUi(): Promise<SiteUi> {
 export async function texts(): Promise<Texts> {
   return (await serverGet<Texts>('/public/texts').catch(() => null)) ?? {};
 }
-
-// ---------- Auto-assign ----------
-export type BuyerRecord = {
-  id: number; category: string; company: string; contact_name: string; email: string; phone: string;
-  country: string; website: string; notes: string; status: 'assigned' | 'done' | 'skipped' | 'new'; outcome: string; done_at: string | null;
-};
-export type BatchInfo = { id: number; day: string; status: 'open' | 'done'; size: number; done: number; records: BuyerRecord[] };
-
-// ---------- Tasks ----------
-export type Task = {
-  id: number; title: string; notes: string; due_at: string | null; status: 'todo' | 'doing' | 'done'; outcome: string;
-  source: string; source_ref: string; assignee_id: number; assignee_name: string; created_by_name: string;
-  overdue: boolean; completed_at: string | null; created_at: string;
-};
-export type TaskStats = { total: number; done: number; pending: number; overdue: number };

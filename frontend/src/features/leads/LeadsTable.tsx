@@ -2,7 +2,8 @@
 // Leads list used by "My day" (own + unassigned) and the admin "All leads" page (everyone's).
 // Each card shows the SLA timer; logging a call/email or marking "contacted" stops the respond timer.
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { api, ApiFailure, leadPages, type Colleague, type Lead, type LeadNote } from '@/shared/lib/api';
+import { api, ApiFailure, type Colleague } from '@/shared/lib/api';
+import { leadPages, type Lead, type LeadNote } from './api';
 import { useOnUpdate } from '@/lib/updates';
 import { useMe } from '@/shared/lib/me';
 import { fmtIST, Pill } from '@/shared/ui/ui';

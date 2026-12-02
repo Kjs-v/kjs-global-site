@@ -4,13 +4,14 @@
 import Link from 'next/link';
 import { useParams } from 'next/navigation';
 import { useCallback, useEffect, useState } from 'react';
-import PermissionsBox from '@/components/portal/PermissionsBox';
+import PermissionsBox from '@/features/users/PermissionsBox';
 import { useMe } from '@/shared/lib/me';
-import UserForm from '@/components/portal/UserForm';
+import UserForm from '@/features/users/UserForm';
 import { EmptyState } from '@/shared/ui/ui';
 import Loading from '@/shared/ui/Loading';
 import LoadError from '@/shared/ui/LoadError';
-import { api, type StaffUser } from '@/shared/lib/api';
+import { api } from '@/shared/lib/api';
+import { type StaffUser } from '@/features/users/api';
 
 export default function EditUserPage() {
   const { id } = useParams<{ id: string }>();

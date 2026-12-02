@@ -12,7 +12,9 @@ import { Icon, type IconName } from '@/shared/ui/icons';
 import { EmptyState, fmtIST, Msg, Pill } from '@/shared/ui/ui';
 import Loading from '@/shared/ui/Loading';
 import LoadError from '@/shared/ui/LoadError';
-import { api, ApiFailure, type Colleague, type ContactDetail, type Lead, type LeadNote, type Task } from '@/shared/lib/api';
+import { api, ApiFailure, type Colleague } from '@/shared/lib/api';
+import { type Task } from '@/features/tasks/api';
+import { type ContactDetail, type Lead, type LeadNote } from '@/features/leads/api';
 
 const SOURCE: Record<string, string> = {
   enquiry_form: 'Website enquiry', price_sheet: 'Price sheet', spec_pdf: 'Spec sheet', sample: 'Sample request',

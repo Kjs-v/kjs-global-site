@@ -4,7 +4,7 @@
 // written to the activity log. The CRM part shows even when the monitoring server is down.
 import { useRouter } from 'next/navigation';
 import { useEffect, useState } from 'react';
-import PersonPicker from '@/components/portal/PersonPicker';
+import PersonPicker from '@/shared/ui/PersonPicker';
 import { EmptyState, fmtDay, fmtIST, Pill, todayIST } from '@/shared/ui/ui';
 import Loading from '@/shared/ui/Loading';
 import LoadError from '@/shared/ui/LoadError';

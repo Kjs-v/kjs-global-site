@@ -10,7 +10,8 @@ import DataTable, { type RowAction } from '@/shared/ui/DataTable';
 import { useMe } from '@/shared/lib/me';
 import { useToast } from '@/shared/ui/Toast';
 import { PageTitle, Pill } from '@/shared/ui/ui';
-import { api, ApiFailure, type StaffUser } from '@/shared/lib/api';
+import { api, ApiFailure } from '@/shared/lib/api';
+import { type StaffUser } from '@/features/users/api';
 import LoadError from '@/shared/ui/LoadError';
 
 type Tab = 'active' | 'rejected' | 'pending' | 'disabled' | 'all';

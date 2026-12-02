@@ -1,7 +1,7 @@
 'use client';
 // Users > User Creation Form
 import Link from 'next/link';
-import UserForm from '@/components/portal/UserForm';
+import UserForm from '@/features/users/UserForm';
 
 export default function NewUserPage() {
   return (

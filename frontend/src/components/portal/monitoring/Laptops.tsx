@@ -2,7 +2,7 @@
 // Employee Monitoring > Laptops and alerts: is the link up, every laptop, open alerts and past unlock requests.
 // Admins add and remove laptops and mark alerts done; managers see their own people's.
 import { useEffect, useState } from 'react';
-import PersonPicker from '@/components/portal/PersonPicker';
+import PersonPicker from '@/shared/ui/PersonPicker';
 import { useToast } from '@/shared/ui/Toast';
 import { fmtIST, Pill } from '@/shared/ui/ui';
 import Loading from '@/shared/ui/Loading';

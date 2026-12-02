@@ -364,3 +364,25 @@ Plan: `uiRestructUpdate.md` (Part 1, R2). Move-only, one commit per feature grou
    by server or browser code (was server only: Admin > Website's `ActivityAdmin`/`PartnerLogosAdmin` and TrackView's
    `rememberViewed` were private); the check now compares names, across all of `src/`. Files import their own
    feature by relative path (13 files). Tracker comments point at `shared/lib/insights.ts`.
+
+
+## Frontend restructure R2c: sales and people (3 Dec, branch `refactor/fe-sales-people`, stacked on R2b)
+
+1. New feature folders (each with `index.ts`):
+   i.    `features/leads`: LeadsTable, ImportLeads, LeadSourceList, ExtraColumns; Lead/Contact/ContactDetail/LeadNote
+         types and `leadPages()` (out of api.ts).
+   ii.   `features/assign`: BuyerRecord/BatchInfo types (My batches = auto-assigned buyer records).
+   iii.  `features/tasks`: Task/TaskStats types.
+   iv.   `features/users`: UserCard, UserForm, PermissionsBox; StaffUser type.
+   v.    `features/approvals`: ApproveCard.
+   vi.   `shared/ui/PersonPicker.tsx`: used by users and monitoring.
+
+2. File map corrected (plan section 8): PlanEditor edits an order board's plan → boards (R2d), not assign;
+   My batches lists auto-assigned buyer records → assign, not boards.
+
+3. Portal pages checked without a real login (a real login would send the test password to Firebase, the real
+   project): headless Chrome with a dummy session cookie answers every browser `/api/v1/*` call itself (a made-up
+   admin for `/auth/me`, empty lists for the rest). Same 34 staff pages on main and on this branch: the output is
+   identical, line for line (the same errors from the fake empty data on both). So no moved file broke a page.
+
+4. Ran: `tsc` 0 errors, 126 tests, build, Tailwind same as main, no feature loops or private imports.
