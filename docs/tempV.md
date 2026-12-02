@@ -455,3 +455,11 @@ Plan: `uiRestructUpdate.md` (Part 1, R2). Move-only, one commit per feature grou
    `frontend/CLAUDE.md` item 2 names the new test.
 
 4. Ran: `npm test` 134 pass (126 + 8), `tsc` 0 errors, build, Tailwind same as main.
+
+5. Review pass 1: no product bugs, but holes in the test itself (fixed; a guard test with holes is a bug):
+   capitalised constants (`MAX_EXTRA`, `PRINT`) passed as components; `export { a }` lists, `import * as`,
+   side-effect `import 'x'` and dynamic `import('x')` were not seen; `'use client'` after a comment was missed;
+   `export *` wrongly made a file's default public; the front-door reader only took one-line re-exports.
+   The test now reads every import form and front doors with the same parser. Proved again on a copy of `src/`:
+   16 planted violations (the 8 rules plus each hole), each caught by its own rule; a legal multi-line front door
+   passes.
