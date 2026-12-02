@@ -1,3 +1,5 @@
+// Types mirror the FastAPI schemas. TODO (Phase 1 checklist): generate these from OpenAPI
+// instead of writing them by hand. Types of one feature live in its folder (features/<name>/api.ts).
 
 export type Colleague = { id: number; name: string };
 export type Notice = { id: number; kind: string; title: string; body: string; link: string; read: boolean; created_at: string };

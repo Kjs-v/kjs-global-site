@@ -1,8 +1,5 @@
 // Catalogue: the types of categories and products the API sends (/public/categories, /public/products, Admin > Products).
 
-// Types mirror the FastAPI schemas. TODO (Phase 1 checklist): generate these from OpenAPI
-// instead of writing them by hand.
-
 export type Category = { id: number; slug: string; name: string; description: string; product_count: number };
 
 /** One catalogue item of a product (R19): item number, optional variant, pack weight, pieces per box, boxes per case. */

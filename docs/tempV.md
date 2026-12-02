@@ -385,4 +385,13 @@ Plan: `uiRestructUpdate.md` (Part 1, R2). Move-only, one commit per feature grou
    admin for `/auth/me`, empty lists for the rest). Same 34 staff pages on main and on this branch: the output is
    identical, line for line (the same errors from the fake empty data on both). So no moved file broke a page.
 
-4. Ran: `tsc` 0 errors, 126 tests, build, Tailwind same as main, no feature loops or private imports.
+4. Ran: `tsc` 0 errors, 126 tests, build, Tailwind same as main, no feature loops or private imports (checked by
+   a script outside the repo for now; step R3 adds it to the repo as `frontend/tests/boundaries.test.mjs`).
+
+5. Review pass 1 (no bugs):
+   i.    The shared header of api.ts ("Types mirror the FastAPI schemas...") had travelled into `features/leads/api.ts`
+         with the first type moved: back in `shared/lib/api.ts`. The new small api files lost their extra blank lines
+         and doubled section headings. (The move script now keeps only comments directly above a moved type.)
+   ii.   For backlog.md (older than this PR): there are two different `StaffUser` types, one in
+         `features/approvals/ApproveCard.tsx` (`role: string`, optional fields) and one in `features/users/api.ts`.
+         Rename ApproveCard's to `PendingUser` or use the users one. Not changed here: a move-only PR.

@@ -2,9 +2,6 @@
 
 import { api } from '@/shared/lib/api';
 
-// Types mirror the FastAPI schemas. TODO (Phase 1 checklist): generate these from OpenAPI
-// instead of writing them by hand. Types of one feature live in its folder (features/<name>/api.ts).
-
 export type Lead = {
   extra?: Record<string, string>; // "Extra Info": file columns we have no field for, kept by choice
   id: number; source: string; name: string; company: string; email: string; phone: string; country: string;
