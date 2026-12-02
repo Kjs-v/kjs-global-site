@@ -3,20 +3,21 @@
 import Image from 'next/image';
 import Link from 'next/link';
 import EnquiryButton from '@/components/public/EnquiryButton';
-import { CatalogueProvider } from '@/components/public/home/CatalogueContext';
-import CategoryMenu from '@/components/public/home/CategoryMenu';
+import { CatalogueProvider } from '@/features/catalogue';
+import { CategoryMenu } from '@/features/catalogue';
 import HeroCarousel, { type Slide } from '@/components/public/home/HeroCarousel';
-import HomeProductCard from '@/components/public/home/HomeProductCard';
-import HomeSearch from '@/components/public/home/HomeSearch';
+import { HomeProductCard } from '@/features/catalogue';
+import { HomeSearch } from '@/features/catalogue';
 import PartnerStrip, { type StripPartner } from '@/components/public/home/PartnerStrip';
-import ProductExplorer from '@/components/public/home/ProductExplorer';
-import RecommendedProducts from '@/components/public/home/RecommendedProducts';
+import { ProductExplorer } from '@/features/catalogue';
+import { RecommendedProducts } from '@/features/catalogue';
 import StepsLightUp from '@/components/public/home/StepsLightUp';
 import Reveal from '@/shared/ui/Reveal';
 import type { Metadata } from 'next';
 import CountUp from '@/components/public/home/CountUp';
-import { brandPartners, publicHero, serverGet, siteUi, texts, type Category, type HeroTone, type Product } from '@/shared/lib/api';
-import { coffeeOnly, focusText, isUploaded, toHomeProduct, type HomeProduct } from '@/lib/catalogue';
+import { brandPartners, publicHero, serverGet, siteUi, texts, type HeroTone } from '@/shared/lib/api';
+import { type Category, type Product } from '@/features/catalogue';
+import { coffeeOnly, focusText, isUploaded, toHomeProduct, type HomeProduct } from '@/features/catalogue';
 import { SITE } from '@/shared/lib/site';
 
 // Title, description and headline are editable in Admin > Website (defaults in content_service.py).

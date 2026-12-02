@@ -1,8 +1,8 @@
 import Image from 'next/image';
 import Link from 'next/link';
-import OfferBadge from '@/components/public/OfferBadge';
-import type { Product } from '@/shared/lib/api';
-import { imageOf, isUploaded } from '@/lib/catalogue';
+import OfferBadge from '@/features/catalogue/OfferBadge';
+import type { Product } from './api';
+import { imageOf, isUploaded } from '@/features/catalogue/catalogue';
 
 export default function ProductCard({ p }: { p: Product }) {
   const image = imageOf(p); // a bad image_path shows the placeholder instead of breaking the page

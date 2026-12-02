@@ -3,7 +3,8 @@
 import type { Metadata } from 'next';
 import Configurator from '@/components/public/Configurator';
 import EnquiryButton from '@/components/public/EnquiryButton';
-import { features, serverGet, type Product } from '@/shared/lib/api';
+import { features, serverGet } from '@/shared/lib/api';
+import { type Product } from '@/features/catalogue';
 
 export const metadata: Metadata = {
   title: 'Private label',

@@ -12,7 +12,8 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import LeadSourceList, { useSourceLeads } from '@/components/portal/LeadSourceList';
 import { Msg, PageTitle } from '@/shared/ui/ui';
 import { PhoneInput } from '@/components/public/CountryPicker';
-import { api, ApiFailure, upload, type Category, type Lead } from '@/shared/lib/api';
+import { api, ApiFailure, upload, type Lead } from '@/shared/lib/api';
+import { type Category } from '@/features/catalogue';
 import LoadError from '@/shared/ui/LoadError';
 import Spinner from '@/shared/ui/Spinner';
 

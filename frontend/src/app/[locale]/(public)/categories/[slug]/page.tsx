@@ -3,9 +3,10 @@ import type { Metadata } from 'next';
 import Link from 'next/link';
 import { notFound } from 'next/navigation';
 import EnquiryButton from '@/components/public/EnquiryButton';
-import ProductCard from '@/components/public/ProductCard';
+import { ProductCard } from '@/features/catalogue';
 import Reveal from '@/shared/ui/Reveal';
-import { serverGetFresh, type Category, type Product } from '@/shared/lib/api';
+import { serverGetFresh } from '@/shared/lib/api';
+import { type Category, type Product } from '@/features/catalogue';
 
 // Next 15+: params arrive as a Promise.
 type Props = { params: Promise<{ slug: string }> };

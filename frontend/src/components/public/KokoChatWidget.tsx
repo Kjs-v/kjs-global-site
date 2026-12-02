@@ -9,7 +9,7 @@ import { useTranslations } from 'next-intl';
 import { useEffect, useRef, useState } from 'react';
 import { PhoneInput } from '@/components/public/CountryPicker';
 import { api, ApiFailure, type KokoCatalogue, type KokoReply } from '@/shared/lib/api';
-import { imageOf } from '@/lib/catalogue';
+import { imageOf } from '@/features/catalogue';
 import { SITE } from '@/shared/lib/site';
 
 // card: shown under that reply only; never sent back to the server (the AI gets the words, not the card).

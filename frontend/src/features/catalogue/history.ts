@@ -1,9 +1,10 @@
+'use client';
 // What a visitor did on the site, kept in THIS browser only (localStorage), never sent to us:
 // products they opened, and their enquiry list. Used for "Recommended for you" on the home page.
 // If the browser blocks storage (private window, strict settings) or it is full, everything still
 // works for the visit: what can't be saved is kept in memory until the page is closed.
 import { useSyncExternalStore } from 'react';
-import type { HomeProduct } from '@/lib/catalogue';
+import type { HomeProduct } from '@/features/catalogue/catalogue';
 
 const LIST_KEY = 'kjs_enquiry_list'; // the enquiry list (ProductExplorer)
 const VIEWED_KEY = 'kjs_viewed';

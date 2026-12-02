@@ -10,8 +10,8 @@
 // name is required, and an empty category or pack sizes keeps its line), so swapping cards never changes
 // the page's height (Safari has no scroll anchoring).
 import Link from 'next/link';
-import OfferBadge from '@/components/public/OfferBadge';
-import { offerLabel, type HomeProduct } from '@/lib/catalogue';
+import OfferBadge from '@/features/catalogue/OfferBadge';
+import { offerLabel, type HomeProduct } from '@/features/catalogue/catalogue';
 import CardImage from './CardImage';
 
 type Props = { p: HomeProduct; onQuickView?: () => void; overlay?: React.ReactNode; topLeft?: React.ReactNode; children?: React.ReactNode };

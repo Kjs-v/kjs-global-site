@@ -11,8 +11,9 @@ import { themeScript } from '@/shells/site/theme';
 import WhatsAppButton from '@/components/public/WhatsAppButton';
 import OfferDock from '@/components/public/talk/OfferDock';
 import TalkBubble from '@/components/public/talk/TalkBubble';
-import { features, insightsConfig, serverGet, siteUi, texts, type Category } from '@/shared/lib/api';
-import { rangeText } from '@/lib/catalogue';
+import { features, insightsConfig, serverGet, siteUi, texts } from '@/shared/lib/api';
+import { type Category } from '@/features/catalogue';
+import { rangeText } from '@/features/catalogue';
 
 export default async function PublicLayout({ children }: { children: React.ReactNode }) {
   // on/off switches from config/features.ini; the categories shown (Admin > Products) for the range in words;

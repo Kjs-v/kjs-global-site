@@ -3,7 +3,8 @@
 // Settings (batch size, max per day, hours) live in config/assign.ini.
 import { useCallback, useEffect, useState } from 'react';
 import { Msg, PageTitle, Pill } from '@/shared/ui/ui';
-import { api, ApiFailure, upload, type Category } from '@/shared/lib/api';
+import { api, ApiFailure, upload } from '@/shared/lib/api';
+import { type Category } from '@/features/catalogue';
 import Loading from '@/shared/ui/Loading';
 import LoadError from '@/shared/ui/LoadError';
 import Spinner from '@/shared/ui/Spinner';

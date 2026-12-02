@@ -1,7 +1,7 @@
 // Catalogue items. Since R19 a product has its own `items` list. Older API answers kept them inside the
 // description, one line per item: "• Item 801 (variant): 25 g, 24 pieces per box, 6 per case"; parseItems
 // still reads those, so a page never loses its items during a deploy.
-import type { Category, Product, ProductItem } from '@/shared/lib/api';
+import type { Category, Product, ProductItem } from './api';
 import { asset } from '@/shared/lib/assets';
 
 export type CatalogueItem = { no: string; variant: string; weight: string; pieces: string; perCase: string };

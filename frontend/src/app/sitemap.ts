@@ -1,5 +1,6 @@
 import type { MetadataRoute } from 'next';
-import { serverGet, type Category, type Product } from '@/shared/lib/api';
+import { serverGet } from '@/shared/lib/api';
+import { type Category, type Product } from '@/features/catalogue';
 
 // Public URL of the site. Set SITE_URL in production (domain decision: backlog D7).
 const BASE = process.env.SITE_URL || 'http://localhost:3000';
