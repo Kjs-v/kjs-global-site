@@ -117,7 +117,7 @@ export function readEnquiryList(): string[] {
 
 export function saveEnquiryList(list: string[]) {
   write(LIST_KEY, list);
-  // Tells the talking bubble (components/public/talk) how many products are in the list now
+  // Tells the talking bubble (features/website-content) how many products are in the list now
   if (typeof window !== 'undefined' && typeof window.dispatchEvent === 'function' && typeof CustomEvent === 'function') {
     window.dispatchEvent(new CustomEvent('kjs:enquiry-list', { detail: list.length }));
   }

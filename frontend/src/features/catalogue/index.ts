@@ -1,7 +1,9 @@
 // Catalogue: categories, products, the product cards and lists, and this browser's product history.
-// The front door of this feature: files outside it import from here (uiRestructUpdate.md, rule 2).
+// The front door of this feature: server files outside it import from here; browser files import the exact
+// public file (uiRestructUpdate.md, rule 2). Browser files ('use client') only expose their component, types and
+// what outside server code uses.
 export { default as CardImage } from './CardImage';
-export * from './CatalogueContext';
+export { CatalogueProvider } from './CatalogueContext';
 export { default as CategoryGrid } from './CategoryGrid';
 export { default as CategoryMenu } from './CategoryMenu';
 export { default as HomeProductCard } from './HomeProductCard';
@@ -12,6 +14,4 @@ export { default as ProductExplorer } from './ProductExplorer';
 export { default as RecommendedProducts } from './RecommendedProducts';
 export * from './api';
 export * from './catalogue';
-// The product history is browser-only ('use client' in history.ts: it is one store with a React hook). Only
-// what another feature needs is exported, so server code can't call it by mistake.
-export { rememberViewed } from './history';
+export type * from './history';

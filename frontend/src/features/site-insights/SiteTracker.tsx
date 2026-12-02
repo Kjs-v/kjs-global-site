@@ -3,7 +3,7 @@
 // The page stays server-rendered: this only runs in the browser, after the page has loaded.
 import { usePathname } from 'next/navigation';
 import { useEffect, useRef } from 'react';
-import { linkButton, outsideReferrer, startInsights, track, type InsightsConfig } from '@/features/site-insights/insights';
+import { linkButton, outsideReferrer, startInsights, track, type InsightsConfig } from '@/shared/lib/insights';
 
 export default function SiteTracker({ config }: { config: InsightsConfig | null }) {
   const path = usePathname();

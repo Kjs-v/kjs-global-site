@@ -4,10 +4,9 @@
 import type { Metadata } from 'next';
 import Link from 'next/link';
 import { notFound } from 'next/navigation';
-import { PartnerForm } from '@/features/partners';
+import { PartnerForm, partnerLabel, type PartnerType } from '@/features/partners';
 import { features, serverGet, texts } from '@/shared/lib/api';
 import { type Category } from '@/features/catalogue';
-import { partnerLabel, type PartnerType } from '@/features/partners';
 
 export const metadata: Metadata = {
   title: 'Partner programme',

@@ -8,7 +8,7 @@ import Loading from '@/shared/ui/Loading';
 import LoadError from '@/shared/ui/LoadError';
 import { api, ApiFailure, upload, type StoredFile } from '@/shared/lib/api';
 import { type AdminActivityLine } from './api';
-import { type AdminBrandPartner } from '@/features/partners';
+import { type AdminBrandPartner } from '@/features/partners/api';
 
 const fail = (e: unknown, fallback: string) => (e instanceof ApiFailure ? e.message : fallback);
 type Note = { ok: boolean; text: string } | null;

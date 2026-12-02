@@ -4,7 +4,7 @@
 import { useCallback, useEffect, useState } from 'react';
 import { Msg, PageTitle, Pill } from '@/shared/ui/ui';
 import { api, ApiFailure, upload } from '@/shared/lib/api';
-import { type Category } from '@/features/catalogue';
+import { type Category } from '@/features/catalogue/api';
 import Loading from '@/shared/ui/Loading';
 import LoadError from '@/shared/ui/LoadError';
 import Spinner from '@/shared/ui/Spinner';

@@ -8,7 +8,7 @@ import FileList, { uploadOne } from '@/shared/ui/FileList';
 import { useToast } from '@/shared/ui/Toast';
 import { Msg, PageTitle, Pill } from '@/shared/ui/ui';
 import { api, ApiFailure } from '@/shared/lib/api';
-import { type AdminCategory, type Product } from '@/features/catalogue';
+import { type AdminCategory, type Product } from '@/features/catalogue/api';
 import { itemsFromLines, itemsToLines } from '@/features/catalogue/catalogue';
 import LoadError from '@/shared/ui/LoadError';
 

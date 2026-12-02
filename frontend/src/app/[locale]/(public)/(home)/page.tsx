@@ -3,23 +3,12 @@
 import Image from 'next/image';
 import Link from 'next/link';
 import { EnquiryButton } from '@/features/enquiry';
-import { CatalogueProvider } from '@/features/catalogue';
-import { CategoryMenu } from '@/features/catalogue';
-import { HeroCarousel, type Slide } from '@/features/website-content';
-import { HomeProductCard } from '@/features/catalogue';
-import { HomeSearch } from '@/features/catalogue';
-import { PartnerStrip, type StripPartner } from '@/features/partners';
-import { ProductExplorer } from '@/features/catalogue';
-import { RecommendedProducts } from '@/features/catalogue';
-import { StepsLightUp } from '@/features/website-content';
+import { CatalogueProvider, CategoryMenu, HomeProductCard, HomeSearch, ProductExplorer, RecommendedProducts, type Category, type Product, coffeeOnly, focusText, isUploaded, toHomeProduct, type HomeProduct } from '@/features/catalogue';
+import { HeroCarousel, type Slide, StepsLightUp, CountUp, publicHero, type HeroTone } from '@/features/website-content';
+import { PartnerStrip, type StripPartner, brandPartners } from '@/features/partners';
 import Reveal from '@/shared/ui/Reveal';
 import type { Metadata } from 'next';
-import { CountUp } from '@/features/website-content';
 import { serverGet, siteUi, texts } from '@/shared/lib/api';
-import { publicHero, type HeroTone } from '@/features/website-content';
-import { brandPartners } from '@/features/partners';
-import { type Category, type Product } from '@/features/catalogue';
-import { coffeeOnly, focusText, isUploaded, toHomeProduct, type HomeProduct } from '@/features/catalogue';
 import { SITE } from '@/shared/lib/site';
 
 // Title, description and headline are editable in Admin > Website (defaults in content_service.py).

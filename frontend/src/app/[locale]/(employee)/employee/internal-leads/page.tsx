@@ -13,7 +13,7 @@ import LeadSourceList, { useSourceLeads } from '@/components/portal/LeadSourceLi
 import { Msg, PageTitle } from '@/shared/ui/ui';
 import { PhoneInput } from '@/shared/ui/CountryPicker';
 import { api, ApiFailure, upload, type Lead } from '@/shared/lib/api';
-import { type Category } from '@/features/catalogue';
+import { type Category } from '@/features/catalogue/api';
 import LoadError from '@/shared/ui/LoadError';
 import Spinner from '@/shared/ui/Spinner';
 

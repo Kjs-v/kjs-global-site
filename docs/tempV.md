@@ -350,3 +350,13 @@ Plan: `uiRestructUpdate.md` (Part 1, R2). Move-only, one commit per feature grou
    Reports > Website insights in a browser (need a login); the build compiles them.
 
 4. Still backwards (fixed in R2d): `shared/lib/portal-session.ts` → `lib/updates`.
+
+5. Review pass 1 (no runtime bugs; rule points, all fixed):
+   i.    Loop catalogue → site-insights → catalogue, and the tracker (`insights.ts`) used by 4 features: the tracker
+         moved to `shared/lib/insights.ts`. site-insights keeps SiteTracker, TrackView, WebsiteInsights, `insightsConfig()`.
+   ii.   Front doors re-exported browser-only helpers (`draftFor`, `somethingOpen`...). Every front door is now
+         generated the same way: a server file is fully exported; a browser file only its component, its types, and
+         the named values outside server code uses (e.g. `CatalogueProvider`). So server code can't reach a
+         browser-only helper by mistake. Browser files import the exact file, also for types (HeroAdmin).
+   iii.  Repeated imports of one front door merged into one line (6 pages). Stale comment in history.ts fixed.
+   iv.   New check in every step: no value-import loop between features, no import of a feature's private file.

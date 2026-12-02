@@ -5,11 +5,9 @@ import Link from 'next/link';
 import { notFound } from 'next/navigation';
 import { JsonLd } from '@/shells/site/JsonLd';
 import { GatedActions } from '@/features/enquiry';
-import { OfferBadge } from '@/features/catalogue';
+import { OfferBadge, type Product, type PublicFile, imageOf, isUploaded, itemsOf, summary } from '@/features/catalogue';
 import { TrackView } from '@/features/site-insights';
 import { features, serverGetFresh } from '@/shared/lib/api';
-import { type Product, type PublicFile } from '@/features/catalogue';
-import { imageOf, isUploaded, itemsOf, summary } from '@/features/catalogue';
 import { SITE } from '@/shared/lib/site';
 
 // Next 15+: params arrive as a Promise.

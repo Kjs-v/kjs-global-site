@@ -6,7 +6,7 @@ import { useRouter } from 'next/navigation';
 import { useEffect, useMemo, useState } from 'react';
 import type { Category } from './api';
 import { isUploaded, matchesSearch, searchEntry } from '@/features/catalogue/catalogue';
-import { cancelSearch, trackSearch } from '@/features/site-insights/insights';
+import { cancelSearch, trackSearch } from '@/shared/lib/insights';
 import { startNavigationProgress } from '@/shared/ui/NavigationProgress';
 import { useCatalogue } from './CatalogueContext';
 

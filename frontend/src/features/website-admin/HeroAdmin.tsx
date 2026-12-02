@@ -8,7 +8,7 @@ import { useToast } from '@/shared/ui/Toast';
 import Loading from '@/shared/ui/Loading';
 import LoadError from '@/shared/ui/LoadError';
 import { api, ApiFailure, upload, type StoredFile } from '@/shared/lib/api';
-import { type HeroTone } from '@/features/website-content';
+import { type HeroTone } from '@/features/website-content/api';
 import { type AdminHero, type AdminHeroSlide, type AdminHeroStat } from './api';
 
 const TONE_LABEL: Record<HeroTone, string> = { gold: 'Gold', rose: 'Rose', cream: 'Light yellow' };

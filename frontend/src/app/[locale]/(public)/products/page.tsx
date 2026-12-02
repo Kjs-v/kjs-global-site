@@ -1,11 +1,8 @@
 import type { Metadata } from 'next';
-import { CategoryGrid } from '@/features/catalogue';
+import { CategoryGrid, ProductCard, type Category, type Product, imageOf } from '@/features/catalogue';
 import { EnquiryButton } from '@/features/enquiry';
-import { ProductCard } from '@/features/catalogue';
 import Reveal from '@/shared/ui/Reveal';
 import { serverGet, texts } from '@/shared/lib/api';
-import { type Category, type Product } from '@/features/catalogue';
-import { imageOf } from '@/features/catalogue';
 
 // Admin > Website > Text & SEO "Products: page title / description" (R100.ii: saved but never read before).
 // absolute: the saved title is the whole title (it already says "| KJS India").

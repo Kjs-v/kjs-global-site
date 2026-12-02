@@ -1,7 +1,9 @@
 // Partners: the partner application form, partner types, and the brand partner logo strip.
-// The front door of this feature: files outside it import from here (uiRestructUpdate.md, rule 2).
+// The front door of this feature: server files outside it import from here; browser files import the exact
+// public file (uiRestructUpdate.md, rule 2). Browser files ('use client') only expose their component, types and
+// what outside server code uses.
 export { default as PartnerForm } from './PartnerForm';
 export { default as PartnerStrip } from './PartnerStrip';
-export * from './PartnerStrip';
+export type * from './PartnerStrip';
 export * from './api';
 export * from './partners';

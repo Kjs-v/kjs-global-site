@@ -1,6 +1,8 @@
 // Enquiry: the enquiry button and form, and actions that ask for details first.
-// The front door of this feature: files outside it import from here (uiRestructUpdate.md, rule 2).
+// The front door of this feature: server files outside it import from here; browser files import the exact
+// public file (uiRestructUpdate.md, rule 2). Browser files ('use client') only expose their component, types and
+// what outside server code uses.
 export { default as EnquiryButton } from './EnquiryButton';
 export { default as EnquiryForm } from './EnquiryForm';
-export * from './EnquiryForm';
+export type * from './EnquiryForm';
 export { default as GatedActions } from './GatedActions';
