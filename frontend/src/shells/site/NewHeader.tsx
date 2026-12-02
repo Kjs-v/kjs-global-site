@@ -19,7 +19,7 @@ export default function NewHeader({ theme = null }: { theme?: { followSystem: bo
           <Image src={asset('/images/kjs/logo/Kjs.png')} alt="KJS India" width={140} height={32} priority className="h-8 w-auto" />
         </Link>
         <div className="flex items-center gap-2">
-          <Link href="/products" className={buttonClass('accent', 'md', 'px-4 sm:px-5')}>
+          <Link href="/products" className={buttonClass('accent', 'md', 'max-sm:!px-4')}>
             <span className="sm:hidden">Products</span>
             <span className="hidden sm:inline">Explore Products</span>
           </Link>

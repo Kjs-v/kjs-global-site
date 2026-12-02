@@ -1457,4 +1457,8 @@ test('showWhatsApp: after the set scroll; 0 or a bad setting = always; a bad scr
   assert.equal(showWhatsApp(0, 300, 300), false, 'can reach exactly 300: waits for it');
   assert.equal(showWhatsApp(0, 300, 5000), false);
   for (const odd of [NaN, -1, undefined]) assert.equal(showWhatsApp(0, 300, odd), false, `unknown height ${odd}: waits`);
+  // The bottom of the page counts as reached: a scrollbar or zoom can leave the real end a little short of afterPx
+  assert.equal(showWhatsApp(299, 300, 300), true, 'stopped 1 px short of the page bottom: counts as reached');
+  assert.equal(showWhatsApp(298, 300, 300), false, '2 px short: not yet');
+  assert.equal(showWhatsApp(290, 300, 305), false, 'not yet at the bottom, not yet at 300');
 });

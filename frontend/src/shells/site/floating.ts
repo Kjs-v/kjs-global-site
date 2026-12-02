@@ -6,6 +6,8 @@
 export function showWhatsApp(scrollY: number, afterPx: unknown, maxScroll?: number): boolean {
   const after = typeof afterPx === 'number' && Number.isFinite(afterPx) && afterPx > 0 ? afterPx : 0;
   if (after === 0) return true;
-  if (typeof maxScroll === 'number' && Number.isFinite(maxScroll) && maxScroll >= 0 && maxScroll < after) return true;
-  return Number.isFinite(scrollY) && scrollY >= after;
+  const known = typeof maxScroll === 'number' && Number.isFinite(maxScroll) && maxScroll >= 0;
+  if (known && maxScroll < after) return true;
+  // The page's bottom counts as reached (1 px tolerance): zoom or a scrollbar can stop the scroll just short of it
+  return Number.isFinite(scrollY) && scrollY >= (known ? Math.min(after, maxScroll - 1) : after);
 }

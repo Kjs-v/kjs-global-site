@@ -15,18 +15,21 @@ export default function FloatingButtons({ whatsapp, afterPx, glowSeconds }: Prop
     if (!whatsapp) return;
     // How far the page can scroll changes when it grows (content loads) or the window is resized: checked each time
     const check = () => {
-      const max = document.documentElement.scrollHeight - window.innerHeight;
+      // clientHeight: the visible height without a horizontal scrollbar (innerHeight counts it)
+      const max = document.documentElement.scrollHeight - document.documentElement.clientHeight;
       setShown(showWhatsApp(window.scrollY, afterPx, max));
     };
     check();
     window.addEventListener('scroll', check, { passive: true });
     window.addEventListener('resize', check);
-    const grows = new ResizeObserver(check);
-    grows.observe(document.body);
+    // The whole page and the body (either can grow); an old browser without ResizeObserver keeps scroll / resize only
+    const grows = typeof ResizeObserver === 'undefined' ? null : new ResizeObserver(check);
+    grows?.observe(document.documentElement);
+    grows?.observe(document.body);
     return () => {
       window.removeEventListener('scroll', check);
       window.removeEventListener('resize', check);
-      grows.disconnect();
+      grows?.disconnect();
     };
   }, [whatsapp, afterPx]);
   if (!whatsapp) return null;

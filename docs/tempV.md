@@ -845,3 +845,13 @@ Plan: `uiRestructUpdate.md` Part 2, D0 (split: D0a backend settings, D0b fronten
    iv.   Kept, by decision: site_ui.ini `enabled` doesn't switch off the new look (it switches the extras; the look
          itself is new_look; comment added). The old header still reads `f.partners` as before (not touched).
    Ran: tsc, 146 frontend tests, build, the browser run.
+
+8. Review pass 2 (4 small, all fixed):
+   i.    WhatsApp could stay hidden for good where a scrollbar or zoom stops the scroll just short of whatsapp_after_px:
+         the visible height is now clientHeight (innerHeight counts a horizontal scrollbar) and the page bottom counts
+         as reached (1 px tolerance). Test (299 of 300 → shown; 298 → not yet); my first version of it passed without
+         the fix, rewritten, then checked: fails without the fix.
+   ii.   No ResizeObserver (old iPhones): guarded, falls back to scroll / resize.
+   iii.  The whole page is watched for growth too (not only <body>).
+   iv.   The phone padding on Products never applied (px-5 won over px-4): now `max-sm:!px-4`; browser: 16px.
+   Ran: tsc, 146 frontend tests, build, the browser run (no JS errors).
