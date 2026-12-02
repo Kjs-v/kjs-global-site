@@ -395,6 +395,9 @@ Plan: `uiRestructUpdate.md` (Part 1, R2). Move-only, one commit per feature grou
    ii.   For backlog.md (older than this PR): there are two different `StaffUser` types, one in
          `features/approvals/ApproveCard.tsx` (`role: string`, optional fields) and one in `features/users/api.ts`.
          Rename ApproveCard's to `PendingUser` or use the users one. Not changed here: a move-only PR.
+   iii.  Pass 2 (no bugs). For backlog.md (older than this PR, moved unchanged): `leadPages()` in
+         `features/leads/api.ts` crashes when asked for 0 pages (`all[all.length - 1]` is undefined). Fix: guard
+         `pages >= 1`, or `all.at(-1)?.length ?? 0`, with a test that fails first.
 
 
 ## Frontend restructure R2d: the rest of the portal (3 Dec, branch `refactor/fe-portal-rest`, stacked on R2c)
@@ -419,6 +422,3 @@ Plan: `uiRestructUpdate.md` (Part 1, R2). Move-only, one commit per feature grou
 4. Ran: `tsc` 0 errors, 126 tests, build, Tailwind same as main, no feature loops or private imports; portal
    comparison (34 staff pages, dummy session, faked API answers) identical to main; public pages: no JS errors,
    JS per page exactly main's (`/` 227 KB, `/products` 217 KB, login 236 KB).
-   iii.  Pass 2 (no bugs). For backlog.md (older than this PR, moved unchanged): `leadPages()` in
-         `features/leads/api.ts` crashes when asked for 0 pages (`all[all.length - 1]` is undefined). Fix: guard
-         `pages >= 1`, or `all.at(-1)?.length ?? 0`, with a test that fails first.
