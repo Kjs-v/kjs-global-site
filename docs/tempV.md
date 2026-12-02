@@ -796,7 +796,19 @@ Plan: `uiRestructUpdate.md` Part 2, D0 (split: D0a backend settings, D0b fronten
    i.    A refused list showed only "Please check the highlighted fields." with nothing highlighted. Admin > Products
          now names the box, entry and rule from the API's details ("Blends: each entry may appear only once";
          "Blends, entry 2: ..."); `fieldProblems` in features/catalogue (tested with junk). Browser: shown as such.
-   ii.   Only  
- 	 were refused: now any character that isn't printable ( , , , NUL...). 4 tests.
+   ii.   Only `\r` `\n` `\t` were refused: now any character that isn't printable (`\u2028`, `\x85`, `\v`, NUL...). 4 tests.
    iii.  The length / count refusal tests are built from the ini's current limits (a live edit can't break them).
    Ran: 40 backend (pack fields + catalogue ini), tsc, 145 frontend tests, build, the browser check.
+
+8. Review pass 3 (7 small; 3 fixed, 4 to the backlog):
+   i.    Fixed: a no-break space pasted from a PDF or Word ("25 kg") was refused as invisible; other kinds of space
+         now become a plain space (test). A test case held a literal U+2028: now written as an escape (plus a
+         zero-width-space case). This file's item 7.ii had raw control characters: now escaped text.
+   ii.   Backlog: fieldProblems shows ": ..." for a model-level error (empty key) and drops the column of a nested
+         item error ("items.0.pieces" → "Items, entry 1: ..."); fall back to the general message / add the column.
+   iii.  Backlog: fieldProblems is used for any error with details (a JSON decode error shows "12: ..."); use it only
+         for code validation_error and known fields.
+   iv.   Backlog: a huge list is checked entry by entry before the count limit refuses it; check the length first
+         (a BeforeValidator on the list). Needs catalog.edit; the request size limit caps it.
+   v.    Backlog: FIELD_LABELS sits between the imports in admin/products/page.tsx; move it below them.
+   Ran: test_product_pack_fields.py (23).

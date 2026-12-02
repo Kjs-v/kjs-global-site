@@ -1,4 +1,5 @@
 import re
+import unicodedata
 from typing import Annotated
 
 from pydantic import AfterValidator, BaseModel, BeforeValidator, Field, field_validator, model_validator
@@ -71,7 +72,8 @@ def _check_word(v, word_max: int | None):
     line break or a tab inside a word would split it (or the product could never be saved in Admin again)."""
     if not isinstance(v, str):
         raise ValueError("each entry must be text")
-    v = v.strip()
+    # Spaces of other kinds (a no-break space between "25" and "kg" pasted from a PDF or Word) become a plain space
+    v = "".join(" " if unicodedata.category(ch) == "Zs" else ch for ch in v).strip()
     if not v:
         raise ValueError("an entry can't be empty")
     word_max = word_max or cfg().catalogue.pack_word_max  # config/catalogue.ini, read at use (a live edit counts)

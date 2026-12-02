@@ -35,6 +35,12 @@ async def test_new_product_has_empty_lists_and_the_lists_are_saved_trimmed(clien
     assert public["pack_kinds"] == ["Stick pack", "Jar"]
 
 
+async def test_a_pasted_no_break_space_is_a_plain_space(client):
+    await _editor(client)
+    p = await _add(client, bulk_sizes=["25\u00a0kg bag", "\u202f1\u2009t tote\u00a0"])
+    assert p["bulk_sizes"] == ["25 kg bag", "1 t tote"]
+
+
 async def test_an_edit_changes_only_the_list_sent(client):
     await _editor(client)
     p = await _add(client, blends=["Classic"], pack_kinds=["Jar"])
@@ -52,10 +58,11 @@ async def test_an_edit_changes_only_the_list_sent(client):
     {"bulk_sizes": ["25 kg, 50 kg"]},       # Admin writes the list with commas: a comma would split it
     {"pack_kinds": ["Jar|Tin"]},
     {"pack_kinds": ["Jar\nTin"]},
-    {"pack_kinds": ["Stick pack"]},    # other line breaks and control characters too
+    {"pack_kinds": ["Stick\u2028pack"]},    # other line breaks and control characters too
     {"pack_kinds": ["Jar\x85Tin"]},
     {"pack_kinds": ["Jar\vTin"]},
     {"pack_kinds": ["Jar\x00"]},
+    {"pack_kinds": ["Jar\u200bTin"]},       # a zero-width space: invisible, refused
     {"blends": ["Gold", "gold"]},           # twice (case doesn't matter)
     "too many",                             # one entry over pack_words_max
     {"blends": "Classic"},                  # not a list
