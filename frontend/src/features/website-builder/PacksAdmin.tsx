@@ -40,6 +40,7 @@ export default function PacksAdmin() {
   const [photo, setPhoto] = useState<StoredFile | null>(null);
   // The guard reads a ref (updated at once): two clicks in the same moment both see the state from before the first
   const busyRows = useRef<Set<number>>(new Set());
+  const adding = useRef(false);
   const markRow = (id: number, on: boolean) => {
     if (on) busyRows.current.add(id); else busyRows.current.delete(id);
     setPending(new Set(busyRows.current));
@@ -82,11 +83,12 @@ export default function PacksAdmin() {
   }
   async function add(e: React.FormEvent<HTMLFormElement>) {
     e.preventDefault();
-    if (!data) return;
+    if (!data || adding.current) return; // a second submit in the same moment: the ref already says busy
     if (busy) return setMsg({ ok: false, text: 'Please wait: the photo is still uploading.' });
     const form = e.currentTarget;
     const f = Object.fromEntries(new FormData(form)) as Record<string, string>;
-    setBusy(true); // one save at a time: a double click must not add the pack twice
+    adding.current = true; // one save at a time: a double click must not add the pack twice (state is too late)
+    setBusy(true);
     try {
       // At the limit a new pack is added switched off (a draft to switch on later), never refused. The screen's count
       // can be old (another admin switched one on): the server's too_many_packs then retries it switched off.
@@ -109,6 +111,7 @@ export default function PacksAdmin() {
     } catch (e2) {
       setMsg({ ok: false, text: fail(e2, 'Could not save.') });
     } finally {
+      adding.current = false;
       setBusy(false);
     }
   }

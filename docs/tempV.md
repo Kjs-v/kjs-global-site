@@ -756,3 +756,14 @@ Plan: `uiRestructUpdate.md` Part 2, D0 (split: D0a backend settings, D0b fronten
    v.    Backlog (not fixed): uploaded pack photos nobody uses (failed save, replaced, deleted pack) stay as public
          files; same family as the hero / partner photo leftover already noted. Needs a cleanup job for website folders.
    Ran: tsc, 143 frontend tests, build, 41 backend builder tests, both browser scenario sets (pass 1 and 2).
+
+8. Review pass 3 (1 important fixed, 3 small to the backlog):
+   i.    Fixed: "Add pack" double submit could add the pack twice (the same state-guard flaw as the row buttons). Now
+         a ref. Browser: two submits in the same moment → 1 POST.
+   ii.   Backlog: the pack order range (0-10000) and the name minimum (2) are copied in the screen; send them from
+         packs_for_admin like client_max (frontend/CLAUDE.md item 5).
+   iii.  Backlog: opening /admin/website-builder without website.layout shows the tabs then a load error, not a
+         "no access" screen (the API refuses, nothing leaks).
+   iv.   Backlog: siteLayout() spreads any object answer (even an array) over the defaults; keep only keys whose value
+         is a list of strings.
+   Ran: tsc, 143 frontend tests, build, the double-submit browser check.
