@@ -325,5 +325,7 @@ Plan: `uiRestructUpdate.md` (Part 1, R2). Move-only, one commit per feature grou
          catalogue front door exports only `rememberViewed` from it, so server code can't call the rest by mistake.
    v.    Comments that named moved files point at the new paths (8 files).
    vi.   Pass 2: rule written down in `frontend/CLAUDE.md` (item 6): no import of an app file only for its side
-         effects, because `sideEffects` lets the bundler drop it. Checked: none today. Not changed:
+         effects, because `sideEffects` lets the bundler drop it. Checked: none today.
+   vii.  Pass 3: no bugs. Two leftovers, both done in R2b: the catalogue front door re-exported `rememberViewed`
+         though nobody used it through there; pages imported one front door on several lines (merged into one). Not changed:
          `backend/alembic/versions/0036_product_items.py` (an applied migration is never edited, even a comment).
