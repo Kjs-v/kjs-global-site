@@ -11,7 +11,7 @@
 //      names it re-exports from that file (`export *` makes every named export public, never the default).
 //   3. No loop between features (A uses B and B uses A), counting value imports only: types vanish at build.
 //   4. A server file can't take a plain value (not a component) from another feature's browser file ('use client'),
-//      through its front door or directly: on the server it would be a client reference, not a value.
+//      through its front door or directly, named or default: on the server it would be a client reference.
 //   5. A browser file imports the exact public file of another feature, not its front door, except for types: a
 //      front door would ship the whole feature to the browser for one helper.
 //   6. Inside a feature, its own files are imported by relative path ('./api'), not '@/features/<same>/...'.
@@ -28,11 +28,12 @@ const SRC = process.env.SRC_DIR || fileURLToPath(new URL('../src/', import.meta.
 if (!existsSync(SRC)) throw new Error(`src folder not found: ${SRC} (check SRC_DIR)`);
 const FILES = readdirSync(SRC, { recursive: true })
   .map((p) => String(p).split('\\').join('/'))
-  .filter((p) => /\.(ts|tsx)$/.test(p) && !p.includes('node_modules'));
+  .filter((p) => /\.(ts|tsx|js|jsx|mjs)$/.test(p) && !p.includes('node_modules'));
 const text = new Map(FILES.map((p) => [p, readFileSync(join(SRC, p), 'utf8')]));
 const asts = new Map();
 const ast = (p) => {
-  if (!asts.has(p)) asts.set(p, ts.createSourceFile(p, text.get(p) || '', ts.ScriptTarget.Latest, true, p.endsWith('.tsx') ? ts.ScriptKind.TSX : ts.ScriptKind.TS));
+  const kind = p.endsWith('.tsx') ? ts.ScriptKind.TSX : p.endsWith('.jsx') ? ts.ScriptKind.JSX : /\.m?js$/.test(p) ? ts.ScriptKind.JS : ts.ScriptKind.TS;
+  if (!asts.has(p)) asts.set(p, ts.createSourceFile(p, text.get(p) || '', ts.ScriptTarget.Latest, true, kind));
   return asts.get(p);
 };
 const hasModifier = (n, kind) => (ts.canHaveModifiers(n) ? ts.getModifiers(n) : undefined)?.some((m) => m.kind === kind);
@@ -53,7 +54,7 @@ const RANK = { app: 3, shells: 2, features: 1, shared: 0 };
 const resolve = (from, spec) => {
   const base = spec.startsWith('@/') ? spec.slice(2) : spec.startsWith('.') ? posix.normalize(posix.join(posix.dirname(from), spec)) : null;
   if (base === null) return null;
-  for (const e of ['.ts', '.tsx', '/index.ts', '/index.tsx', '']) if (text.has(base + e)) return base + e;
+  for (const e of ['.ts', '.tsx', '.js', '.jsx', '.mjs', '/index.ts', '/index.tsx', '']) if (text.has(base + e)) return base + e;
   return base; // unresolved (CSS, a missing file): tsc catches a missing one
 };
 
@@ -66,7 +67,7 @@ function imports(p) {
   const visit = (n) => {
     if (ts.isImportDeclaration(n) && ts.isStringLiteral(n.moduleSpecifier)) {
       const c = n.importClause;
-      const imp = { spec: n.moduleSpecifier.text, typeOnly: Boolean(c?.isTypeOnly), def: Boolean(c?.name), all: !c, names: [] };
+      const imp = { spec: n.moduleSpecifier.text, typeOnly: Boolean(c?.isTypeOnly), def: Boolean(c?.name), all: false, sideEffect: !c, names: [] };
       const b = c?.namedBindings;
       if (b && ts.isNamespaceImport(b)) imp.all = true;
       if (b && ts.isNamedImports(b)) for (const el of b.elements) {
@@ -76,16 +77,17 @@ function imports(p) {
       }
       out.push(imp);
     } else if (ts.isExportDeclaration(n) && n.moduleSpecifier && ts.isStringLiteral(n.moduleSpecifier)) {
-      const imp = { spec: n.moduleSpecifier.text, typeOnly: n.isTypeOnly, def: false, all: !n.exportClause, names: [], reexport: true };
+      const imp = { spec: n.moduleSpecifier.text, typeOnly: n.isTypeOnly, def: false, all: !n.exportClause, names: [], reexport: true, ns: null };
       if (n.exportClause && ts.isNamedExports(n.exportClause)) for (const el of n.exportClause.elements) {
         const name = (el.propertyName || el.name).text;
         if (name === 'default') { if (!el.isTypeOnly) imp.def = true; imp.names.push({ name, local: el.name.text, type: el.isTypeOnly }); continue; }
         imp.names.push({ name, local: el.name.text, type: el.isTypeOnly });
       }
-      if (n.exportClause && ts.isNamespaceExport(n.exportClause)) imp.all = true;
+      if (n.exportClause && ts.isNamespaceExport(n.exportClause)) imp.ns = n.exportClause.name.text; // `export * as ns`
       out.push(imp);
     } else if (ts.isCallExpression(n) && n.expression.kind === ts.SyntaxKind.ImportKeyword && n.arguments[0] && ts.isStringLiteral(n.arguments[0])) {
-      out.push({ spec: n.arguments[0].text, typeOnly: false, def: false, all: true, names: [] });
+      // a dynamic import takes the module; with next/dynamic and lazy that is its default (a component)
+      out.push({ spec: n.arguments[0].text, typeOnly: false, def: true, all: false, dynamic: true, names: [] });
     }
     ts.forEachChild(n, visit);
   };
@@ -94,53 +96,81 @@ function imports(p) {
   return out;
 }
 const valueNames = (imp) => (imp.typeOnly ? [] : imp.names.filter((n) => !n.type && n.name !== 'default'));
-const takesValues = (imp) => !imp.typeOnly && (imp.def || imp.all || valueNames(imp).length > 0);
+const takesValues = (imp) => !imp.typeOnly && (imp.def || imp.all || imp.sideEffect || valueNames(imp).length > 0);
 
-// What a file declares and exports itself: name -> 'component' | 'value' (types are left out). A component is a
-// capitalised function (declaration, arrow, function expression, or memo/forwardRef/dynamic of one).
+// What a file exports itself: name -> { kind: 'component' | 'value', from?: [spec, name] } (types left out).
+// A component is a capitalised function (declaration, arrow, function expression, or memo/forwardRef/dynamic/lazy
+// of one) or a capitalised class that extends Component / PureComponent. Everything else (a context, a constant, a
+// helper, an object) is a plain value. `default` is included when the file has a default export.
 function isComponentInit(init) {
   if (!init) return false;
   if (ts.isArrowFunction(init) || ts.isFunctionExpression(init)) return true;
-  if (ts.isCallExpression(init)) {
-    const callee = init.expression.getText();
-    return /(^|\.)(memo|forwardRef|dynamic|lazy)$/.test(callee);
-  }
+  if (ts.isCallExpression(init)) return /(^|\.)(memo|forwardRef|dynamic|lazy)$/.test(init.expression.getText());
   return false;
 }
+const isComponentClass = (c) => (c.heritageClauses || []).some((h) => h.types.some((t) => /(^|\.)(Pure)?Component$/.test(t.expression.getText())));
+const bindingNames = (b) => (ts.isIdentifier(b) ? [b.text] : b.elements.flatMap((el) => (ts.isOmittedExpression(el) ? [] : bindingNames(el.name))));
+const exportCache = new Map();
 function ownExports(p) {
+  if (exportCache.has(p)) return exportCache.get(p);
   const out = new Map();
+  exportCache.set(p, out);
   if (!text.has(p)) return out;
   const sf = ast(p);
-  const local = new Map(); // names declared at top level -> kind
+  const local = new Map(); // top-level names -> { kind, from? }
   for (const st of sf.statements) {
-    if (ts.isFunctionDeclaration(st) && st.name) local.set(st.name.text, /^[A-Z]/.test(st.name.text) ? 'component' : 'value');
-    if (ts.isClassDeclaration(st) && st.name) local.set(st.name.text, 'value');
-    if (ts.isEnumDeclaration(st)) local.set(st.name.text, 'value');
-    if (ts.isVariableStatement(st)) for (const d of st.declarationList.declarations) if (ts.isIdentifier(d.name))
-      local.set(d.name.text, /^[A-Z]/.test(d.name.text) && isComponentInit(d.initializer) ? 'component' : 'value');
+    if (ts.isFunctionDeclaration(st) && st.name) local.set(st.name.text, { kind: /^[A-Z]/.test(st.name.text) ? 'component' : 'value' });
+    if (ts.isClassDeclaration(st) && st.name) local.set(st.name.text, { kind: /^[A-Z]/.test(st.name.text) && isComponentClass(st) ? 'component' : 'value' });
+    if (ts.isEnumDeclaration(st)) local.set(st.name.text, { kind: 'value' });
+    if (ts.isVariableStatement(st)) for (const d of st.declarationList.declarations) {
+      if (ts.isIdentifier(d.name)) local.set(d.name.text, { kind: /^[A-Z]/.test(d.name.text) && isComponentInit(d.initializer) ? 'component' : 'value' });
+      else for (const n of bindingNames(d.name)) local.set(n, { kind: 'value' }); // export const { a, b } = ...
+    }
+    if (ts.isImportDeclaration(st) && st.importClause && !st.importClause.isTypeOnly && ts.isStringLiteral(st.moduleSpecifier)) {
+      const spec = st.moduleSpecifier.text, c = st.importClause;
+      if (c.name) local.set(c.name.text, { kind: 'value', from: [spec, 'default'] });
+      if (c.namedBindings && ts.isNamedImports(c.namedBindings)) for (const el of c.namedBindings.elements)
+        if (!el.isTypeOnly) local.set(el.name.text, { kind: 'value', from: [spec, (el.propertyName || el.name).text] });
+      if (c.namedBindings && ts.isNamespaceImport(c.namedBindings)) local.set(c.namedBindings.name.text, { kind: 'value', from: [spec, '*'] });
+    }
   }
   for (const st of sf.statements) {
     const exported = hasModifier(st, ts.SyntaxKind.ExportKeyword);
     const isDefault = hasModifier(st, ts.SyntaxKind.DefaultKeyword);
-    if (exported && (ts.isFunctionDeclaration(st) || ts.isClassDeclaration(st) || ts.isEnumDeclaration(st)) && st.name && !isDefault) out.set(st.name.text, local.get(st.name.text));
-    if (exported && ts.isVariableStatement(st)) for (const d of st.declarationList.declarations) if (ts.isIdentifier(d.name)) out.set(d.name.text, local.get(d.name.text));
+    if (exported && (ts.isFunctionDeclaration(st) || ts.isClassDeclaration(st))) {
+      const kind = ts.isFunctionDeclaration(st) ? (isDefault || /^[A-Z]/.test(st.name?.text || '') ? 'component' : 'value') : (isComponentClass(st) ? 'component' : 'value');
+      out.set(isDefault ? 'default' : st.name.text, { kind });
+    }
+    if (exported && ts.isEnumDeclaration(st)) out.set(st.name.text, { kind: 'value' });
+    if (exported && ts.isVariableStatement(st)) for (const d of st.declarationList.declarations) for (const n of bindingNames(d.name)) out.set(n, local.get(n));
+    if (ts.isExportAssignment(st) && !st.isExportEquals) {
+      const e = st.expression;
+      out.set('default', ts.isIdentifier(e) && local.has(e.text) ? local.get(e.text) : { kind: isComponentInit(e) || ts.isClassExpression(e) ? 'component' : 'value' });
+    }
     if (ts.isExportDeclaration(st) && !st.moduleSpecifier && !st.isTypeOnly && st.exportClause && ts.isNamedExports(st.exportClause))
-      for (const el of st.exportClause.elements) if (!el.isTypeOnly) out.set(el.name.text, local.get((el.propertyName || el.name).text) || 'value');
+      for (const el of st.exportClause.elements) if (!el.isTypeOnly) out.set(el.name.text, local.get((el.propertyName || el.name).text) || { kind: 'value' });
   }
   return out;
 }
-// Where an exported name really comes from, following re-exports: [file, name, kind] or null (not found / a type)
+// Where an exported name really comes from, following imports and re-exports: [file, name, kind] or null
 function origin(p, name, seen = new Set()) {
   const key = p + '#' + name;
   if (seen.has(key) || !text.has(p)) return null;
   seen.add(key);
-  const own = ownExports(p);
-  if (own.has(name)) return [p, name, own.get(name)];
-  if (name === 'default' && ast(p).statements.some((st) => ts.isExportAssignment(st) || hasModifier(st, ts.SyntaxKind.DefaultKeyword))) return [p, 'default', 'component'];
+  const own = ownExports(p).get(name);
+  if (own) {
+    if (own.from) {
+      const f = resolve(p, own.from[0]);
+      if (own.from[1] === '*') return text.has(f) ? [f, name, 'value'] : null; // a namespace object is a value
+      return f && text.has(f) ? origin(f, own.from[1], seen) : null;
+    }
+    return [p, name, own.kind];
+  }
   for (const imp of imports(p)) {
     if (!imp.reexport || imp.typeOnly) continue;
     const f = resolve(p, imp.spec);
     if (!f) continue;
+    if (imp.ns === name) return text.has(f) ? [f, name, 'value'] : null; // `export * as name`: a namespace object
     const named = imp.names.find((n) => n.local === name && !n.type);
     if (named) return origin(f, named.name, seen);
     if (imp.all && name !== 'default') { const r = origin(f, name, seen); if (r) return r; }
@@ -151,11 +181,12 @@ function origin(p, name, seen = new Set()) {
 function allValueNames(p, seen = new Set()) {
   if (seen.has(p) || !text.has(p)) return [];
   seen.add(p);
-  const names = [...ownExports(p).keys()];
+  const names = [...ownExports(p).keys()].filter((n) => n !== 'default');
   for (const imp of imports(p)) {
     if (!imp.reexport || imp.typeOnly) continue;
-    if (imp.all) names.push(...allValueNames(resolve(p, imp.spec), seen));
-    else names.push(...imp.names.filter((n) => !n.type).map((n) => n.local));
+    if (imp.ns) names.push(imp.ns);
+    else if (imp.all) names.push(...allValueNames(resolve(p, imp.spec), seen));
+    else names.push(...imp.names.filter((n) => !n.type && n.local !== 'default').map((n) => n.local));
   }
   return names;
 }
@@ -172,7 +203,7 @@ function door(feat) {
     if (!f || !text.has(f)) continue;
     if (!pub.has(f)) pub.set(f, { all: false, def: false, names: new Set() });
     const e = pub.get(f);
-    if (imp.typeOnly) continue;
+    if (imp.typeOnly || imp.ns) continue; // `export * as ns` makes the namespace public, not the file's names
     if (imp.all) e.all = true;
     for (const n of imp.names) if (!n.type) (n.name === 'default' ? (e.def = true) : e.names.add(n.name));
   }
@@ -245,7 +276,7 @@ test("rule 4: server files don't take another feature's browser-only plain value
   const bad = [];
   const check = (p, from, name) => {
     const o = origin(from, name);
-    if (o && isClient(o[0]) && o[2] !== 'component' && o[1] !== 'default') bad.push(`${p}: ${name} comes from browser file ${o[0]}`);
+    if (o && isClient(o[0]) && o[2] !== 'component') bad.push(`${p}: ${name} comes from browser file ${o[0]}`);
   };
   for (const p of FILES) {
     if (isClient(p)) continue;
@@ -254,6 +285,8 @@ test("rule 4: server files don't take another feature's browser-only plain value
       const t = resolve(p, imp.spec);
       const feat = featureOf(t);
       if (!feat || feat === featureOf(p) || !text.has(t)) continue;
+      if (imp.sideEffect) continue; // takes no value
+      if (imp.def) check(p, t, 'default');
       if (imp.all) { for (const n of allValueNames(t)) check(p, t, n); continue; }
       for (const n of valueNames(imp)) check(p, t, n.name);
     }
