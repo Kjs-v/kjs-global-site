@@ -474,3 +474,10 @@ Plan: `uiRestructUpdate.md` (Part 1, R2). Move-only, one commit per feature grou
    rule) and 4 legal cases that must pass (multi-line front door, `default as`, a type-only re-export of a browser
    file with a namespace import, a CSS import in a front door): all pass. Known limit, documented in the test:
    browser vs server is decided by a file's own 'use client' line.
+
+7. Review pass 3 (more patterns, none in the code today; all closed): a value imported then exported by a front door
+   is followed to its real file; default exports are checked (a plain default value from a browser file is
+   caught); destructured exports (`export const { a } = ...`); `export * as ns` makes the namespace public, not the
+   file's names; a capitalised class that extends Component is a component; a `dynamic(() => import(...))` takes the
+   default only, a side-effect import takes nothing; `.js`, `.jsx` and `.mjs` files are scanned too. Proved on 26
+   planted violations (each caught by its own rule) and 6 legal cases (all pass).
