@@ -1,6 +1,6 @@
 'use client';
 // The new website look: the floating WhatsApp button (bottom left), shown once the visitor has scrolled
-// site_ui.ini whatsapp_after_px (0 = always). Koko keeps its own button on the right (features/koko).
+// site_ui.ini whatsapp_after_px (0 = always), or at once on a page too short to scroll that far. Koko keeps its own button on the right (features/koko).
 // The first paint already knows: with 0 it shows from the server; otherwise it appears on the first scroll check,
 // which also runs at once on load (a page opened half-way down, or a back button, shows it straight away).
 import { useEffect, useState } from 'react';
@@ -13,10 +13,21 @@ export default function FloatingButtons({ whatsapp, afterPx, glowSeconds }: Prop
   const [shown, setShown] = useState(() => showWhatsApp(0, afterPx));
   useEffect(() => {
     if (!whatsapp) return;
-    const check = () => setShown(showWhatsApp(window.scrollY, afterPx));
+    // How far the page can scroll changes when it grows (content loads) or the window is resized: checked each time
+    const check = () => {
+      const max = document.documentElement.scrollHeight - window.innerHeight;
+      setShown(showWhatsApp(window.scrollY, afterPx, max));
+    };
     check();
     window.addEventListener('scroll', check, { passive: true });
-    return () => window.removeEventListener('scroll', check);
+    window.addEventListener('resize', check);
+    const grows = new ResizeObserver(check);
+    grows.observe(document.body);
+    return () => {
+      window.removeEventListener('scroll', check);
+      window.removeEventListener('resize', check);
+      grows.disconnect();
+    };
   }, [whatsapp, afterPx]);
   if (!whatsapp) return null;
   // hidden, not removed: no layout jump, and screen readers skip it until it shows

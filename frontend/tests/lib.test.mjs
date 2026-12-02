@@ -1451,4 +1451,10 @@ test('showWhatsApp: after the set scroll; 0 or a bad setting = always; a bad scr
   for (const bad of [0, -5, NaN, Infinity, '300', null, undefined]) assert.equal(showWhatsApp(0, bad), true, String(bad));
   assert.equal(showWhatsApp(NaN, 300), false);
   assert.equal(showWhatsApp(Infinity, 300), false, 'not a real position');
+  // A page too short to ever scroll that far shows it at once (else it would never show there)
+  assert.equal(showWhatsApp(0, 300, 120), true, 'can scroll only 120 px');
+  assert.equal(showWhatsApp(0, 300, 0), true, 'no scrolling at all');
+  assert.equal(showWhatsApp(0, 300, 300), false, 'can reach exactly 300: waits for it');
+  assert.equal(showWhatsApp(0, 300, 5000), false);
+  for (const odd of [NaN, -1, undefined]) assert.equal(showWhatsApp(0, 300, odd), false, `unknown height ${odd}: waits`);
 });

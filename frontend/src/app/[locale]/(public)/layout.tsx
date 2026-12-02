@@ -10,7 +10,7 @@ import { SiteTracker, insightsConfig } from '@/features/site-insights';
 import { themeScript } from '@/shells/site/theme';
 import '@/shells/site/tokens.css'; // the new look's colours and fonts, only inside .site-new
 import { WhatsAppButton } from '@/features/contact';
-import { features, serverGet, siteUi, texts } from '@/shared/lib/api';
+import { features, serverGet, siteUi, SITE_UI_FALLBACK, texts } from '@/shared/lib/api';
 import { type Category, rangeText } from '@/features/catalogue';
 
 export default async function PublicLayout({ children }: { children: React.ReactNode }) {
@@ -35,13 +35,15 @@ export default async function PublicLayout({ children }: { children: React.React
       <script dangerouslySetInnerHTML={{ __html: themed ? themeScript(ui.dark_follows_system) : "document.documentElement.classList.remove('dark')" }} />
       <JsonLd data={organizationLd(range)} />
       {ui.new_look ? (
-        // The new look (D4): its own header, footer and floating WhatsApp. The old extras (top strip, ticker,
+        // The new look (D4): its own header. new_look is the look itself, not one of the extras that
+        // site_ui.ini `enabled` switches off, so it doesn't depend on `enabled` (it goes at go-live anyway).
+        // Its own footer and floating WhatsApp too. The old extras (top strip, ticker,
         // hover sides, Connect pop-up, talk bubbles, offer box) are not part of it (removed at go-live, 6.5).
         <>
           <NewHeader theme={themed ? { followSystem: ui.dark_follows_system } : null} />
           <main className="site-public min-h-[60vh]">{children}</main>
           <NewFooter range={range} showPartners={f.partners !== false} />
-          <FloatingButtons whatsapp={!!f.whatsapp_button} afterPx={ui.whatsapp_after_px ?? 300} glowSeconds={glow} />
+          <FloatingButtons whatsapp={!!f.whatsapp_button} afterPx={ui.whatsapp_after_px ?? SITE_UI_FALLBACK.whatsapp_after_px ?? 0} glowSeconds={glow} />
           {f.koko && <KokoChatWidget glowSeconds={glow} />}
           <SiteTracker config={insights} />
         </>

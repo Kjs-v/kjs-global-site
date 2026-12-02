@@ -1,5 +1,5 @@
 // The new website look's footer (site_ui.ini new_look): address, phone and email, each with a copy button, and the
-// quick links (Explore products, Private label, Partners, Contact, LinkedIn). Partners and Contact are linked only
+// quick links (Explore products, Private label, Partners, Contact, WhatsApp, Careers, LinkedIn). Partners and Contact are linked only
 // here. LinkedIn shows only once SITE.linkedin has the company page's address.
 import Image from 'next/image';
 import Link from 'next/link';
@@ -45,6 +45,8 @@ export default function NewFooter({ range, showPartners }: Props) {
         <nav aria-label="Quick links" className="space-y-2 text-sm">
           <p className="text-xs font-bold uppercase tracking-wide text-site-muted">Quick links</p>
           {links.map((l) => <Link key={l.href} href={l.href} className="block hover:text-site-rust">{l.label}</Link>)}
+          <a href={SITE.whatsapp} target="_blank" rel="noopener noreferrer" className="block hover:text-site-rust">WhatsApp</a>
+          <a href={`mailto:${SITE.careers}`} className="block hover:text-site-rust">Careers</a>
           {SITE.linkedin && <a href={SITE.linkedin} target="_blank" rel="noopener noreferrer" className="block hover:text-site-rust">LinkedIn</a>}
         </nav>
       </Container>

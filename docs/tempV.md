@@ -833,3 +833,15 @@ Plan: `uiRestructUpdate.md` Part 2, D0 (split: D0a backend settings, D0b fronten
    new_look false → today's header back. No JS errors. (Lesson: clear .next/cache/fetch-cache between runs with
    different API answers, or the cached answer is used.)
 6. Ran: tsc, 146 frontend tests, boundaries, build, the browser runs above.
+
+7. Review pass 1 (2 important, 3 small):
+   i.    Fixed: on a page too short to scroll whatsapp_after_px, WhatsApp never showed (and the new look had no other
+         WhatsApp link). Now it shows at once there; rechecked when the page grows or the window resizes. Test first
+         (failed before). Browser: short page (238 px of scroll) → shown; page made long → hidden at the top; shown
+         after 400 px.
+   ii.   Fixed: the new footer had lost the Careers (hr@) and WhatsApp links of today's footer; both back in Quick
+         links.
+   iii.  Fixed: the layout's `?? 300` copy of the default → SITE_UI_FALLBACK.
+   iv.   Kept, by decision: site_ui.ini `enabled` doesn't switch off the new look (it switches the extras; the look
+         itself is new_look; comment added). The old header still reads `f.partners` as before (not touched).
+   Ran: tsc, 146 frontend tests, build, the browser run.
