@@ -26,9 +26,13 @@ body:has(.site-new) {
   --site-max: 1440px;            /* widest content */
 }
 
+.site-new,
+body:has(.site-new) {
+  color: rgb(var(--site-ink));
+}
+
 .site-new {
   background: rgb(var(--site-bg));
-  color: rgb(var(--site-ink));
 }
 
 html.dark .site-new,
@@ -48,9 +52,10 @@ html.dark body:has(.site-new) {
   --site-shadow: 0 0 #0000;      /* no shadow; "none" would break Tailwind's ring + shadow list (focus rings) */
 }
 
-/* Overscroll and short pages show <body>: the same colour as the box, light and dark */
-body:has(.site-new),
-html.dark body:has(.site-new) {
+/* Overscroll and short pages show <body>: the same colour as the box, light and dark. .site-shell.site-new outweighs
+   globals.css's html.dark body:has(.site-shell), whichever stylesheet loads last */
+body:has(.site-shell.site-new),
+html.dark body:has(.site-shell.site-new) {
   background-color: rgb(var(--site-bg));
 }
 
@@ -67,10 +72,11 @@ html.dark body:has(.site-new) {
   outline-offset: 3px;
 }
 
+/* "Reduce motion": decorations stop. Loading spinners keep turning (a frozen one looks like a hung page) */
 @media (prefers-reduced-motion: reduce) {
-  :where(body:has(.site-new)) *,
-  :where(body:has(.site-new)) *::before,
-  :where(body:has(.site-new)) *::after {
+  :where(.site-new, body:has(.site-new)) :not(.animate-spin),
+  :where(.site-new, body:has(.site-new)) :not(.animate-spin)::before,
+  :where(.site-new, body:has(.site-new)) :not(.animate-spin)::after {
     animation-duration: 0.01ms !important;
     animation-iteration-count: 1 !important;
     transition-duration: 0.01ms !important;

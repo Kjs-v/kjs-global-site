@@ -627,3 +627,14 @@ Plan: `uiRestructUpdate.md` Part 2, D0 (split: D0a backend settings, D0b fronten
    iv.   A double click shows only the latest click's result; the page body behind the box uses the same colour,
          light and dark (overscroll, short pages); the copy tests put the real navigator/document back.
    Ran: tsc, 140 frontend tests, build, headless Chrome (switch on, 4 pages, no JS errors).
+
+10. Review pass 4 (1 important, 7 small; fixed; review of D0b closed here, later points go to backlog.md):
+   i.    The `new_look = maybe` test passed for the wrong reason (its file had `new_look` twice, a syntax error). The
+         bad line is now the only one for its key, and the test checks the file wasn't refused for a repeated key.
+         Proved by breaking the code on purpose: with `new_look` accepting any text, the test fails.
+   ii.   The test setup clears a developer's KJS__SITE_UI__* vars (all 21 pass with KJS__SITE_UI__NEW_LOOK=true set).
+   iii.  tokens.css: the body background rule outweighs globals.css's dark body whatever loads last; "reduce motion"
+         also works without :has() and leaves loading spinners turning; popups on <body> get the new text colour.
+   iv.   copy: `setSelectionRange` after `select()` (iPhone Safari leaves a readonly field unselected otherwise).
+   v.    site_ui.ini says `new_look` is separate from `enabled` (today's refresh): new_look = true wins either way.
+   Ran: 21 backend tests (with and without the env var), 140 frontend tests, tsc, build, headless Chrome.

@@ -24,6 +24,7 @@ function oldWay(text: string): boolean {
     area.style.opacity = '0';
     document.body.appendChild(area);
     area.select();
+    area.setSelectionRange?.(0, text.length); // iPhone Safari: select() alone leaves a readonly field unselected
     return document.execCommand('copy');
   } catch {
     return false;

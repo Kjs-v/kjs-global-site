@@ -14,6 +14,9 @@ DEFAULTS = {"new_look": False, "products_page_size": 8, "pack_carousel_seconds":
 
 @pytest.fixture
 def config_dir(tmp_path, monkeypatch):
+    # A developer may have KJS__SITE_UI__NEW_LOOK=true exported to try the new look: env beats files, so clear them
+    for key in [k for k in os.environ if k.startswith("KJS__SITE_UI__")]:
+        monkeypatch.delenv(key)
     monkeypatch.setattr(ini, "CONFIG_DIR", tmp_path)
     ini.reload_now()
     yield tmp_path
@@ -70,11 +73,16 @@ def test_the_edges_of_each_range_are_accepted(config_dir, key, low, high):
 def test_a_bad_value_refuses_the_file_and_the_last_good_stays(config_dir, caplog, line, why):
     write(config_dir / "site_ui.ini", "[site_ui]\nnew_look = true\nproducts_page_size = 12\n")
     assert ui().new_look is True and ui().products_page_size == 12
-    write(config_dir / "site_ui.ini", f"[site_ui]\nnew_look = true\n{line}\n")
+    # The bad line is the ONLY line for its key (a repeated key would be refused as a syntax error instead,
+    # and the test would pass for the wrong reason)
+    keep = "" if line.startswith("new_look") else "new_look = true\n"
+    write(config_dir / "site_ui.ini", f"[site_ui]\n{keep}{line}\n")
     with caplog.at_level(logging.ERROR, logger="app.config"):
         u = ui()
     assert u.new_look is True and u.products_page_size == 12  # last good values, not the defaults
-    assert any("site_ui.ini" in getattr(r, "reason", "") and why in getattr(r, "reason", "") for r in caplog.records)
+    reasons = [getattr(r, "reason", "") for r in caplog.records]
+    assert any("site_ui.ini" in r and why in r for r in reasons), reasons
+    assert not any("already exists" in r or "Duplicate" in r for r in reasons), "refused for a repeated key, not the value"
 
 
 @pytest.mark.parametrize("text, expected", [("true", True), ("True", True), ("yes", True), ("false", False), ("0", False)])
