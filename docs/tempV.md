@@ -697,3 +697,12 @@ Plan: `uiRestructUpdate.md` Part 2, D0 (split: D0a backend settings, D0b fronten
    layout and packs only when the area is "on" (else the defaults, no packs). An edit's reply never shows a photo
    removed since. Lengths are checked after trimming (a 78-character name with spaces around it was refused); very
    long texts get a clean 422. Not changed, for backlog.md: a deleted pack's photo stays public (older, as before).
+   Pass 4 (no bugs; review of D1 closed, points for backlog.md / later steps):
+   a. Files in the `client-packs` folder are public by id whether a pack uses them or not (photos of deleted packs,
+      or uploaded while the area is "admin"/"off"): `_always_public` is per folder. Same older gap as hero pictures;
+      fix both together (public only when used, or unpublish on delete).
+   b. The on-limit counts packs without a live photo (decided above).
+   c. "admin" (try it first) has no visitor-side preview: D2's admin screen shows the saved layout and packs from the
+      admin routes, which work at "admin" level.
+   d. DB reads per page load: the website reads /public/site-layout and /public/client-packs through serverGet's
+      60 s cache, so the database is asked at most once a minute per server; no extra cache needed now.
