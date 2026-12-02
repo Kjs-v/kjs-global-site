@@ -8,11 +8,11 @@ import Image from 'next/image';
 import Link from 'next/link';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import EnquiryButton from '@/features/enquiry/EnquiryButton';
-import OfferBadge from '@/features/catalogue/OfferBadge';
+import OfferBadge from './OfferBadge';
 import Reveal from '@/shared/ui/Reveal';
 import type { Category } from './api';
-import { isUploaded, type CatalogueItem, type HomeProduct } from '@/features/catalogue/catalogue';
-import { addToEnquiryList, cleanEnquiryList, readEnquiryList, rememberViewed, saveEnquiryList, useHistory } from '@/features/catalogue/history';
+import { isUploaded, type CatalogueItem, type HomeProduct } from './catalogue';
+import { addToEnquiryList, cleanEnquiryList, readEnquiryList, rememberViewed, saveEnquiryList, useHistory } from './history';
 import { useCatalogue } from './CatalogueContext';
 import HomeProductCard from './HomeProductCard';
 

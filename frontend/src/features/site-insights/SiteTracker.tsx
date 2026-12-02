@@ -1,5 +1,5 @@
 'use client';
-// Website insights tracker (features/site-insights/insights.ts): counts page views and clicks on tracked buttons. Draws nothing.
+// Website insights tracker (shared/lib/insights.ts): counts page views and clicks on tracked buttons. Draws nothing.
 // The page stays server-rendered: this only runs in the browser, after the page has loaded.
 import { usePathname } from 'next/navigation';
 import { useEffect, useRef } from 'react';

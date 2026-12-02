@@ -691,7 +691,7 @@ test('api: the hosting’s 503 loading page says "starting up", not "Something w
   await assert.rejects(api('/x'), (err) => err.body.code === 'jobs_stalled');
 });
 
-// ---------- Website insights tracker (features/site-insights/insights.ts) ----------
+// ---------- Website insights tracker (shared/lib/insights.ts) ----------
 const insights = await load('insights');
 
 test('insights: enquiry forms count as their button; other sources do not', () => {

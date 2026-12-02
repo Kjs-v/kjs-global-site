@@ -9,7 +9,7 @@ import Link from 'next/link';
 import Reveal from '@/shared/ui/Reveal';
 import type { Category } from './api';
 import { asset } from '@/shared/lib/assets';
-import { isUploaded } from '@/features/catalogue/catalogue';
+import { isUploaded } from './catalogue';
 
 const TONES = [
   'from-[#5B3420] to-[#2E1A10]',

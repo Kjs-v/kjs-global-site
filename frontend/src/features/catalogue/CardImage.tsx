@@ -5,7 +5,7 @@
 // fallback). Fills its parent, which must be `relative` with a set size.
 import Image from 'next/image';
 import { useEffect, useRef, useState } from 'react';
-import { isUploaded } from '@/features/catalogue/catalogue';
+import { isUploaded } from './catalogue';
 
 export default function CardImage({ src, alt }: { src: string; alt: string }) {
   const img = useRef<HTMLImageElement>(null);

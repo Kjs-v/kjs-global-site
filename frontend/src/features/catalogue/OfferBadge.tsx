@@ -1,5 +1,5 @@
 // "Up to X% OFF" (UI step 6): shown only when staff set an offer on the product in Admin > Products.
-import { offerLabel } from '@/features/catalogue/catalogue';
+import { offerLabel } from './catalogue';
 
 export default function OfferBadge({ percent, className = '' }: { percent: number | null | undefined; className?: string }) {
   const label = offerLabel(percent);

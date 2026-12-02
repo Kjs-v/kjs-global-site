@@ -7,7 +7,7 @@ import Image from 'next/image';
 import Link from 'next/link';
 import { useState } from 'react';
 import type { Category } from './api';
-import { isUploaded, SUBCATEGORIES } from '@/features/catalogue/catalogue';
+import { isUploaded, SUBCATEGORIES } from './catalogue';
 import { useCatalogue } from './CatalogueContext';
 import { asset } from '@/shared/lib/assets';
 

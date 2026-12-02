@@ -12,7 +12,7 @@ import { usePathname } from 'next/navigation';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { api, ApiFailure, type SiteUi } from '@/shared/lib/api';
 import { type ActivityLine } from './api';
-import { phoneOk, popupAt, relTime } from '@/features/website-content/talk';
+import { phoneOk, popupAt, relTime } from './talk';
 import { once, somethingOpen, useTalkPage } from './useTalkPage';
 
 type Props = { texts: Record<string, string>; ui: SiteUi };

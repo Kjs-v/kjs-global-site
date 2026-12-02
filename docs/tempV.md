@@ -338,8 +338,8 @@ Plan: `uiRestructUpdate.md` (Part 1, R2). Move-only, one commit per feature grou
          HoverGrowSides, OfferDock, TalkBubble, useTalkPage, talk helpers; Offer / ActivityLine / hero types and
          `publicHero()` (out of api.ts).
    ii.   `features/website-admin`: HeroAdmin, ShowcaseAdmin; the Admin > Website types (out of api.ts).
-   iii.  `features/site-insights`: SiteTracker, TrackView, WebsiteInsights (report), the tracker (`insights.ts`),
-         `insightsConfig()`.
+   iii.  `features/site-insights`: SiteTracker, TrackView, WebsiteInsights (report), `insightsConfig()`. (The tracker,
+         `insights.ts`, went to `shared/lib/` in review pass 1: see 5.i.)
    iv.   `features/koko`: KokoChatWidget and its reply types.
 
 2. `InsightsConfig` (the tracker settings type) moved into `shared/lib/api.ts` next to `PublicConfig`, which carries
@@ -360,3 +360,7 @@ Plan: `uiRestructUpdate.md` (Part 1, R2). Move-only, one commit per feature grou
          browser-only helper by mistake. Browser files import the exact file, also for types (HeroAdmin).
    iii.  Repeated imports of one front door merged into one line (6 pages). Stale comment in history.ts fixed.
    iv.   New check in every step: no value-import loop between features, no import of a feature's private file.
+   Pass 2 (no runtime bugs; 4 rule points, fixed): a front door now lists every name used from outside the feature,
+   by server or browser code (was server only: Admin > Website's `ActivityAdmin`/`PartnerLogosAdmin` and TrackView's
+   `rememberViewed` were private); the check now compares names, across all of `src/`. Files import their own
+   feature by relative path (13 files). Tracker comments point at `shared/lib/insights.ts`.

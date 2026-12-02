@@ -2,7 +2,7 @@
 import { useState } from 'react';
 import { CountrySelect, PhoneInput } from '@/shared/ui/CountryPicker';
 import { api, ApiFailure } from '@/shared/lib/api';
-import { PARTNER_TYPES } from '@/features/partners/partners';
+import { PARTNER_TYPES } from './partners';
 import Spinner from '@/shared/ui/Spinner';
 
 export default function PartnerForm() {

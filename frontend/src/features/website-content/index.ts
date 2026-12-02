@@ -1,7 +1,7 @@
 // Website content: hero, offers ticker, counters, steps, talk bubbles, offer box, pop-ups on the public pages.
 // The front door of this feature: server files outside it import from here; browser files import the exact
 // public file (uiRestructUpdate.md, rule 2). Browser files ('use client') only expose their component, types and
-// what outside server code uses.
+// the names used outside the feature.
 export { default as ConnectPopup } from './ConnectPopup';
 export { default as CountUp } from './CountUp';
 export { default as HeroCarousel } from './HeroCarousel';
