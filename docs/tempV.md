@@ -398,3 +398,8 @@ Plan: `uiRestructUpdate.md` (Part 1, R2). Move-only, one commit per feature grou
    iii.  Pass 2 (no bugs). For backlog.md (older than this PR, moved unchanged): `leadPages()` in
          `features/leads/api.ts` crashes when asked for 0 pages (`all[all.length - 1]` is undefined). Fix: guard
          `pages >= 1`, or `all.at(-1)?.length ?? 0`, with a test that fails first.
+   iv.   Pass 3 (no bugs). Left for R3 (the boundaries test): a front door lists every name used outside its feature,
+         also plain helpers of browser files that browser code elsewhere uses (`pickExtra`, `useSourceLeads`,
+         `usePhoto`...). A server file that called one would fail at runtime. R3's test should refuse a server file
+         importing a non-component value from a 'use client' file through a front door. The two older points above
+         (`StaffUser` twice, `leadPages(0)`) stay for backlog.md.
