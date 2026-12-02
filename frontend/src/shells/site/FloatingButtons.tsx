@@ -3,6 +3,7 @@
 // site_ui.ini whatsapp_after_px (0 = always), or at once on a page too short to scroll that far. Koko keeps its own button on the right (features/koko).
 // The first paint already knows: with 0 it shows from the server; otherwise it appears on the first scroll check,
 // which also runs at once on load (a page opened half-way down, or a back button, shows it straight away).
+// Once shown, it stays shown for the visit (the layout stays mounted between pages).
 import { useEffect, useState } from 'react';
 import WhatsAppButton from '@/features/contact/WhatsAppButton';
 import { showWhatsApp } from './floating';
@@ -17,7 +18,8 @@ export default function FloatingButtons({ whatsapp, afterPx, glowSeconds }: Prop
     const check = () => {
       // clientHeight: the visible height without a horizontal scrollbar (innerHeight counts it)
       const max = document.documentElement.scrollHeight - document.documentElement.clientHeight;
-      setShown(showWhatsApp(window.scrollY, afterPx, max));
+      // Once shown it stays (no blinking: a short loading screen shows it, the longer page must not hide it again)
+      if (showWhatsApp(window.scrollY, afterPx, max)) setShown(true);
     };
     check();
     window.addEventListener('scroll', check, { passive: true });

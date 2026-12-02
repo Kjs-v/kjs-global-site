@@ -855,3 +855,16 @@ Plan: `uiRestructUpdate.md` Part 2, D0 (split: D0a backend settings, D0b fronten
    iii.  The whole page is watched for growth too (not only <body>).
    iv.   The phone padding on Products never applied (px-5 won over px-4): now `max-sm:!px-4`; browser: 16px.
    Ran: tsc, 146 frontend tests, build, the browser run (no JS errors).
+
+9. Review pass 3 (5 small; 1 fixed, 4 to the backlog):
+   i.    Fixed: WhatsApp blinked on page changes (a short loading screen showed it, the longer page hid it). Once
+         shown, it now stays for the visit. Browser: short page → shown; it grows → stays; a page long from the start
+         → hidden at the top, shown after 400 px.
+   ii.   Backlog: site_ui.ini `enabled = false` also removes the new header's ☀/☾ button and glow (they still use
+         `enabled`); decide whether the new look keeps them on their own switches.
+   iii.  Backlog: with whatsapp_after_px > 0 and no JS (or a hydration error) the floating button never shows; the
+         footer link remains. A noscript / CSS fallback if wanted.
+   iv.   Backlog: the ☀/☾ button is 36 px in the new header (neighbours 44 px): pass h-11 w-11 for phones.
+   v.    Backlog: each scroll reads scrollHeight / clientHeight (a layout read); keep maxScroll from the resize
+         callbacks, read only scrollY on scroll (now cheap anyway: it stops checking once shown? no, the listener
+         stays; could be removed once shown).
