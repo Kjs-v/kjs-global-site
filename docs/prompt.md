@@ -91,8 +91,9 @@ Project rules, and ready-made prompts to copy and paste.
          monitoring PRs). Say in the PR that `alembic upgrade head` must run after merging.
    vii.  Notes in your temp file; new terms for `kb.md` listed there.
    viii. Frontend: one folder `frontend/src/features/x/` with its components, `api.ts` (its types and calls) and an
-         `index.ts` front door. Pages in `app/` stay thin and import the feature. Something two features use goes in
-         `shared/`. The folder rules (`frontend/CLAUDE.md` item 6) are checked by `npm test` (`tests/boundaries.test.mjs`).
+         `index.ts` front door. Pages in `app/` stay thin and import the feature. A feature may use another through its
+         front door (no loops); generic code several features need usually goes in `shared/`. The folder rules
+         (`frontend/CLAUDE.md` item 6) are checked by `npm test` (`tests/boundaries.test.mjs`).
 
 
 
