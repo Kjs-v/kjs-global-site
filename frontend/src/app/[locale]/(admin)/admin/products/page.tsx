@@ -9,7 +9,7 @@ import { useToast } from '@/shared/ui/Toast';
 import { Msg, PageTitle, Pill } from '@/shared/ui/ui';
 import { api, ApiFailure } from '@/shared/lib/api';
 import { type AdminCategory, type Product } from '@/features/catalogue/api';
-import { itemsFromLines, itemsToLines } from '@/features/catalogue/catalogue';
+import { itemsFromLines, itemsToLines, wordsFromText, wordsToText } from '@/features/catalogue/catalogue';
 import LoadError from '@/shared/ui/LoadError';
 
 type Row = Product & { is_active: boolean };
@@ -51,13 +51,15 @@ export default function AdminProducts() {
   async function save(e: React.FormEvent<HTMLFormElement>) {
     e.preventDefault();
     const form = e.currentTarget;
-    const { photo, items_text, ...f } = Object.fromEntries(new FormData(form));
+    const { photo, items_text, blends, bulk_sizes, pack_kinds, ...f } = Object.fromEntries(new FormData(form));
     const items = itemsFromLines(String(items_text ?? ''));
     if ('error' in items) return setMsg({ ok: false, text: items.error });
     const body: Record<string, unknown> = {
       ...f, private_label: f.private_label === 'on', is_best_seller: f.is_best_seller === 'on',
       offer_percent: f.offer_percent ? Number(f.offer_percent) : null, // empty = no offer
       items: items.items,
+      blends: wordsFromText(String(blends ?? '')), bulk_sizes: wordsFromText(String(bulk_sizes ?? '')),
+      pack_kinds: wordsFromText(String(pack_kinds ?? '')),
     };
     try {
       if (editing) {
@@ -168,6 +170,13 @@ export default function AdminProducts() {
           <label className="label" htmlFor="items_text">Items (one per line: item no | variant | weight | pieces per box | per case)</label>
           <textarea id="items_text" name="items_text" defaultValue={itemsToLines(e?.items)} rows={4} className="input font-mono" placeholder={'801 | Hazelnut | 25 g | 24 | 6\n802 |  | 40 g | 12 | 8'} />
         </div>
+        {/* The new website's product page (D3): short entries split by commas */}
+        <div><label className="label" htmlFor="pack_kinds">Pack kinds (comma separated)</label>
+          <input id="pack_kinds" name="pack_kinds" defaultValue={wordsToText(e?.pack_kinds)} className="input" placeholder="Stick pack, Sachet, Jar, Pouch" /></div>
+        <div><label className="label" htmlFor="blends">Blends (comma separated)</label>
+          <input id="blends" name="blends" defaultValue={wordsToText(e?.blends)} className="input" placeholder="Classic, Strong, Gold" /></div>
+        <div className="md:col-span-2"><label className="label" htmlFor="bulk_sizes">Bulk sizes (comma separated)</label>
+          <input id="bulk_sizes" name="bulk_sizes" defaultValue={wordsToText(e?.bulk_sizes)} className="input" placeholder="25 kg bag, 500 kg tote" /></div>
         {e ? (
           // Old products keep their picture path; new photos go in through "Photos & files" below
           <div><label className="label">Image path (optional; or upload a photo in Photos & files)</label><input name="image_path" defaultValue={e.image_path} className="input" placeholder="/images/products/coffee-stick.jpg" /></div>

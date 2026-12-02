@@ -767,3 +767,19 @@ Plan: `uiRestructUpdate.md` Part 2, D0 (split: D0a backend settings, D0b fronten
    iv.   Backlog: siteLayout() spreads any object answer (even an array) over the defaults; keep only keys whose value
          is a list of strings.
    Ran: tsc, 143 frontend tests, build, the double-submit browser check.
+
+
+## Redesign D3: product pack fields (3 Dec, branch `feat/product-pack-fields`, stacked on D2)
+
+1. Migration 0043: products get `blends`, `bulk_sizes`, `pack_kinds` (JSONB lists, default `[]`, empty for every
+   product today; nothing guessed from the free-text pack_formats).
+2. Rules (schemas/catalog.py `PackWords`): each entry trimmed, 1-40 characters, no "," "|" line break or tab (Admin
+   writes a list as one comma line), at most 20, no repeats (case ignored). A wrong entry is refused with a message,
+   never dropped. Null on an edit is refused; `[]` clears. Reading (`StoredWords`): a hand-edited odd value (not a
+   list, numbers, blanks, repeats) is skipped, never breaks a product or the product list.
+3. Admin > Products: three boxes (Pack kinds, Blends, Bulk sizes; comma separated). Only changed lists are sent.
+4. Tests: backend test_product_pack_fields.py (15: save, trim, edit only what was sent, clear, 11 refusals, odd
+   stored values, permission); mutation checks (repeat rule off → fails; stored-value guard off → fails). Frontend
+   +1 (wordsFromText / wordsToText incl. junk and round trip). Browser (headless, dummy session): boxes filled from
+   the product; an edit sends only blends, trimmed; the server's refusal is shown.
+5. Ran: 189 catalogue / product / public / Koko / builder backend tests, tsc, 144 frontend tests, boundaries, build.

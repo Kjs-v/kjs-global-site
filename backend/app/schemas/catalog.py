@@ -64,6 +64,48 @@ def _stored_items(v) -> list[dict]:
     return out
 
 
+PACK_WORD_MAX = 40  # one blend / bulk size / pack kind ("Stick pack 18 g"): a sanity limit, not a business number
+PACK_WORDS_MAX = 20  # how many in one list
+
+
+def _pack_word(v):
+    """One word of a list, trimmed. Admin > Products writes a list as one line split by commas, so a comma, "|", a
+    line break or a tab inside a word would split it (or the product could never be saved in Admin again)."""
+    if not isinstance(v, str):
+        raise ValueError("each entry must be text")
+    v = v.strip()
+    if not v:
+        raise ValueError("an entry can't be empty")
+    if len(v) > PACK_WORD_MAX:
+        raise ValueError(f"each entry may have at most {PACK_WORD_MAX} characters")
+    if any(ch in v for ch in ",|\r\n\t"):
+        raise ValueError('may not contain ",", "|", a line break or a tab')
+    return v
+
+
+def _unique_words(words: list[str]) -> list[str]:
+    if len({w.casefold() for w in words}) != len(words):
+        raise ValueError("each entry may appear only once")
+    return words
+
+
+PackWords = Annotated[list[Annotated[str, BeforeValidator(_pack_word)]], Field(max_length=PACK_WORDS_MAX),
+                      AfterValidator(_unique_words)]
+
+
+def _stored_words(v) -> list[str]:
+    """Stored words made safe to show: not a list → none; anything that isn't text, empty, or a repeat is skipped.
+    One odd value (a hand edit of the database) never breaks a product."""
+    out: list[str] = []
+    for w in v if isinstance(v, list) else []:
+        if isinstance(w, str) and w.strip() and w.strip().casefold() not in {o.casefold() for o in out}:
+            out.append(w.strip())
+    return out
+
+
+StoredWords = Annotated[list[str], BeforeValidator(_stored_words)]
+
+
 class ProductItemOut(BaseModel):
     """An item as stored (answers): not checked again, so one odd stored item can never break a product list
     (made safe by _stored_items first)."""
@@ -114,6 +156,9 @@ class ProductOut(BaseModel):
     category_name: str
     is_active: bool = True
     items: Annotated[list[ProductItemOut], BeforeValidator(_stored_items)] = []
+    blends: StoredWords = []
+    bulk_sizes: StoredWords = []
+    pack_kinds: StoredWords = []
     photo_url: str | None = None  # first photo uploaded with "Show on website"; cards use it without an image_path
 
 
@@ -149,6 +194,9 @@ class ProductIn(BaseModel):
     is_best_seller: bool = False
     offer_percent: OfferPercent | None = None
     items: Items = []
+    blends: PackWords = []
+    bulk_sizes: PackWords = []
+    pack_kinds: PackWords = []
 
 
 class ProductPatchIn(BaseModel):
@@ -167,6 +215,9 @@ class ProductPatchIn(BaseModel):
     offer_percent: OfferPercent | None = None
     is_active: bool | None = None  # false = hidden from the website
     items: Items | None = None
+    blends: PackWords | None = None  # [] clears it; null is refused (below)
+    bulk_sizes: PackWords | None = None
+    pack_kinds: PackWords | None = None
 
     @model_validator(mode="after")
     def _no_null_for_required(self):

@@ -1419,3 +1419,15 @@ test('orderBlocks: the saved order, only sections the page has, each once, never
   // shows its fallback), never the whole page in the default order
   assert.deepEqual(orderBlocks(['gone'], blocks), [], 'switched-off sections never come back');
 });
+
+// ---------- D3: product list boxes (blends, bulk sizes, pack kinds) ----------
+test('wordsFromText / wordsToText: split by commas, trimmed, empties dropped; junk shows as empty', async () => {
+  const { wordsFromText, wordsToText } = await load('catalogue');
+  assert.deepEqual(wordsFromText(' Classic , Strong,,  ,Gold '), ['Classic', 'Strong', 'Gold']);
+  assert.deepEqual(wordsFromText(''), []);
+  assert.deepEqual(wordsFromText(' , ,'), []);
+  assert.deepEqual(wordsFromText('Gold, gold'), ['Gold', 'gold'], 'repeats are kept: the server refuses them with a message');
+  assert.equal(wordsToText(['25 kg bag', 'Tote']), '25 kg bag, Tote');
+  for (const bad of [undefined, null, 'x', {}]) assert.equal(wordsToText(bad), '');
+  assert.deepEqual(wordsFromText(wordsToText(['A', 'B c'])), ['A', 'B c'], 'round trip');
+});

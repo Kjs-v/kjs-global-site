@@ -14,6 +14,8 @@ export type Product = {
   image_path: string; private_label: boolean; is_best_seller: boolean; category_slug: string; category_name: string;
   offer_percent: number | null; // "Up to X% OFF" badge; null = no offer
   photo_url?: string | null; // first photo uploaded with "Show on website" (Admin > Products > Photos & files)
+  // The new website's product page (D3), e.g. ["Classic", "Strong"]; optional: an older API doesn't send them
+  blends?: string[]; bulk_sizes?: string[]; pack_kinds?: string[];
 };
 
 /** Admin > Products > Categories: every category with its Show/Hide switch. */

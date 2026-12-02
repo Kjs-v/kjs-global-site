@@ -47,6 +47,15 @@ export function itemsFromLines(text: string): { items: ProductItem[] } | { error
   return { items };
 }
 
+/** A list box (blends, bulk sizes, pack kinds) read back: split by commas, trimmed, empty parts dropped. The server
+ *  checks the rest (length, repeats) and says which rule failed: a wrong entry is refused, never dropped. */
+export function wordsFromText(text: string): string[] {
+  return text.split(',').map((w) => w.trim()).filter(Boolean);
+}
+
+/** A list shown in its box: "Classic, Strong". */
+export const wordsToText = (words: string[] | null | undefined): string => (Array.isArray(words) ? words.join(', ') : '');
+
 /** The first paragraph of the description, without the item list. */
 export function summary(description: string): string {
   return description.split('\n\n')[0];
