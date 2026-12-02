@@ -866,5 +866,4 @@ Plan: `uiRestructUpdate.md` Part 2, D0 (split: D0a backend settings, D0b fronten
          footer link remains. A noscript / CSS fallback if wanted.
    iv.   Backlog: the ☀/☾ button is 36 px in the new header (neighbours 44 px): pass h-11 w-11 for phones.
    v.    Backlog: each scroll reads scrollHeight / clientHeight (a layout read); keep maxScroll from the resize
-         callbacks, read only scrollY on scroll (now cheap anyway: it stops checking once shown? no, the listener
-         stays; could be removed once shown).
+         callbacks and read only scrollY on scroll; or remove the listeners once the button is shown (it stays).
