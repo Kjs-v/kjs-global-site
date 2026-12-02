@@ -395,3 +395,6 @@ Plan: `uiRestructUpdate.md` (Part 1, R2). Move-only, one commit per feature grou
    ii.   For backlog.md (older than this PR): there are two different `StaffUser` types, one in
          `features/approvals/ApproveCard.tsx` (`role: string`, optional fields) and one in `features/users/api.ts`.
          Rename ApproveCard's to `PendingUser` or use the users one. Not changed here: a move-only PR.
+   iii.  Pass 2 (no bugs). For backlog.md (older than this PR, moved unchanged): `leadPages()` in
+         `features/leads/api.ts` crashes when asked for 0 pages (`all[all.length - 1]` is undefined). Fix: guard
+         `pages >= 1`, or `all.at(-1)?.length ?? 0`, with a test that fails first.
