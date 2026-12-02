@@ -638,3 +638,35 @@ Plan: `uiRestructUpdate.md` Part 2, D0 (split: D0a backend settings, D0b fronten
    iv.   copy: `setSelectionRange` after `select()` (iPhone Safari leaves a readonly field unselected otherwise).
    v.    site_ui.ini says `new_look` is separate from `enabled` (today's refresh): new_look = true wins either way.
    Ran: 21 backend tests (with and without the env var), 140 frontend tests, tsc, build, headless Chrome.
+
+
+## Redesign D1: Website builder backend (3 Dec, branch `feat/website-builder-backend`, stacked on D0b)
+
+1. Tables (migration 0042; 0041 is notification_copies on main): `site_sections` (page, section, sort_order, on/off;
+   one row per page+section) seeded with today's default order (19 rows), and `client_packs` (name, client, photo,
+   on/off, order), empty. A test keeps the migration's frozen defaults equal to the code's `PAGES`.
+2. `services/site_builder_service.py`: `PAGES` (the sections each page can show: code, each is a component). The
+   layout always works: no rows, the module off, a section added in code later (shown at the end, on), or a row
+   for a section the code dropped (ignored). Saving a page needs every section exactly once and at least one on;
+   the page's rows are locked while saving; an audit row in the same transaction.
+3. Client packs: a pack shows only switched on AND with a live photo (a removed photo hides it, never a broken
+   picture); the "on" limit counts only packs switched on; name length from `website_builder.ini`.
+4. Routes: `/api/v1/admin/site-builder/pages`, `/pages/{page}` (PUT), `/packs` (GET/POST), `/packs/{id}` (PATCH,
+   DELETE): permission `website.layout`, module `website_builder`. Public, no login: `/public/site-layout`,
+   `/public/client-packs` (work with the module off: the default order).
+5. Permission `website.layout`; module `website_builder` (off when its line is missing; on in modules.ini; Admin >
+   Website builder page `/admin/website-builder` in AREA_PAGES and frontend `shared/lib/modules.ts`);
+   `config/website_builder.ini` (`client_packs_max` 24, `pack_name_max` 60). Pack photos: folder "client-packs" of
+   owner "website", which needs `website.layout` (hero_service now has one permission per folder; hero pictures and
+   partner logos still need `content.edit`).
+6. Tests `tests/test_site_builder.py` (27), including deliberate breaks: no login 401, content.edit alone 403
+   (routes and photo uploads), module off 404 and the site keeps the default order, another page's section, an
+   unknown one, one twice, one forgotten, all off, malformed bodies, an unknown page, a section added / removed in
+   code, saving twice (no duplicate rows), a pack without photo / switched off / photo removed, the limit (editing an
+   on pack doesn't count; switching on does), name limits (exact edge, one over, spaces only), a photo from another
+   folder, website.layout can't upload hero pictures, delete twice (404), audit rows.
+7. Migration run both ways on the test database: downgrade removes both tables; upgrade recreates them with the 19
+   rows in the code's order.
+8. Also changed: `test_modules.py` (website_builder is opt-in, like breaks) and the modules.ini header saying so;
+   `test_clean_test_data.py` keeps the two new tables (website content, like partner logos and hero).
+9. Ran: full backend suite in 4 batches: 332 + 311 + 441 + 227 = 1,311 pass; frontend tsc + 140 tests.

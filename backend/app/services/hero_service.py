@@ -18,7 +18,10 @@ from app.services import audit_service, file_service
 # Background colours a slide can have (the home page maps each to its soft gradient)
 TONES = ("gold", "rose", "cream")
 FILE_OWNER, FILE_ID = "website", "hero"
-FOLDERS = {FILE_ID, "partners"}  # website pictures: the hero's, and partner logos (showcase_service)
+# Website picture folders and who may upload to (and delete from) each: the hero's pictures and partner logos
+# (showcase_service) need content.edit; client pack photos (site_builder_service) need website.layout
+FOLDER_PERMISSION = {FILE_ID: "content.edit", "partners": "content.edit", "client-packs": "website.layout"}
+FOLDERS = set(FOLDER_PERMISSION)
 PICTURES = {"jpg", "jpeg", "png", "webp"}
 MAX_IMAGES = 3  # the banner shows three packs side by side
 
@@ -27,7 +30,7 @@ MAX_IMAGES = 3  # the banner shows three packs side by side
 async def _files_access(db: AsyncSession, user: User, owner_id: str, action: str) -> bool:
     if owner_id not in FOLDERS:
         return False  # only these folders exist
-    return action == "read" or "content.edit" in effective_permissions(user.role, user.permissions)
+    return action == "read" or FOLDER_PERMISSION[owner_id] in effective_permissions(user.role, user.permissions)
 
 
 async def _always_public(db: AsyncSession, owner_id: str) -> bool:

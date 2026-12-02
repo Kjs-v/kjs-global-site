@@ -17,6 +17,7 @@ PERMISSIONS: dict[str, str] = {
     "boards.manage": "Create and run order boards",
     "assign.manage": "Set up and run auto-assign",
     "content.edit": "Edit website text, offers and Koko knowledge",
+    "website.layout": "Website builder: the sections of each website page and the client packs shown",
     "tasks.assign": "Give tasks to other staff and see everyone's tasks",
     "files.approve": "Approve requests to delete files",
     "insights.view": "See Website insights (what visitors view, search and click)",

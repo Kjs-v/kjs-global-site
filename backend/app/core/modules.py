@@ -38,6 +38,7 @@ AREA_PAGES = {
     "site_insights": (),  # no page of its own: a tab on Reports (/admin/analytics)
     "monitoring": ("/admin/monitoring", "/employee/monitoring"),
     "breaks": (),  # no page of its own: a button on the attendance page
+    "website_builder": ("/admin/website-builder",),
 }
 # Who owns a stored file -> its area (user photos have no area: always on)
 AREA_OF_FILE_OWNER = {"board": "order_boards", "product": "website_admin", "website": "website_admin"}

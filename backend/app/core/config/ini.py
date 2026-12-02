@@ -192,6 +192,12 @@ class AttendanceIni(BaseModel):
     max_export_days: int = Field(366, ge=7, le=1100)  # longest date range for the Excel export
 
 
+class WebsiteBuilderIni(BaseModel):
+    """Admin > Website builder (website_builder.ini): the sections of each page and the client packs."""
+    client_packs_max: int = Field(24, ge=1, le=60)  # packs that can be on at once (carousel + grid)
+    pack_name_max: int = Field(60, ge=10, le=80)  # characters in a pack name (the column holds 80)
+
+
 class BreaksIni(BaseModel):
     click_wait_seconds: int = Field(5, ge=2, le=60)  # between starting and ending a break (a double tap)
     remind_minutes: int = Field(60, ge=10, le=240)  # (well under max_shift_hours) a break this long: remind the person
@@ -458,6 +464,9 @@ class ModulesIni(BaseModel):
     # Laptop monitoring: the attendance feed for its server (and, later, its pages). Off when the line is missing.
     monitoring: ModuleLevel = "off"
     breaks: ModuleLevel = "off"  # starting a break (ending one always works). Off when the line is missing.
+    # Admin > Website builder (page sections, client packs). Off when the line is missing. The public site still
+    # reads its layout when off: it then gets the default order.
+    website_builder: ModuleLevel = "off"
 
     @field_validator("*", mode="before")
     @classmethod
@@ -496,6 +505,7 @@ class Config(BaseModel):
     site_insights: SiteInsightsIni = SiteInsightsIni()
     site_ui: SiteUiIni = SiteUiIni()
     catalogue: CatalogueIni = CatalogueIni()
+    website_builder: WebsiteBuilderIni = WebsiteBuilderIni()
     monitoring_link: MonitoringLinkIni = MonitoringLinkIni()
     breaks: BreaksIni = BreaksIni()
 
