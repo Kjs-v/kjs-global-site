@@ -3,7 +3,7 @@
 // The people picker uses GET /employee/colleagues (active staff).
 import { useEffect, useRef, useState } from 'react';
 import { api, type Colleague } from '@/shared/lib/api';
-import type { ChatChannel } from '@/lib/chat';
+import type { ChatChannel } from './chat';
 import { errorText } from '@/shared/ui/LoadError';
 import Spinner from '@/shared/ui/Spinner';
 

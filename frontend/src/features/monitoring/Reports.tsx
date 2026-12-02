@@ -8,8 +8,8 @@ import { addDays, fmtDay, todayIST } from '@/shared/ui/ui';
 import Loading from '@/shared/ui/Loading';
 import LoadError from '@/shared/ui/LoadError';
 import { ApiFailure, SAVE_TIMEOUT_MS } from '@/shared/lib/api';
-import { minutes } from '@/lib/monitoring';
-import { dayBars, departments, inDepartment, perDay, type ReportPerson, type TeamReport } from '@/lib/monitoring-report';
+import { minutes } from './monitoring';
+import { dayBars, departments, inDepartment, perDay, type ReportPerson, type TeamReport } from './monitoring-report';
 import { NUM, PRINT, Productive, TH, useLive } from './shared';
 
 const LINK = {

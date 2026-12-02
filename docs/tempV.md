@@ -395,3 +395,27 @@ Plan: `uiRestructUpdate.md` (Part 1, R2). Move-only, one commit per feature grou
    ii.   For backlog.md (older than this PR): there are two different `StaffUser` types, one in
          `features/approvals/ApproveCard.tsx` (`role: string`, optional fields) and one in `features/users/api.ts`.
          Rename ApproveCard's to `PendingUser` or use the users one. Not changed here: a move-only PR.
+
+
+## Frontend restructure R2d: the rest of the portal (3 Dec, branch `refactor/fe-portal-rest`, stacked on R2c)
+
+1. New feature folders (each with `index.ts`):
+   i.    `features/attendance`: TodayCard; punch, week, month, regularization, holiday, shift and leave types.
+   ii.   `features/breaks`: the break clock helpers.
+   iii.  `features/boards`: BoardDetail, BoardHistory, PlanEditor; board types.
+   iv.   `features/chat`: ChatList, MessagePane, NewChat, chat helpers.
+   v.    `features/monitoring`: MonitorBell, TeamToday, OneEmployee, Laptops, OpenItems, Reports, their helpers
+         (monitoring, monitoring-report, open-items, person, team).
+   vi.   `features/notifications`: NoticePopups, ReportProblem, notice-popups; Notice type.
+   vii.  `features/reports`: BusinessReport.
+   viii. `shared/lib/updates.ts`: the portal's "anything new?" check (used by many features and the frame).
+
+2. `src/lib/` and `src/components/` are now empty (gone). `shared/lib/api.ts` went from 398 lines to 227: it keeps
+   only the API client and the shared types (Me, Colleague, PortalLimits, PublicConfig, SiteUi, texts, features).
+   Nothing in `shared/` imports a feature any more (the last one, portal-session → updates, is fixed).
+
+3. `backend/tests/test_monitoring_pages.py` reads the monitoring files by path: updated to `features/monitoring/`.
+
+4. Ran: `tsc` 0 errors, 126 tests, build, Tailwind same as main, no feature loops or private imports; portal
+   comparison (34 staff pages, dummy session, faked API answers) identical to main; public pages: no JS errors,
+   JS per page exactly main's (`/` 227 KB, `/products` 217 KB, login 236 KB).

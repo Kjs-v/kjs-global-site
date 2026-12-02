@@ -3,7 +3,8 @@
 import { useCallback, useEffect, useState } from 'react';
 import { useToast } from '@/shared/ui/Toast';
 import { fmtDay, Msg, PageTitle } from '@/shared/ui/ui';
-import { api, ApiFailure, type Holiday } from '@/shared/lib/api';
+import { api, ApiFailure } from '@/shared/lib/api';
+import { type Holiday } from '@/features/attendance/api';
 import LoadError from '@/shared/ui/LoadError';
 
 export default function HolidaysPage() {

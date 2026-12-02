@@ -1,13 +1,14 @@
 'use client';
 // The bell: unread notifications only. Opening one marks it read and it leaves the list at once;
-// "Mark all read" empties what is shown. The count comes from the portal's 30-second check (lib/updates.ts); the list
+// "Mark all read" empties what is shown. The count comes from the portal's 30-second check (shared/lib/updates.ts); the list
 // is fetched when you open the bell, and again when the count changes while it is open.
 // Admins have a second list, Team activity: copies of what employees are notified about. It has its own list and
 // number, so it never hides what waits for them (the red number is theirs only), and no pop-ups.
 import Link from 'next/link';
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { api, type Notice } from '@/shared/lib/api';
-import { pokeUpdates, useOnUpdate, useUpdates, type Updates } from '@/lib/updates';
+import { api } from '@/shared/lib/api';
+import { type Notice } from '@/features/notifications/api';
+import { pokeUpdates, useOnUpdate, useUpdates, type Updates } from '@/shared/lib/updates';
 import { fmtIST } from '@/shared/ui/ui';
 
 const without = (set: Set<number>, ids: number[]) => { const x = new Set(set); ids.forEach((i) => x.delete(i)); return x; };

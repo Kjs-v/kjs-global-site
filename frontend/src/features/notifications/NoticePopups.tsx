@@ -1,14 +1,15 @@
 'use client';
 // New notifications pop up at the bottom right, for everyone. Click = open it (and it is read, as in the bell);
-// ✕ = close the pop-up only (it stays in the bell). Which ones, and for how long: lib/notice-popups.ts and
+// ✕ = close the pop-up only (it stays in the bell). Which ones, and for how long: features/notifications/notice-popups.ts and
 // config/notifications.ini (popup_max, popup_seconds). "Something new" comes from the portal's 30-second check,
 // and at once for monitoring (MonitorBell). Only the tab you look at shows them.
 import Link from 'next/link';
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { api, type Me, type Notice } from '@/shared/lib/api';
-import { createPopups, isUrgent, sharedFor, type Popups } from '@/lib/notice-popups';
+import { api, type Me } from '@/shared/lib/api';
+import { type Notice } from './api';
+import { createPopups, isUrgent, sharedFor, type Popups } from './notice-popups';
 import { accountEpoch } from '@/shared/lib/portal-session';
-import { pokeUpdates, useUpdates } from '@/lib/updates';
+import { pokeUpdates, useUpdates } from '@/shared/lib/updates';
 
 const NONE: Popups = { shown: [], more: 0 };
 const RETRY_MS = 10_000; // a list that could not be loaded is asked for again

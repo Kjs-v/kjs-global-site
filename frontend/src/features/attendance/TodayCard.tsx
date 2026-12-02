@@ -1,7 +1,8 @@
 'use client';
 // Top of "My day" and the attendance page: check in / out + "receiving tasks" switch.
 import { useCallback, useEffect, useState } from 'react';
-import { api, ApiFailure, type Today } from '@/shared/lib/api';
+import { api, ApiFailure } from '@/shared/lib/api';
+import { type Today } from './api';
 import { Pill } from '@/shared/ui/ui';
 import Loading from '@/shared/ui/Loading';
 import LoadError from '@/shared/ui/LoadError';

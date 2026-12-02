@@ -2,7 +2,7 @@
 // Employee Monitoring > Team today: what needs an answer now, and everyone for one day (attendance, breaks, calls,
 // leads from the CRM; live state, app in use and hours from the monitoring server). Admins see everyone; others the
 // people who report to them. Each part reloads the moment the monitoring server pushes a change
-// (lib/monitoring.ts), and every refresh_seconds anyway. The CRM part shows even when that server is down.
+// (features/monitoring/monitoring.ts), and every refresh_seconds anyway. The CRM part shows even when that server is down.
 import Link from 'next/link';
 import { useCallback, useMemo, useRef, useState } from 'react';
 import { fmtIST, Pill, todayIST } from '@/shared/ui/ui';
@@ -10,10 +10,10 @@ import { useToast } from '@/shared/ui/Toast';
 import Loading from '@/shared/ui/Loading';
 import LoadError from '@/shared/ui/LoadError';
 import { api, ApiFailure } from '@/shared/lib/api';
-import { minutes, type MonitorAlert, type UnlockRequest } from '@/lib/monitoring';
-import { personLink } from '@/lib/person';
-import { filtersFor, hasLaptops, keepLaptops, NOW_LABEL, pageOf, pick, totals, type TeamDay, type TeamPerson } from '@/lib/team';
-import { pokeUpdates } from '@/lib/updates';
+import { minutes, type MonitorAlert, type UnlockRequest } from './monitoring';
+import { personLink } from './person';
+import { filtersFor, hasLaptops, keepLaptops, NOW_LABEL, pageOf, pick, totals, type TeamDay, type TeamPerson } from './team';
+import { pokeUpdates } from '@/shared/lib/updates';
 import { ALERT_LABEL, LINK_TEXT, NOW_STYLE, NUM, Productive, TH, useLive, type Loaded } from './shared';
 
 export default function TeamToday({ mayView, mayApprove, who }: { mayView: boolean; mayApprove: boolean; who: string | null }) {

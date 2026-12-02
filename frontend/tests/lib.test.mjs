@@ -533,7 +533,7 @@ test('mentionIds: only the people really mentioned (the ids sent to the server)'
   assert.deepEqual(mentionIds('no mentions', people), []);
 });
 
-// ---------- The portal's one "anything new?" check (lib/updates.ts) ----------
+// ---------- The portal's one "anything new?" check (shared/lib/updates.ts) ----------
 const { createUpdatesStore, UPDATE_EVERY_MS } = await load('updates', '',
   'const useEffect = () => {}, useRef = () => ({}), useSyncExternalStore = () => null; const api = () => Promise.resolve(null);');
 

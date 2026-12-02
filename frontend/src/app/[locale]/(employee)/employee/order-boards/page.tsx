@@ -1,9 +1,10 @@
 'use client';
 // Order boards I am a member of.
 import { useCallback, useEffect, useState } from 'react';
-import { BoardList } from '@/components/portal/BoardDetail';
+import { BoardList } from '@/features/boards/BoardDetail';
 import { PageTitle } from '@/shared/ui/ui';
-import { api, type BoardSummary } from '@/shared/lib/api';
+import { api } from '@/shared/lib/api';
+import { type BoardSummary } from '@/features/boards/api';
 import Loading from '@/shared/ui/Loading';
 import LoadError from '@/shared/ui/LoadError';
 

@@ -9,7 +9,7 @@ import { PageTitle } from '@/shared/ui/ui';
 import { api } from '@/shared/lib/api';
 import { type Contact } from '@/features/leads/api';
 import { useMe } from '@/shared/lib/me';
-import { useOnUpdate } from '@/lib/updates';
+import { useOnUpdate } from '@/shared/lib/updates';
 import LoadError from '@/shared/ui/LoadError';
 
 export default function ContactsPage() {

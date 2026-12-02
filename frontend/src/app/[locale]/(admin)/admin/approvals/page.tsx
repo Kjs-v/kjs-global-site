@@ -10,8 +10,9 @@ import { useMe } from '@/shared/lib/me';
 import { useToast } from '@/shared/ui/Toast';
 import { approvalsChanged } from '@/shared/lib/portal-session';
 import { EmptyState, fmtDay, fmtIST, PageTitle } from '@/shared/ui/ui';
-import { api, ApiFailure, type Regularization, type StoredFile } from '@/shared/lib/api';
-import { useOnUpdate } from '@/lib/updates';
+import { api, ApiFailure, type StoredFile } from '@/shared/lib/api';
+import { type Regularization } from '@/features/attendance/api';
+import { useOnUpdate } from '@/shared/lib/updates';
 import Loading from '@/shared/ui/Loading';
 import LoadError from '@/shared/ui/LoadError';
 

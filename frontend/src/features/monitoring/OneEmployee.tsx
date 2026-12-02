@@ -9,11 +9,11 @@ import { EmptyState, fmtDay, fmtIST, Pill, todayIST } from '@/shared/ui/ui';
 import Loading from '@/shared/ui/Loading';
 import LoadError from '@/shared/ui/LoadError';
 import { api } from '@/shared/lib/api';
-import { minutes } from '@/lib/monitoring';
-import { screenName } from '@/lib/open-items';
+import { minutes } from './monitoring';
+import { screenName } from './open-items';
 import type { Person } from '@/shared/lib/people';
-import { clock, hasLaptop, hoursShown, keepLaptop, pastDay, personLink, segments, shotsGone, type Kind, type PersonDay } from '@/lib/person';
-import { NOW_LABEL } from '@/lib/team';
+import { clock, hasLaptop, hoursShown, keepLaptop, pastDay, personLink, segments, shotsGone, type Kind, type PersonDay } from './person';
+import { NOW_LABEL } from './team';
 import OpenItems from './OpenItems';
 import { ALERT_LABEL, NOW_STYLE, PRINT, useLive } from './shared';
 

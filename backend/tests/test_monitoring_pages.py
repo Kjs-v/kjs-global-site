@@ -511,9 +511,9 @@ def test_the_name_is_employee_monitoring_everywhere_people_see_it():
     seen = ["backend/app/services/monitoring_service.py", "backend/app/services/monitoring_link_service.py",
             "backend/app/core/permissions.py", "frontend/src/shells/portal/SidebarNav.tsx",
             "frontend/src/app/[locale]/(admin)/admin/monitoring/page.tsx",
-            "frontend/src/components/portal/monitoring/TeamToday.tsx", "frontend/src/components/portal/monitoring/OneEmployee.tsx",
-            "frontend/src/components/portal/monitoring/Reports.tsx",
-            "frontend/src/components/portal/monitoring/Laptops.tsx", "frontend/src/app/[locale]/(employee)/employee/monitoring/page.tsx"]
+            "frontend/src/features/monitoring/TeamToday.tsx", "frontend/src/features/monitoring/OneEmployee.tsx",
+            "frontend/src/features/monitoring/Reports.tsx",
+            "frontend/src/features/monitoring/Laptops.tsx", "frontend/src/app/[locale]/(employee)/employee/monitoring/page.tsx"]
     for f in seen:
         assert "laptop monitoring" not in (root / f).read_text(encoding="utf-8").lower(), f
 

@@ -1,6 +1,6 @@
 'use client';
 // KJS Chat (our own Teams): channels, group chats and direct messages, live.
-// 1. Everything is saved in the database; the live connection only pushes changes (lib/chat.ts).
+// 1. Everything is saved in the database; the live connection only pushes changes (features/chat/chat.ts).
 // 2. After a dropped connection it fetches what it missed (after=<last id>), plus the newest 50 again so
 //    edits and deletes made meanwhile show. (Older ones than that update on the next reload: accepted.)
 // 3. ?c=<id> opens a chat (links in @mention notifications use it).
@@ -8,17 +8,17 @@
 import { Suspense, useCallback, useEffect, useRef, useState } from 'react';
 import { usePathname, useRouter, useSearchParams } from 'next/navigation';
 import { useMe } from '@/shared/lib/me';
-import ChatList from '@/components/portal/chat/ChatList';
-import MessagePane from '@/components/portal/chat/MessagePane';
-import NewChat from '@/components/portal/chat/NewChat';
+import ChatList from '@/features/chat/ChatList';
+import MessagePane from '@/features/chat/MessagePane';
+import NewChat from '@/features/chat/NewChat';
 import Loading from '@/shared/ui/Loading';
 import LoadError from '@/shared/ui/LoadError';
 import { api, ApiFailure } from '@/shared/lib/api';
-import { useOnUpdate } from '@/lib/updates';
+import { useOnUpdate } from '@/shared/lib/updates';
 import {
   chatUnreadChanged, useChatSocket,
   type ChatChannel, type ChatEvent, type ChatMessage, type ChatPage, type ChatPerson,
-} from '@/lib/chat';
+} from '@/features/chat/chat';
 
 /** Replace by id, only if it's on screen. For edits and deletes: an edit of an older message that isn't
  *  loaded must not be added (it would jump to the top and break "load older": PR #55 review). */

@@ -2,7 +2,8 @@
 // A board's History tab (order boards PR 3): who changed what and when, newest first, grouped by day
 // (India time). Read only: the lines come from the audit log, which nobody can edit or delete.
 import { useCallback, useEffect, useState } from 'react';
-import { api, ApiFailure, type BoardHistory as History, type BoardHistoryItem } from '@/shared/lib/api';
+import { api, ApiFailure } from '@/shared/lib/api';
+import { type BoardHistory as History, type BoardHistoryItem } from './api';
 import Loading from '@/shared/ui/Loading';
 import LoadError from '@/shared/ui/LoadError';
 

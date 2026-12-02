@@ -8,7 +8,7 @@ import Loading from '@/shared/ui/Loading';
 import LoadError from '@/shared/ui/LoadError';
 import { api, ApiFailure } from '@/shared/lib/api';
 import { canSee } from '@/shared/lib/modules';
-import { minutes, type DayReport } from '@/lib/monitoring';
+import { minutes, type DayReport } from '@/features/monitoring/monitoring';
 
 export default function MyActivityPage() {
   const me = useMe();

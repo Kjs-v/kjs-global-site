@@ -3,8 +3,9 @@
 // List View (Timeline Graphic Bar), Tabular View, Calendar View, Overtime View, Regularization, Reports, Shifts.
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { addDays, fmtDay, Msg, Pill, todayIST } from '@/shared/ui/ui';
-import { api, ApiFailure, type Holiday, type LeaveRequest, type MonthView, type Regularization, type Shift, type Today, type Week } from '@/shared/lib/api';
-import { breakClock, canStartBreak } from '@/lib/breaks';
+import { api, ApiFailure } from '@/shared/lib/api';
+import { type Holiday, type LeaveRequest, type MonthView, type Regularization, type Shift, type Today, type Week } from '@/features/attendance/api';
+import { breakClock, canStartBreak } from '@/features/breaks/breaks';
 import { useMe } from '@/shared/lib/me';
 import Loading from '@/shared/ui/Loading';
 import LoadError from '@/shared/ui/LoadError';

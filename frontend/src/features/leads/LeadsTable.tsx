@@ -4,7 +4,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { api, ApiFailure, type Colleague } from '@/shared/lib/api';
 import { leadPages, type Lead, type LeadNote } from './api';
-import { useOnUpdate } from '@/lib/updates';
+import { useOnUpdate } from '@/shared/lib/updates';
 import { useMe } from '@/shared/lib/me';
 import { fmtIST, Pill } from '@/shared/ui/ui';
 import Loading from '@/shared/ui/Loading';

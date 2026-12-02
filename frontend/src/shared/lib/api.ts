@@ -2,7 +2,6 @@
 // instead of writing them by hand. Types of one feature live in its folder (features/<name>/api.ts).
 
 export type Colleague = { id: number; name: string };
-export type Notice = { id: number; kind: string; title: string; body: string; link: string; read: boolean; created_at: string };
 
 /** `modules`: portal area -> can this person use it (config/modules.ini, see shared/lib/modules.ts). */
 // limits: from config/*.ini via /auth/me, so the portal never keeps its own copy of a server limit
@@ -160,46 +159,6 @@ function unclear(err: unknown, signal: AbortSignal) {
   return err.status === 502 || err.status === 504 || err.body.code === 'bad_response'; // nginx gave up, or an unreadable answer
 }
 
-// ---------- Attendance ----------
-export type PunchItem = { id?: number; type: string; time: string; notes?: string | null; at?: string };
-export type Today = {
-  day: string; check_in: string | null; check_out: string | null; status: string | null;
-  hours: number; shift: string; shift_name?: string; shift_code?: string; is_available: boolean;
-  is_checked_in?: boolean; punches?: PunchItem[]; on_break_since?: string | null;
-};
-export type WeekDay = {
-  day: string; state: string; check_in: string | null; check_out: string | null;
-  hours: number; working_day: boolean; is_checked_in?: boolean; punches?: PunchItem[]; break_minutes?: number;
-};
-export type Week = { week_start: string; days: WeekDay[]; summary: Record<string, number>; total_hours: number };
-export type Regularization = {
-  id: number; user_id: number; user_name: string; day: string; check_in: string; check_out: string | null;
-  reason: string; status: 'pending' | 'approved' | 'rejected'; created_at: string;
-};
-export type Holiday = { id: number; day: string; name: string };
-
-export type Shift = {
-  id: number; name: string; code: string; start_time: string; end_time: string; is_night_shift: boolean; is_active?: boolean;
-};
-
-export type MonthDay = {
-  day: string; day_num: number; weekday: number; state: string;
-  check_in: string | null; check_out: string | null; hours: number; working_day: boolean; source: string | null; break_minutes?: number;
-};
-
-export type MonthView = {
-  year: number; month: number; month_name: string; user_id: number; user_name: string;
-  shift: { name: string; code: string; hours: string };
-  days: MonthDay[]; summary: Record<string, number>; total_hours: number; working_days: number;
-};
-
-export type LeaveRequest = {
-  id: number; user_id: number; user_name: string; leave_type: string;
-  start_date: string; end_date: string; is_half_day: boolean; half_day_session: string | null;
-  reason: string; status: 'pending' | 'approved' | 'rejected' | 'cancelled'; working_days: number;
-  decided_by?: number; decided_at?: string; rejection_reason?: string; created_at?: string;
-};
-
 /** Multipart upload (files). Same CSRF header and answer rules as api(); the browser sets the content type.
  *  No time limit: a big file on a slow line may take long. */
 export async function upload<T = unknown>(path: string, form: FormData): Promise<T> {
@@ -216,33 +175,6 @@ export type StoredFile = {
   is_public: boolean; uploaded_by_name: string; created_at: string; delete_status: string; delete_reason: string;
   requested_by_name?: string;
   own_request?: boolean; // I asked for this delete: someone else decides it
-};
-
-// ---------- Order boards ----------
-export type BoardStep = {
-  id: number; position: number; name: string; percent: number | null; days: number | null;
-  planned_start: string; planned_end: string; status: 'pending' | 'active' | 'done'; started_at: string | null; done_at: string | null;
-  used_pct: number; task_templates: string[]; checklist: { text: string; done: boolean }[];
-  members: (Colleague & { is_head: boolean })[]; // the step's people; heads first
-};
-/** One line of a board's History tab (read from the audit log, which nobody can edit). */
-export type BoardHistoryItem = { id: number; at: string; who: string; action: string; text: string };
-export type BoardHistory = { items: BoardHistoryItem[]; more: boolean };
-/** Someone on a board: the owner first, then by name. `steps` = positions of the steps they work on. */
-export type BoardPerson = Colleague & { is_owner: boolean; steps: number[] };
-export type BoardSummary = {
-  code: string; name: string; client: string; priority: string; start: string; deadline: string; split_mode: string;
-  status: string; final_status: string | null; notes: string; state: 'on_track' | 'at_risk' | 'late_board' | 'finished';
-  steps_done: number; steps_total: number; current_step: string | null; current_used_pct: number | null;
-};
-export type Board = BoardSummary & {
-  steps: BoardStep[]; my_step_ids: number[]; can_manage: boolean;
-  owner: { id: number | null; name: string }; people: BoardPerson[];
-  can_edit: boolean; // owner or boards.manage: people, step people, finishing
-  can_decide_deletes: boolean; // may approve / reject file delete requests on this board
-  plan_locked: boolean; // the owner locked the plan: only the owner (or boards.manage) changes it
-  can_edit_plan: boolean; // this person may change dates, sizes and steps now
-  plan_version: string; // fingerprint of the plan; the editor sends it back so a newer change isn't undone
 };
 
 // ---------- Public content ----------

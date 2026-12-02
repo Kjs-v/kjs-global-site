@@ -1,11 +1,11 @@
-// Pop-ups for new notifications: which ones to show (the drawing is components/portal/NoticePopups.tsx).
+// Pop-ups for new notifications: which ones to show (the drawing is features/notifications/NoticePopups.tsx).
 // - Only ones that came while this tab was open: what was already unread when you logged in stays in the bell.
 // - Once per person: several tabs or windows of one browser share which ones were shown (localStorage).
 // - At most `max` on screen. Urgent ones beyond that wait for a free place; the others are only counted
 //   ("2 more in the bell").
 // - Urgent ones stay until closed or settled (read here, in the bell, or by someone else deciding); the others
 //   go away by themselves after a few seconds.
-import type { Notice } from '@/shared/lib/api';
+import type { Notice } from './api';
 
 /** Someone is waiting for an answer, or monitoring may be off. */
 const URGENT = new Set(['monitoring.lock.requested', 'monitoring.lock.escalated', 'monitoring.agent.tampered', 'monitoring.extension.silent']);

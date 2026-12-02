@@ -7,7 +7,7 @@ import { leadPages, type Lead } from './api';
 import LoadError from '@/shared/ui/LoadError';
 import DataTable from '@/shared/ui/DataTable';
 import { useMe } from '@/shared/lib/me';
-import { useOnUpdate } from '@/lib/updates';
+import { useOnUpdate } from '@/shared/lib/updates';
 import { fmtIST, Pill } from '@/shared/ui/ui';
 
 export function useSourceLeads(source: string) {

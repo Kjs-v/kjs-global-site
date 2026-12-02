@@ -4,8 +4,8 @@
 import { useMemo, useState } from 'react';
 import LoadError from '@/shared/ui/LoadError';
 import { api } from '@/shared/lib/api';
-import { clockOf, groupItems, short, type OpenGroup, type OpenItem } from '@/lib/open-items';
-import { shotsGone, type PersonDay, type TimelineItem } from '@/lib/person';
+import { clockOf, groupItems, short, type OpenGroup, type OpenItem } from './open-items';
+import { shotsGone, type PersonDay, type TimelineItem } from './person';
 import { todayIST } from '@/shared/ui/ui';
 import { NUM, TH } from './shared';
 

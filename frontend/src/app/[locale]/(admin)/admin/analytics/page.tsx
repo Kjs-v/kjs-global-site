@@ -4,7 +4,7 @@
 // area on (config/modules.ini); Business needs staff.approve. The API checks the same rules.
 import { useState } from 'react';
 import { useMe } from '@/shared/lib/me';
-import BusinessReport from '@/components/portal/reports/BusinessReport';
+import BusinessReport from '@/features/reports/BusinessReport';
 import WebsiteInsights from '@/features/site-insights/WebsiteInsights';
 import { PageTitle } from '@/shared/ui/ui';
 import { canSee } from '@/shared/lib/modules';

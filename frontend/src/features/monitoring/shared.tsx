@@ -2,8 +2,8 @@
 // What the screens of Employee Monitoring share: loading that follows live changes, labels and small pieces.
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { api } from '@/shared/lib/api';
-import { useMonitorChanges, type Change } from '@/lib/monitoring';
-import type { NowState } from '@/lib/team';
+import { useMonitorChanges, type Change } from './monitoring';
+import type { NowState } from './team';
 
 export const NOW_STYLE: Record<NowState, string> = {
   WORKING: 'bg-forest text-white', IN: 'bg-emerald-100 text-emerald-900', BREAK: 'bg-amber-100 text-amber-900', LOCKED: 'bg-red-800 text-white',

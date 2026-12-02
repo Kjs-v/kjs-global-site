@@ -4,7 +4,7 @@ import Link from 'next/link';
 import { useEffect, useState } from 'react';
 import LeadsTable from '@/features/leads/LeadsTable';
 import { useMe } from '@/shared/lib/me';
-import TodayCard from '@/components/portal/TodayCard';
+import TodayCard from '@/features/attendance/TodayCard';
 import { api } from '@/shared/lib/api';
 import { type TaskStats } from '@/features/tasks/api';
 import { canSee } from '@/shared/lib/modules';

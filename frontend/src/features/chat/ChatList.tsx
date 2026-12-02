@@ -1,6 +1,6 @@
 'use client';
 // Left column of the chat page: channels, then direct messages and group chats, each with its unread count.
-import type { ChatChannel } from '@/lib/chat';
+import type { ChatChannel } from './chat';
 import { Icon } from '@/shared/ui/icons';
 
 function Row({ c, active, onSelect }: { c: ChatChannel; active: boolean; onSelect: (id: number) => void }) {

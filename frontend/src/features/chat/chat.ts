@@ -3,7 +3,7 @@
 // unread count. Plan and rules: docs/tempV.md, "KJS Chat".
 import { useEffect, useRef, useState } from 'react';
 import { api } from '@/shared/lib/api';
-import { pokeUpdates } from './updates';
+import { pokeUpdates } from '@/shared/lib/updates';
 
 export type ChatKind = 'channel' | 'group' | 'dm';
 export type ChatPerson = { id: number; name: string; role: 'owner' | 'member' };
@@ -120,6 +120,6 @@ export function useChatSocket(onEvent: (e: ChatEvent) => void, onConnect: () => 
 }
 
 // ---------- The sidebar's unread number ----------
-// It comes from the portal's 30-second check (lib/updates.ts, `chat`). The chat page calls this after
+// It comes from the portal's 30-second check (shared/lib/updates.ts, `chat`). The chat page calls this after
 // reading, so the sidebar's number drops at once instead of at the next check.
 export const chatUnreadChanged = () => pokeUpdates();

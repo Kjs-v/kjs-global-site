@@ -7,16 +7,16 @@ import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { type Me } from '@/shared/lib/api';
 import { areaOfPath, canSee } from '@/shared/lib/modules';
 import { moveGroup, sortByOrder } from '@/shells/portal/nav-order';
-import { useMonitorCount } from '@/lib/monitoring';
-import { useUpdates } from '@/lib/updates';
+import { useMonitorCount } from '@/features/monitoring/monitoring';
+import { useUpdates } from '@/shared/lib/updates';
 import { Icon, type IconName } from '@/shared/ui/icons';
 
 // One sidebar config for everyone; each link names the permission it needs (null = every staff
 // member, a list = any one of them). A link of a portal area switched off for this person
 // (config/modules.ini, shared/lib/modules.ts: found from the link itself) is hidden too.
-// `badge` = the link shows a count from the portal's 30-second check (lib/updates.ts): things waiting for
+// `badge` = the link shows a count from the portal's 30-second check (shared/lib/updates.ts): things waiting for
 // approval, unread chat messages, or new (not yet contacted) leads: all, Koko's, internal. `monitoring` = unlock
-// requests waiting and open alerts (lib/monitoring.ts).
+// requests waiting and open alerts (features/monitoring/monitoring.ts).
 type Badge = 'approvals' | 'chat' | 'leads' | 'koko' | 'internal' | 'monitoring';
 type NavItem = { href: string; label: string; icon: IconName; perm: string | string[] | null; badge?: Badge };
 type NavGroup = { group: string; items: NavItem[] };

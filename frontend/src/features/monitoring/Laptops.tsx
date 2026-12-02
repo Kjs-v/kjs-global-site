@@ -8,9 +8,9 @@ import { fmtIST, Pill } from '@/shared/ui/ui';
 import Loading from '@/shared/ui/Loading';
 import LoadError from '@/shared/ui/LoadError';
 import { api, ApiFailure } from '@/shared/lib/api';
-import { minutes, stateLabel, type MonitorAlert, type MonitorState, type UnlockRequest } from '@/lib/monitoring';
+import { minutes, stateLabel, type MonitorAlert, type MonitorState, type UnlockRequest } from './monitoring';
 import type { Person } from '@/shared/lib/people';
-import { pokeUpdates } from '@/lib/updates';
+import { pokeUpdates } from '@/shared/lib/updates';
 import { ALERT_LABEL, TH, useLive } from './shared';
 
 type Laptop = {

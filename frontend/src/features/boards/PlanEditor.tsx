@@ -4,7 +4,8 @@
 // preview shows them before saving. Running and done steps stay first and can't be removed; only steps
 // that haven't started can be moved or removed. Anyone on the board while unlocked; the owner when locked.
 import { useEffect, useMemo, useState } from 'react';
-import { api, ApiFailure, type Board, type Colleague } from '@/shared/lib/api';
+import { api, ApiFailure, type Colleague } from '@/shared/lib/api';
+import { type Board } from './api';
 import { fmtDay, Pill } from '@/shared/ui/ui';
 import Spinner from '@/shared/ui/Spinner';
 

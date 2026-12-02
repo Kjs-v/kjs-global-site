@@ -5,10 +5,10 @@
 import Link from 'next/link';
 import { useSearchParams } from 'next/navigation';
 import { Suspense } from 'react';
-import Laptops from '@/components/portal/monitoring/Laptops';
-import OneEmployee from '@/components/portal/monitoring/OneEmployee';
-import Reports from '@/components/portal/monitoring/Reports';
-import TeamToday from '@/components/portal/monitoring/TeamToday';
+import Laptops from '@/features/monitoring/Laptops';
+import OneEmployee from '@/features/monitoring/OneEmployee';
+import Reports from '@/features/monitoring/Reports';
+import TeamToday from '@/features/monitoring/TeamToday';
 import { useMe } from '@/shared/lib/me';
 import { EmptyState, PageTitle } from '@/shared/ui/ui';
 import Loading from '@/shared/ui/Loading';

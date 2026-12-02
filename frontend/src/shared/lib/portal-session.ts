@@ -1,6 +1,6 @@
 // Small shared state for the staff portal, in this browser tab only.
 import type { Me } from './api';
-import { pokeUpdates } from '@/lib/updates';
+import { pokeUpdates } from '@/shared/lib/updates';
 
 // ----- The remembered account -----
 // Admin and employee pages each have their own frame (PortalShell), so moving between them starts a new
@@ -25,7 +25,7 @@ export function forgetAccount() {
 }
 
 // ----- "Something was approved" -----
-// Right after an approve / reject on this page, the portal checks for updates at once (lib/updates.ts), so
+// Right after an approve / reject on this page, the portal checks for updates at once (shared/lib/updates.ts), so
 // the sidebar's Approvals badge drops now, not at the next 30-second check (PR #17 review).
 export function approvalsChanged() {
   pokeUpdates();

@@ -3,7 +3,8 @@
 import { useCallback, useEffect, useState } from 'react';
 import { addDays, EmptyState, fmtDay, PageTitle, Pill, todayIST } from '@/shared/ui/ui';
 import { useToast } from '@/shared/ui/Toast';
-import { api, ApiFailure, type LeaveRequest, type Regularization, type Shift } from '@/shared/lib/api';
+import { api, ApiFailure } from '@/shared/lib/api';
+import { type LeaveRequest, type Regularization, type Shift } from '@/features/attendance/api';
 import { approvalsChanged } from '@/shared/lib/portal-session';
 import Loading from '@/shared/ui/Loading';
 import LoadError from '@/shared/ui/LoadError';

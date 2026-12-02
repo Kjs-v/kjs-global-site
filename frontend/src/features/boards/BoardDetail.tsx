@@ -4,7 +4,8 @@
 // included) or the owner mark it done. The owner (or boards.manage) changes people and finishes it.
 import Link from 'next/link';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { api, ApiFailure, type Board, type BoardStep, type BoardSummary, type Colleague } from '@/shared/lib/api';
+import { api, ApiFailure, type Colleague } from '@/shared/lib/api';
+import { type Board, type BoardStep, type BoardSummary } from './api';
 import BoardHistory from './BoardHistory';
 import FileList from '@/shared/ui/FileList';
 import PlanEditor from './PlanEditor';
