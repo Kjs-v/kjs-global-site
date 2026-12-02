@@ -463,3 +463,14 @@ Plan: `uiRestructUpdate.md` (Part 1, R2). Move-only, one commit per feature grou
    The test now reads every import form and front doors with the same parser. Proved again on a copy of `src/`:
    16 planted violations (the 8 rules plus each hole), each caught by its own rule; a legal multi-line front door
    passes.
+
+6. Review pass 2: more holes, all from reading imports with regular expressions (a comment with an apostrophe in a
+   multi-line import hid it; an `export type X = {...}` line could swallow the next import; React contexts passed
+   as components by name; re-exports through a second file and direct imports of a browser file weren't followed).
+   Rebuilt on TypeScript's own parser (already a dev dependency, as in lib.test.mjs): imports, exports, comments,
+   `type` markers and `default as` are read as the compiler reads them; a component is something declared as a
+   function (not a capitalised name); re-export chains are followed to the real file; rule 4 also covers a server
+   file importing another feature's browser file directly. Proved on 21 planted violations (each caught by its own
+   rule) and 4 legal cases that must pass (multi-line front door, `default as`, a type-only re-export of a browser
+   file with a namespace import, a CSS import in a front door): all pass. Known limit, documented in the test:
+   browser vs server is decided by a file's own 'use client' line.
