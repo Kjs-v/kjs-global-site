@@ -20,10 +20,12 @@ Project rules: `docs/prompt.md` section 3. This file: how to run and check.
    i.    Layers, one way only: `app` → `shells` (site and portal frames) → `features/<name>` → `shared`.
          (`src/i18n/` and `src/proxy.ts` sit outside the layers and aren't checked.)
    ii.   Each feature has an `index.ts` (front door). Outside a feature, import its front door, or a file the front
-         door re-exports (only the names it re-exports). Other files of a feature are private.
+         door re-exports (only the names it re-exports; `export *` makes the named exports public, never the
+         default). Other files of a feature are private.
    iii.  No loop between features (A uses B and B uses A). Type-only imports don't count: they vanish at build.
-   iv.   A server file never takes a browser-only helper (a plain value from a `'use client'` file) through a front
-         door. Components are fine.
+   iv.   A server file never takes a plain value from another feature's `'use client'` file (through its front door
+         or directly): on the server it is a client reference. Components (capitalised functions) are fine; a context,
+         a constant or a helper is a plain value. Browser or server is decided by a file's own `'use client'` line.
    v.    A browser file (`'use client'`) imports the exact file of another feature, not its front door (types excepted),
          so a page never ships a whole feature for one helper.
    vi.   Inside a feature, its own files by relative path (`./api`).

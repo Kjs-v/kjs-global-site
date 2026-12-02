@@ -489,3 +489,8 @@ Plan: `uiRestructUpdate.md` (Part 1, R2). Move-only, one commit per feature grou
    Pass 2 (docs only; 5 points, fixed): item 6 now matches the test exactly: i to vii are checked (old folders
    added; type-only imports don't count for loops; components are fine on the server; `i18n/` and `proxy.ts` are
    outside the layers); viii (no side-effect-only imports) says it is not checked by the test.
+   Pass 3 (docs only; fixed the important one and the rest, all small): the checklist now says a `'use client'` file
+   imports the exact public file (it read as "always through the front door", against item 6 v); item 6 ii says
+   `export *` never makes the default public; item 6 iv describes the parser-based component check; the 21 front
+   doors and `tailwind.config.ts` point at `frontend/CLAUDE.md` item 6 instead of `uiRestructUpdate.md` (not in git);
+   the empty, untracked `src/components/ui/` folder left on disk removed.
