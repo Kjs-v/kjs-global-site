@@ -240,12 +240,64 @@ async def test_edit_rules_and_delete(client):
     assert actions == ["client_pack.saved", "client_pack.deleted"]
 
 
-def test_the_migration_seeded_the_same_defaults_as_the_code():
-    # 0042 keeps a frozen copy (a migration never imports app code): if PAGES changes, add a migration for new rows
+def test_migration_0042_keeps_its_frozen_defaults():
+    # 0042 is applied history: never edit it. A section added to PAGES later needs no migration (it shows at the end,
+    # on: test_a_section_added_in_code_later_shows_at_the_end). This only stops 0042 itself from being changed.
     import importlib.util
     from pathlib import Path
     path = Path(__file__).resolve().parents[1] / "alembic" / "versions" / "0042_site_builder.py"
     spec = importlib.util.spec_from_file_location("m0042", path)
     mod = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(mod)
-    assert {p: tuple(s) for p, s in mod.DEFAULTS.items()} == site_builder_service.PAGES
+    assert mod.DEFAULTS == {
+        "home": ["home_hero", "stats", "offer_line"],
+        "products": ["product_tabs", "featured_ring", "category_tiles", "product_lists"],
+        "category": ["product_tabs", "product_list", "client_packs"],
+        "product": ["product_intro", "type_nav", "pack_picker", "moq_flow", "enquiry"],
+        "private_label": ["product_tabs", "label_demo", "label_route", "enquiry"],
+    }
+
+
+# ---------- review pass 1 ----------
+@pytest.mark.parametrize("body", [{"name": "X pack"}, {"sort_order": 1}])
+async def test_patching_pack_zero_is_404_never_a_new_pack(client, body):
+    await _builder(client)
+    r = await client.patch(f"{ADMIN}/packs/0", json=body, headers=HDR)
+    assert r.status_code in (404, 422), r.text
+    assert (await client.get(f"{ADMIN}/packs")).json()["packs"] == []
+    assert (await client.delete(f"{ADMIN}/packs/0", headers=HDR)).status_code in (404, 422)
+
+
+async def test_pack_photos_follow_the_website_builder_switch_not_website_admin(client, env):
+    await _builder(client)
+    env(KJS__MODULES__WEBSITE_ADMIN="off", KJS__MODULES__WEBSITE_BUILDER="on")
+    r = await _photo(client)
+    assert r.status_code == 201, r.text  # the builder works with the old website admin area off
+    env(KJS__MODULES__WEBSITE_ADMIN="on", KJS__MODULES__WEBSITE_BUILDER="off")
+    r = await _photo(client)
+    assert r.status_code == 404 and r.json()["code"] == "module_off"
+
+
+async def test_a_photo_made_non_public_later_hides_its_pack(client):
+    await _builder(client)
+    fid = (await _photo(client)).json()["id"]
+    await client.post(f"{ADMIN}/packs", json={"name": "Boost Jar", "photo_file_id": fid}, headers=HDR)
+    assert len((await client.get("/api/v1/public/client-packs")).json()) == 1
+    async with AsyncSessionLocal() as db:
+        f = await db.get(StoredFile, fid)
+        f.is_public = False
+        await db.commit()
+    assert (await client.get("/api/v1/public/client-packs")).json() == []
+
+
+async def test_two_first_saves_of_a_page_at_once_both_work(client):
+    # No rows yet for the page (nothing to lock): the page-name lock makes the second wait, never a 500
+    import asyncio
+    await _builder(client)
+    a = _page(("stats", True), ("home_hero", True), ("offer_line", True))
+    b = _page(("offer_line", True), ("home_hero", True), ("stats", True))
+    r1, r2 = await asyncio.gather(client.put(f"{ADMIN}/pages/home", json=a, headers=HDR),
+                                  client.put(f"{ADMIN}/pages/home", json=b, headers=HDR))
+    assert (r1.status_code, r2.status_code) == (200, 200), (r1.text, r2.text)
+    async with AsyncSessionLocal() as db:
+        assert len((await db.scalars(select(SiteSection).where(SiteSection.page == "home"))).all()) == 3

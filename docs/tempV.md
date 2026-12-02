@@ -670,3 +670,18 @@ Plan: `uiRestructUpdate.md` Part 2, D0 (split: D0a backend settings, D0b fronten
 8. Also changed: `test_modules.py` (website_builder is opt-in, like breaks) and the modules.ini header saying so;
    `test_clean_test_data.py` keeps the two new tables (website content, like partner logos and hero).
 9. Ran: full backend suite in 4 batches: 332 + 311 + 441 + 227 = 1,311 pass; frontend tsc + 140 tests.
+
+10. Review pass 1 (2 important, 4 small; tests first: 4 failed before the fix):
+   i.    `PATCH /packs/0` made a new pack (an id of 0 counted as "new"); `{"sort_order": 1}` gave a 500. Now `pack_id
+         is None` means new, and the routes refuse ids below 1.
+   ii.   Pack photo uploads followed `website_admin`'s switch, not `website_builder`'s. `core/modules.area_of_file()`
+         gives a folder its own area (`client-packs` → `website_builder`); file_service uses it everywhere.
+   iii.  A page's first save by two admins at once could hit the unique key (500): there was no row to lock yet.
+         Now a lock on the page's name (`pg_advisory_xact_lock`). Test: two saves at once, both 200, 3 rows. Proved by
+         removing the lock on purpose: the test then fails 3 times out of 3.
+   iv.   The public pack list checks the photo by the same rules as saving (folder, public, not deleted): a photo made
+         non-public later hides its pack (test).
+   v.    The migration test compares 0042 with a frozen snapshot (it no longer pushes anyone to edit an applied
+         migration when PAGES grows; a new section needs no migration).
+   vi.   For backlog.md (older, the hero has it too): deleting a pack leaves its photo file stored and public.
+   Ran: 32 builder tests; full backend suite in 4 batches, each alone: 332 + 311 + 441 + 232 = 1,316 pass.

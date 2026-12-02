@@ -2,7 +2,7 @@
 the public routes are what the website reads (no login; they work with the module off: default order, no packs
 hidden). Pack photos are uploaded with the normal files route (POST /files, owner_type "website", owner_id
 "client-packs", is_public true)."""
-from fastapi import APIRouter, Depends
+from fastapi import APIRouter, Depends, Path
 from pydantic import BaseModel, Field
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -84,10 +84,10 @@ async def add_pack(data: PackIn, user: User = Depends(builder), db: AsyncSession
 
 
 @router.patch("/packs/{pack_id}")
-async def edit_pack(pack_id: int, data: PackPatchIn, user: User = Depends(builder), db: AsyncSession = Depends(get_db)):
+async def edit_pack(data: PackPatchIn, pack_id: int = Path(ge=1), user: User = Depends(builder), db: AsyncSession = Depends(get_db)):
     return await site_builder_service.save_pack(db, user, pack_id, _no_nulls(data.model_dump(exclude_unset=True)))
 
 
 @router.delete("/packs/{pack_id}", status_code=204)
-async def remove_pack(pack_id: int, user: User = Depends(builder), db: AsyncSession = Depends(get_db)):
+async def remove_pack(pack_id: int = Path(ge=1), user: User = Depends(builder), db: AsyncSession = Depends(get_db)):
     await site_builder_service.delete_pack(db, user, pack_id)

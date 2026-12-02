@@ -20,7 +20,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.config.ini import cfg
 from app.core.errors import AppError
-from app.core.modules import AREA_OF_FILE_OWNER, require_visible, visible
+from app.core.modules import area_of_file, require_visible, visible
 from app.core.permissions import effective_permissions
 from app.core.storage import StorageError, storage
 from app.jobs.runner import job
@@ -110,7 +110,7 @@ def _clean_id(owner_type: str, owner_id: str) -> str:
 
 
 async def _check(db: AsyncSession, user: User, owner_type: str, owner_id: str, action: str) -> None:
-    require_visible(user, AREA_OF_FILE_OWNER.get(owner_type))  # e.g. order boards switched off: 404
+    require_visible(user, area_of_file(owner_type, owner_id))  # e.g. order boards switched off: 404
     check = OWNERS.get(owner_type)
     if check is None or not await check(db, user, owner_id, action):
         raise AppError(403, "forbidden", "You can't access these files.")
@@ -295,7 +295,7 @@ async def delete_requests(db: AsyncSession, user: User) -> list[dict]:
                              .where(StoredFile.delete_status == "requested", StoredFile.deleted_at.is_(None))
                              .order_by(StoredFile.updated_at))).all()
     return [out(f) | {"requested_by_name": n} for f, n in rows
-            if visible(user, AREA_OF_FILE_OWNER.get(f.owner_type))]
+            if visible(user, area_of_file(f.owner_type, f.owner_id))]
 
 
 async def decide_delete(db: AsyncSession, approver: User, file_id: int, approve: bool) -> dict:
@@ -306,7 +306,7 @@ async def decide_delete(db: AsyncSession, approver: User, file_id: int, approve:
     if not allowed and "files.approve" not in effective_permissions(approver.role, approver.permissions):
         raise AppError(403, "forbidden", "Only the owner or an approver can decide this.")
     f = await _get(db, file_id, lock=True)
-    require_visible(approver, AREA_OF_FILE_OWNER.get(f.owner_type))
+    require_visible(approver, area_of_file(f.owner_type, f.owner_id))
     if f.delete_status != "requested":
         raise AppError(409, "not_requested", "No delete request for this file.")
     if f.delete_requested_by == approver.id and approver.role != "admin":

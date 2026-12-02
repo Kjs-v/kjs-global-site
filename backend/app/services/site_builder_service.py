@@ -9,7 +9,7 @@ Client packs: the packs we make for clients (home carousel, "Packs we make" grid
 owner "website", folder "client-packs" (hero_service.FOLDER_PERMISSION). A pack without a live photo isn't shown.
 Limits in config/website_builder.ini.
 """
-from sqlalchemy import func, select
+from sqlalchemy import func, select, text
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.config.ini import cfg
@@ -90,7 +90,9 @@ async def save_page(db: AsyncSession, user: User, page: str, sections: list[dict
                        {"missing": missing})
     if not any(s["is_active"] for s in sections):
         raise AppError(422, "empty_page", "Keep at least one section on: a page can't be empty.")
-    # Lock the page's rows: two admins saving at once can't interleave their orders
+    # Two admins saving the same page at once: the second waits for the first (a lock on the page's name, so it
+    # also works on the first save, when no row exists yet to lock); then its rows are read fresh
+    await db.execute(text("SELECT pg_advisory_xact_lock(hashtext(:k))"), {"k": f"site_page:{page}"})
     existing = {r.section: r for r in (await db.scalars(
         select(SiteSection).where(SiteSection.page == page).with_for_update())).all()}
     before = [s for s in _merge(page, list(existing.values()))]
@@ -121,12 +123,14 @@ async def _check_photo(db: AsyncSession, file_id: int | None) -> int | None:
 
 
 async def _live_photos(db: AsyncSession, rows) -> set[int]:
-    """Photos that still exist (one deleted on the Files page hides its pack, never shows a broken picture)."""
+    """Photos that still pass the same rules as when the pack was saved: this folder, public, not deleted. One that
+    fails later hides its pack, never shows a broken picture."""
     ids = {r.photo_file_id for r in rows if r.photo_file_id}
     if not ids:
         return set()
     return set((await db.scalars(select(StoredFile.id).where(
-        StoredFile.id.in_(ids), StoredFile.deleted_at.is_(None)))).all())
+        StoredFile.id.in_(ids), StoredFile.owner_type == FILE_OWNER, StoredFile.owner_id == PACK_FOLDER,
+        StoredFile.is_public.is_(True), StoredFile.deleted_at.is_(None)))).all())
 
 
 def pack_out(p: ClientPack, live: set[int] | None = None) -> dict:
@@ -154,7 +158,8 @@ async def public_packs(db: AsyncSession) -> list[dict]:
 
 async def save_pack(db: AsyncSession, user: User, pack_id: int | None, data: dict) -> dict:
     """New pack: every field. Edit: only the fields in `data` change."""
-    p = await db.get(ClientPack, pack_id, with_for_update=True) if pack_id else ClientPack()
+    new = pack_id is None  # an id of 0 is a (missing) pack, never "new"
+    p = ClientPack() if new else await db.get(ClientPack, pack_id, with_for_update=True)
     if p is None:
         raise AppError(404, "not_found", "Pack not found.")
     s = cfg().website_builder
@@ -165,19 +170,18 @@ async def save_pack(db: AsyncSession, user: User, pack_id: int | None, data: dic
             raise AppError(422, "too_long", f"The pack name can have at most {s.pack_name_max} characters.")
     if "photo_file_id" in data:
         data["photo_file_id"] = await _check_photo(db, data["photo_file_id"])
-    switching_on = (data.get("is_active", True) if not pack_id
-                    else bool(data.get("is_active")) and not p.is_active)
+    switching_on = data.get("is_active", True) if new else bool(data.get("is_active")) and not p.is_active
     if switching_on:
         q = select(func.count()).select_from(ClientPack).where(ClientPack.is_active)
-        if pack_id:
+        if not new:
             q = q.where(ClientPack.id != pack_id)
         if (await db.scalar(q) or 0) >= s.client_packs_max:
             raise AppError(422, "too_many_packs", f"At most {s.client_packs_max} packs can be on. Switch one off first.")
-    before = {k: getattr(p, k) for k in data} if pack_id else None
+    before = None if new else {k: getattr(p, k) for k in data}
     for k, v in data.items():
         setattr(p, k, v)
     p.updated_by = user.id
-    if not pack_id:
+    if new:
         db.add(p)
     await db.flush()
     audit_service.record(db, actor=user, action="client_pack.saved", entity_type="client_pack", entity_id=p.id,
