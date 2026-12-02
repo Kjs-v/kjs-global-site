@@ -276,6 +276,9 @@ Plan: `uiRestructUpdate.md` (Part 1, step R1). Move-only: no logic or look chang
    and every R step now checks that the frontend paths written in backend tests, scripts and deploy files still exist.
    `SRC_DIR` (tests on an older `src/`) works again: a path that isn't there falls back to the file name.
    Ran the whole backend suite: 1244 pass.
+   Pass 3: no bugs. Left for later (cosmetic): the header comment of `tests/lib.test.mjs` names only
+   src/shared, src/shells and src/features, but the lookup searches all of `src/` (also `src/lib` until R2 ends);
+   a doubled blank line in `PortalShell.tsx` where `useMe` was. Both go away naturally in R2/R3.
 
 9. For the docs fold after merge: old paths in `kb.md`, `memory.md`, `backlog.md`, `codeReview.md` and
    `docs/prompt.md` (section 3, item iii) point to `frontend/src/lib/...` and `components/...`. Update them then.
