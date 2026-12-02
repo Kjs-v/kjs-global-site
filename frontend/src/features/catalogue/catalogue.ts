@@ -53,6 +53,21 @@ export function wordsFromText(text: string): string[] {
   return text.split(',').map((w) => w.trim()).filter(Boolean);
 }
 
+/** The server's refusal of a product save, per field, in words an admin can act on: "Blends, entry 2: each entry may
+ *  appear only once". `details` is the API's {field path: message} (e.g. "blends.1"); `labels` names the boxes.
+ *  Nothing usable (no details, junk) → null, and the caller shows the general message. */
+export function fieldProblems(details: unknown, labels: Record<string, string>): string | null {
+  if (!details || typeof details !== 'object' || Array.isArray(details)) return null;
+  const out: string[] = [];
+  for (const [path, msg] of Object.entries(details as Record<string, unknown>)) {
+    if (typeof msg !== 'string' || !msg) continue;
+    const [field, index] = path.split('.');
+    const n = index !== undefined && /^\d+$/.test(index) ? `, entry ${Number(index) + 1}` : '';
+    out.push(`${labels[field] ?? field}${n}: ${msg.replace(/^Value error, /, '')}`);
+  }
+  return out.length ? out.join('. ') : null;
+}
+
 /** A list shown in its box: "Classic, Strong". */
 export const wordsToText = (words: string[] | null | undefined): string => (Array.isArray(words) ? words.join(', ') : '');
 

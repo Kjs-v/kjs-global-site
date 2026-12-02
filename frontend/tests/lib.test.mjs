@@ -1431,3 +1431,13 @@ test('wordsFromText / wordsToText: split by commas, trimmed, empties dropped; ju
   for (const bad of [undefined, null, 'x', {}]) assert.equal(wordsToText(bad), '');
   assert.deepEqual(wordsFromText(wordsToText(['A', 'B c'])), ['A', 'B c'], 'round trip');
 });
+
+test('fieldProblems: the server refusal per box, entry numbers from 1, junk ignored', async () => {
+  const { fieldProblems } = await load('catalogue');
+  const L = { blends: 'Blends', pack_kinds: 'Pack kinds' };
+  assert.equal(fieldProblems({ 'blends.1': 'Value error, may not contain ","' }, L), 'Blends, entry 2: may not contain ","');
+  assert.equal(fieldProblems({ blends: 'Value error, each entry may appear only once', pack_kinds: 'Value error, at most 20 entries' }, L),
+    'Blends: each entry may appear only once. Pack kinds: at most 20 entries');
+  assert.equal(fieldProblems({ unknown_field: 'bad' }, L), 'unknown_field: bad', 'a field without a label keeps its name');
+  for (const junk of [undefined, null, {}, [], 'x', { blends: 42 }, { blends: '' }]) assert.equal(fieldProblems(junk, L), null, JSON.stringify(junk));
+});

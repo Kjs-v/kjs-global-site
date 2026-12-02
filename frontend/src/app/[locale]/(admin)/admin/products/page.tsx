@@ -9,7 +9,14 @@ import { useToast } from '@/shared/ui/Toast';
 import { Msg, PageTitle, Pill } from '@/shared/ui/ui';
 import { api, ApiFailure } from '@/shared/lib/api';
 import { type AdminCategory, type Product } from '@/features/catalogue/api';
-import { itemsFromLines, itemsToLines, wordsFromText, wordsToText } from '@/features/catalogue/catalogue';
+import { fieldProblems, itemsFromLines, itemsToLines, wordsFromText, wordsToText } from '@/features/catalogue/catalogue';
+
+// The form's boxes by API field name, so a refusal names the box ("Blends, entry 2: ...")
+const FIELD_LABELS: Record<string, string> = {
+  category_slug: 'Category', name: 'Name', pack_formats: 'Pack formats', moq: 'Minimum order', description: 'Description',
+  items: 'Items', image_path: 'Image path', offer_percent: 'Offer %', blends: 'Blends', bulk_sizes: 'Bulk sizes',
+  pack_kinds: 'Pack kinds',
+};
 import LoadError from '@/shared/ui/LoadError';
 
 type Row = Product & { is_active: boolean };
@@ -103,7 +110,7 @@ export default function AdminProducts() {
       form.reset();
       load();
     } catch (err) {
-      setMsg({ ok: false, text: err instanceof ApiFailure ? err.message : 'Could not save.' });
+      setMsg({ ok: false, text: err instanceof ApiFailure ? (fieldProblems(err.body?.details, FIELD_LABELS) ?? err.message) : 'Could not save.' });
     }
   }
 

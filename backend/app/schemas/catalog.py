@@ -77,8 +77,10 @@ def _check_word(v, word_max: int | None):
     word_max = word_max or cfg().catalogue.pack_word_max  # config/catalogue.ini, read at use (a live edit counts)
     if len(v) > word_max:
         raise ValueError(f"each entry may have at most {word_max} characters")
-    if any(ch in v for ch in ",|\r\n\t"):
-        raise ValueError('may not contain ",", "|", a line break or a tab')
+    # isprintable() is false for every line break Python knows (\n, \r, \v, \f, \x85,  ...), tabs and other
+    # control characters: a paste or a script can't put an invisible break into the website's text
+    if "," in v or "|" in v or not v.isprintable():
+        raise ValueError('may not contain ",", "|", a line break, a tab or another invisible character')
     return v
 
 

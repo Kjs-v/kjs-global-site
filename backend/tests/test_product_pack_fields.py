@@ -3,6 +3,8 @@ website's product page. Edited in Admin > Products (catalog.edit)."""
 import pytest
 from sqlalchemy import update
 
+from app.core.config.ini import cfg
+
 from app.core.database import AsyncSessionLocal as SessionLocal
 from app.models.catalog import Product
 from tests.conftest import HDR, login, make_user
@@ -46,17 +48,26 @@ async def test_an_edit_changes_only_the_list_sent(client):
 @pytest.mark.parametrize("bad", [
     {"blends": [""]},                       # empty after trimming
     {"blends": ["   "]},
-    {"blends": ["x" * 41]},                 # too long
+    "too long",                             # one character over pack_word_max (built from the ini)
     {"bulk_sizes": ["25 kg, 50 kg"]},       # Admin writes the list with commas: a comma would split it
     {"pack_kinds": ["Jar|Tin"]},
     {"pack_kinds": ["Jar\nTin"]},
+    {"pack_kinds": ["Stick pack"]},    # other line breaks and control characters too
+    {"pack_kinds": ["Jar\x85Tin"]},
+    {"pack_kinds": ["Jar\vTin"]},
+    {"pack_kinds": ["Jar\x00"]},
     {"blends": ["Gold", "gold"]},           # twice (case doesn't matter)
-    {"blends": [f"b{i}" for i in range(21)]},  # too many
+    "too many",                             # one entry over pack_words_max
     {"blends": "Classic"},                  # not a list
     {"blends": [42]},
     {"blends": None},                       # null is not "empty": refused on an edit
 ])
 async def test_a_wrong_list_is_refused_not_dropped(client, bad):
+    limits = cfg().catalogue
+    if bad == "too long":
+        bad = {"blends": ["x" * (limits.pack_word_max + 1)]}
+    elif bad == "too many":
+        bad = {"blends": [f"b{i}" for i in range(limits.pack_words_max + 1)]}
     await _editor(client)
     p = await _add(client, blends=["Classic"])
     r = await client.patch(f"/api/v1/admin/products/{p['id']}", headers=HDR, json=bad)

@@ -791,3 +791,12 @@ Plan: `uiRestructUpdate.md` Part 2, D0 (split: D0a backend settings, D0b fronten
    ii.   The limits (40 characters, 20 entries) were numbers in code; now config/catalogue.ini pack_word_max and
          pack_words_max, read at use. Test sets them through env vars and reloads.
    Ran: test_product_pack_fields.py + test_catalogue_ini.py (36).
+
+7. Review pass 2 (1 important, 2 small; all fixed):
+   i.    A refused list showed only "Please check the highlighted fields." with nothing highlighted. Admin > Products
+         now names the box, entry and rule from the API's details ("Blends: each entry may appear only once";
+         "Blends, entry 2: ..."); `fieldProblems` in features/catalogue (tested with junk). Browser: shown as such.
+   ii.   Only  
+ 	 were refused: now any character that isn't printable ( , , , NUL...). 4 tests.
+   iii.  The length / count refusal tests are built from the ini's current limits (a live edit can't break them).
+   Ran: 40 backend (pack fields + catalogue ini), tsc, 145 frontend tests, build, the browser check.
