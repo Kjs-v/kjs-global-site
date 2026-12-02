@@ -742,3 +742,17 @@ Plan: `uiRestructUpdate.md` Part 2, D0 (split: D0a backend settings, D0b fronten
          once); the Partner logos link also needs the website_admin area; the screen says saves reach visitors once
          the Website builder area is on for everyone; the client-name limit comes from the API (`client_max`).
    Ran: tsc, 143 frontend tests, boundaries, build, 41 backend builder tests, the browser scenarios above.
+
+7. Review pass 2 (1 important, 7 small; all but one fixed; browser-checked with deliberate breaks):
+   i.    Packs list reload race: an older, slower reload overwrote a newer one (wrong on/off and counter). Now only
+         the newest answer is shown. Browser: A off (slow reload), then B on → B shows on, counter right.
+   ii.   At the limit with an old count (another admin filled the last place): the server's too_many_packs now
+         retries the pack switched off. Browser: first POST refused → second sent with is_active false, message shown.
+   iii.  Row buttons: one request per row at a time, guarded by a ref (a state guard let a double click through:
+         both clicks ran before the re-render; caught by the browser run, 2 DELETEs → now 1). Buttons greyed meanwhile.
+   iv.   Separate busy flags (a row's photo upload no longer blocks the Add form with a wrong message); the pill says
+         "hidden" with the reason as text (Pill capitalises); PageBlocks' `fallback` is now required (no blank page
+         by forgetting it); the backend test reads the limits from the ini instead of 24 / 60.
+   v.    Backlog (not fixed): uploaded pack photos nobody uses (failed save, replaced, deleted pack) stay as public
+         files; same family as the hero / partner photo leftover already noted. Needs a cleanup job for website folders.
+   Ran: tsc, 143 frontend tests, build, 41 backend builder tests, both browser scenario sets (pass 1 and 2).

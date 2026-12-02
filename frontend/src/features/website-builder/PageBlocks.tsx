@@ -9,11 +9,12 @@ type Props = {
   page: string;
   blocks: Record<string, () => ReactNode>;
   layout?: SiteLayout;
-  /** Shown when none of the sections switched on has a block on this page yet (never a blank page) */
-  fallback?: ReactNode;
+  /** Shown when none of the sections switched on has a block on this page yet. Required, so a page can never
+   *  render blank by forgetting it. */
+  fallback: ReactNode;
 };
 
-export default async function PageBlocks({ page, blocks, layout, fallback = null }: Props) {
+export default async function PageBlocks({ page, blocks, layout, fallback }: Props) {
   const names = orderBlocks((layout ?? (await siteLayout()))[page], blocks);
   if (names.length === 0) return <>{fallback}</>;
   return <>{names.map((name) => <Fragment key={name}>{blocks[name]()}</Fragment>)}</>;

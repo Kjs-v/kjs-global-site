@@ -1,7 +1,7 @@
 'use client';
 // Admin > Website builder > Client packs: the packs we make for clients, shown in the home page carousel and the
 // "Packs we make" grid. A pack shows on the website only when it is on AND has a photo.
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { api, ApiFailure, upload, type StoredFile } from '@/shared/lib/api';
 import Loading from '@/shared/ui/Loading';
 import LoadError from '@/shared/ui/LoadError';
@@ -24,15 +24,26 @@ async function uploadPhoto(file: File): Promise<StoredFile> {
 export default function PacksAdmin() {
   const [data, setData] = useState<AdminPacks | null>(null);
   const [err, setErr] = useState<unknown>(null);
+  const loadNo = useRef(0); // two quick reloads: only the newest answer is shown (an older, slower one is dropped)
   const reload = useCallback(() => {
+    const mine = ++loadNo.current;
     setErr(null);
-    api<AdminPacks>('/admin/site-builder/packs').then(setData).catch(setErr);
+    api<AdminPacks>('/admin/site-builder/packs')
+      .then((d) => { if (mine === loadNo.current) setData(d); })
+      .catch((e) => { if (mine === loadNo.current) setErr(e); });
   }, []);
   useEffect(reload, [reload]);
   const toast = useToast();
   const [msg, setMsg] = useState<Note>(null);
-  const [busy, setBusy] = useState(false);
+  const [busy, setBusy] = useState(false); // the Add form (its photo upload, then the add)
+  const [pending, setPending] = useState<Set<number>>(new Set()); // pack rows with a request running
   const [photo, setPhoto] = useState<StoredFile | null>(null);
+  // The guard reads a ref (updated at once): two clicks in the same moment both see the state from before the first
+  const busyRows = useRef<Set<number>>(new Set());
+  const markRow = (id: number, on: boolean) => {
+    if (on) busyRows.current.add(id); else busyRows.current.delete(id);
+    setPending(new Set(busyRows.current));
+  };
 
   if (err) return <LoadError error={err} onRetry={reload} />;
   if (!data) return <Loading />;
@@ -57,15 +68,16 @@ export default function PacksAdmin() {
   }
   /** A pack row's photo: errors show as a toast, next to where the admin clicked (not in the Add form). */
   async function changePhoto(p: AdminPack, file: File | undefined) {
-    if (!file) return;
-    setBusy(true);
+    if (!file || busyRows.current.has(p.id)) return;
+    markRow(p.id, true);
     try {
       const f = await uploadPhoto(file);
-      await patch(p, { photo_file_id: f.id });
+      await api(`/admin/site-builder/packs/${p.id}`, { method: 'PATCH', body: { photo_file_id: f.id } });
+      reload();
     } catch (e) {
       toast(fail(e, 'Could not upload the photo.'), 'error');
     } finally {
-      setBusy(false);
+      markRow(p.id, false);
     }
   }
   async function add(e: React.FormEvent<HTMLFormElement>) {
@@ -76,13 +88,21 @@ export default function PacksAdmin() {
     const f = Object.fromEntries(new FormData(form)) as Record<string, string>;
     setBusy(true); // one save at a time: a double click must not add the pack twice
     try {
-      // At the limit a new pack is added switched off (a draft to switch on later), never refused
-      const full = on >= data.max_packs;
-      await api('/admin/site-builder/packs', { method: 'POST', body: {
-        name: f.name, client: f.client ?? '', photo_file_id: photo?.id ?? null, is_active: !full,
+      // At the limit a new pack is added switched off (a draft to switch on later), never refused. The screen's count
+      // can be old (another admin switched one on): the server's too_many_packs then retries it switched off.
+      const body = {
+        name: f.name, client: f.client ?? '', photo_file_id: photo?.id ?? null, is_active: on < data.max_packs,
         sort_order: Math.min(10000, Math.max(0, Math.round(Number(f.sort_order) || 0))),
-      } });
-      setMsg({ ok: true, text: full ? `Pack added, switched off: ${data.max_packs} packs are already on.` : 'Pack added.' });
+      };
+      let addedOff = !body.is_active;
+      try {
+        await api('/admin/site-builder/packs', { method: 'POST', body });
+      } catch (e3) {
+        if (!(e3 instanceof ApiFailure) || e3.body?.code !== 'too_many_packs') throw e3;
+        await api('/admin/site-builder/packs', { method: 'POST', body: { ...body, is_active: false } });
+        addedOff = true;
+      }
+      setMsg({ ok: true, text: addedOff ? `Pack added, switched off: ${data.max_packs} packs are already on.` : 'Pack added.' });
       form.reset();
       setPhoto(null);
       reload();
@@ -92,14 +112,20 @@ export default function PacksAdmin() {
       setBusy(false);
     }
   }
+  // One request per row at a time: a double click never sends it twice (no false "Pack not found" after a delete)
   async function patch(p: AdminPack, body: Partial<AdminPack>) {
+    if (busyRows.current.has(p.id)) return;
+    markRow(p.id, true);
     try { await api(`/admin/site-builder/packs/${p.id}`, { method: 'PATCH', body }); reload(); }
     catch (e) { toast(fail(e, 'Could not change it. Please try again.'), 'error'); }
+    finally { markRow(p.id, false); }
   }
   async function remove(p: AdminPack) {
-    if (!confirm(`Delete the pack "${p.name}"?`)) return;
+    if (busyRows.current.has(p.id) || !confirm(`Delete the pack "${p.name}"?`)) return;
+    markRow(p.id, true);
     try { await api(`/admin/site-builder/packs/${p.id}`, { method: 'DELETE' }); reload(); }
     catch (e) { toast(fail(e, 'Could not delete it. Please try again.'), 'error'); }
+    finally { markRow(p.id, false); }
   }
 
   return (
@@ -133,16 +159,17 @@ export default function PacksAdmin() {
             </span>
             <span className="flex-1"><span className="font-medium">{p.name}</span>{p.client && <span className="text-slate-500"> · {p.client}</span>}</span>
             <span className="text-xs text-slate-500">order {p.sort_order}</span>
-            <Pill value={p.is_active && p.photo ? 'ok' : 'off'} label={!p.is_active ? 'off' : p.photo ? 'on' : 'on, no photo: not shown'} />
+            <Pill value={p.is_active && p.photo ? 'ok' : 'off'} label={!p.is_active ? 'off' : p.photo ? 'on' : 'hidden'} />
+            {p.is_active && !p.photo && <span className="text-xs text-slate-500">on, but no photo: not shown</span>}
             <span className="flex flex-wrap gap-3 text-xs">
               <label className="cursor-pointer underline">
                 {p.photo ? 'Change photo' : 'Add photo'}
-                <input type="file" accept="image/png,image/jpeg,image/webp" className="sr-only" disabled={busy}
+                <input type="file" accept="image/png,image/jpeg,image/webp" className="sr-only" disabled={pending.has(p.id)}
                   onChange={(e) => { changePhoto(p, e.target.files?.[0]); e.target.value = ''; }} />
               </label>
-              {p.photo && <button onClick={() => patch(p, { photo_file_id: null })} className="underline">Remove photo</button>}
-              <button onClick={() => patch(p, { is_active: !p.is_active })} className="underline">{p.is_active ? 'Switch off' : 'Switch on'}</button>
-              <button onClick={() => remove(p)} className="text-red-700 underline">Delete</button>
+              {p.photo && <button disabled={pending.has(p.id)} onClick={() => patch(p, { photo_file_id: null })} className="underline disabled:opacity-50">Remove photo</button>}
+              <button disabled={pending.has(p.id)} onClick={() => patch(p, { is_active: !p.is_active })} className="underline disabled:opacity-50">{p.is_active ? 'Switch off' : 'Switch on'}</button>
+              <button disabled={pending.has(p.id)} onClick={() => remove(p)} className="text-red-700 underline disabled:opacity-50">Delete</button>
             </span>
           </div>
         ))}
