@@ -15,7 +15,8 @@
 //   5. A browser file imports the exact public file of another feature, not its front door, except for types: a
 //      front door would ship the whole feature to the browser for one helper.
 //   6. Inside a feature, its own files are imported by relative path ('./api'), not '@/features/<same>/...'.
-// "Import" means every form: import/export ... from, side-effect `import 'x'`, and dynamic `import('x')`.
+// "Import" means every form: import/export ... from, side-effect `import 'x'`, dynamic `import('x')`,
+// `import x = require('x')` and `require('x')`. Files scanned: .ts, .tsx, .js, .jsx, .mjs.
 // Browser vs server is decided by a file's own 'use client' line (a helper without it counts as a server file).
 import assert from 'node:assert/strict';
 import { existsSync, readdirSync, readFileSync } from 'node:fs';
@@ -54,7 +55,7 @@ const RANK = { app: 3, shells: 2, features: 1, shared: 0 };
 const resolve = (from, spec) => {
   const base = spec.startsWith('@/') ? spec.slice(2) : spec.startsWith('.') ? posix.normalize(posix.join(posix.dirname(from), spec)) : null;
   if (base === null) return null;
-  for (const e of ['.ts', '.tsx', '.js', '.jsx', '.mjs', '/index.ts', '/index.tsx', '']) if (text.has(base + e)) return base + e;
+  for (const e of ['.ts', '.tsx', '.js', '.jsx', '.mjs', '/index.ts', '/index.tsx', '/index.js', '']) if (text.has(base + e)) return base + e;
   return base; // unresolved (CSS, a missing file): tsc catches a missing one
 };
 
@@ -86,8 +87,16 @@ function imports(p) {
       if (n.exportClause && ts.isNamespaceExport(n.exportClause)) imp.ns = n.exportClause.name.text; // `export * as ns`
       out.push(imp);
     } else if (ts.isCallExpression(n) && n.expression.kind === ts.SyntaxKind.ImportKeyword && n.arguments[0] && ts.isStringLiteral(n.arguments[0])) {
-      // a dynamic import takes the module; with next/dynamic and lazy that is its default (a component)
-      out.push({ spec: n.arguments[0].text, typeOnly: false, def: true, all: false, dynamic: true, names: [] });
+      // Inside next/dynamic or React.lazy a dynamic import gives a component (its default); anywhere else
+      // (`const { helper } = await import(...)`) it can take any value, so it counts as the whole module
+      let up = n.parent;
+      while (up && (ts.isArrowFunction(up) || ts.isParenthesizedExpression(up) || ts.isBlock(up) || ts.isReturnStatement(up) || ts.isPropertyAccessExpression(up) || ts.isCallExpression(up) && up.expression.getText().endsWith('.then'))) up = up.parent;
+      const forComponent = up && ts.isCallExpression(up) && /(^|\.)(dynamic|lazy)$/.test(up.expression.getText());
+      out.push({ spec: n.arguments[0].text, typeOnly: false, def: true, all: !forComponent, dynamic: true, names: [] });
+    } else if (ts.isImportEqualsDeclaration(n) && ts.isExternalModuleReference(n.moduleReference) && ts.isStringLiteral(n.moduleReference.expression)) {
+      out.push({ spec: n.moduleReference.expression.text, typeOnly: n.isTypeOnly, def: true, all: true, names: [] });
+    } else if (ts.isCallExpression(n) && ts.isIdentifier(n.expression) && n.expression.text === 'require' && n.arguments[0] && ts.isStringLiteral(n.arguments[0])) {
+      out.push({ spec: n.arguments[0].text, typeOnly: false, def: true, all: true, names: [] });
     }
     ts.forEachChild(n, visit);
   };
@@ -138,7 +147,8 @@ function ownExports(p) {
     const exported = hasModifier(st, ts.SyntaxKind.ExportKeyword);
     const isDefault = hasModifier(st, ts.SyntaxKind.DefaultKeyword);
     if (exported && (ts.isFunctionDeclaration(st) || ts.isClassDeclaration(st))) {
-      const kind = ts.isFunctionDeclaration(st) ? (isDefault || /^[A-Z]/.test(st.name?.text || '') ? 'component' : 'value') : (isComponentClass(st) ? 'component' : 'value');
+      const fnName = st.name?.text;
+      const kind = ts.isFunctionDeclaration(st) ? (fnName ? (/^[A-Z]/.test(fnName) ? 'component' : 'value') : 'component') : (isComponentClass(st) ? 'component' : 'value');
       out.set(isDefault ? 'default' : st.name.text, { kind });
     }
     if (exported && ts.isEnumDeclaration(st)) out.set(st.name.text, { kind: 'value' });
@@ -201,11 +211,19 @@ function door(feat) {
     if (!imp.reexport) continue;
     const f = resolve(idx, imp.spec);
     if (!f || !text.has(f)) continue;
+    if (imp.typeOnly || imp.ns) continue; // type-only, or `export * as ns`: makes none of the file's names public
     if (!pub.has(f)) pub.set(f, { all: false, def: false, names: new Set() });
     const e = pub.get(f);
-    if (imp.typeOnly || imp.ns) continue; // `export * as ns` makes the namespace public, not the file's names
     if (imp.all) e.all = true;
     for (const n of imp.names) if (!n.type) (n.name === 'default' ? (e.def = true) : e.names.add(n.name));
+  }
+  // `import { a } from './a'; export { a };` in the front door makes ./a's `a` public too
+  if (text.has(idx)) for (const [, own] of ownExports(idx)) {
+    if (!own?.from || own.from[1] === '*') continue;
+    const f = resolve(idx, own.from[0]);
+    if (!f || !text.has(f)) continue;
+    if (!pub.has(f)) pub.set(f, { all: false, def: false, names: new Set() });
+    if (own.from[1] === 'default') pub.get(f).def = true; else pub.get(f).names.add(own.from[1]);
   }
   doors.set(feat, pub);
   return pub;
@@ -286,7 +304,7 @@ test("rule 4: server files don't take another feature's browser-only plain value
       const feat = featureOf(t);
       if (!feat || feat === featureOf(p) || !text.has(t)) continue;
       if (imp.sideEffect) continue; // takes no value
-      if (imp.def) check(p, t, 'default');
+      if (imp.def || imp.all) check(p, t, 'default'); // `import * as X` carries X.default too
       if (imp.all) { for (const n of allValueNames(t)) check(p, t, n); continue; }
       for (const n of valueNames(imp)) check(p, t, n.name);
     }
