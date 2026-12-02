@@ -56,9 +56,11 @@ def _merge(spans: list[dict]) -> list[dict]:
             raise ValueError("a time without a zone")
         last = next((x for x in reversed(out) if x["source"] == s.get("source")), None)
         if last and last["label"] == label and start - last["end"] <= MERGE_GAP:
+            # without the gap, and not twice: two laptops can be used at once
+            last["seconds"] += max(0.0, (end - max(start, last["end"])).total_seconds())
             last["end"] = max(last["end"], end)
         else:
-            out.append({"source": s.get("source"), "label": label, "start": start, "end": end})
+            out.append({"source": s.get("source"), "label": label, "start": start, "end": end, "seconds": (end - start).total_seconds()})
     return out
 
 
@@ -175,7 +177,7 @@ async def person(db: AsyncSession, user: User, user_id: int, day: date, now: dat
     has_laptop = bool(live.get("devices"))
     now_state = team_svc._now_state(attendance, {"status": live.get("status"), "online": bool(live.get("online"))} if has_laptop else None)
     timeline = sorted(events + [{"at": x["start"], "from": "laptop", "minutes": max(1, round((x["end"] - x["start"]).total_seconds() / 60)),
-                                 "text": x["label"]} for x in lines], key=lambda i: i["at"], reverse=True)
+                                 "seconds": round(x["seconds"]), "source": x["source"], "text": x["label"]} for x in lines], key=lambda i: i["at"], reverse=True)
     return {
         "user": {"id": u.id, "name": u.name, "department": u.branch, "job_title": u.job_title, "manager": manager, "status": u.status},
         "day": day, "today": day == today, "now": now_state if day == today else None, "link": link,
@@ -211,6 +213,58 @@ async def screenshots(db: AsyncSession, user: User, user_id: int, day: date) -> 
         if e.code == "monitoring_not_found":
             raise AppError(503, "monitoring_unreachable", "The monitoring server is not answering. Try again in a minute.") from e
         raise
+
+
+# ---------- Open apps and tabs ----------
+def _checked_items(data: dict) -> dict:
+    """The monitoring server's list, if it has the shape the page draws (else ValueError). Times are written again, in the
+    one way every browser reads."""
+    if not isinstance(data["items"], list) or not isinstance(data["kept_days"], int):
+        raise ValueError("unexpected answer")
+    items = []
+    for i in data["items"]:
+        row = {k: i.get(k) for k in ("kind", "app_name", "title", "domain", "url", "system", "sound_sec")}
+        if row["kind"] not in ("window", "tab", "program") or not isinstance(row["sound_sec"], int) or not all(
+                row[k] is None or isinstance(row[k], str) for k in ("app_name", "title", "domain", "url")):
+            raise ValueError("unexpected answer")
+        for k in ("started_at", "ended_at"):
+            at = datetime.fromisoformat(i[k])
+            if at.tzinfo is None:
+                raise ValueError("a time without a zone")
+            row[k] = at.astimezone(timezone.utc).isoformat()
+        items.append({**row, "system": bool(row["system"])})
+    return {"items": items, "cut": bool(data["cut"]), "kept_days": data["kept_days"]}
+
+
+async def open_items(db: AsyncSession, user: User, user_id: int, day: date, kind: str | None, q: str | None, system: bool) -> dict:
+    """Everything that was open that day (never counted as work). The same rules as screenshots: titles can be private."""
+    if user.role != "admin":
+        raise AppError(403, "forbidden", "Only an admin can see open apps and tabs.")
+    u = await target(db, user, user_id)
+    q = (q or "").replace("\x00", "").strip()  # Postgres has no NUL
+    asked = {"day": day.isoformat(), **({"kind": kind} if kind else {}), **({"search": q} if q else {}), **({"system": True} if system else {})}
+    audit_service.record(db, actor=user, action="monitoring.open_items_viewed", entity_type="user", entity_id=u.id, after=asked)
+    await db.commit()  # recorded before they are shown
+    params = {"employee_id": str(u.id), "date": day.isoformat()}
+    if kind:
+        params["kind"] = kind
+    if q:
+        params["q"] = q
+    if system:
+        params["system"] = "true"
+    try:
+        return _checked_items(await svc.call("GET", "/api/crm/open-items", params=params, actor=user,
+                                             timeout=cfg().monitoring_link.team_timeout_seconds))
+    except AppError as e:
+        if _unknown_person(e, u):
+            return {"items": [], "cut": False, "kept_days": 0}
+        if e.code == "monitoring_forbidden":
+            raise AppError(403, "not_linked", "Your admin account is not linked to a monitoring account yet.") from e
+        if e.code == "monitoring_not_found":
+            raise AppError(503, "monitoring_unreachable", "The monitoring server has no list of open apps yet.") from e
+        raise
+    except (ValueError, TypeError, KeyError, AttributeError, OverflowError) as e:
+        raise AppError(503, "monitoring_unreachable", "The monitoring server is not answering. Try again in a minute.") from e
 
 
 async def screenshot(db: AsyncSession, user: User, user_id: int, shot: str, kind: str) -> bytes:

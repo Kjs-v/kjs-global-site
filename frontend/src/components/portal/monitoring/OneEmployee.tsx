@@ -10,9 +10,11 @@ import Loading from '@/components/ui/Loading';
 import LoadError from '@/components/ui/LoadError';
 import { api } from '@/lib/api';
 import { minutes } from '@/lib/monitoring';
+import { screenName } from '@/lib/open-items';
 import type { Person } from '@/lib/people';
 import { clock, hasLaptop, hoursShown, keepLaptop, pastDay, personLink, segments, shotsGone, type Kind, type PersonDay } from '@/lib/person';
 import { NOW_LABEL } from '@/lib/team';
+import OpenItems from './OpenItems';
 import { ALERT_LABEL, NOW_STYLE, PRINT, useLive } from './shared';
 
 const FIRST_LINES = 60; // of the timeline, then "Show all"
@@ -114,6 +116,7 @@ function Day({ id, day }: { id: string; day: string | null }) {
       </div>
       <Timeline p={p} />
       {p.sees.screenshots && hasLaptop(p) && <Screenshots key={p.day} p={p} />}
+      {p.sees.screenshots && hasLaptop(p) && <OpenItems key={`open ${p.user.id} ${p.day}`} p={p} />}
       {p.lists && <LeadsTasks p={p} lists={p.lists} />}
       {p.week && <Week week={p.week} />}
       {p.laptop && <Locks laptop={p.laptop} />}
@@ -215,7 +218,8 @@ function Timeline({ p }: { p: PersonDay }) {
   );
 }
 
-type Shot = { id: string; taken_at: string; monitor_count: number };
+type Shot = { id: string; taken_at: string; monitor_count: number; monitor?: number | null };
+const shotLabel = (s: Shot) => [time(s.taken_at), screenName(s)].filter(Boolean).join(', ');
 
 function Screenshots({ p }: { p: PersonDay }) {
   const [shots, setShots] = useState<Shot[] | null>(null);
@@ -242,8 +246,8 @@ function Screenshots({ p }: { p: PersonDay }) {
                 {shots.slice(0, shown).map((s, i) => (
                   <button key={s.id} onClick={() => setOpen(i)} className="overflow-hidden rounded border text-left hover:ring-2 hover:ring-forest">
                     {/* eslint-disable-next-line @next/next/no-img-element -- private picture behind the login, never optimised or stored */}
-                    <img loading="lazy" src={`/api/v1${base}/${s.id}/thumb`} alt={`Screen at ${time(s.taken_at)}`} className="aspect-video w-full bg-slate-100 object-cover" />
-                    <span className="block px-2 py-1 text-xs tabular-nums">{time(s.taken_at)}</span>
+                    <img loading="lazy" src={`/api/v1${base}/${s.id}/thumb`} alt={`Screen at ${shotLabel(s)}`} className="aspect-video w-full bg-slate-100 object-cover" />
+                    <span className="block px-2 py-1 text-xs tabular-nums">{shotLabel(s)}</span>
                   </button>
                 ))}
               </div>
@@ -251,7 +255,7 @@ function Screenshots({ p }: { p: PersonDay }) {
             </div>
           )}
       </Box>
-      {open !== null && shots && <Viewer src={`/api/v1${base}/${shots[open].id}/full`} label={`${p.user.name}, ${fmtIST(shots[open].taken_at)} IST`}
+      {open !== null && shots && <Viewer src={`/api/v1${base}/${shots[open].id}/full`} label={[p.user.name, `${fmtIST(shots[open].taken_at)} IST`, screenName(shots[open])].filter(Boolean).join(', ')}
         onPrev={open > 0 ? () => setOpen(open - 1) : null} onNext={open < shots.length - 1 ? () => setOpen(open + 1) : null} onClose={() => setOpen(null)} />}
     </div>
   );

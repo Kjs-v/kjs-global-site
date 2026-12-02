@@ -68,6 +68,15 @@ async def screenshots(user_id: int = PersonId, day: date | None = Query(default=
     return await person_svc.screenshots(db, user, user_id, day or today_local())
 
 
+@router.get("/people/{user_id}/open-items")
+async def open_items(response: Response, user_id: int = PersonId, day: date | None = Query(default=None, alias="date"),
+                     kind: Literal["window", "tab", "program"] | None = None, q: str | None = Query(default=None, max_length=200),
+                     system: bool = False, user: User = Depends(require_permission(svc.VIEW)), db: AsyncSession = Depends(get_db)):
+    """Everything that was open on the laptop that day. Admins only."""
+    response.headers["Cache-Control"] = "private, no-store"
+    return await person_svc.open_items(db, user, user_id, day or today_local(), kind, q, system)
+
+
 @router.get("/people/{user_id}/screenshots/{shot}/{kind}")
 async def screenshot(shot: str, kind: str, user_id: int = PersonId, user: User = Depends(require_permission(svc.VIEW)),
                      db: AsyncSession = Depends(get_db)):

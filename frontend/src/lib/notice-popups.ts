@@ -8,7 +8,7 @@
 import type { Notice } from './api';
 
 /** Someone is waiting for an answer, or monitoring may be off. */
-const URGENT = new Set(['monitoring.lock.requested', 'monitoring.lock.escalated', 'monitoring.agent.tampered']);
+const URGENT = new Set(['monitoring.lock.requested', 'monitoring.lock.escalated', 'monitoring.agent.tampered', 'monitoring.extension.silent']);
 export const isUrgent = (n: Pick<Notice, 'kind'>) => URGENT.has(n.kind);
 
 /** The bell's list holds this many (list_mine in notification_service.py): a full list may leave older ones out. */

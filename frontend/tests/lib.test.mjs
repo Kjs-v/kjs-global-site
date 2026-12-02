@@ -1227,3 +1227,60 @@ test('a confirmation stays long enough to read, never for ever', () => {
   assert.equal(briefMs('Saved.', 3), 3000);
   assert.equal(briefMs('x'.repeat(5000), 30), 30000); // never shorter than the setting
 });
+
+// ---------- open apps and tabs ----------
+globalThis.__minutes = (await load('monitoring')).minutes;
+const open = await load('open-items', 'const minutes = globalThis.__minutes;');
+const at = (m) => new Date(Date.UTC(2026, 11, 1, 5, m)).toISOString();
+const item = (domain, a, b, extra = {}) => ({ kind: 'tab', app_name: 'chrome.exe', title: 't', domain, url: null, system: false, sound_sec: 0, started_at: at(a), ended_at: at(b), ...extra });
+
+test('open items: 20 tabs of one site for an hour are one hour open, and never work', () => {
+  const [g] = open.groupItems(Array.from({ length: 20 }, () => item('a.com', 0, 60)), []);
+  assert.deepEqual([g.openMin, g.usedMin, g.items.length], [60, 0, 20]);
+});
+const line = (text, seconds, source = 'app', from = 'laptop', m = 0) => ({ at: at(m), from, text, minutes: 1, seconds, source });
+test('open items: used is exact, only from the laptop timeline, sites and programs apart; longest open first', () => {
+  const items = [item('b.com', 0, 5), item('a.com', 10, 20, { sound_sec: 30 }), item('a.com', 40, 50, { sound_sec: 30 }), item(null, 0, 1, { kind: 'window', app_name: 'Excel.exe' })];
+  const timeline = [...Array.from({ length: 40 }, (_, n) => line('A.com', 10, 'web', 'laptop', n)), line('excel.exe', 180), line('a.com', 999), line('b.com', 999, 'web', 'crm')];
+  const g = open.groupItems(items, timeline);
+  assert.deepEqual(g.map((x) => [x.name, x.openMin, x.usedMin, x.soundMin]), [['a.com', 20, 400 / 60, 1], ['b.com', 5, 0, 0], ['Excel.exe', 1, 3, 0]]);
+  assert.deepEqual([g[0].first, g[0].last], [at(10), at(50)]);
+});
+test('open items: three tabs playing together never sound longer than they were open', () => {
+  const [g] = open.groupItems(Array.from({ length: 3 }, () => item('a.com', 0, 60, { sound_sec: 3600 })), []);
+  assert.deepEqual([g.openMin, g.soundMin], [60, 60]);
+});
+test('open items: no "used" for a program without a window, for something without a name, or while searching', () => {
+  const t = [line('x.exe', 300), line('Unknown', 900), line('Unknown', 900, 'web'), line('a.com', 60, 'web')];
+  assert.equal(open.groupItems([item(null, 0, 9, { kind: 'program', app_name: 'x.exe' })], t)[0].usedMin, null);
+  assert.deepEqual([open.groupItems([item(null, 0, 1)], t)[0].name, open.groupItems([item(null, 0, 1)], t)[0].usedMin], ['Unknown', null]);
+  assert.equal(open.groupItems([item('a.com', 0, 1)], t)[0].usedMin, 1);
+  assert.equal(open.groupItems([item('a.com', 0, 1)], null)[0].usedMin, null);
+  assert.deepEqual(open.groupItems([], []), []);
+});
+test('open items: the newest of one site first', () => {
+  assert.deepEqual(open.groupItems([item('a.com', 0, 1), item('a.com', 5, 6)], [])[0].items.map((i) => i.started_at), [at(5), at(0)]);
+});
+test('screenshots: which screen it is', () => {
+  assert.equal(open.screenName({ monitor: 2, monitor_count: 3 }), 'screen 2 of 3');
+  assert.equal(open.screenName({ monitor: null, monitor_count: 2 }), '2 screens');
+  assert.equal(open.screenName({ monitor_count: 2 }), '2 screens'); // an older monitoring server
+  assert.equal(open.screenName({ monitor: 1, monitor_count: 1 }), '');
+});
+
+test('a silent browser extension is urgent, like monitoring that looks switched off; another browser is not', () => {
+  assert.deepEqual(['extension.silent', 'agent.tampered', 'browser.other'].map((k) => isUrgent({ kind: `monitoring.${k}` })), [true, true, false]);
+});
+test('open items: for a local file or a page of the browser "used" is not known, never 0', () => {
+  for (const d of ['(local file)', '(browser page)']) assert.equal(open.groupItems([item(d, 0, 180)], [])[0].usedMin, null);
+});
+test('open items: the same app used on two laptops at once counts once', () => {
+  const t = [line('a.com', 600, 'web'), line('a.com', 600, 'web'), line('a.com', 300, 'web', 'laptop', 8)];
+  assert.equal(open.groupItems([item('a.com', 0, 60)], t)[0].usedMin, 13);
+});
+test('open items: short is never shown as none, and the end of the day is 24:00', () => {
+  assert.deepEqual([0, 0.2, 0.6, 75].map(open.short), ['0 min', '<1 min', '1 min', '1 h 15 min']);
+  assert.equal(open.clockOf('2026-12-01T18:30:00.000Z', '2026-12-01', true), '24:00');
+  assert.equal(open.clockOf('2026-11-30T18:30:00.000Z', '2026-12-01', false), '00:00');
+  assert.equal(open.clockOf('2026-12-01T05:00:00+00:00', '2026-12-01', true), '10:30');
+});

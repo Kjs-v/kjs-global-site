@@ -221,3 +221,17 @@ R132. Employee Monitoring screens 2 to 4, left for later (1 Dec)  🟢
          Reload button), so rare, but the whole API stops until a restart. Also hangs test runs (`test_config.py`). Fix: an
          RLock, and set `checked_at` when a load starts; a test that freezes on the old code.
    vii.  An idle lock (monitoring #8) still reads "closed N min" in the CRM's unlock request.
+
+
+## Open apps and tabs, screenshots per monitor (1 Dec, branch `feat/monitoring-open-items`)
+
+1. Employee Monitoring > One employee: "Open apps and tabs" (admins only, loaded on demand, each look in the activity log).
+   Needs the monitoring server of kjs-monitoring-ext #12; an older one answers "no list of open apps yet".
+
+2. Screenshots say which screen they show (monitoring #13). A new alert, `extension.silent`, rings the bell like
+   `agent.tampered`; `browser.other` shows on the page only.
+
+3. Guess, for backlog.md section 3: open apps follow the screenshot rules (admins only, the monitoring module switch, no
+   permission of their own), because titles can be private.
+
+4. New terms for `kb.md`: open item (something open on a laptop, used or not), per-monitor screenshot.
