@@ -11,7 +11,8 @@ function saved(): string | null {
   try { return localStorage.getItem(KEY); } catch { return null; }
 }
 
-export default function ThemeToggle({ followSystem }: { followSystem: boolean }) {
+/** className: the colours (border, text, hover); the default fits today's dark header */
+export default function ThemeToggle({ followSystem, className = 'border-white/15 text-slate-300 hover:border-gold hover:text-gold' }: { followSystem: boolean; className?: string }) {
   const [dark, setDark] = useState(false);
 
   // After a page change inside the site the script above does not run again: apply the choice here too
@@ -37,7 +38,7 @@ export default function ThemeToggle({ followSystem }: { followSystem: boolean })
       aria-label="Switch between light and dark theme"
       aria-pressed={dark}
       title="Light or dark theme"
-      className="flex h-9 w-9 items-center justify-center rounded-full border border-white/15 text-slate-300 transition hover:border-gold hover:text-gold motion-safe:hover:-rotate-12"
+      className={`flex h-9 w-9 items-center justify-center rounded-full border transition motion-safe:hover:-rotate-12 ${className}`}
     >
       {/* The icon follows the page's own "dark" class (set before paint), so it is never the wrong one */}
       <svg className="hidden dark:block" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden="true"><circle cx="12" cy="12" r="4" /><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4" /></svg>

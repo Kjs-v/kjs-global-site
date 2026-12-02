@@ -3,6 +3,9 @@ import { JsonLd, organizationLd } from '@/shells/site/JsonLd';
 import { KokoChatWidget } from '@/features/koko';
 import SiteFooter from '@/shells/site/SiteFooter';
 import SiteHeader from '@/shells/site/SiteHeader';
+import NewHeader from '@/shells/site/NewHeader';
+import NewFooter from '@/shells/site/NewFooter';
+import FloatingButtons from '@/shells/site/FloatingButtons';
 import { SiteTracker, insightsConfig } from '@/features/site-insights';
 import { themeScript } from '@/shells/site/theme';
 import '@/shells/site/tokens.css'; // the new look's colours and fonts, only inside .site-new
@@ -31,6 +34,19 @@ export default async function PublicLayout({ children }: { children: React.React
       {/* Before anything paints: the remembered theme, so a dark-mode visitor never sees a white flash */}
       <script dangerouslySetInnerHTML={{ __html: themed ? themeScript(ui.dark_follows_system) : "document.documentElement.classList.remove('dark')" }} />
       <JsonLd data={organizationLd(range)} />
+      {ui.new_look ? (
+        // The new look (D4): its own header, footer and floating WhatsApp. The old extras (top strip, ticker,
+        // hover sides, Connect pop-up, talk bubbles, offer box) are not part of it (removed at go-live, 6.5).
+        <>
+          <NewHeader theme={themed ? { followSystem: ui.dark_follows_system } : null} />
+          <main className="site-public min-h-[60vh]">{children}</main>
+          <NewFooter range={range} showPartners={f.partners !== false} />
+          <FloatingButtons whatsapp={!!f.whatsapp_button} afterPx={ui.whatsapp_after_px ?? 300} glowSeconds={glow} />
+          {f.koko && <KokoChatWidget glowSeconds={glow} />}
+          <SiteTracker config={insights} />
+        </>
+      ) : (
+        <>
       {ui.enabled && ui.top_strip && <SiteTopStrip />}
       {f.offers_ticker && <OffersTicker />}
       <SiteHeader showPartners={f.partners} showPrivateLabel theme={themed ? { followSystem: ui.dark_follows_system } : null} />
@@ -44,6 +60,8 @@ export default async function PublicLayout({ children }: { children: React.React
       <SiteTracker config={insights} />
       <TalkBubble texts={talkTexts} ui={ui} />
       <OfferDock texts={talkTexts} ui={ui} />
+        </>
+      )}
     </div>
   );
 }

@@ -812,3 +812,24 @@ Plan: `uiRestructUpdate.md` Part 2, D0 (split: D0a backend settings, D0b fronten
          (a BeforeValidator on the list). Needs catalog.edit; the request size limit caps it.
    v.    Backlog: FIELD_LABELS sits between the imports in admin/products/page.tsx; move it below them.
    Ran: test_product_pack_fields.py (23).
+
+
+## Redesign D4: the new look's header, footer and floating buttons (3 Dec, branch `feat/site-shell`, stacked on D3)
+
+1. `shells/site/NewHeader` (logo, Explore Products, ☀/☾, staff login icon; no search, no other links), `NewFooter`
+   (address, phone, email, each with a copy button; quick links Explore products, Private label, Partners if on,
+   Contact, LinkedIn once `SITE.linkedin` is set), `FloatingButtons` (WhatsApp after site_ui.ini whatsapp_after_px;
+   Koko keeps its own button), `floating.ts` (the pure rule).
+2. The public layout picks old or new by `new_look`. The new look leaves out the old extras (top strip, ticker,
+   hover sides, Connect pop-up, talk bubbles, offer box: removed at go-live, 6.5). With new_look false: unchanged.
+3. Not built: a separate phone menu (the new header has one button and fits a 375 px phone, so it isn't needed).
+   ThemeToggle takes its colours as a prop (default = today's, so the old header is unchanged).
+4. Open question for Vineet: the company LinkedIn page's address (`SITE.linkedin`, empty: no link shown).
+5. Tests: lib.test +1 (showWhatsApp: before / at / after; 0 and bad settings = always; a bad scroll value never
+   shows it early). Browser (headless, the site pointed at a small fake API, run with new_look true and false):
+   new header items; no "Connect with Sales"; 3 copy buttons; quick links; WhatsApp hidden at the top, shown after
+   400 px, hidden again at the top; copy phone → clipboard holds the number and "Copied"; clipboard refused → the
+   number shows next to the button; 375 px phone: no side scroll, header fits, button says "Products";
+   new_look false → today's header back. No JS errors. (Lesson: clear .next/cache/fetch-cache between runs with
+   different API answers, or the cached answer is used.)
+6. Ran: tsc, 146 frontend tests, boundaries, build, the browser runs above.

@@ -1441,3 +1441,14 @@ test('fieldProblems: the server refusal per box, entry numbers from 1, junk igno
   assert.equal(fieldProblems({ unknown_field: 'bad' }, L), 'unknown_field: bad', 'a field without a label keeps its name');
   for (const junk of [undefined, null, {}, [], 'x', { blends: 42 }, { blends: '' }]) assert.equal(fieldProblems(junk, L), null, JSON.stringify(junk));
 });
+
+// ---------- D4: the new look's floating WhatsApp button ----------
+test('showWhatsApp: after the set scroll; 0 or a bad setting = always; a bad scroll value never shows it early', async () => {
+  const { showWhatsApp } = await load('../shells/site/floating');
+  assert.equal(showWhatsApp(0, 300), false);
+  assert.equal(showWhatsApp(299, 300), false);
+  assert.equal(showWhatsApp(300, 300), true);
+  for (const bad of [0, -5, NaN, Infinity, '300', null, undefined]) assert.equal(showWhatsApp(0, bad), true, String(bad));
+  assert.equal(showWhatsApp(NaN, 300), false);
+  assert.equal(showWhatsApp(Infinity, 300), false, 'not a real position');
+});
