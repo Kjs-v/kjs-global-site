@@ -1382,3 +1382,38 @@ test('copyText: a clipboard API that throws at once (instead of refusing later) 
   assert.equal(await copyText('x'), true);
   assert.equal(log.exec, 1);
 });
+
+// ---------- Website builder: the page editor's rules and the website's section order ----------
+const { moveSection, toggleSection, saveProblem, sameRows, sectionLabel } = await load('sections');
+const { orderBlocks } = await load('order');
+const rows = (...pairs) => pairs.map(([section, is_active]) => ({ section, is_active }));
+
+test('moveSection: up and down, never past either end, a new list each time', () => {
+  const r = rows(['a', true], ['b', true], ['c', false]);
+  assert.deepEqual(moveSection(r, 2, -1).map((x) => x.section), ['a', 'c', 'b']);
+  assert.deepEqual(moveSection(r, 0, 1).map((x) => x.section), ['b', 'a', 'c']);
+  for (const [i, d] of [[0, -1], [2, 1], [5, -1], [-1, 1], [1, 0], [1, 9]]) assert.equal(moveSection(r, i, d), r, `${i} ${d}`);
+  assert.deepEqual(r.map((x) => x.section), ['a', 'b', 'c'], 'the original list is never changed');
+});
+
+test('toggleSection and saveProblem: a page can never be saved empty', () => {
+  const r = rows(['a', true], ['b', false]);
+  assert.equal(toggleSection(r, 1)[1].is_active, true);
+  assert.equal(toggleSection(r, 7), r);
+  assert.equal(saveProblem(r), null);
+  assert.match(saveProblem(toggleSection(r, 0)), /at least one/);
+  assert.match(saveProblem([]), /no sections/);
+  assert.match(saveProblem(rows(['a', true], ['a', false])), /twice/);
+  assert.equal(sameRows(r, rows(['a', true], ['b', false])), true);
+  assert.equal(sameRows(r, rows(['b', false], ['a', true])), false);
+  assert.equal(sectionLabel('a_new_one'), 'a_new_one', 'a section added in code later shows its code name');
+});
+
+test('orderBlocks: the saved order, only sections the page has, each once, never a blank page', () => {
+  const blocks = { hero: 1, stats: 1, offer: 1 };
+  assert.deepEqual(orderBlocks(['stats', 'hero'], blocks), ['stats', 'hero'], 'offer switched off');
+  assert.deepEqual(orderBlocks(['stats', 'gone', 'stats', 42, 'hero'], blocks), ['stats', 'hero'], 'unknown, repeated, junk');
+  for (const bad of [undefined, null, 'x', {}]) assert.deepEqual(orderBlocks(bad, blocks), ['hero', 'stats', 'offer'], String(bad));
+  assert.deepEqual(orderBlocks([], blocks), ['hero', 'stats', 'offer'], 'an empty list: the defaults, never blank');
+  assert.deepEqual(orderBlocks(['gone'], blocks), ['hero', 'stats', 'offer'], 'nothing usable: the defaults');
+});

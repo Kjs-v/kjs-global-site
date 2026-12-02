@@ -75,6 +75,7 @@ const NAV: NavGroup[] = [
     items: [
       { href: '/admin/products', label: 'All Products', icon: 'box', perm: 'catalog.edit' },
       { href: '/admin/website', label: 'SEO & Partners', icon: 'globe', perm: ['content.edit', 'leads.view_all'] },
+      { href: '/admin/website-builder', label: 'Website builder', icon: 'layers', perm: 'website.layout' },
       { href: '/admin/koko', label: 'Manage KOKO', icon: 'chat', perm: 'content.edit' },
     ],
   },

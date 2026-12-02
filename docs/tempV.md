@@ -706,3 +706,23 @@ Plan: `uiRestructUpdate.md` Part 2, D0 (split: D0a backend settings, D0b fronten
       admin routes, which work at "admin" level.
    d. DB reads per page load: the website reads /public/site-layout and /public/client-packs through serverGet's
       60 s cache, so the database is asked at most once a minute per server; no extra cache needed now.
+
+
+## Redesign D2: Admin > Website builder screen (3 Dec, branch `feat/website-builder-admin`, stacked on D1)
+
+1. `/admin/website-builder` (sidebar "Website builder", permission `website.layout`; hidden with the module off via
+   AREA_PAGES): tabs Pages and Client packs; a link to Partner logos (SEO & Partners) for people with content.edit.
+2. `features/website-builder/`: PagesAdmin (each page's sections; ▲ / ▼ to move, works by keyboard, no drag
+   package; on/off; Save; "Unsaved changes", Undo; Save is off and says why when every section is off), PacksAdmin
+   (add with a photo, change / remove photo, on/off, delete; says which packs are on but not shown for lack of a
+   photo), PageBlocks (a website page from its saved section list, for D4 on), api.ts (siteLayout(), clientPacks();
+   API down: the default order and no packs), sections.ts and order.ts (pure rules, tested).
+3. Tests (lib.test.mjs, 3 new): moving past either end, an unknown index, the original list never changed; a page
+   can't be saved empty or with a section twice; the website order keeps only known sections, each once, and never
+   shows a blank page (empty list, junk, only unknown names → the defaults).
+4. Browser (headless, dummy session, the builder's routes answered with realistic data): loads with the right
+   order; ▲ on the first and ▼ on the last row are off; a move shows "Unsaved changes"; all switched off → Save off,
+   the reason shown, and no request sent; one back on → Save sends the right list; after saving, no "unsaved".
+   Client packs tab: the row, "on, no photo: not shown", the counter. One JS error comes from the portal frame's
+   notice pop-ups with the fake (empty) answers: the same error on every portal page on main; not this screen.
+5. Ran: tsc, 143 frontend tests, boundaries, build, the browser run above.
