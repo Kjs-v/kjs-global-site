@@ -233,26 +233,11 @@ test('asset: unchanged without an address, and for anything that is not a site p
 // ---------- offer badge (UI step 6): "Up to X% OFF", only when staff set an offer ----------
 const assetsSource = readFileSync(srcFile('assets.ts'), 'utf8').replace(/export /g, '');
 const catalogueLib = await load('catalogue', '', assetsSource);
-const { offerLabel, toHomeProduct, imageOf, isUploaded, coffeeOnly, focusText, rangeText } = catalogueLib;
+const { offerLabel, imageOf, isUploaded, rangeText } = catalogueLib;
 
 // `parent`: the category it sits inside, as the API sends it (config/catalogue.ini [catalogue.groups])
 const GROUP = { 'chocolate-bars': 'confectionery', wafers: 'confectionery', biscuits: 'confectionery', 'marshmallow-cakes': 'confectionery' };
 const cat = (slug, name = slug, parent = GROUP[slug] ?? null) => ({ id: 1, slug, name, description: '', product_count: 1, parent });
-
-test('coffeeOnly: Coffee is the only top-level category the public sees', () => {
-  assert.equal(coffeeOnly([cat('coffee')]), true);
-  assert.equal(coffeeOnly([cat('coffee'), cat('wafers')]), true, 'a subcategory alone never shows (its parent is hidden)');
-  assert.equal(coffeeOnly([cat('coffee'), cat('health-drinks')]), false);
-  assert.equal(coffeeOnly([cat('coffee'), cat('confectionery'), cat('wafers')]), false);
-  for (const none of [[], null, undefined]) assert.equal(coffeeOnly(none), false, 'no list (API down): the full site');
-});
-
-test('focusText: the coffee version when coffee-only and it exists, else the normal one', () => {
-  const t = { 'home.hero_text': 'Wafers and more', 'coffee.home.hero_text': 'Instant coffee' };
-  assert.equal(focusText(t, 'home.hero_text', true), 'Instant coffee');
-  assert.equal(focusText(t, 'home.hero_text', false), 'Wafers and more');
-  assert.equal(focusText({ 'seo.home.title': 'KJS' }, 'seo.home.title', true), 'KJS');
-});
 
 test('rangeText: the visible top-level categories in words, or the full range without a list', () => {
   assert.equal(rangeText([cat('coffee', 'Coffee')]), 'coffee');
@@ -264,7 +249,6 @@ test('rangeText: the visible top-level categories in words, or the full range wi
 test('a new group needs no code: the top level follows the parent each category gets from the API', () => {
   // tea = green-tea, black-tea in config/catalogue.ini: the API sends parent: 'tea' on both
   assert.equal(rangeText([cat('tea', 'Tea'), cat('green-tea', 'Green tea', 'tea'), cat('black-tea', 'Black tea', 'tea')]), 'tea');
-  assert.equal(coffeeOnly([cat('coffee'), cat('green-tea', 'Green tea', 'tea')]), true, 'a subcategory alone never shows');
   // wafers moved out of its group in catalogue.ini (parent null): a top-level category again
   assert.equal(rangeText([cat('coffee', 'Coffee'), cat('wafers', 'Wafers', null)]), 'coffee and wafers');
 });
@@ -287,12 +271,6 @@ test('imageOf: the image path first, else the uploaded photo, never an outside a
 test('offerLabel: "Up to X% OFF" for a set offer, nothing otherwise', () => {
   assert.equal(offerLabel(20), 'Up to 20% OFF');
   for (const none of [null, undefined, 0]) assert.equal(offerLabel(none), null, String(none));
-});
-
-test('toHomeProduct keeps the offer for the home cards', () => {
-  const api = { slug: 'x', name: 'X', description: '', pack_formats: '', moq: '', image_path: '', private_label: true, is_best_seller: false, category_slug: 'c', category_name: 'C', offer_percent: 15 };
-  assert.equal(toHomeProduct(api).offerPercent, 15);
-  assert.equal(toHomeProduct({ ...api, offer_percent: null }).offerPercent, null);
 });
 
 // ---------- phone code and country pickers (UI step 7) ----------

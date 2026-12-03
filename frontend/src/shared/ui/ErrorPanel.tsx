@@ -1,6 +1,6 @@
 // What a buyer sees when a public page can't be shown (CR4): a short message, "Try again" (when it may help)
 // and our phone, WhatsApp and email, so a buyer who hits an error can still reach sales.
-// Used by error.tsx, global-error.tsx and not-found.tsx. Plain links (<a>), not next/link: after a crash
+// Used by error.tsx and global-error.tsx (the website's 404 has its own look, with the same HelpLine). Plain links (<a>), not next/link: after a crash
 // a full page load is the safest way back.
 import HelpLine from './HelpLine';
 

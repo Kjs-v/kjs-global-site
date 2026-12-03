@@ -114,8 +114,7 @@ async def create(db: AsyncSession, data: LeadIn, ip_hash: str | None, rate_key: 
         category_id = await db.scalar(select(Category.id).where(Category.slug == data.category_slug))
 
     lead = Lead(
-        # The offer form asks only for a phone number: a lead with no name still shows something in the lists
-        source=data.source, name=data.name.strip() or "Website visitor (offer form)", company=data.company.strip(),
+        source=data.source, name=data.name.strip(), company=data.company.strip(),
         email=data.email or "", phone=data.phone.strip(), country=data.country.strip(),
         buyer_type=data.buyer_type, product_id=product_id, category_id=category_id,
         quantity=data.quantity, message=data.message.strip(), chat_summary=summary,

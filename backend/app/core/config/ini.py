@@ -271,8 +271,8 @@ class SiteInsightsIni(BaseModel):
     min_search_chars: int = Field(2, ge=1, le=10)  # shorter searches are not recorded
     # Buttons whose clicks are counted. A button is tagged data-track="<name>" on the website.
     buttons: list[str] = Field(default_factory=lambda: [
-        "add_to_enquiry", "spec_sheet", "price_sheet", "whatsapp", "call", "send_enquiry", "configurator",
-        "sample_quote"])
+        # (add_to_enquiry and configurator went with the old site at go-live, D10; old clicks keep their labels)
+        "spec_sheet", "price_sheet", "whatsapp", "call", "send_enquiry", "sample_quote"])
     # Website pages counted by their address. Product and category pages count when the product or category
     # exists. Any other address is saved as "other" (it could carry anything, like an email).
     pages: list[str] = Field(default_factory=lambda: [

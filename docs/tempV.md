@@ -1276,3 +1276,14 @@ Plan: `uiRestructUpdate.md` Part 2, D0 (split: D0a backend settings, D0b fronten
          TrackView and history.ts removed (and their 2 tests).
    v.    Unused `or_` import; the siteUi() comment no longer promises "the old look".
    Ran: tsc, 146 frontend tests, build, test_content + test_config (47).
+
+9. Review pass 2 (1 important, 4 small; all fixed):
+   i.    Regenerating the private-label front door (useindex) put LabelDemo3D back in it (D8 had taken it out): the
+         private-label page could load three.js up front. Removed again. Browser: three.js loaded 0 times on /,
+         /products and on /private-label without WebGL. (Lesson: check index.ts after useindex for browser-only files.)
+   ii.   Dead code: the offer form's "Website visitor (offer form)" name fallback; coffeeOnly / focusText /
+         HomeProduct / toHomeProduct and the old search helpers (and their 3 tests).
+   iii.  Comments: ErrorPanel (no longer the 404's), NewFooter (LinkedIn is set), Reveal (reveal_left_to_right gone).
+   iv.   Website insights: add_to_enquiry and configurator removed from the tracked buttons (default and
+         site_insights.ini; nothing tags them now); their labels stay for old clicks; 2 tests moved to spec_sheet.
+   Ran: tsc, 143 frontend tests, build, the browser check; config / content / lead / insights files one by one.

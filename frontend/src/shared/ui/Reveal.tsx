@@ -26,7 +26,7 @@ type Props = {
   stagger?: boolean;
   as?: 'div' | 'section' | 'li';
   repeat?: boolean;
-  /** 'left': always comes in from the left (home page, site_ui.ini reveal_left_to_right). Default: from above or below. */
+  /** 'left': always comes in from the left. Default: from above or below. */
   from?: 'auto' | 'left';
 };
 // static: as the server rendered it (on screen at load, or motion off). hidden ⇄ fromAbove / fromBelow.
