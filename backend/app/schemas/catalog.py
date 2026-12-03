@@ -1,7 +1,10 @@
 import re
+import unicodedata
 from typing import Annotated
 
 from pydantic import AfterValidator, BaseModel, BeforeValidator, Field, field_validator, model_validator
+
+from app.core.config.ini import cfg
 
 
 COUNT_MAX = 100000  # most pieces per box / boxes per case (a sanity limit, not a business number)
@@ -64,6 +67,60 @@ def _stored_items(v) -> list[dict]:
     return out
 
 
+def _check_word(v, word_max: int | None):
+    """One word of a list, trimmed. Admin > Products writes a list as one line split by commas, so a comma, "|", a
+    line break or a tab inside a word would split it (or the product could never be saved in Admin again)."""
+    if not isinstance(v, str):
+        raise ValueError("each entry must be text")
+    # Spaces of other kinds (a no-break space between "25" and "kg" pasted from a PDF or Word) become a plain space
+    v = "".join(" " if unicodedata.category(ch) == "Zs" else ch for ch in v).strip()
+    if not v:
+        raise ValueError("an entry can't be empty")
+    word_max = word_max or cfg().catalogue.pack_word_max  # config/catalogue.ini, read at use (a live edit counts)
+    if len(v) > word_max:
+        raise ValueError(f"each entry may have at most {word_max} characters")
+    # isprintable() is false for every line break Python knows (\n, \r, \v, \f, \x85,  ...), tabs and other
+    # control characters: a paste or a script can't put an invisible break into the website's text
+    if "," in v or "|" in v or not v.isprintable():
+        raise ValueError('may not contain ",", "|", a line break, a tab or another invisible character')
+    return v
+
+
+def _unique_words(words: list[str]) -> list[str]:
+    most = cfg().catalogue.pack_words_max
+    if len(words) > most:
+        raise ValueError(f"at most {most} entries")
+    if len({w.casefold() for w in words}) != len(words):
+        raise ValueError("each entry may appear only once")
+    return words
+
+
+def _pack_word(v):
+    return _check_word(v, None)
+
+
+PackWords = Annotated[list[Annotated[str, BeforeValidator(_pack_word)]], AfterValidator(_unique_words)]
+
+
+def _stored_words(v) -> list[str]:
+    """Stored words made safe to show: not a list → none; an entry a save would refuse (not text, empty, a comma or
+    other separator, a repeat) is skipped. One odd value (a hand edit of the database) never breaks a product, and
+    Admin never shows "25 kg, 50 kg" as one entry that its next save would quietly split into two.
+    Length isn't checked here: a limit lowered in catalogue.ini keeps showing what was saved before."""
+    out: list[str] = []
+    for w in v if isinstance(v, list) else []:
+        try:
+            w = _check_word(w, word_max=10**6)
+        except ValueError:
+            continue
+        if w.casefold() not in {o.casefold() for o in out}:
+            out.append(w)
+    return out
+
+
+StoredWords = Annotated[list[str], BeforeValidator(_stored_words)]
+
+
 class ProductItemOut(BaseModel):
     """An item as stored (answers): not checked again, so one odd stored item can never break a product list
     (made safe by _stored_items first)."""
@@ -80,6 +137,7 @@ class CategoryOut(BaseModel):
     name: str
     description: str
     product_count: int = 0
+    parent: str | None = None  # slug of the category it sits inside (config/catalogue.ini [catalogue.groups])
 
 
 class AdminCategoryOut(BaseModel):
@@ -89,7 +147,7 @@ class AdminCategoryOut(BaseModel):
     name: str
     is_active: bool  # its own switch
     visible: bool  # on the public site: its switch is on and its parent's (if any) too
-    parent: str | None = None  # slug of the category it sits inside (SUBCATEGORIES)
+    parent: str | None = None  # slug of the category it sits inside (config/catalogue.ini [catalogue.groups])
     product_count: int = 0  # its own products, shown or hidden
 
 
@@ -113,6 +171,9 @@ class ProductOut(BaseModel):
     category_name: str
     is_active: bool = True
     items: Annotated[list[ProductItemOut], BeforeValidator(_stored_items)] = []
+    blends: StoredWords = []
+    bulk_sizes: StoredWords = []
+    pack_kinds: StoredWords = []
     photo_url: str | None = None  # first photo uploaded with "Show on website"; cards use it without an image_path
 
 
@@ -148,6 +209,9 @@ class ProductIn(BaseModel):
     is_best_seller: bool = False
     offer_percent: OfferPercent | None = None
     items: Items = []
+    blends: PackWords = []
+    bulk_sizes: PackWords = []
+    pack_kinds: PackWords = []
 
 
 class ProductPatchIn(BaseModel):
@@ -166,6 +230,9 @@ class ProductPatchIn(BaseModel):
     offer_percent: OfferPercent | None = None
     is_active: bool | None = None  # false = hidden from the website
     items: Items | None = None
+    blends: PackWords | None = None  # [] clears it; null is refused (below)
+    bulk_sizes: PackWords | None = None
+    pack_kinds: PackWords | None = None
 
     @model_validator(mode="after")
     def _no_null_for_required(self):

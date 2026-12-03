@@ -133,7 +133,7 @@ After pulling new code, run `alembic upgrade head` again (new tables). The hoste
    - `site_ui.ini`, `site_insights.ini`: Home page look and motion, website visit reports.
    - `leads.ini`, `sla.ini`, `assign.ini`, `harvest.ini`: leads, SLA timers, auto-assign, Lead Harvester.
    - `attendance.ini`, `boards.ini`, `chat.ini`, `complaints.ini`: the matching portal areas.
-   - `features.ini`: website switches (Koko, offers ticker, WhatsApp button, connect popup).
+   - `features.ini`: website switches (Koko, partners page, product page buttons, WhatsApp button).
    - `alerts.ini`, `notifications.ini`, `analytics.ini`, `koko.ini`, `storage.ini`, `app.ini`, `logging.ini`:
      alerts, the bell, reports, Koko, files, site name and timezone, log levels.
 

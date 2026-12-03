@@ -52,14 +52,14 @@ async def test_page_search_click_are_saved(client):
     r = await send(client, [
         {"kind": "page", "path": "/products/instant-coffee?x=1", "referrer": "https://www.google.co.in/search?q=a"},
         {"kind": "search", "path": "/", "query": "  Instant  COFFEE ", "results": 3},
-        {"kind": "click", "path": "/products/instant-coffee", "button": "add_to_enquiry"},
+        {"kind": "click", "path": "/products/instant-coffee", "button": "spec_sheet"},
     ], ua=PHONE_UA)
     assert r.status_code == 204, r.text
     page, search, click = await saved()
     assert (page.path, page.product_slug, page.source, page.device) == (
         "/products/instant-coffee", "instant-coffee", "Google", "mobile")
     assert (search.query, search.results) == ("instant coffee", 3)
-    assert (click.button, click.product_slug) == ("add_to_enquiry", "instant-coffee")
+    assert (click.button, click.product_slug) == ("spec_sheet", "instant-coffee")
 
 
 async def test_unknown_addresses_are_saved_as_other(client):
@@ -205,7 +205,7 @@ def test_insights_needs_analytics(monkeypatch):
 async def test_report_counts(client):
     await send(client, [
         {"kind": "page", "path": "/products/wafer", "referrer": "https://www.bing.com/"},
-        {"kind": "click", "path": "/products/wafer", "button": "add_to_enquiry"},
+        {"kind": "click", "path": "/products/wafer", "button": "spec_sheet"},
         {"kind": "click", "path": "/contact", "button": "send_enquiry"},
         {"kind": "search", "path": "/", "query": "matcha", "results": 0},
     ], visit="visit-aaaa1", ua=PHONE_UA)
@@ -222,7 +222,7 @@ async def test_report_counts(client):
                            "searches_no_results": 2, "enquiries_sent": 1}
     assert d["top_products"] == [{"slug": "wafer", "name": "Wafer", "views": 2, "visits": 2}]
     assert d["no_results"] == [{"query": "matcha", "count": 2}]
-    assert d["buttons"][0]["clicks"] == 1 and len(d["buttons"]) == 8  # every counted button, zeros too
+    assert d["buttons"][0]["clicks"] == 1 and len(d["buttons"]) == 6  # every counted button, zeros too
     assert {s["source"]: s["visits"] for s in d["sources"]} == {"Bing": 1, svc.DIRECT: 1}
     assert d["devices"] == {"mobile": 1, "tablet": 0, "desktop": 1}
     assert "funnel" not in d

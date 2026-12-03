@@ -1,11 +1,12 @@
 'use client';
 // Order boards (admin): every board with its state, and the "new board" form with a live plan preview.
 import { useCallback, useEffect, useState } from 'react';
-import { BoardList } from '@/components/portal/BoardDetail';
-import { fmtDay, Msg, PageTitle, todayIST } from '@/components/portal/ui';
-import { api, ApiFailure, type BoardSummary, type Colleague } from '@/lib/api';
-import Loading from '@/components/ui/Loading';
-import LoadError from '@/components/ui/LoadError';
+import { BoardList } from '@/features/boards/BoardDetail';
+import { fmtDay, Msg, PageTitle, todayIST } from '@/shared/ui/ui';
+import { api, ApiFailure, type Colleague } from '@/shared/lib/api';
+import { type BoardSummary } from '@/features/boards/api';
+import Loading from '@/shared/ui/Loading';
+import LoadError from '@/shared/ui/LoadError';
 
 type StepDraft = { name: string; size: number; member_ids: number[]; head_ids: number[]; tasks: string; checklist: string };
 const NEW_STEP: StepDraft = { name: '', size: 0, member_ids: [], head_ids: [], tasks: '', checklist: '' };

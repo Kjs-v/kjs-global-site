@@ -74,15 +74,21 @@ async def test_approver_cannot_disable_an_admin(client):
 
 
 # ---------- Untrusted text ----------
-async def test_offer_link_must_be_our_page_or_https(client):
-    await make_user("web@kjsindia.com", permissions=["leads.view", "content.edit"])
-    await login(client, "web@kjsindia.com")
+def test_a_safe_link_must_be_our_page_or_https():
+    """SafeLink (schemas/common.py): a link shown on the website is our own page or https, never javascript: or another
+    site disguised as ours. (Its routes, the old offers ticker and banner slides, went at go-live, D10; the rule stays
+    for the next link field.)"""
+    from pydantic import TypeAdapter, ValidationError
+    from app.schemas.common import SafeLink
+    check = TypeAdapter(SafeLink)
     for bad in ("javascript:fetch('/api/v1/admin')", "//evil.example", "/\\evil.example", "http://plain.example"):
-        r = await client.post("/api/v1/content/offers", json={"text": "Big offer", "link": bad}, headers=HDR)
-        assert r.status_code == 422, bad
+        try:
+            check.validate_python(bad)
+        except ValidationError:
+            continue
+        raise AssertionError(f"accepted {bad!r}")
     for good in ("/products", "https://www.kjsindia.com/partners", ""):
-        assert (await client.post("/api/v1/content/offers", json={"text": "Big offer", "link": good},
-                                  headers=HDR)).status_code == 201
+        assert check.validate_python(good) == good
 
 
 async def test_line_breaks_in_a_name_never_reach_email_subjects(client):

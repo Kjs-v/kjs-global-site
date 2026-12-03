@@ -2,10 +2,10 @@
 // Alerts: the rules (from config/alerts.ini and config/sla.ini) and the log of alerts sent.
 import Link from 'next/link';
 import { useCallback, useEffect, useState } from 'react';
-import { fmtIST, PageTitle, Pill } from '@/components/portal/ui';
-import { api } from '@/lib/api';
-import Loading from '@/components/ui/Loading';
-import LoadError from '@/components/ui/LoadError';
+import { fmtIST, PageTitle, Pill } from '@/shared/ui/ui';
+import { api } from '@/shared/lib/api';
+import Loading from '@/shared/ui/Loading';
+import LoadError from '@/shared/ui/LoadError';
 
 type Alerts = {
   rules: { board_thresholds: number[]; channels: string[]; sla: { respond_minutes: number; resolve_minutes: number; escalate_after_minutes: number } };

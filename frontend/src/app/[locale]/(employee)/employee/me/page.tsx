@@ -3,13 +3,13 @@
 // admin's User Creation Form). Employee code, branch, role and reporting to are set by the admin: shown
 // here, not editable. My photo I can change myself.
 import { useCallback, useEffect, useState } from 'react';
-import { Msg, PageTitle } from '@/components/portal/ui';
-import UserCard, { uploadPhoto, usePhoto } from '@/components/portal/UserCard';
-import { PhoneInput } from '@/components/public/CountryPicker';
-import { api, ApiFailure } from '@/lib/api';
-import Loading from '@/components/ui/Loading';
-import LoadError from '@/components/ui/LoadError';
-import { firebaseAuth, firebaseMessage, isWrongPassword, leaveFirebase } from '@/lib/firebase';
+import { Msg, PageTitle } from '@/shared/ui/ui';
+import UserCard, { uploadPhoto, usePhoto } from '@/features/users/UserCard';
+import { PhoneInput } from '@/shared/ui/CountryPicker';
+import { api, ApiFailure } from '@/shared/lib/api';
+import Loading from '@/shared/ui/Loading';
+import LoadError from '@/shared/ui/LoadError';
+import { firebaseAuth, firebaseMessage, isWrongPassword, leaveFirebase } from '@/shared/lib/firebase';
 import { FirebaseError } from 'firebase/app';
 import { signInWithEmailAndPassword, updatePassword } from 'firebase/auth';
 

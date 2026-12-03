@@ -2,13 +2,13 @@
 // My activity: my own day as the laptop-monitoring server measured it (worked, active, idle, top apps and sites).
 // Everyone may see their own day; nothing here is anyone else's.
 import { useCallback, useEffect, useState } from 'react';
-import { EmptyState, PageTitle, todayIST } from '@/components/portal/ui';
-import { useMe } from '@/components/portal/PortalShell';
-import Loading from '@/components/ui/Loading';
-import LoadError from '@/components/ui/LoadError';
-import { api, ApiFailure } from '@/lib/api';
-import { canSee } from '@/lib/modules';
-import { minutes, type DayReport } from '@/lib/monitoring';
+import { EmptyState, PageTitle, todayIST } from '@/shared/ui/ui';
+import { useMe } from '@/shared/lib/me';
+import Loading from '@/shared/ui/Loading';
+import LoadError from '@/shared/ui/LoadError';
+import { api, ApiFailure } from '@/shared/lib/api';
+import { canSee } from '@/shared/lib/modules';
+import { minutes, type DayReport } from '@/features/monitoring/monitoring';
 
 export default function MyActivityPage() {
   const me = useMe();

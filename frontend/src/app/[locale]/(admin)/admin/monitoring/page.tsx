@@ -1,18 +1,19 @@
 'use client';
-// Employee Monitoring, one page with a tab per screen (components/portal/monitoring). The tab and the person are in
+// Employee Monitoring, one page with a tab per screen (features/monitoring). The tab and the person are in
 // the address (?tab=person&person=12&date=...), so Back, a reload and a shared link work. A bell opens Team today with
 // ?employee=12. Admins see everyone; others the people who report to them.
 import Link from 'next/link';
 import { useSearchParams } from 'next/navigation';
 import { Suspense } from 'react';
-import Laptops from '@/components/portal/monitoring/Laptops';
-import OneEmployee from '@/components/portal/monitoring/OneEmployee';
-import Reports from '@/components/portal/monitoring/Reports';
-import TeamToday from '@/components/portal/monitoring/TeamToday';
-import { useMe } from '@/components/portal/PortalShell';
-import { EmptyState, PageTitle } from '@/components/portal/ui';
-import Loading from '@/components/ui/Loading';
-import { canSee } from '@/lib/modules';
+import Laptops from '@/features/monitoring/Laptops';
+import OneEmployee from '@/features/monitoring/OneEmployee';
+import Reports from '@/features/monitoring/Reports';
+import TeamToday from '@/features/monitoring/TeamToday';
+import { useMe } from '@/shared/lib/me';
+import { EmptyState, PageTitle } from '@/shared/ui/ui';
+import Loading from '@/shared/ui/Loading';
+import { canSee } from '@/shared/lib/modules';
+import { fullAccess } from '@/shared/lib/can';
 
 // useSearchParams needs a Suspense boundary
 export default function MonitoringPage() {
@@ -36,7 +37,7 @@ function Monitoring() {
   const tab = tabs.find((t) => t.key === at.get('tab'))?.key ?? 'team';
   return (
     <div className="space-y-5">
-      <PageTitle title="Employee Monitoring" sub={`${me.role === 'admin' ? 'Everyone' : 'The people who report to you'}. Updates the moment something changes.`} />
+      <PageTitle title="Employee Monitoring" sub={`${fullAccess(me) ? 'Everyone' : 'The people who report to you'}. Updates the moment something changes.`} />
       {tabs.length > 1 && (
         <nav aria-label="Employee Monitoring" className="flex flex-wrap gap-1 border-b print:hidden">
           {tabs.map((t) => (

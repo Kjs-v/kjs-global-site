@@ -8,7 +8,7 @@ from app.models.base import Base, TimestampMixin
 
 class BrandPartner(Base, TimestampMixin):
     """A brand we make for, shown with its logo in the home page's sliding strip (Admin > Website > Partner
-    logos). With no active row the strip shows the built-in names (frontend lib/site.ts)."""
+    logos). With no active row the strip shows the built-in names (frontend shared/lib/site.ts)."""
 
     __tablename__ = "brand_partners"
 

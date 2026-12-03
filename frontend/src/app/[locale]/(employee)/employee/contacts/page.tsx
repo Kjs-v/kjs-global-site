@@ -4,12 +4,13 @@
 // "Opportunities" = enquiries: active = new or contacted, in-active = closed. Converted value: not tracked yet.
 import Link from 'next/link';
 import { useCallback, useEffect, useRef, useState } from 'react';
-import DataTable from '@/components/portal/DataTable';
-import { PageTitle } from '@/components/portal/ui';
-import { api, type Contact } from '@/lib/api';
-import { useMe } from '@/components/portal/PortalShell';
-import { useOnUpdate } from '@/lib/updates';
-import LoadError from '@/components/ui/LoadError';
+import DataTable from '@/shared/ui/DataTable';
+import { PageTitle } from '@/shared/ui/ui';
+import { api } from '@/shared/lib/api';
+import { type Contact } from '@/features/leads/api';
+import { useMe } from '@/shared/lib/me';
+import { useOnUpdate } from '@/shared/lib/updates';
+import LoadError from '@/shared/ui/LoadError';
 
 export default function ContactsPage() {
   const [rows, setRows] = useState<Contact[] | null>(null);

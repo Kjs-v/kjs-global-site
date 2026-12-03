@@ -66,12 +66,6 @@ async def site_texts(db: AsyncSession = Depends(get_db)):
     return await content_service.texts(db, content_service.PUBLIC_KEYS)
 
 
-@router.get("/offers")
-async def offers(db: AsyncSession = Depends(get_db)):
-    """Offers that are live right now (ticker on the home page)."""
-    return await content_service.live_offers(db)
-
-
 class PartnerIn(BaseModel):
     name: OneLine = Field(min_length=2, max_length=120)
     company: OneLine = Field(default="", max_length=200)

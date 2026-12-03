@@ -1,12 +1,13 @@
 'use client';
 // Team attendance: who is in today, missed-punch approvals, leave approvals, and Excel export.
 import { useCallback, useEffect, useState } from 'react';
-import { addDays, EmptyState, fmtDay, PageTitle, Pill, todayIST } from '@/components/portal/ui';
-import { useToast } from '@/components/portal/Toast';
-import { api, ApiFailure, type LeaveRequest, type Regularization, type Shift } from '@/lib/api';
-import { approvalsChanged } from '@/lib/portal-session';
-import Loading from '@/components/ui/Loading';
-import LoadError from '@/components/ui/LoadError';
+import { addDays, EmptyState, fmtDay, PageTitle, Pill, todayIST } from '@/shared/ui/ui';
+import { useToast } from '@/shared/ui/Toast';
+import { api, ApiFailure } from '@/shared/lib/api';
+import { type LeaveRequest, type Regularization, type Shift } from '@/features/attendance/api';
+import { approvalsChanged } from '@/shared/lib/portal-session';
+import Loading from '@/shared/ui/Loading';
+import LoadError from '@/shared/ui/LoadError';
 
 // Clearer words for some roster states (the colour still comes from the state). Others show as they are.
 const ROSTER_LABEL: Record<string, string> = { upcoming: 'Yet to check in', leave: 'On leave' };

@@ -6,7 +6,7 @@ const withNextIntl = createNextIntlPlugin();
 // proxied here, so the session cookie stays first-party (simpler and safer than CORS).
 const API = process.env.API_INTERNAL_URL || 'http://127.0.0.1:8000';
 
-// Site pictures on Cloudflare R2 (see src/lib/assets.ts). next/image only loads outside pictures from
+// Site pictures on Cloudflare R2 (see src/shared/lib/assets.ts). next/image only loads outside pictures from
 // addresses listed here, so the bucket's address is allowed, and nothing else.
 const ASSET_BASE = (process.env.NEXT_PUBLIC_ASSET_BASE || '').replace(/\/+$/, '');
 

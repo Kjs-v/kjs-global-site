@@ -23,7 +23,7 @@ from app.models.koko_usage import KokoUsage
 from app.schemas.catalog import CategoryOut, ProductOut
 from app.schemas.lead import ChatMessage, KokoCardProduct, KokoCatalogue
 from app.services import catalog_service, content_service, llm
-from app.services.catalog_service import SUBCATEGORIES
+from app.services.catalog_service import subcategories
 
 log = logging.getLogger(__name__)
 ENQUIRY_TAG = "[ENQUIRY]"
@@ -99,7 +99,7 @@ def page_category(page: str, cats: list[CategoryOut], prods: list[ProductOut]) -
 
 
 def _in_category(p: ProductOut, cat: CategoryOut) -> bool:
-    return p.category_slug in (cat.slug, *SUBCATEGORIES.get(cat.slug, []))  # e.g. Confectionery = its 4 kinds
+    return p.category_slug in (cat.slug, *subcategories(cat.slug))  # e.g. Confectionery = its 4 kinds (catalogue.ini)
 
 
 def _singular(w: str) -> str:

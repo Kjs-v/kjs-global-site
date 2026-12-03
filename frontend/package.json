@@ -2,11 +2,14 @@
   "name": "kjs-digital-frontend",
   "version": "1.0.0",
   "private": true,
+  "sideEffects": [
+    "*.css"
+  ],
   "scripts": {
     "dev": "next dev",
     "build": "next build",
     "start": "next start",
-    "test": "node --test tests/lib.test.mjs"
+    "test": "node --test tests/lib.test.mjs tests/boundaries.test.mjs"
   },
   "dependencies": {
     "firebase": "^13.3.0",
@@ -16,12 +19,14 @@
     "react": "^19.3.1",
     "react-dom": "^19.3.1",
     "tailwindcss-animate": "^1.0.7",
+    "three": "0.187.0",
     "xlsx": "https://cdn.sheetjs.com/xlsx-0.20.3/xlsx-0.20.3.tgz"
   },
   "devDependencies": {
     "@types/node": "^20.14.2",
     "@types/react": "^19.3.0",
     "@types/react-dom": "^19.3.0",
+    "@types/three": "0.187.0",
     "autoprefixer": "^10.4.19",
     "postcss": "^8.4.38",
     "tailwindcss": "^3.4.4",

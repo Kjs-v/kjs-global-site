@@ -79,16 +79,13 @@ def _human(mins: int) -> str:
 
 
 # ---------- Capture ----------
-FEATURE_OF_SOURCE = {"koko": "koko", "configurator": "configurator"}  # lead source -> features.ini switch
+FEATURE_OF_SOURCE = {"koko": "koko"}  # lead source -> features.ini switch
 async def create(db: AsyncSession, data: LeadIn, ip_hash: str | None, rate_key: str | None = None) -> Lead | None:
     if data.website:  # honeypot filled = bot. Pretend success, save nothing.
         return None
     # A source whose feature is switched off (config/features.ini) is refused, not only hidden (CR8)
     flag = FEATURE_OF_SOURCE.get(data.source)
     if flag and not getattr(cfg().features, flag):
-        raise AppError(404, "feature_off", "This form is not available right now.")
-    # The offer box lives in site_ui.ini: switched off there, its form is refused too (not only hidden)
-    if data.source == "website_offer" and not (cfg().site_ui.enabled and cfg().site_ui.offer_box):
         raise AppError(404, "feature_off", "This form is not available right now.")
     lead_limiter.check(rate_key or ip_hash)
     # The AI summary before the lead is saved. Only the saved transcript is read first, and the connection is
@@ -117,8 +114,7 @@ async def create(db: AsyncSession, data: LeadIn, ip_hash: str | None, rate_key: 
         category_id = await db.scalar(select(Category.id).where(Category.slug == data.category_slug))
 
     lead = Lead(
-        # The offer form asks only for a phone number: a lead with no name still shows something in the lists
-        source=data.source, name=data.name.strip() or "Website visitor (offer form)", company=data.company.strip(),
+        source=data.source, name=data.name.strip(), company=data.company.strip(),
         email=data.email or "", phone=data.phone.strip(), country=data.country.strip(),
         buyer_type=data.buyer_type, product_id=product_id, category_id=category_id,
         quantity=data.quantity, message=data.message.strip(), chat_summary=summary,
@@ -140,7 +136,7 @@ async def create(db: AsyncSession, data: LeadIn, ip_hash: str | None, rate_key: 
 
 # ---------- Reading ----------
 def _can_see_all(user: User) -> bool:
-    return "leads.view_all" in effective_permissions(user.role, user.permissions)
+    return "leads.view_all" in effective_permissions(user)
 
 
 async def list_for(db: AsyncSession, user: User, status: str | None = None, owner: int | None = None,
@@ -474,7 +470,7 @@ async def _files_access(db: AsyncSession, user: User, owner_id: str, action: str
     """Files on a lead (a visiting card, a price list): whoever can see the lead can see its files.
     Adding or asking to delete needs the lead to be yours (or leads.view_all), not just unassigned."""
     lead_id = _lead_id(owner_id)
-    if "leads.view" not in effective_permissions(user.role, user.permissions) or lead_id is None:
+    if "leads.view" not in effective_permissions(user) or lead_id is None:
         return False
     try:
         lead = await _lead_for(db, user, lead_id)
@@ -565,7 +561,7 @@ async def assign(db: AsyncSession, user: User, lead_id: int, to_user_id: int) ->
     lead = await _lead_for(db, user, lead_id, lock=True)
     if target is None or target.status != "active":
         raise AppError(422, "bad_user", "Pick an active colleague.")
-    if "leads.view" not in effective_permissions(target.role, target.permissions):
+    if "leads.view" not in effective_permissions(target):
         raise AppError(422, "bad_user", f"{target.name} can't work on leads.")
     before = lead.assigned_to
     lead.assigned_to = target.id

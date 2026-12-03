@@ -1,0 +1,102 @@
+/* The new website look (Dec 2026 redesign, uiRestructUpdate.md Part 2): its colours and shapes in ONE place.
+   Everything is scoped to .site-new (the public layout always adds it since go-live, D10), so the staff portal
+   never sees these values. Dark mode is our .dark class on <html> (themeScript).
+   A restyle later = change the values here; the parts in shared/ui/site use them through Tailwind's site-* names.
+   Colours are RGB channels ("248 250 252"), so Tailwind's opacity forms work (bg-site-card/90).
+   Fonts: the body keeps Inter from [locale]/layout.tsx (next/font, a hashed name: never write "Inter" here);
+   headings use Plus Jakarta Sans (--font-display).
+   The values sit on .site-new AND on body:has(.site-new): popups placed straight on <body> (the enquiry form) get
+   them too, the way globals.css scopes dark mode; a browser without :has() still gets them inside the box. */
+.site-new,
+body:has(.site-new) {
+  --site-bg: 248 250 252;
+  --site-card: 255 255 255;
+  --site-cream: 255 253 248;
+  --site-navy: 15 23 42;         /* headings, buttons */
+  --site-ink: 30 41 59;          /* body text */
+  --site-muted: 71 85 105;       /* secondary text */
+  --site-line: 226 232 240;      /* borders */
+  --site-accent: 244 185 82;     /* gold call-to-action */
+  --site-on-accent: 22 33 58;    /* text on the accent */
+  --site-gold: 217 169 48;
+  --site-rust: 146 64 14;        /* small labels, links on cards */
+  --site-focus: 217 119 6;       /* keyboard focus ring */
+  --site-radius: 1.25rem;        /* cards */
+  --site-shadow: 0 8px 22px rgb(15 23 42 / 0.07);
+  --site-max: 1440px;            /* widest content */
+}
+
+.site-new,
+body:has(.site-new) {
+  color: rgb(var(--site-ink));
+}
+
+.site-new {
+  background: rgb(var(--site-bg));
+}
+
+html.dark .site-new,
+html.dark body:has(.site-new) {
+  --site-bg: 10 16 28;
+  --site-card: 19 28 46;
+  --site-cream: 19 28 46;
+  --site-navy: 245 247 251;
+  --site-ink: 230 235 243;
+  --site-muted: 181 193 211;
+  --site-line: 42 56 80;
+  --site-accent: 244 185 82;
+  --site-on-accent: 17 23 20;
+  --site-gold: 217 169 48;
+  --site-rust: 242 193 78;
+  --site-focus: 217 169 48;
+  --site-shadow: 0 0 #0000;      /* no shadow; "none" would break Tailwind's ring + shadow list (focus rings) */
+}
+
+/* Overscroll and short pages show <body>: the same colour as the box, light and dark. .site-shell.site-new outweighs
+   globals.css's html.dark body:has(.site-shell), whichever stylesheet loads last */
+body:has(.site-shell.site-new),
+html.dark body:has(.site-shell.site-new) {
+  background-color: rgb(var(--site-bg));
+}
+
+/* Defaults only: :where() has no weight, so a class on a heading (tracking-wide) always wins. No colour here:
+   headings inherit their box's colour (a navy card with text-white keeps white headings); the parts that want navy
+   titles say so with text-site-navy (Section does). */
+:where(.site-new, body:has(.site-new)) :where(h1, h2, h3, h4) {
+  font-family: var(--font-display), ui-sans-serif, system-ui, sans-serif;
+  letter-spacing: -0.03em;
+}
+
+:where(.site-new, body:has(.site-new)) :focus-visible {
+  outline: 3px solid rgb(var(--site-focus));
+  outline-offset: 3px;
+}
+
+/* The pack carousel (features/showcase/PackCarousel): the row is drawn twice and slides half its width per loop,
+   so there is no seam. Paused while hovered or focused. */
+@keyframes site-slide { to { transform: translateX(-50%); } }
+.site-new .site-slide { animation: site-slide var(--site-slide-s, 30s) linear infinite; }
+/* Paused on hover only where there is a real pointer (a phone keeps :hover after a tap and would stay frozen), and
+   on keyboard focus only (a tap's focus doesn't count) */
+@media (hover: hover) { .site-new .site-slide-box:hover .site-slide { animation-play-state: paused; } }
+.site-new .site-slide-box:focus-visible .site-slide { animation-play-state: paused; }
+/* A keyboard user on a link inside the strip (the best sellers are links): it stops, so the focused card stays put */
+.site-new .site-slide-box:has(:focus-visible) .site-slide { animation-play-state: paused; }
+@media (prefers-reduced-motion: reduce) {
+  /* No sliding: one still row the visitor scrolls sideways; the second copy is left out */
+  .site-new .site-slide { animation: none !important; }
+  .site-new .site-slide-box { overflow-x: auto; }
+  .site-new .site-slide > [aria-hidden="true"] { display: none; }
+}
+
+/* "Reduce motion": decorations stop. Loading spinners keep turning (a frozen one looks like a hung page) */
+@media (prefers-reduced-motion: reduce) {
+  :where(.site-new, body:has(.site-new)) :not(.animate-spin),
+  :where(.site-new, body:has(.site-new)) :not(.animate-spin)::before,
+  :where(.site-new, body:has(.site-new)) :not(.animate-spin)::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+}

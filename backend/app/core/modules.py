@@ -38,9 +38,18 @@ AREA_PAGES = {
     "site_insights": (),  # no page of its own: a tab on Reports (/admin/analytics)
     "monitoring": ("/admin/monitoring", "/employee/monitoring"),
     "breaks": (),  # no page of its own: a button on the attendance page
+    "website_builder": ("/admin/website-builder",),
+    "roles": ("/admin/settings/roles",),
 }
 # Who owns a stored file -> its area (user photos have no area: always on)
 AREA_OF_FILE_OWNER = {"board": "order_boards", "product": "website_admin", "website": "website_admin"}
+# A folder of an owner that belongs to another area: client pack photos follow the Website builder's switch
+AREA_OF_FILE_FOLDER = {("website", "client-packs"): "website_builder"}
+
+
+def area_of_file(owner_type: str, owner_id: str) -> str | None:
+    """The area a stored file belongs to (its folder's, else its owner's); None = always on (user photos)."""
+    return AREA_OF_FILE_FOLDER.get((owner_type, owner_id), AREA_OF_FILE_OWNER.get(owner_type))
 
 
 def level(area: str) -> str:

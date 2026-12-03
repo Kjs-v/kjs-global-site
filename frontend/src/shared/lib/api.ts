@@ -1,0 +1,223 @@
+// Types mirror the FastAPI schemas. TODO (Phase 1 checklist): generate these from OpenAPI
+// instead of writing them by hand. Types of one feature live in its folder (features/<name>/api.ts).
+
+export type Colleague = { id: number; name: string };
+
+/** `modules`: portal area -> can this person use it (config/modules.ini, see shared/lib/modules.ts). */
+// limits: from config/*.ini via /auth/me, so the portal never keeps its own copy of a server limit
+export type PortalLimits = {
+  chat_body_max: number; chat_page_max: number; complaint_min_title_words: number; complaint_min_description_words: number;
+  leads_page_employee: number; leads_page_admin: number; // leads per page (config/leads.ini)
+  popup_max?: number; popup_seconds?: number; confirm_seconds?: number; // pop-ups for new notifications (config/notifications.ini)
+};
+export type Me = { id: number; name: string; email: string; role: 'admin' | 'employee'; role_name?: string | null; permissions: string[]; modules?: Record<string, boolean>; limits?: PortalLimits };
+
+export type ApiError = { code: string; message: string; details: Record<string, unknown>; request_id: string | null };
+
+import { cache } from 'react';
+import { log, newRequestId } from './logger';
+import { moduleOff } from './modules';
+
+// ---------- Server side (server components): talk to FastAPI directly ----------
+const INTERNAL = process.env.API_INTERNAL_URL || 'http://127.0.0.1:8000';
+
+// Public pages reuse API answers for 60 s instead of asking the database on every visit.
+// (Our DB is far away, so each uncached page costs seconds.) Admin changes show within a minute;
+// on-demand revalidation (Phase 2) will make that instant.
+const REVALIDATE_SECONDS = 60;
+const IS_BUILD = process.env.NEXT_PHASE === 'phase-production-build';
+// A slow database must not keep a buyer waiting until nginx gives up (CR4): stop after this, and the
+// page's error.tsx shows "Try again" with our phone number.
+const SERVER_TIMEOUT_MS = 15_000;
+
+/** For public pages. Returns null on 404 so the page can call notFound().
+ *  Wrapped in React cache(): the time limit (a `signal`) turns off Next's sharing of identical fetches,
+ *  and cache() brings it back, so the layout, generateMetadata and the page asking for the same path
+ *  during one request cost one API call, not three. */
+export const serverGet = cache(async function serverGet<T>(path: string): Promise<T | null> {
+  return apiGet<T>(path, false);
+});
+
+/** Like serverGet, but always asks the API (no 60 s reuse). For a product or category page: when an
+ *  admin hides one, its page must be gone at once, not a minute later (TC-PROD-07, TC-E2E-05). */
+export const serverGetFresh = cache(async function serverGetFresh<T>(path: string): Promise<T | null> {
+  return apiGet<T>(path, true);
+});
+
+async function apiGet<T>(path: string, fresh: boolean): Promise<T | null> {
+  let res: Response;
+  try {
+    // No X-Request-ID header here: Next.js caches by URL + headers, and a new ID every time
+    // would turn the cache off. We log the ID FastAPI gives back instead.
+    res = await fetch(`${INTERNAL}/api/v1${path}`, {
+      ...(fresh ? { cache: 'no-store' as const } : { next: { revalidate: REVALIDATE_SECONDS } }),
+      signal: AbortSignal.timeout(SERVER_TIMEOUT_MS),
+    });
+  } catch (err) {
+    // During `next build` (e.g. in CI) the API may not be running: build with empty data,
+    // the page refreshes itself from the API after REVALIDATE_SECONDS.
+    if (IS_BUILD) return null;
+    log('error', 'api.unreachable', { path });
+    throw err;
+  }
+  if (res.status === 404) return null;
+  if (!res.ok) {
+    const requestId = res.headers.get('x-request-id');
+    log('error', 'api.failed', { path, status: res.status, request_id: requestId });
+    throw new Error(`API ${path} failed: ${res.status} (request ${requestId})`);
+  }
+  return res.json();
+}
+
+// ---------- Browser side (client components): same-origin /api, cookie sent automatically ----------
+export class ApiFailure extends Error {
+  constructor(public status: number, public body: ApiError) {
+    super(body.message);
+  }
+}
+
+/** Turns an answer into the data or an ApiFailure (shared by api() and upload()). The answer must be
+ *  readable JSON. Not readable: fine for an error (e.g. a proxy's HTML error page; the status is still
+ *  reported), but a "success" we can't read (HTML from a proxy, a connection cut while reading) is an
+ *  error, never an empty `{}` passed off as the data. Error code for support: the server's, else ours
+ *  (the server logs the X-Request-ID we send, so both lead to the same log lines). */
+async function readAnswer<T>(res: Response, requestId: string, signal: AbortSignal | undefined, fallback: string): Promise<T> {
+  if (res.status === 204) return undefined as T;
+  let data;
+  try {
+    data = await res.json();
+  } catch (err) {
+    if (signal?.aborted) throw err; // the time limit ran out while reading: a time-out (see api())
+    if (res.ok)
+      throw new ApiFailure(res.status, { code: 'bad_response', message: 'The server sent an answer that could not be read.', details: {}, request_id: requestId });
+    data = {};
+  }
+  if (!res.ok) {
+    if (res.status === 404 && data.code === 'module_off') moduleOff(); // the portal frame shows "Not available yet"
+    // A 503 that isn't our JSON: the hosting's "application loading" page while the API wakes up (shared/lib/server-wake.ts).
+    // The request never reached our app, so nothing was saved: say so plainly instead of "Something went wrong".
+    // (nginx's own 503 on an API address now has a JSON body with code server_error: the same case)
+    if (res.status === 503 && (!data.code || data.code === 'server_error'))
+      throw new ApiFailure(503, { code: 'server_waking', message: SERVER_WAKING, details: {}, request_id: requestId });
+    throw new ApiFailure(res.status, {
+      code: data.code || 'error',
+      message: data.message || fallback,
+      details: data.details || {},
+      request_id: data.request_id || requestId,
+    });
+  }
+  return data as T;
+}
+
+/** Every call has a time limit (R40), so a server that takes the request but never answers ends as an error
+ *  instead of a wait with no end, and no caller has to remember it:
+ *  - reads (GET, or safeToRepeat) give up after READ_TIMEOUT_MS: ApiFailure, status 0, code "timeout";
+ *  - saves (POST / PUT / PATCH / DELETE) wait SAVE_TIMEOUT_MS, longer than nginx's 60 s, so the server's
+ *    own answer (or nginx's 504) normally comes first.
+ *  A save that ends without a clear answer (time-out, network cut, 502 / 504, an unreadable "OK") may still
+ *  have been saved by the server. Saying "failed" would make people click again and save it twice (a second
+ *  user, a second punch), so it ends as code "unconfirmed" with a "refresh to check" message instead.
+ *  timeoutMs: a different limit for one call. safeToRepeat: a POST that only reads or is harmless to repeat
+ *  (a preview, log in): treated as a read. Uploads use upload(), which has no limit. */
+export const READ_TIMEOUT_MS = 20_000;
+export const SAVE_TIMEOUT_MS = 90_000;
+export const SERVER_WAKING = 'The server is starting up after a quiet spell. Please try again in a minute.';
+const UNCONFIRMED = "The server didn't confirm. It may have been saved: refresh to check before trying again.";
+export async function api<T = unknown>(
+  path: string,
+  init: { method?: string; body?: unknown; timeoutMs?: number; safeToRepeat?: boolean } = {},
+): Promise<T> {
+  const requestId = newRequestId(); // shows up on every backend log line for this click
+  const method = init.method || 'GET';
+  const isSave = method !== 'GET' && !init.safeToRepeat;
+  const signal = AbortSignal.timeout(init.timeoutMs ?? (isSave ? SAVE_TIMEOUT_MS : READ_TIMEOUT_MS));
+  try {
+    const res = await fetch(`/api/v1${path}`, {
+      method,
+      headers: {
+        'content-type': 'application/json',
+        'x-requested-with': 'kjs', // CSRF guard: FastAPI rejects state changes without it
+        'x-request-id': requestId,
+      },
+      body: init.body === undefined ? undefined : JSON.stringify(init.body),
+      credentials: 'same-origin',
+      signal,
+    });
+    return await readAnswer<T>(res, requestId, signal, 'Something went wrong.');
+  } catch (err) {
+    if (isSave && unclear(err, signal))
+      throw new ApiFailure(0, { code: 'unconfirmed', message: UNCONFIRMED, details: {}, request_id: requestId });
+    if (signal.aborted)
+      throw new ApiFailure(0, { code: 'timeout', message: 'The server took too long to answer.', details: {}, request_id: requestId });
+    throw err;
+  }
+}
+
+/** Did this request end without a clear yes or no from our server? */
+function unclear(err: unknown, signal: AbortSignal) {
+  if (signal.aborted || !(err instanceof ApiFailure)) return true; // time-out, or the network failed
+  return err.status === 502 || err.status === 504 || err.body.code === 'bad_response'; // nginx gave up, or an unreadable answer
+}
+
+/** Multipart upload (files). Same CSRF header and answer rules as api(); the browser sets the content type.
+ *  No time limit: a big file on a slow line may take long. */
+export async function upload<T = unknown>(path: string, form: FormData): Promise<T> {
+  const requestId = newRequestId();
+  const res = await fetch(`/api/v1${path}`, {
+    method: 'POST', body: form, credentials: 'same-origin',
+    headers: { 'x-requested-with': 'kjs', 'x-request-id': requestId },
+  });
+  return readAnswer<T>(res, requestId, undefined, 'Upload failed.');
+}
+
+export type StoredFile = {
+  id: number; name: string; content_type: string; size: number; owner_type: string; owner_id: string;
+  is_public: boolean; uploaded_by_name: string; created_at: string; delete_status: string; delete_reason: string;
+  requested_by_name?: string;
+  own_request?: boolean; // I asked for this delete: someone else decides it
+};
+
+// ---------- Public content ----------
+/** Website insights tracker settings (config/site_insights.ini), sent with the public config. */
+export type InsightsConfig = {
+  on: boolean; send_every_seconds: number; max_events_per_send: number;
+  search_pause_ms: number; min_search_chars: number; buttons: string[];
+};
+
+export type PublicConfig = {
+  site_name: string;
+  features: { koko: boolean; partners: boolean; gated_actions: boolean; whatsapp_button: boolean };
+  insights?: InsightsConfig; // Website insights tracker (config/site_insights.ini); missing on an older API
+  site_ui?: SiteUi; // The website's look and motion (config/site_ui.ini); missing on an older API
+};
+/** The website's look and motion settings (config/site_ui.ini). The page sizes and speeds are optional: an older
+ *  API doesn't send them, and SITE_UI_FALLBACK's values are used. */
+export type SiteUi = {
+  enabled: boolean; glow: boolean; glow_seconds: number; theme_toggle: boolean; dark_follows_system: boolean;
+  products_page_size?: number; pack_carousel_seconds?: number; featured_ring_seconds?: number; whatsapp_after_px?: number;
+};
+/** Fallback when the API is down or older: no extras (no ☀/☾, no glow), config/site_ui.ini's defaults for the rest, so
+ *  no code ever does sums with a missing value. */
+export const SITE_UI_FALLBACK: SiteUi = {
+  enabled: false, glow: false, glow_seconds: 3, theme_toggle: false, dark_follows_system: false,
+  products_page_size: 8, pack_carousel_seconds: 30, featured_ring_seconds: 40, whatsapp_after_px: 300,
+};
+export type Texts = Record<string, string>;
+
+/** Feature switches from config/features.ini. If the API is down, assume the safe defaults. */
+export async function features(): Promise<PublicConfig['features']> {
+  const c = await serverGet<PublicConfig>('/public/config').catch(() => null);
+  return c?.features ?? { koko: true, partners: true, gated_actions: true, whatsapp_button: true };
+}
+
+/** The website's look and motion (config/site_ui.ini). API down or older: SITE_UI_FALLBACK (no ☀/☾, no glow;
+ *  the page settings' defaults). */
+export async function siteUi(): Promise<SiteUi> {
+  const c = await serverGet<PublicConfig>('/public/config').catch(() => null);
+  return c?.site_ui ?? SITE_UI_FALLBACK;
+}
+
+/** Editable website text (Admin > Website). Falls back to the given text if the API is down. */
+export async function texts(): Promise<Texts> {
+  return (await serverGet<Texts>('/public/texts').catch(() => null)) ?? {};
+}

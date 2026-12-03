@@ -12,6 +12,9 @@ os.environ.update({
     "APP_ENV": "test",
     "DATABASE_URL": TEST_DB,
     "MIGRATION_DATABASE_URL": TEST_DB,
+    # Migration 0044 stops when staff exist but tech@kjsindia.com doesn't (a real database must not get roles without
+    # a super admin). The test database still has the last run's rows when it migrates: allowed here only.
+    "KJS_ROLES_ALLOW_NO_SUPER_ADMIN": "1",
     "LLM_PROVIDER": "none",  # no real AI calls in tests
     "FIREBASE_SERVICE_ACCOUNT": "",  # never the real Firebase from tests (conftest fakes it)
     # never the real monitoring server from tests (a push cut off when its test ends can leave a lock behind)

@@ -4,7 +4,7 @@ import '@/app/globals.css';
 import { NextIntlClientProvider } from 'next-intl';
 import { getMessages } from 'next-intl/server';
 import { notFound } from 'next/navigation';
-import { asset } from '@/lib/assets';
+import { asset } from '@/shared/lib/assets';
 
 const LOCALES = ['en']; // keep in sync with src/proxy.ts
 

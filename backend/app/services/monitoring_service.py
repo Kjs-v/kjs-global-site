@@ -58,7 +58,7 @@ TITLES = {
 
 
 def perms(user: User) -> set[str]:
-    return effective_permissions(user.role, user.permissions)
+    return effective_permissions(user)
 
 
 # ---------- Calling the monitoring server ----------

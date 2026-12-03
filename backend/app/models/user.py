@@ -21,10 +21,18 @@ class User(Base, TimestampMixin):
     # Refreshed from Firebase at most every few minutes (core/deps.py session_user).
     firebase_valid_after: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     firebase_checked_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
-    role: Mapped[str] = mapped_column(String(20), default="employee")  # admin | employee ("Admin access")
+    # admin | employee. Since roles (Part 3) it follows the role: "admin" when the role gives every permission (Super
+    # admin, Admin), else "employee"; kept in step by role_service, so the old checks (user.role == "admin") still mean
+    # "full access". Kept for one release after roles, so a rollback works.
+    role: Mapped[str] = mapped_column(String(20), default="employee")
     status: Mapped[str] = mapped_column(String(20), default="pending")  # pending | active | disabled | rejected
-    # Extra permission keys for this person (see app/core/permissions.py). Admins have all.
+    # Extra permission keys for this person, on top of their role (see app/core/permissions.py)
     permissions: Mapped[list[str]] = mapped_column(JSONB, default=list)
+    # Their role (roles table) and a copy of its permissions, refreshed in the same transaction whenever the role or
+    # its permissions change (role_service), so effective_permissions() needs no database read. None: no role yet
+    # (the old rule from `role` applies)
+    role_id: Mapped[int | None] = mapped_column(ForeignKey("roles.id", ondelete="RESTRICT"), index=True)
+    role_permissions: Mapped[list[str]] = mapped_column(JSONB, default=list, server_default="[]")
     is_available: Mapped[bool] = mapped_column(Boolean, default=True)
     # Product categories this person works on (auto-assign gives records only from these)
     categories: Mapped[list[str]] = mapped_column(JSONB, default=list)

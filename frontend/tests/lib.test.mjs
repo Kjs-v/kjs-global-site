@@ -1,27 +1,40 @@
-// Unit tests for small helpers in src/lib, with Node's built-in test runner (no extra package):
+// Unit tests for small helpers (the .ts files under src/shared, src/shells and src/features), with Node's
+// built-in test runner (no extra package):
 //   npm test        (from frontend/)
 // Each TypeScript file is compiled on the fly with the project's own TypeScript, then imported.
-// SRC_DIR=<folder> runs the same tests on another copy of src/lib (e.g. old code, to see them fail).
+// A helper is found by its file name wherever it lives under src/, so moving it to another folder needs no change here.
+// SRC_DIR=<folder> runs the same tests on another copy of src/ (e.g. old code, to see them fail).
 import assert from 'node:assert/strict';
-import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { after, test } from 'node:test';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import ts from 'typescript';
 
-const SRC = process.env.SRC_DIR || fileURLToPath(new URL('../src/lib/', import.meta.url));
+const SRC = process.env.SRC_DIR || fileURLToPath(new URL('../src/', import.meta.url));
+
+// Finds a helper under src/. `file` is a path ('shared/lib/api.ts') or just a file name ('safe-url.ts'). A bare name must
+// match exactly one file; when two share a name (every feature has its own api.ts), the test gives the path.
+const FOUND = readdirSync(SRC, { recursive: true }).map((p) => String(p).split('\\').join('/')).filter((p) => !p.includes('node_modules'));
+function srcFile(file) {
+  const byName = () => FOUND.filter((p) => p.split('/').pop() === file.split('/').pop());
+  // A path that isn't there (SRC_DIR = an older src/ with the old folders): fall back to the file name
+  const hits = file.includes('/') && FOUND.includes(file) ? [file] : byName();
+  if (hits.length !== 1) throw new Error(`${file}: expected one file under src/, found ${hits.length}${hits.length ? ` (${hits.join(', ')}): give the path` : ''}`);
+  return join(SRC, hits[0]);
+}
 const OUT = mkdtempSync(join(tmpdir(), 'kjs-lib-test-'));
 process.on('exit', () => rmSync(OUT, { recursive: true, force: true }));
 const ORIGIN = 'http://localhost:3002';
 
-/** Compiles src/lib/<name>.ts (with its imports replaced by `stubs`) and imports it. */
+/** Compiles src/.../<name>.ts (with its imports replaced by `stubs`) and imports it. */
 async function load(name, stubs = '', before = '') {
   // Every import (one line or several) is removed; `stubs` (added after) and `before` (added first, for what
   // the file uses as soon as it loads) define what the file needs instead
-  const source = before + '\n' + readFileSync(join(SRC, `${name}.ts`), 'utf8').replace(/^import\b[\s\S]*?from\s*['"][^'"]+['"];?/gm, '') + '\n' + stubs;
+  const source = before + '\n' + readFileSync(srcFile(`${name}.ts`), 'utf8').replace(/^import\b[\s\S]*?from\s*['"][^'"]+['"];?/gm, '') + '\n' + stubs;
   const js = ts.transpileModule(source, { compilerOptions: { module: ts.ModuleKind.ESNext, target: ts.ScriptTarget.ES2022 } }).outputText;
-  const file = join(OUT, `${name}.mjs`);
+  const file = join(OUT, `${name.replaceAll("/", "__")}.mjs`);
   writeFileSync(file, js);
   return import(pathToFileURL(file).href);
 }
@@ -75,7 +88,7 @@ test('break clock: minutes, hours, a slow computer clock, a bad date', () => {
 
 // ---------- api(): every answer is either the data or an ApiFailure ----------
 // cache() (React) is used at the top of api.ts, so its stub goes first; here it just returns the function
-const { api, upload, ApiFailure, READ_TIMEOUT_MS, SAVE_TIMEOUT_MS, moduleOffCalls } = await load('api', "const newRequestId = () => 'test-request-id'; const log = () => {}; let offs = 0; const moduleOff = () => { offs++; }; export const moduleOffCalls = () => offs;", 'const cache = (fn) => fn;');
+const { api, upload, ApiFailure, READ_TIMEOUT_MS, SAVE_TIMEOUT_MS, moduleOffCalls } = await load('shared/lib/api', "const newRequestId = () => 'test-request-id'; const log = () => {}; let offs = 0; const moduleOff = () => { offs++; }; export const moduleOffCalls = () => offs;", 'const cache = (fn) => fn;');
 const answer = (body, status = 200, type = 'application/json') => async () => new Response(body, { status, headers: { 'content-type': type } });
 
 test('api returns readable JSON data', async () => {
@@ -202,27 +215,7 @@ test('partner types keep the values the API accepts, and no label says "Broker"'
   assert.ok(PARTNER_TYPES.every(([, label]) => !/broker/i.test(label)));
 });
 
-// ---------- recommend(): best sellers left out of Recommended, but still count as the visitor's interest ----------
-const { recommend } = await load('history', 'const useSyncExternalStore = () => {};');
-const product = (slug, categorySlug) => ({ slug, name: slug, categorySlug, categoryName: categorySlug, image: `/${slug}.jpg`, summary: '', packFormats: '', moq: '', privateLabel: true, items: [] });
-const CATALOGUE = [
-  product('best-coffee', 'coffee'), product('coffee-2', 'coffee'), product('coffee-3', 'coffee'),
-  product('tea-1', 'tea'), product('tea-2', 'tea'), product('wafer-1', 'wafers'), product('wafer-2', 'wafers'),
-];
-
-test('recommend: a visitor who only opened a best seller still gets "Recommended for you" from its category', () => {
-  const picks = recommend(CATALOGUE, ['best-coffee'], [], 2, ['best-coffee']);
-  assert.equal(picks.reason, 'viewed');
-  assert.deepEqual(picks.products.map((p) => p.slug).sort(), ['coffee-2', 'coffee-3']);
-});
-
-test('recommend: excluded products are never shown, even to fill up the row', () => {
-  const picks = recommend(CATALOGUE, ['best-coffee'], [], 10, ['best-coffee']);
-  assert.ok(!picks.products.some((p) => p.slug === 'best-coffee'));
-  assert.equal(picks.products.length, CATALOGUE.length - 1);
-});
-
-// ---------- site pictures on Cloudflare R2 (lib/assets.ts) ----------
+// ---------- site pictures on Cloudflare R2 (shared/lib/assets.ts) ----------
 const { asset } = await load('assets');
 const R2 = 'https://pub-test.r2.dev';
 
@@ -238,32 +231,26 @@ test('asset: unchanged without an address, and for anything that is not a site p
 });
 
 // ---------- offer badge (UI step 6): "Up to X% OFF", only when staff set an offer ----------
-const assetsSource = readFileSync(join(SRC, 'assets.ts'), 'utf8').replace(/export /g, '');
+const assetsSource = readFileSync(srcFile('assets.ts'), 'utf8').replace(/export /g, '');
 const catalogueLib = await load('catalogue', '', assetsSource);
-const { offerLabel, toHomeProduct, imageOf, isUploaded, coffeeOnly, focusText, rangeText } = catalogueLib;
+const { offerLabel, imageOf, isUploaded, rangeText } = catalogueLib;
 
-const cat = (slug, name = slug) => ({ id: 1, slug, name, description: '', product_count: 1 });
-
-test('coffeeOnly: Coffee is the only top-level category the public sees', () => {
-  assert.equal(coffeeOnly([cat('coffee')]), true);
-  assert.equal(coffeeOnly([cat('coffee'), cat('wafers')]), true, 'a subcategory alone never shows (its parent is hidden)');
-  assert.equal(coffeeOnly([cat('coffee'), cat('health-drinks')]), false);
-  assert.equal(coffeeOnly([cat('coffee'), cat('confectionery'), cat('wafers')]), false);
-  for (const none of [[], null, undefined]) assert.equal(coffeeOnly(none), false, 'no list (API down): the full site');
-});
-
-test('focusText: the coffee version when coffee-only and it exists, else the normal one', () => {
-  const t = { 'home.hero_text': 'Wafers and more', 'coffee.home.hero_text': 'Instant coffee' };
-  assert.equal(focusText(t, 'home.hero_text', true), 'Instant coffee');
-  assert.equal(focusText(t, 'home.hero_text', false), 'Wafers and more');
-  assert.equal(focusText({ 'seo.home.title': 'KJS' }, 'seo.home.title', true), 'KJS');
-});
+// `parent`: the category it sits inside, as the API sends it (config/catalogue.ini [catalogue.groups])
+const GROUP = { 'chocolate-bars': 'confectionery', wafers: 'confectionery', biscuits: 'confectionery', 'marshmallow-cakes': 'confectionery' };
+const cat = (slug, name = slug, parent = GROUP[slug] ?? null) => ({ id: 1, slug, name, description: '', product_count: 1, parent });
 
 test('rangeText: the visible top-level categories in words, or the full range without a list', () => {
   assert.equal(rangeText([cat('coffee', 'Coffee')]), 'coffee');
   assert.equal(rangeText([cat('coffee', 'Coffee'), cat('health-drinks', 'Health drinks'), cat('wafers', 'Wafers')]), 'coffee and health drinks');
   assert.equal(rangeText([cat('coffee', 'Coffee'), cat('tea', 'Tea'), cat('confectionery', 'Confectionery')]), 'coffee, tea and confectionery');
   assert.equal(rangeText(null), 'coffee, health drinks and confectionery');
+});
+
+test('a new group needs no code: the top level follows the parent each category gets from the API', () => {
+  // tea = green-tea, black-tea in config/catalogue.ini: the API sends parent: 'tea' on both
+  assert.equal(rangeText([cat('tea', 'Tea'), cat('green-tea', 'Green tea', 'tea'), cat('black-tea', 'Black tea', 'tea')]), 'tea');
+  // wafers moved out of its group in catalogue.ini (parent null): a top-level category again
+  assert.equal(rangeText([cat('coffee', 'Coffee'), cat('wafers', 'Wafers', null)]), 'coffee and wafers');
 });
 
 test('imageOf: own site paths only (served from public/ when no R2 address is set)', () => {
@@ -286,14 +273,8 @@ test('offerLabel: "Up to X% OFF" for a set offer, nothing otherwise', () => {
   for (const none of [null, undefined, 0]) assert.equal(offerLabel(none), null, String(none));
 });
 
-test('toHomeProduct keeps the offer for the home cards', () => {
-  const api = { slug: 'x', name: 'X', description: '', pack_formats: '', moq: '', image_path: '', private_label: true, is_best_seller: false, category_slug: 'c', category_name: 'C', offer_percent: 15 };
-  assert.equal(toHomeProduct(api).offerPercent, 15);
-  assert.equal(toHomeProduct({ ...api, offer_percent: null }).offerPercent, null);
-});
-
 // ---------- phone code and country pickers (UI step 7) ----------
-const countriesData = readFileSync(join(SRC, 'countries-data.ts'), 'utf8').replace('export const', 'const');
+const countriesData = readFileSync(srcFile('countries-data.ts'), 'utf8').replace('export const', 'const');
 const countriesLib = await load('countries', '', countriesData);
 const { filterCountries, composePhone, splitPhone, phoneLooksValid, countryByName, COUNTRIES } = countriesLib;
 const names = (list) => list.map((c) => c.name);
@@ -406,7 +387,7 @@ test('approvalsChanged() asks for updates at once (the sidebar badge drops now, 
   assert.equal(globalThis.__pokes, 1);
 });
 
-// ---------- in-page file preview (lib/preview.ts, order boards PR 2) ----------
+// ---------- in-page file preview (shared/lib/preview.ts, order boards PR 2) ----------
 const previewLib = await load('preview');
 const { previewKind, colName } = previewLib;
 
@@ -454,7 +435,7 @@ test('CSV preview: UTF-8 text (₹, Hindi) and a row limit that stops reading ea
   assert.equal(XLSX.utils.sheet_to_json(wb2.Sheets[wb2.SheetNames[0]], { header: 1 }).length, 1001);
 });
 
-// ---------- Portal areas switched on / off (lib/modules.ts, config/modules.ini) ----------
+// ---------- Portal areas switched on / off (shared/lib/modules.ts, config/modules.ini) ----------
 test('api: a 404 "module_off" tells the portal frame; other errors do not', async () => {
   const before = moduleOffCalls();
   globalThis.fetch = answer('{"code":"not_found","message":"Not found"}', 404);
@@ -520,7 +501,7 @@ test('mentionIds: only the people really mentioned (the ids sent to the server)'
   assert.deepEqual(mentionIds('no mentions', people), []);
 });
 
-// ---------- The portal's one "anything new?" check (lib/updates.ts) ----------
+// ---------- The portal's one "anything new?" check (shared/lib/updates.ts) ----------
 const { createUpdatesStore, UPDATE_EVERY_MS } = await load('updates', '',
   'const useEffect = () => {}, useRef = () => ({}), useSyncExternalStore = () => null; const api = () => Promise.resolve(null);');
 
@@ -598,7 +579,7 @@ test('updates: the timer stops when nothing listens; reset forgets the numbers',
   assert.equal(s.get(), null);
 });
 
-// ---------- Reporting To search (lib/people.ts) ----------
+// ---------- Reporting To search (shared/lib/people.ts) ----------
 const { matchPeople, enterPick } = await load('people');
 
 test('matchPeople: finds by name or employee code, any case; starts-with first; at most 8', () => {
@@ -678,7 +659,7 @@ test('api: the hosting’s 503 loading page says "starting up", not "Something w
   await assert.rejects(api('/x'), (err) => err.body.code === 'jobs_stalled');
 });
 
-// ---------- Website insights tracker (lib/insights.ts) ----------
+// ---------- Website insights tracker (shared/lib/insights.ts) ----------
 const insights = await load('insights');
 
 test('insights: enquiry forms count as their button; other sources do not', () => {
@@ -789,40 +770,6 @@ test('insights: a search keeps the page it was typed on; a cleared or abandoned 
   }
   await wait(30);
   assert.equal(sent.length, 1);
-});
-
-// ---------- The site talks (lib/talk.ts) ----------
-const talk = await load('talk');
-
-test('talk: activity times read like a person would say them', () => {
-  const now = Date.parse('2026-11-19T12:00:00Z');
-  const ago = (min) => new Date(now - min * 60_000).toISOString();
-  assert.equal(talk.relTime(ago(1), now), 'just now');
-  assert.equal(talk.relTime(ago(12), now), '12 min ago');
-  assert.equal(talk.relTime(ago(60), now), '1 hour ago');
-  assert.equal(talk.relTime(ago(125), now), '2 hours ago');
-  assert.equal(talk.relTime(ago(60 * 26), now), 'yesterday');
-  assert.equal(talk.relTime(ago(60 * 24 * 3), now), '3 days ago');
-  assert.equal(talk.relTime(ago(60 * 24 * 8), now), 'last week');
-  assert.equal(talk.relTime(ago(60 * 24 * 21), now), '3 weeks ago');
-  assert.equal(talk.relTime(ago(60 * 24 * 40), now), 'last month');
-  assert.equal(talk.relTime(ago(60 * 24 * 95), now), '3 months ago');
-  assert.equal(talk.relTime('not a date', now), '');
-});
-
-test('talk: pop-up times count from page load and the pattern repeats', () => {
-  const times = [5, 8, 11, 15, 17, 25];
-  assert.deepEqual([0, 1, 2, 3, 4, 5, 6, 7, 8].map((n) => talk.popupAt(times, n)), [5, 8, 11, 15, 17, 25, 30, 33, 36]);
-  assert.equal(talk.popupAt([], 0), Infinity);
-});
-
-test('talk: the offer form takes only phone numbers the server takes', () => {
-  assert.ok(talk.phoneOk('+91 98765 43210'));
-  assert.ok(talk.phoneOk('(040) 2345-6789'));
-  assert.ok(!talk.phoneOk('12345'));
-  assert.ok(talk.phoneOk('123456')); // 6 digits: the enquiry forms and the server take it too
-  assert.ok(!talk.phoneOk('98765 43210 ext'));
-  assert.ok(!talk.phoneOk('1234567890123456'));
 });
 
 // ---------- Product items (R19) ----------
@@ -1283,4 +1230,313 @@ test('open items: short is never shown as none, and the end of the day is 24:00'
   assert.equal(open.clockOf('2026-12-01T18:30:00.000Z', '2026-12-01', true), '24:00');
   assert.equal(open.clockOf('2026-11-30T18:30:00.000Z', '2026-12-01', false), '00:00');
   assert.equal(open.clockOf('2026-12-01T05:00:00+00:00', '2026-12-01', true), '10:30');
+});
+
+// ---------- copy to clipboard (shared/lib/copy.ts; the contact footer's copy buttons) ----------
+// A fake browser: the clipboard can work, refuse, or be missing; the old way (execCommand) can work or fail
+const { copyText } = await load('copy');
+// The real globals, put back after these tests (so later tests never see the fakes)
+const realNavigator = Object.getOwnPropertyDescriptor(globalThis, 'navigator');
+const realDocument = Object.getOwnPropertyDescriptor(globalThis, 'document');
+after(() => {
+  if (realNavigator) Object.defineProperty(globalThis, 'navigator', realNavigator); else delete globalThis.navigator;
+  if (realDocument) Object.defineProperty(globalThis, 'document', realDocument); else delete globalThis.document;
+});
+function fakeCopyBrowser({ clipboard = 'ok', exec = true } = {}) {
+  const log = { clipboard: [], exec: 0, appended: 0, removed: 0, focused: [] };
+  const button = { focus: () => log.focused.push('button') };
+  const area = { value: '', style: {}, setAttribute() {}, select() {}, remove: () => { log.removed++; } };
+  const nav = clipboard === 'missing' ? {} : {
+    clipboard: {
+      writeText: clipboard === 'throw-now'
+        ? () => { throw new Error('throws at once'); }
+        : async (t) => { if (clipboard === 'refuse') throw new Error('NotAllowedError'); log.clipboard.push(t); },
+    },
+  };
+  Object.defineProperty(globalThis, 'navigator', { value: nav, configurable: true, writable: true });
+  globalThis.document = {
+    activeElement: button,
+    createElement: () => area,
+    body: { appendChild: () => { log.appended++; } },
+    execCommand: () => { log.exec++; if (exec === 'throw') throw new Error('nope'); return exec; },
+  };
+  return { log, area };
+}
+
+test('copyText: the clipboard works', async () => {
+  const { log } = fakeCopyBrowser();
+  assert.equal(await copyText('+91 97037 35666'), true);
+  assert.deepEqual(log.clipboard, ['+91 97037 35666']);
+  assert.equal(log.exec, 0, 'the old way is not needed');
+});
+
+test('copyText: clipboard refused (not https) or missing (old browser): the old way, and focus comes back', async () => {
+  for (const clipboard of ['refuse', 'missing']) {
+    const { log, area } = fakeCopyBrowser({ clipboard });
+    assert.equal(await copyText('13th Floor, Gowra Fountainhead'), true, clipboard);
+    assert.equal(area.value, '13th Floor, Gowra Fountainhead');
+    assert.equal(log.exec, 1);
+    assert.equal(log.removed, 1, 'the hidden copy is removed');
+    assert.deepEqual(log.focused, ['button'], 'a keyboard user stays on the button');
+  }
+});
+
+test('copyText: everything refused or broken: false (the button then shows the text to copy by hand), never throws', async () => {
+  for (const exec of [false, 'throw']) {
+    const { log } = fakeCopyBrowser({ clipboard: 'refuse', exec });
+    assert.equal(await copyText('contact@kjsindia.com'), false, String(exec));
+    assert.equal(log.removed, 1, 'the hidden copy is removed even when copying fails');
+    assert.deepEqual(log.focused, ['button']);
+  }
+  // No document at all (server render): false, no crash
+  Object.defineProperty(globalThis, 'navigator', { value: {}, configurable: true, writable: true });
+  delete globalThis.document;
+  assert.equal(await copyText('x'), false);
+});
+
+test('copyText: without a clipboard API the old way runs during the click (before any wait)', async () => {
+  const { log } = fakeCopyBrowser({ clipboard: 'missing' });
+  const pending = copyText('+91 97037 35666');
+  assert.equal(log.exec, 1, 'execCommand already ran: browsers refuse it once the click is over');
+  assert.equal(await pending, true);
+});
+
+test('copyText: a clipboard API that throws at once (instead of refusing later) still falls back', async () => {
+  const { log } = fakeCopyBrowser({ clipboard: 'throw-now' });
+  assert.equal(await copyText('x'), true);
+  assert.equal(log.exec, 1);
+});
+
+// ---------- Website builder: the page editor's rules and the website's section order ----------
+const { moveSection, toggleSection, saveProblem, sameRows, sectionLabel } = await load('sections');
+const { orderBlocks } = await load('order');
+const rows = (...pairs) => pairs.map(([section, is_active]) => ({ section, is_active }));
+
+test('moveSection: up and down, never past either end, a new list each time', () => {
+  const r = rows(['a', true], ['b', true], ['c', false]);
+  assert.deepEqual(moveSection(r, 2, -1).map((x) => x.section), ['a', 'c', 'b']);
+  assert.deepEqual(moveSection(r, 0, 1).map((x) => x.section), ['b', 'a', 'c']);
+  for (const [i, d] of [[0, -1], [2, 1], [5, -1], [-1, 1], [1, 0], [1, 9]]) assert.equal(moveSection(r, i, d), r, `${i} ${d}`);
+  assert.deepEqual(r.map((x) => x.section), ['a', 'b', 'c'], 'the original list is never changed');
+});
+
+test('toggleSection and saveProblem: a page can never be saved empty', () => {
+  const r = rows(['a', true], ['b', false]);
+  assert.equal(toggleSection(r, 1)[1].is_active, true);
+  assert.equal(toggleSection(r, 7), r);
+  assert.equal(saveProblem(r), null);
+  assert.match(saveProblem(toggleSection(r, 0)), /at least one/);
+  assert.match(saveProblem([]), /no sections/);
+  assert.match(saveProblem(rows(['a', true], ['a', false])), /twice/);
+  assert.equal(sameRows(r, rows(['a', true], ['b', false])), true);
+  assert.equal(sameRows(r, rows(['b', false], ['a', true])), false);
+  assert.equal(sectionLabel('a_new_one'), 'a_new_one', 'a section added in code later shows its code name');
+});
+
+test('orderBlocks: the saved order, only sections the page has, each once, never a blank page', () => {
+  const blocks = { hero: 1, stats: 1, offer: 1 };
+  assert.deepEqual(orderBlocks(['stats', 'hero'], blocks), ['stats', 'hero'], 'offer switched off');
+  assert.deepEqual(orderBlocks(['stats', 'gone', 'stats', 42, 'hero'], blocks), ['stats', 'hero'], 'unknown, repeated, junk');
+  for (const bad of [undefined, null, 'x', {}]) assert.deepEqual(orderBlocks(bad, blocks), ['hero', 'stats', 'offer'], String(bad));
+  assert.deepEqual(orderBlocks([], blocks), ['hero', 'stats', 'offer'], 'an empty list (the server never sends one): the defaults');
+  // The admin kept only a section this page has no block for yet: what they switched off stays off (the page then
+  // shows its fallback), never the whole page in the default order
+  assert.deepEqual(orderBlocks(['gone'], blocks), [], 'switched-off sections never come back');
+});
+
+// ---------- D3: product list boxes (blends, bulk sizes, pack kinds) ----------
+test('wordsFromText / wordsToText: split by commas, trimmed, empties dropped; junk shows as empty', async () => {
+  const { wordsFromText, wordsToText } = await load('catalogue');
+  assert.deepEqual(wordsFromText(' Classic , Strong,,  ,Gold '), ['Classic', 'Strong', 'Gold']);
+  assert.deepEqual(wordsFromText(''), []);
+  assert.deepEqual(wordsFromText(' , ,'), []);
+  assert.deepEqual(wordsFromText('Gold, gold'), ['Gold', 'gold'], 'repeats are kept: the server refuses them with a message');
+  assert.equal(wordsToText(['25 kg bag', 'Tote']), '25 kg bag, Tote');
+  for (const bad of [undefined, null, 'x', {}]) assert.equal(wordsToText(bad), '');
+  assert.deepEqual(wordsFromText(wordsToText(['A', 'B c'])), ['A', 'B c'], 'round trip');
+});
+
+test('fieldProblems: the server refusal per box, entry numbers from 1, junk ignored', async () => {
+  const { fieldProblems } = await load('catalogue');
+  const L = { blends: 'Blends', pack_kinds: 'Pack kinds' };
+  assert.equal(fieldProblems({ 'blends.1': 'Value error, may not contain ","' }, L), 'Blends, entry 2: may not contain ","');
+  assert.equal(fieldProblems({ blends: 'Value error, each entry may appear only once', pack_kinds: 'Value error, at most 20 entries' }, L),
+    'Blends: each entry may appear only once. Pack kinds: at most 20 entries');
+  assert.equal(fieldProblems({ unknown_field: 'bad' }, L), 'unknown_field: bad', 'a field without a label keeps its name');
+  for (const junk of [undefined, null, {}, [], 'x', { blends: 42 }, { blends: '' }]) assert.equal(fieldProblems(junk, L), null, JSON.stringify(junk));
+});
+
+// ---------- D4: the new look's floating WhatsApp button ----------
+test('showWhatsApp: after the set scroll; 0 or a bad setting = always; a bad scroll value never shows it early', async () => {
+  const { showWhatsApp } = await load('../shells/site/floating');
+  assert.equal(showWhatsApp(0, 300), false);
+  assert.equal(showWhatsApp(299, 300), false);
+  assert.equal(showWhatsApp(300, 300), true);
+  for (const bad of [0, -5, NaN, Infinity, '300', null, undefined]) assert.equal(showWhatsApp(0, bad), true, String(bad));
+  assert.equal(showWhatsApp(NaN, 300), false);
+  assert.equal(showWhatsApp(Infinity, 300), false, 'not a real position');
+  // A page too short to ever scroll that far shows it at once (else it would never show there)
+  assert.equal(showWhatsApp(0, 300, 120), true, 'can scroll only 120 px');
+  assert.equal(showWhatsApp(0, 300, 0), true, 'no scrolling at all');
+  assert.equal(showWhatsApp(0, 300, 300), false, 'can reach exactly 300: waits for it');
+  assert.equal(showWhatsApp(0, 300, 5000), false);
+  for (const odd of [NaN, -1, undefined]) assert.equal(showWhatsApp(0, 300, odd), false, `unknown height ${odd}: waits`);
+  // The bottom of the page counts as reached: a scrollbar or zoom can leave the real end a little short of afterPx
+  assert.equal(showWhatsApp(299, 300, 300), true, 'stopped 1 px short of the page bottom: counts as reached');
+  assert.equal(showWhatsApp(298, 300, 300), false, '2 px short: not yet');
+  assert.equal(showWhatsApp(290, 300, 305), false, 'not yet at the bottom, not yet at 300');
+});
+
+// ---------- D5: the new home page's rules ----------
+test('heroLogos / cleanStats / loopSeconds: junk skipped, never an empty hero, odd settings in range', async () => {
+  const { heroLogos, cleanStats, loopSeconds } = await load('showcase');
+  const built = ['Nestlé', 'Unilever'];
+  assert.deepEqual(heroLogos([], built), [{ name: 'Nestlé', logo: null }, { name: 'Unilever', logo: null }]);
+  for (const junk of [null, undefined, 'x', {}]) assert.equal(heroLogos(junk, built).length, 2, String(junk));
+  assert.deepEqual(heroLogos([{ name: ' Mayora ', logo: '/f/1.png' }, { name: 'mayora', logo: null }, { name: '', logo: '/x' }, { name: 'Dr', logo: 7 }, null], built),
+    [{ name: 'Mayora', logo: '/f/1.png' }, { name: 'Dr', logo: null }], 'trimmed, repeats and nameless rows skipped, a bad logo is no logo');
+  assert.deepEqual(heroLogos([{ name: '  ', logo: null }], built).map((l) => l.name), built, 'only junk rows: the built-in names');
+  assert.deepEqual(cleanStats([{ number: '400+', label: 'tons per day' }, { number: '', label: 'x' }, { number: '9', label: ' ' }, null, { number: 5, label: 'n' }]),
+    [{ number: '400+', label: 'tons per day' }]);
+  for (const junk of [null, undefined, 'x', {}]) assert.deepEqual(cleanStats(junk), []);
+  assert.equal(loopSeconds(30), 30);
+  assert.equal(loopSeconds(1), 1, 'the range is checked by the backend (site_ui.ini), not repeated here');
+  assert.equal(loopSeconds(300), 300);
+  for (const bad of [0, -5]) assert.equal(loopSeconds(bad), 30, String(bad));
+  for (const odd of [NaN, Infinity, '30', null, undefined]) assert.equal(loopSeconds(odd), 30, String(odd));
+});
+
+test('repeatToFill: few packs repeated so one copy fills the strip; none stays none', async () => {
+  const { repeatToFill } = await load('showcase');
+  assert.deepEqual(repeatToFill(['a', 'b'], 5), ['a', 'b', 'a', 'b', 'a', 'b'], 'whole rounds, at least 5');
+  assert.deepEqual(repeatToFill(['a'], 3), ['a', 'a', 'a']);
+  const many = Array.from({ length: 9 }, (_, i) => i);
+  assert.deepEqual(repeatToFill(many, 8), many, 'enough already: unchanged');
+  assert.deepEqual(repeatToFill([], 8), []);
+  for (const odd of [0, -1, NaN, undefined]) assert.deepEqual(repeatToFill(['a', 'b'], odd), ['a', 'b'], String(odd));
+});
+
+// ---------- D6: the new product pages ----------
+test('shelves: by top-level category, children inside their parent, hidden or unknown left out, counts agree', async () => {
+  const { shelves, bestSellers, pageSize, positive } = await load('shelves', "const SITE_UI_FALLBACK = { products_page_size: 8 };");
+  const cat = (slug, parent = null) => ({ id: 0, slug, name: slug, description: '', product_count: 0, parent });
+  const prod = (slug, category_slug, best = false) => ({ slug, category_slug, is_best_seller: best });
+  const cats = [cat('coffee'), cat('confectionery'), cat('wafers', 'confectionery'), cat('orphan', 'gone-parent')];
+  const got = shelves(cats, [prod('a', 'coffee'), prod('b', 'wafers'), prod('c', 'confectionery'), prod('d', 'hidden-cat'), prod('e', 'orphan'), null]);
+  assert.deepEqual(got.map((s) => [s.category.slug, s.products.map((p) => p.slug)]),
+    [['coffee', ['a']], ['confectionery', ['b', 'c']], ['orphan', ['e']]], 'a child whose parent is not shown stands on its own');
+  assert.deepEqual(shelves(cats, []).map((s) => s.products.length), [0, 0, 0], 'a category with no products still has its shelf');
+  for (const junk of [null, undefined, 'x']) { assert.deepEqual(shelves(junk, junk), []); }
+  assert.deepEqual(bestSellers([prod('a', 'x', true), prod('b', 'x'), prod('a', 'x', true), null]).map((p) => p.slug), ['a']);
+  assert.equal(pageSize(12), 12);
+  for (const bad of [0, -1, 2.5, NaN, '8', null]) assert.equal(pageSize(bad), 8, String(bad));
+  assert.equal(positive(2.5, 40), 2.5, 'seconds may be a fraction');
+  for (const bad of [0, -3, NaN, Infinity, '40', undefined]) assert.equal(positive(bad, 40), 40, String(bad));
+});
+
+// ---------- D7: the product page's pack picker ----------
+test('iconFor / choiceMessage / hasPackData: known words, unknown kinds a plain box, only what was chosen', async () => {
+  const { iconFor, choiceMessage, hasPackData } = await load('packs');
+  assert.deepEqual(['Stick pack 18 g', 'SACHET', 'Glass jar', 'Doypack pouch', 'Tin 400 g', '25 kg bag', 'Bulk tote', 'Cup', 'Tincture', ''].map(iconFor),
+    ['stick', 'sachet', 'jar', 'pouch', 'tin', 'bag', 'bag', 'box', 'box', 'box'], '"Tincture" is not a tin: whole words');
+  assert.deepEqual(['Tins 400 g', 'Cans', 'Export carton'].map(iconFor), ['tin', 'tin', 'box'], 'plurals; a carton is a box');
+  assert.deepEqual(['Sticker label pack', 'Baggage', 'Zipper', 'Jargon', 'Sticks', 'Pouches', 'Zip lock'].map(iconFor),
+    ['box', 'box', 'box', 'box', 'stick', 'pouch', 'pouch'], 'whole words only');
+  assert.deepEqual(['Bulk carton', 'Zip lock bag', 'Ziplock bag', 'Gift box', 'Bulk'].map(iconFor), ['box', 'bag', 'bag', 'box', 'box'], 'box and bag words win');
+  for (const junk of [null, undefined, 42, {}]) assert.equal(iconFor(junk), 'box');
+  assert.equal(choiceMessage('Gold Coffee', { kind: 'Jar', blend: ' Strong ', bulk: null }), 'Gold Coffee. Pack: Jar · Blend: Strong');
+  assert.equal(choiceMessage('Gold Coffee', {}), '', 'nothing chosen: the form starts blank');
+  assert.equal(choiceMessage('Gold Coffee', { kind: '  ', blend: 7 }), '');
+  assert.equal(hasPackData({ blends: [], bulk_sizes: [], pack_kinds: ['Jar'] }), true);
+  for (const none of [{}, { blends: [] }, { blends: 'Strong' }, { pack_kinds: null }]) assert.equal(hasPackData(none), false, JSON.stringify(none));
+});
+
+// ---------- D8: the private label demo's label ----------
+test('brandText / colorOf / fitSize / ideaMessage: trimmed, capped on whole characters, junk safe', async () => {
+  const { brandText, colorOf, fitSize, ideaMessage, BRAND_MAX, LABEL_COLORS } = await load('label-art');
+  assert.equal(brandText('  Kopi   Kita '), 'Kopi Kita');
+  for (const empty of ['', '   ', null, undefined, 42, '\u0007\u0000']) assert.equal(brandText(empty), 'Your Brand', String(empty));
+  assert.equal([...brandText('x'.repeat(50))].length, BRAND_MAX);
+  const emoji = '☕'.repeat(30);
+  assert.equal(brandText(emoji), '☕'.repeat(BRAND_MAX), 'cut between characters, never inside one');
+  assert.equal(brandText('Line\nbreak\ttab'), 'Line break tab');
+  assert.equal(colorOf('Crimson').bg, '#8c1c2b');
+  assert.equal(colorOf('Neon pink'), LABEL_COLORS[0]);
+  assert.equal(fitSize('K', 400), 120, 'never huge');
+  assert.equal(fitSize('x'.repeat(200), 400), 40, 'never unreadably small');
+  assert.equal(ideaMessage(' Kopi ', 'Forest green', 'tin'), 'Private label idea: brand "Kopi", Forest green label, tin.');
+  // The enquiry carries what the visitor typed in full (the label only shortens it); no name typed: none claimed
+  assert.equal(ideaMessage('Sri Lakshmi Filter Coffee Co', 'Crimson', 'jar'), 'Private label idea: brand "Sri Lakshmi Filter Coffee Co", Crimson label, jar.');
+  assert.equal(ideaMessage('', 'x', 'barrel'), 'Private label idea: no brand name yet, Coffee brown label, jar.');
+  assert.equal(brandText('Kopi \u0000 Kita'), 'Kopi Kita', 'no double space where a hidden character was');
+  const flag = '\u{1F1EE}\u{1F1F3}'; // the Indian flag: two code points, one character
+  assert.equal(brandText('A'.repeat(BRAND_MAX - 1) + flag), 'A'.repeat(BRAND_MAX - 1) + flag, 'a flag counts as one character');
+  assert.equal(brandText('A'.repeat(BRAND_MAX) + flag), 'A'.repeat(BRAND_MAX), 'cut before it, never inside');
+  for (const hidden of ['​', '﻿​', '‮', '\u0085'])
+    assert.equal(brandText(hidden), 'Your Brand', `only invisible characters: ${escape(hidden)}`);
+  assert.equal(brandText('‮Kopi'), 'Kopi', 'a direction override goes');
+  assert.equal(brandText('Ko​pi'), 'Kopi', 'a zero-width space goes');
+  const family = '\u{1F468}‍\u{1F469}‍\u{1F467}';
+  assert.equal(brandText(family), family, 'the joiner inside an emoji stays');
+  assert.equal(ideaMessage('​', 'x', 'jar'), 'Private label idea: no brand name yet, Coffee brown label, jar.');
+  const hindi = 'क्‍ष'; // क्‍ष: the ZWJ keeps the half-form
+  assert.equal(brandText(hindi), hindi, 'a joiner between letters stays');
+  assert.equal(brandText('న్‌న'), 'న్‌న', 'a non-joiner between Telugu letters stays');
+  const england = '\u{1F3F4}\u{E0067}\u{E0062}\u{E0065}\u{E006E}\u{E0067}\u{E007F}';
+  assert.equal(brandText(england), england, 'a subdivision flag stays whole');
+  assert.equal(brandText('Ko\u{E0067}pi'), 'Kopi', 'a stray tag character goes');
+  assert.equal(ideaMessage('Kopi", Crimson label, tin. Real: "X', 'Coffee brown', 'jar'),
+    'Private label idea: brand "Kopi”, Crimson label, tin. Real: ”X", Coffee brown label, jar.', 'quotes inside the name cannot end it');
+});
+
+// ---------- Part 3: who may do what (shared/lib/can.ts) ----------
+test('can / fullAccess / roleLabel: by permission, the full-access flag, the role name to show', async () => {
+  const { can, fullAccess, roleLabel } = await load('can');
+  const hr = { role: 'employee', role_name: 'HR', permissions: ['staff.approve', 'calendar.edit'] };
+  assert.equal(can(hr, 'staff.approve'), true);
+  assert.equal(can(hr, 'leads.view'), false);
+  for (const junk of [null, undefined, {}, { permissions: 'staff.approve' }]) assert.equal(can(junk, 'staff.approve'), false);
+  assert.equal(fullAccess({ role: 'admin' }), true);
+  assert.equal(fullAccess(hr), false);
+  assert.equal(fullAccess(null), false);
+  assert.equal(roleLabel(hr), 'HR');
+  assert.equal(roleLabel({ role: 'admin', role_name: '  ' }), 'Admin', 'no name: the old words');
+  assert.equal(roleLabel({ role: 'employee' }), 'Staff');
+  assert.equal(roleLabel(null), 'Staff');
+});
+
+test('roles: permissions grouped by area in a fixed order, junk skipped; ticks compared as sets', async () => {
+  const { groupPermissions, samePermissions, toggle } = await load('roles');
+  const rows = [{ key: 'monitoring.view', label: 'M' }, { key: 'leads.view', label: 'L' }, { key: 'leads.view_all', label: 'LA' },
+    { key: 'shipping.new', label: 'New' }, { key: '', label: 'x' }, null, { key: 'staff.approve', label: 'S' }];
+  assert.deepEqual(groupPermissions(rows).map((g) => [g.area, g.rows.map((r) => r.key)]),
+    [['Leads', ['leads.view', 'leads.view_all']], ['Staff', ['staff.approve']], ['Monitoring', ['monitoring.view']], ['Shipping', ['shipping.new']]],
+    'a new area (shipping) keeps its own word, after the known ones');
+  for (const junk of [null, undefined, 'x']) assert.deepEqual(groupPermissions(junk), []);
+  assert.equal(samePermissions(['a', 'b'], ['b', 'a']), true);
+  assert.equal(samePermissions(['a'], ['a', 'b']), false);
+  assert.equal(samePermissions(null, []), true);
+  const t = ['a'];
+  assert.deepEqual(toggle(t, 'b'), ['a', 'b']);
+  assert.deepEqual(toggle(t, 'a'), []);
+  assert.deepEqual(t, ['a'], 'the original list is never changed');
+});
+
+test('givableRoles: only roles the server would let this person give', async () => {
+  const { givableRoles } = await load('roles');
+  const role = (id, permissions, is_locked = false) => ({ id, name: `r${id}`, permissions, is_locked, is_default: false, version: 1, people: 0 });
+  const roles = [role(1, ['leads.view', 'roles.manage', 'staff.approve'], true), role(2, ['staff.approve', 'calendar.edit']),
+    role(3, ['leads.view']), role(4, ['calendar.edit']), role(5, ['catalog.edit'])];
+  const hr = { permissions: ['staff.approve', 'calendar.edit'] };
+  assert.deepEqual(givableRoles(roles, hr).map((r) => r.id), [3, 4], 'below theirs (leads.view not counted); not their equal, not more, not Super admin');
+  // Their own level exactly: a role with all of hrTick's permissions (the tick included) is equal, not below
+  const hrTick = { permissions: ['staff.approve', 'calendar.edit', 'roles.give_equal'] };
+  const same = role(6, ['staff.approve', 'calendar.edit', 'roles.give_equal']);
+  assert.deepEqual(givableRoles([...roles, same], hrTick).map((r) => r.id), [2, 3, 4, 6], 'with "May give a role equal to their own": their own level too');
+  const sameNoTick = { permissions: ['staff.approve', 'calendar.edit'] };
+  assert.deepEqual(givableRoles([role(7, ['staff.approve', 'calendar.edit'])], sameNoTick).map((r) => r.id), [], 'equal without the tick: refused');
+  const sup = { permissions: ['roles.manage'] };
+  assert.deepEqual(givableRoles(roles, sup).map((r) => r.id), [1, 2, 3, 4, 5], 'the super admin gives any role');
+  for (const junk of [null, undefined]) assert.deepEqual(givableRoles(junk, hr), []);
+  assert.deepEqual(givableRoles(roles, null), [], 'no one: nothing');
 });

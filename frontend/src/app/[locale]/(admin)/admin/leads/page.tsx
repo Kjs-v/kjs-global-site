@@ -1,9 +1,9 @@
 'use client';
 // All leads: owner, SLA status, reassign. SLA targets come from config/sla.ini.
 import { useEffect, useState } from 'react';
-import LeadsTable from '@/components/portal/LeadsTable';
-import { PageTitle } from '@/components/portal/ui';
-import { api } from '@/lib/api';
+import LeadsTable from '@/features/leads/LeadsTable';
+import { PageTitle } from '@/shared/ui/ui';
+import { api } from '@/shared/lib/api';
 
 type Sla = { respond_minutes: number; resolve_minutes: number; escalate_after_minutes: number; work_hours: string };
 

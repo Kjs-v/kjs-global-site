@@ -120,7 +120,7 @@ def require_permission(permission: str):
     """Use on a route: `user: User = Depends(require_permission("leads.view"))`."""
 
     async def checker(user: User = Depends(current_user)) -> User:
-        if permission not in effective_permissions(user.role, user.permissions):
+        if permission not in effective_permissions(user):
             log.warning("auth.permission_denied", extra={"needs": permission})
             raise AppError(403, "forbidden", "You don't have permission to do this.", {"needs": permission})
         return user

@@ -6,12 +6,15 @@
 // staff may disable, only an admin turns an account back on. Nobody acts on their own account here.
 import Link from 'next/link';
 import { useCallback, useEffect, useState } from 'react';
-import DataTable, { type RowAction } from '@/components/portal/DataTable';
-import { useMe } from '@/components/portal/PortalShell';
-import { useToast } from '@/components/portal/Toast';
-import { PageTitle, Pill } from '@/components/portal/ui';
-import { api, ApiFailure, type StaffUser } from '@/lib/api';
-import LoadError from '@/components/ui/LoadError';
+import DataTable, { type RowAction } from '@/shared/ui/DataTable';
+import { useMe } from '@/shared/lib/me';
+import { useToast } from '@/shared/ui/Toast';
+import { PageTitle, Pill } from '@/shared/ui/ui';
+import { api, ApiFailure } from '@/shared/lib/api';
+import { type StaffUser } from '@/features/users/api';
+import LoadError from '@/shared/ui/LoadError';
+import { fullAccess } from '@/shared/lib/can';
+import { canSee } from '@/shared/lib/modules';
 
 type Tab = 'active' | 'rejected' | 'pending' | 'disabled' | 'all';
 const TABS: [Tab, string][] = [['active', 'Accepted'], ['rejected', 'Rejected'], ['pending', 'Pending'], ['disabled', 'Disabled'], ['all', 'All']];
@@ -20,6 +23,13 @@ export default function UsersPage() {
   const me = useMe();
   const toast = useToast();
   const [rows, setRows] = useState<StaffUser[] | null>(null);
+  // Role names for the Access column (Settings > Roles); none yet or not loaded: Admin / Employee as before
+  const [roleNames, setRoleNames] = useState<Map<number, string>>(new Map());
+  const rolesOn = canSee(me, 'roles');
+  useEffect(() => {
+    if (!rolesOn) return; // the roles area is off: no request (it would answer module_off)
+    api<{ id: number; name: string }[]>('/admin/roles').then((r) => setRoleNames(new Map(r.map((x) => [x.id, x.name])))).catch(() => {});
+  }, [rolesOn]);
   const [loadErr, setLoadErr] = useState<unknown>(null);
   const [tab, setTab] = useState<Tab>('active');
   const load = useCallback(() => {
@@ -34,7 +44,7 @@ export default function UsersPage() {
   const names = new Map((rows ?? []).map((u) => [u.id, u.name]));
   const count = (t: Tab) => (rows ?? []).filter((u) => t === 'all' || u.status === t).length;
   const shown = rows === null ? null : rows.filter((u) => tab === 'all' || u.status === tab);
-  const admin = me.role === 'admin';
+  const admin = fullAccess(me); // the server's own rule: existing accounts are an admin's to change
 
   async function setStatus(u: StaffUser, status: 'active' | 'disabled') {
     const verb = status === 'disabled' ? 'Disable' : 'Enable';
@@ -90,7 +100,7 @@ export default function UsersPage() {
           { label: 'Employee Code', cell: (u) => u.employee_code || '—' },
           { label: 'Department', cell: (u) => u.branch || '—' },
           { label: 'Job title', cell: (u) => u.job_title || '—' },
-          { label: 'Access', cell: (u) => (u.role === 'admin' ? 'Admin' : 'Employee') },
+          { label: 'Access', cell: (u) => (u.role_id != null && roleNames.get(u.role_id)) || (u.role === 'admin' ? 'Admin' : 'Employee') },
           { label: 'Reporting To', cell: (u) => (u.reporting_to ? names.get(u.reporting_to) ?? '—' : '—') },
           { label: 'Status', cell: (u) => (
             <span title={u.status === 'rejected' && u.rejection_reason ? `Reason: ${u.rejection_reason}` : undefined}>

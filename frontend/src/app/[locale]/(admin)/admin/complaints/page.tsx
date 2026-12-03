@@ -1,11 +1,11 @@
 'use client';
 // Complaints: bugs, issues and suggestions staff sent with "Report a problem". Newest first.
 import { useCallback, useEffect, useState } from 'react';
-import { EmptyState, fmtIST, PageTitle, Pill } from '@/components/portal/ui';
-import { api } from '@/lib/api';
-import { downloadUrl } from '@/lib/preview';
-import Loading from '@/components/ui/Loading';
-import LoadError from '@/components/ui/LoadError';
+import { EmptyState, fmtIST, PageTitle, Pill } from '@/shared/ui/ui';
+import { api } from '@/shared/lib/api';
+import { downloadUrl } from '@/shared/lib/preview';
+import Loading from '@/shared/ui/Loading';
+import LoadError from '@/shared/ui/LoadError';
 
 type Complaint = {
   id: number; kind: string; title: string; description: string; page_path: string;

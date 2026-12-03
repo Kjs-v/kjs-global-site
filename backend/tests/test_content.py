@@ -1,4 +1,4 @@
-"""Website content (texts, offers, Koko facts/transcripts), partners, gated leads, profile,
+"""Website content (texts, Koko facts/transcripts), partners, gated leads, profile,
 analytics, alerts, settings view."""
 from tests.conftest import HDR, id_token, login, make_user
 
@@ -22,20 +22,10 @@ async def test_texts_default_override_reset(client):
     assert (await client.put("/api/v1/content/texts/nope", json={"value": "x"}, headers=HDR)).status_code == 404
 
 
-async def test_offers_only_live_ones_are_public(client):
-    await _editor(client)
-    await client.post("/api/v1/content/offers", json={"text": "Free samples for distributors"}, headers=HDR)
-    await client.post("/api/v1/content/offers", json={"text": "Old offer", "ends_at": "2020-01-01T00:00:00Z"}, headers=HDR)
-    await client.post("/api/v1/content/offers", json={"text": "Paused", "is_active": False}, headers=HDR)
-    assert [o["text"] for o in (await client.get("/api/v1/public/offers")).json()] == ["Free samples for distributors"]
-    r = await client.post("/api/v1/content/offers", json={"text": "Bad", "starts_at": "2026-02-01T00:00:00Z", "ends_at": "2026-01-01T00:00:00Z"}, headers=HDR)
-    assert r.status_code == 422
-
-
 async def test_content_needs_permission(client):
     await make_user("e@kjsindia.com")
     await login(client, "e@kjsindia.com")
-    for path in ("/api/v1/content/texts", "/api/v1/content/offers", "/api/v1/content/koko-chats", "/api/v1/content/partners"):
+    for path in ("/api/v1/content/texts", "/api/v1/content/koko-chats", "/api/v1/content/partners"):
         assert (await client.get(path)).status_code == 403
 
 
@@ -64,7 +54,7 @@ async def test_referral_partner_keeps_saved_value_broker(client):
 
 def test_partner_labels_match_the_types_the_api_accepts():
     # One label per accepted type, so a new type can't reach staff as a raw value
-    # (the frontend keeps the same list in lib/partners.ts)
+    # (the frontend keeps the same list in features/partners/partners.ts)
     from typing import get_args
 
     from app.api.v1.endpoints.public import PartnerIn
@@ -199,16 +189,6 @@ async def test_product_name_of_only_spaces_is_refused(client):
         assert (await client.patch(f"/api/v1/admin/products/{p['id']}", json={"name": bad}, headers=HDR)).status_code == 422, bad
 
 
-async def test_switching_an_offer_off_keeps_another_admins_text(client):
-    """Only the fields sent change: the on/off switch can't undo a text edit made in between."""
-    await _editor(client)
-    oid = (await client.post("/api/v1/content/offers", json={"text": "Free samples"}, headers=HDR)).json()["id"]
-    await client.patch(f"/api/v1/content/offers/{oid}", json={"text": "Free samples for distributors"}, headers=HDR)
-    r = await client.patch(f"/api/v1/content/offers/{oid}", json={"is_active": False}, headers=HDR)
-    assert r.status_code == 200 and (r.json()["text"], r.json()["is_active"]) == ("Free samples for distributors", False)
-    assert (await client.patch(f"/api/v1/content/offers/{oid}", json={"text": None}, headers=HDR)).status_code == 422
-
-
 async def test_switched_off_features_refuse_their_api(client, monkeypatch):
     """CR8: turning a feature off used to only hide its button; the API kept working (and spending)."""
     from app.core.config import ini
@@ -217,21 +197,15 @@ async def test_switched_off_features_refuse_their_api(client, monkeypatch):
     r = await client.post("/api/v1/koko/chat", json={"messages": [{"role": "user", "content": "Hi"}]}, headers=HDR)
     assert r.status_code == 404 and r.json()["code"] == "feature_off"
     lead = {"name": "Buyer", "email": "b@example.com", "consent": True, "phone": "+91 98765 43210"}
-    assert (await client.post("/api/v1/public/leads", json=lead | {"source": "configurator"}, headers=HDR)).json()["code"] == "feature_off"
+    # The old site's sources (configurator, the "Get your offer" box) went at go-live (D10): refused as unknown
+    for gone in ("configurator", "website_offer"):
+        assert (await client.post("/api/v1/public/leads", json=lead | {"source": gone}, headers=HDR)).status_code == 422
     assert (await client.post("/api/v1/public/leads", json=lead | {"source": "koko"}, headers=HDR)).json()["code"] == "feature_off"
     assert (await client.post("/api/v1/public/leads", json=lead, headers=HDR)).status_code == 201  # the normal form still works
     partner = {"name": "Ravi", "company": "Ravi Traders", "partner_type": "agent", "country": "India",
                "email": "r@example.com", "phone": "+91 98765 43210", "message": "Interested", "consent": True}
     r = await client.post("/api/v1/public/partners", json=partner, headers=HDR)
     assert r.status_code == 404, r.text
-
-
-async def test_coffee_versions_of_the_home_texts_are_public_with_defaults(client):
-    """The site uses them while Coffee is the only category shown (Admin > Products); editable in Admin > Website."""
-    t = (await client.get("/api/v1/public/texts")).json()
-    for key in ("coffee.home.hero_text", "coffee.seo.home.title", "coffee.seo.home.description"):
-        assert "coffee" in t[key].lower(), key
-        assert not any(w in t[key].lower() for w in ("wafer", "chocolate", "biscuit")), key
 
 
 def test_google_descriptions_fit_what_google_shows():

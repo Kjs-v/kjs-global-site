@@ -213,7 +213,9 @@ async def test_nobody_can_write_while_it_counts_and_deletes(client, fake_firebas
 async def test_every_table_that_names_a_person_is_decided():
     """A new table with a link to users must be added to EMPTIED or to this list of kept ones."""
     kept = {"audit_log", "files", "users", "user_sessions", "activity_lines", "brand_partners", "hero_slides", "hero_stats",
-            "site_texts", "job_titles", "harvest_sources"}
+            "site_texts", "job_titles", "harvest_sources",
+            "site_sections", "client_packs",  # website builder content: kept, like the partner logos and hero
+            "roles"}  # the roles (Part 3) stay: they only name who made or last changed them (SET NULL)
     async with AsyncSessionLocal() as db:
         refs = set((await db.scalars(text("SELECT DISTINCT conrelid::regclass::text FROM pg_constraint "
                                           "WHERE contype = 'f' AND confrelid = 'users'::regclass"))).all())

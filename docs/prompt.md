@@ -84,12 +84,17 @@ Project rules, and ready-made prompts to copy and paste.
 
    i.    `models/x.py`, `services/x_service.py`, `api/v1/endpoints/x.py`, `tests/test_x*.py`.
    ii.   `config/x.ini` + an `XIni` class and a `Config` field in `backend/app/core/config/ini.py`.
-   iii.  A portal area in `config/modules.ini` + `AREA_PAGES` (`app/core/modules.py`) + `frontend/src/lib/modules.ts`.
+   iii.  A portal area in `config/modules.ini` + `AREA_PAGES` (`app/core/modules.py`) + `frontend/src/shared/lib/modules.ts`.
    iv.   A permission key in `app/core/permissions.py`; tests for the allowed AND the forbidden user.
    v.    Admin actions write an audit row (`audit_service.record`) in the same transaction.
    vi.   Migration: the next free number (check `alembic/versions/` AND open PRs; 0027-0029 are taken by the
          monitoring PRs). Say in the PR that `alembic upgrade head` must run after merging.
    vii.  Notes in your temp file; new terms for `kb.md` listed there.
+   viii. Frontend: one folder `frontend/src/features/x/` with its components, `api.ts` (its types and calls) and an
+         `index.ts` front door. Pages in `app/` stay thin and import the feature. A feature may use another through its
+         front door (no loops); a `'use client'` file imports the exact public file instead. Generic code several
+         features need usually goes in `shared/`. The folder rules (`frontend/CLAUDE.md` item 6) are checked by
+         `npm test` (`tests/boundaries.test.mjs`).
 
 
 

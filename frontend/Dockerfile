@@ -14,7 +14,7 @@ COPY . .
 # Baked in at build time: the /api rewrite target and the address used in sitemap/robots.
 ARG API_INTERNAL_URL=http://backend:8000
 ARG SITE_URL=http://localhost:3000
-# Public address of the R2 bucket with the site pictures (src/lib/assets.ts). Empty = public/ folder.
+# Public address of the R2 bucket with the site pictures (src/shared/lib/assets.ts). Empty = public/ folder.
 ARG NEXT_PUBLIC_ASSET_BASE=
 ENV API_INTERNAL_URL=$API_INTERNAL_URL \
     SITE_URL=$SITE_URL \

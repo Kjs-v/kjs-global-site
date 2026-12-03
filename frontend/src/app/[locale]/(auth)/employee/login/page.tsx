@@ -4,17 +4,18 @@ import Image from 'next/image';
 import Link from 'next/link';
 import { useRouter, useSearchParams } from 'next/navigation';
 import { Suspense, useEffect, useRef, useState, useTransition } from 'react';
-import Spinner from '@/components/ui/Spinner';
-import { PhoneInput } from '@/components/public/CountryPicker';
-import { api, ApiFailure, SERVER_WAKING, type Me } from '@/lib/api';
-import { serverAwake, waitForServer } from '@/lib/server-wake';
-import { forgetAccount } from '@/lib/portal-session';
-import { safeNext } from '@/lib/safe-url';
-import { asset } from '@/lib/assets';
-import { briefMs } from '@/lib/brief';
-import { backToLogin, firebaseAuth, firebaseMessage, isWrongPassword, leaveFirebase, OLD_ACCOUNT_HINT } from '@/lib/firebase';
+import Spinner from '@/shared/ui/Spinner';
+import { PhoneInput } from '@/shared/ui/CountryPicker';
+import { api, ApiFailure, SERVER_WAKING, type Me } from '@/shared/lib/api';
+import { serverAwake, waitForServer } from '@/shared/lib/server-wake';
+import { forgetAccount } from '@/shared/lib/portal-session';
+import { safeNext } from '@/shared/lib/safe-url';
+import { asset } from '@/shared/lib/assets';
+import { briefMs } from '@/shared/lib/brief';
+import { backToLogin, firebaseAuth, firebaseMessage, isWrongPassword, leaveFirebase, OLD_ACCOUNT_HINT } from '@/shared/lib/firebase';
 import { FirebaseError } from 'firebase/app';
 import { createUserWithEmailAndPassword, sendEmailVerification, signInWithEmailAndPassword } from 'firebase/auth';
+import { fullAccess } from '@/shared/lib/can';
 
 // Time limits, so the form is never locked with no way out: for the server to answer a login, and for the
 // next page to open after it. (Not for sign-up: a slow sign-up may still succeed, and "failed" would mislead;
@@ -131,7 +132,7 @@ function LoginInner() {
           await leaveFirebase(); // from here on, our session cookie is the login
         }
         forgetAccount(); // also if this tab opened the login page without leaving the portal first
-        const to = safeNext(next) ?? (me.role === 'admin' ? '/admin/dashboard' : '/employee/dashboard');
+        const to = safeNext(next) ?? (fullAccess(me) ? '/admin/dashboard' : '/employee/dashboard');
         setPageOpening(true);
         startNavigation(() => router.replace(to));
         slowTimer.current = window.setTimeout(() => {

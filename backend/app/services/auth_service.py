@@ -25,7 +25,7 @@ from app.core.security import hash_token, new_session_token
 from app.models.audit import AuditLog
 from app.models.user import User, UserSession
 from app.schemas.auth import UserOut, UserUpdateIn
-from app.services import (assign_service, audit_service, chat_hub, file_service, job_title_service, lead_service,
+from app.services import (assign_service, audit_service, chat_hub, file_service, job_title_service, lead_service, role_service,
                           notification_service)
 
 log = logging.getLogger(__name__)
@@ -78,6 +78,7 @@ async def signup(db: AsyncSession, id_token: str, name: str, phone: str, ip_hash
         raise AppError(409, "email_taken", "An account with this email already exists.")
     user = User(name=name.strip(), email=email, phone=phone.strip() or None, password_hash=None,
                 firebase_uid=claims["uid"], role="employee", status="pending", permissions=[])
+    await role_service.give_new_account_role(db, user)  # the default role (Staff at the start), if roles exist
     db.add(user)
     try:
         await db.flush()  # gives user.id, still inside the transaction
@@ -124,6 +125,7 @@ async def login(db: AsyncSession, id_token: str, ip_hash: str | None = None,
             UserSession.user_id == user.id, UserSession.created_at < cutoff))).rowcount
         if ended:
             log.info("auth.old_sessions_ended", extra={"login_user_id": user.id, "sessions": ended})
+    await role_service.at_login(db, user)
     token = await _new_session(db, user)
     audit_service.record(db, actor=user, action="auth.login_ok", entity_type="user", entity_id=user.id, ip_hash=ip_hash)
     await db.commit()
@@ -221,34 +223,38 @@ async def decided(db: AsyncSession, status: str, limit: int = 200) -> list[dict]
 
 
 def _check_can_manage(actor: User, target: User) -> None:
-    """Nobody changes their own account here, and only an admin can touch an admin account
-    (otherwise a staff member with `staff.approve` could disable every admin)."""
+    """Roles rules 4 and 2 (role_service): nobody changes their own account here, and only people below you (an
+    admin can't change another admin; only the super admin changes anyone). A sign-up still waiting for approval
+    has no access yet: approve() and reject() have their own rules for it."""
     if target.id == actor.id:
         raise AppError(422, "self_change", "You can't change your own account.")
-    if target.role == "admin" and actor.role != "admin":
-        raise AppError(403, "forbidden", "Only an admin can change an admin account.")
+    if target.status == "pending":
+        if target.role_id is not None:  # its role (the default one at sign-up) must be within yours
+            role_service.check_can_give(actor, target.role_permissions, role=True)
+        return
+    role_service.check_can_change(actor, target)
 
 
 async def approve(db: AsyncSession, admin: User, user_id: int, permissions: list[str]) -> User:
-    user = await db.get(User, user_id)
+    await role_service.lock(db)  # before the person's row, as everywhere (no deadlock with a role save)
+    user = await db.get(User, user_id, with_for_update=True, populate_existing=True)
     if user is None:
         raise AppError(404, "not_found", "User not found.")
     unknown = [p for p in permissions if p not in PERMISSIONS]
     if unknown:
         raise AppError(422, "unknown_permission", "Unknown permission.", {"unknown": unknown})
     _check_can_manage(admin, user)
+    role_service.check_can_give(admin, permissions, extras=True)  # the extra ticks (their role: _check_can_manage)
     if admin.role != "admin":
         # A non-admin approver only approves NEW sign-ups (not re-enable or re-permission anyone),
         # and can't hand out more than they have themselves.
         if user.status != "pending":
             raise AppError(403, "forbidden", "Only an admin can change an existing account.")
-        mine = effective_permissions(admin.role, admin.permissions)
-        extra = sorted(set(permissions) - mine)
-        if extra:
-            raise AppError(403, "forbidden", "You can't give permissions you don't have.", {"not_yours": extra})
+        # (what they may give: role_service.check_can_give above, the baseline leads.view not counted)
     before = {"status": user.status, "permissions": user.permissions}
     user.status = "active"
-    user.permissions = sorted(set(EMPLOYEE_DEFAULTS) | set(permissions))
+    # With a role, leads.view comes from it (a role without it really takes it away); no role: the old rule
+    user.permissions = sorted(set(permissions)) if user.role_id is not None else sorted(set(EMPLOYEE_DEFAULTS) | set(permissions))
     user.approved_by = admin.id
     user.approved_at = datetime.now(timezone.utc)
     user.rejection_reason = None  # a rejected sign-up approved later (admin only, checked above)
@@ -299,12 +305,13 @@ async def set_permissions(db: AsyncSession, admin: User, user_id: int, permissio
     if user is None:
         raise AppError(404, "not_found", "User not found.")
     _check_can_manage(admin, user)
+    role_service.check_can_give(admin, permissions, extras=True)
     if user.role == "admin":
         raise AppError(422, "admin_has_all", "An admin already has every permission.")
     if user.status not in ("active", "disabled"):
         raise AppError(409, "not_approved", "Approve the sign-up first; permissions are chosen there.")
     before = sorted(user.permissions or [])
-    after = sorted(set(EMPLOYEE_DEFAULTS) | set(permissions))
+    after = sorted(set(permissions)) if user.role_id is not None else sorted(set(EMPLOYEE_DEFAULTS) | set(permissions))
     if after != before:
         user.permissions = after
         audit_service.record(db, actor=admin, action="user.permissions_changed", entity_type="user",
@@ -315,6 +322,7 @@ async def set_permissions(db: AsyncSession, admin: User, user_id: int, permissio
 
 async def set_status(db: AsyncSession, admin: User, user_id: int, status: str) -> User:
     # Locked: a lead handed to this person right now waits, then sees them switched off (R98, lead_service.assign)
+    await role_service.lock(db)  # before the person's row: the same order as a role save (no deadlock)
     user = await db.get(User, user_id, with_for_update=True, populate_existing=True)
     if user is None:
         raise AppError(404, "not_found", "User not found.")
@@ -322,6 +330,8 @@ async def set_status(db: AsyncSession, admin: User, user_id: int, status: str) -
     if user.status in ("pending", "rejected"):
         # A sign-up is decided with Approve (which sets permissions) or Reject, never switched on directly
         raise AppError(409, "not_approved", "Approve or reject this sign-up first.")
+    if status != "active":
+        await role_service.check_not_last_super_admin(db, user)
     if admin.role != "admin" and status == "active":
         # Turning an account back on brings back all its old permissions, so only an admin may.
         # (A non-admin approver activates new sign-ups through approve(), with its checks.)
@@ -369,6 +379,7 @@ async def ensure_admin(db: AsyncSession, email: str, password: str, name: str = 
     uid = await firebase.ensure_user(email, password, name) if firebase.enabled() else None
     admin = User(name=name, email=email, password_hash=None, firebase_uid=uid,
                  role="admin", status="active", permissions=[])
+    await role_service.give_new_account_role(db, admin, admin=True)  # Admin; Super admin for tech@kjsindia.com
     db.add(admin)
     await db.flush()
     audit_service.record(db, actor=None, action="user.admin_created", entity_type="user",
@@ -419,6 +430,10 @@ async def create_user(db: AsyncSession, admin: User, data) -> tuple[User, str]:
     await _check_staff_details(db, admin, None, data)
     if await db.scalar(select(func.count()).select_from(User).where(User.email == data.email)):
         raise AppError(409, "email_taken", "An account with this email already exists.")
+    # The role, decided and checked BEFORE any Firebase call: a refusal leaves no login behind
+    new_role = await role_service.new_account_role(db, data.email, admin=data.role == "admin")
+    if new_role is not None:
+        role_service.check_can_give(admin, role_service.role_permissions(new_role), role=True)
     temp_password = secrets.token_urlsafe(9)  # 12 characters, above the 10 a password needs
     # A sign-up that stopped halfway can leave a Firebase account with this email but no row here: reuse it
     # (new one-time password, switched on), unless it is already the login of another account. Checked
@@ -437,6 +452,10 @@ async def create_user(db: AsyncSession, admin: User, data) -> tuple[User, str]:
         permissions=list(EMPLOYEE_DEFAULTS), employee_code=data.employee_code, branch=data.branch,
         job_title=data.job_title, reporting_to=data.reporting_to, approved_by=admin.id, approved_at=datetime.now(timezone.utc),
     )
+    # The form's admin / employee choice -> the Admin role or the default role (until P2's role picker; checked above)
+    if new_role is not None:
+        role_service.apply_role(user, new_role)
+        user.permissions = []  # leads.view comes from the role
     db.add(user)
     try:
         await db.flush()
@@ -456,6 +475,7 @@ async def create_user(db: AsyncSession, admin: User, data) -> tuple[User, str]:
 
 async def update_user(db: AsyncSession, admin: User, user_id: int, changes: dict) -> User:
     """Only the fields in `changes` change; the account as a whole is then checked (UserUpdateIn)."""
+    await role_service.lock(db)  # before the person's row: the same order as a role save (no deadlock)
     user = await db.get(User, user_id, with_for_update=True)
     if user is None:
         raise AppError(404, "not_found", "User not found.")
@@ -469,10 +489,24 @@ async def update_user(db: AsyncSession, admin: User, user_id: int, changes: dict
         raise AppError(422, "validation_error", f"Please check: {', '.join(bad)}.", {"fields": bad}) from e
     await _check_staff_details(db, admin, user.id, data)
     before = {k: getattr(user, k) for k in STAFF_FIELDS}
+    role_changed = data.role != user.role
+    if role_changed and user.role_id is not None:
+        # Someone with a role: the form's admin / employee word would replace their real role (HR, Manager, a custom
+        # one) with Admin or Staff. Roles change only in the role picker (PUT /admin/roles/people/{id})
+        raise AppError(409, "use_role_picker", "Change this person's role with the role picker, not the admin / employee choice.")
     for k in STAFF_FIELDS:
         setattr(user, k, getattr(data, k))
+    role_before = user.role_id
+    if role_changed:
+        # Only when the choice changed: editing an HR person's phone keeps them HR (their role says "employee" too)
+        await role_service.give_new_account_role(db, user, admin=data.role == "admin")
+        if user.role_id is not None:
+            role_service.check_can_give(admin, user.role_permissions, role=True)
+    if user.role_id is not None:
+        user.role = role_service.legacy_role(user.role_permissions)  # follows the role, never the form's word alone
     audit_service.record(db, actor=admin, action="user.updated", entity_type="user", entity_id=user.id,
-                         before=before, after={k: getattr(user, k) for k in STAFF_FIELDS})
+                         before=before | {"role_id": role_before},
+                         after={k: getattr(user, k) for k in STAFF_FIELDS} | {"role_id": user.role_id})
     await db.commit()
     return user
 
@@ -485,10 +519,16 @@ async def _photo_access(db: AsyncSession, user: User, owner_id: str, action: str
         return True
     if owner_id == str(user.id):
         return True
-    if "staff.approve" not in effective_permissions(user.role, user.permissions) or not owner_id.isdigit():
+    if "staff.approve" not in effective_permissions(user) or not owner_id.isdigit():
         return False
     owner = await db.get(User, int(owner_id))
-    return owner is not None and (owner.role != "admin" or user.role == "admin")
+    if owner is None:
+        return False
+    try:  # the same rule as every other change to a person: only people below you (roles rule 2)
+        role_service.check_can_change(user, owner)
+    except AppError:
+        return False
+    return True
 
 
 # Pictures only (TC-PROF-06): a GIF, PDF or video is refused, not saved as a broken "photo"

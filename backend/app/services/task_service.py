@@ -19,7 +19,7 @@ FIELDS = ("title", "notes", "due_at", "status", "outcome")
 
 
 def _can_assign(user: User) -> bool:
-    return "tasks.assign" in effective_permissions(user.role, user.permissions)
+    return "tasks.assign" in effective_permissions(user)
 
 
 def _out(t: Task, names: dict[int, str], now: datetime) -> dict:

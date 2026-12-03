@@ -4,8 +4,12 @@ import type { Config } from "tailwindcss";
 const config: Config = {
   darkMode: ["class"],
   content: [
-    "./src/components/**/*.{js,ts,jsx,tsx,mdx}",
     "./src/app/**/*.{js,ts,jsx,tsx,mdx}",
+    // Feature folders (frontend/CLAUDE.md item 6): a file outside these globs would lose its Tailwind classes, silently.
+    // (src/components and src/lib are gone; the boundaries test keeps them empty.)
+    "./src/features/**/*.{js,ts,jsx,tsx,mdx}",
+    "./src/shells/**/*.{js,ts,jsx,tsx,mdx}",
+    "./src/shared/**/*.{js,ts,jsx,tsx,mdx}",
   ],
   theme: {
     extend: {
@@ -14,7 +18,26 @@ const config: Config = {
         ink: { DEFAULT: "#111714", soft: "#1E2823" },
         forest: { DEFAULT: "#123A2B", light: "#1E5641" },
         paper: "#F7F5F0",
+        // The new website look: names only, the values are CSS variables in src/shells/site/tokens.css (set inside
+        // .site-new, light and dark). New names only, so nothing existing changes.
+        // RGB channels, so opacity forms work (bg-site-card/90)
+        site: {
+          "bg": "rgb(var(--site-bg) / <alpha-value>)",
+          "card": "rgb(var(--site-card) / <alpha-value>)",
+          "cream": "rgb(var(--site-cream) / <alpha-value>)",
+          "navy": "rgb(var(--site-navy) / <alpha-value>)",
+          "ink": "rgb(var(--site-ink) / <alpha-value>)",
+          "muted": "rgb(var(--site-muted) / <alpha-value>)",
+          "line": "rgb(var(--site-line) / <alpha-value>)",
+          "accent": "rgb(var(--site-accent) / <alpha-value>)",
+          "on-accent": "rgb(var(--site-on-accent) / <alpha-value>)",
+          "gold": "rgb(var(--site-gold) / <alpha-value>)",
+          "rust": "rgb(var(--site-rust) / <alpha-value>)",
+        },
       },
+      borderRadius: { site: "var(--site-radius)" },
+      boxShadow: { site: "var(--site-shadow)" },
+      maxWidth: { site: "var(--site-max)" },
       keyframes: {
         // Offers ticker: slide left by half its width (the list is doubled), then repeat
         ticker: { from: { transform: "translateX(0)" }, to: { transform: "translateX(-50%)" } },

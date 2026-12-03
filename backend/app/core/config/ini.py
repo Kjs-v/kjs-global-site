@@ -35,6 +35,8 @@ log = logging.getLogger("app.config")
 CONFIG_DIR = Path(os.environ.get("CONFIG_DIR") or Path(__file__).resolve().parents[4] / "config")
 CHECK_EVERY_SECONDS = 3
 ENV_PREFIX = "KJS__"
+# Settings a KJS__ env var can't set (a whole table, only in its file): the env value is ignored and reported
+NO_ENV = {("catalogue", "groups")}
 
 
 # ---------- The shape of every file (types, ranges, defaults) ----------
@@ -83,12 +85,9 @@ class AppIni(BaseModel):
 
 class FeaturesIni(BaseModel):
     koko: bool = True
-    offers_ticker: bool = True
-    configurator: bool = False  # needs price bands from KJS (I3)
     partners: bool = True
     gated_actions: bool = True
     whatsapp_button: bool = True
-    connect_popup: bool = True  # "let's connect" WhatsApp popup on the public site
 
 
 class SlaIni(BaseModel):
@@ -190,6 +189,18 @@ class AttendanceIni(BaseModel):
     max_export_days: int = Field(366, ge=7, le=1100)  # longest date range for the Excel export
 
 
+class WebsiteBuilderIni(BaseModel):
+    """Admin > Website builder (website_builder.ini): the sections of each page and the client packs."""
+    client_packs_max: int = Field(24, ge=1, le=60)  # packs that can be on at once (carousel + grid)
+    pack_name_max: int = Field(60, ge=10, le=80)  # characters in a pack name (the column holds 80)
+
+
+class RolesIni(BaseModel):
+    """Settings > Roles (roles.ini, Part 3): limits for the roles the super admin makes."""
+    roles_max: int = Field(20, ge=5, le=100)  # roles in all, the 5 starting ones included
+    name_max: int = Field(40, ge=10, le=40)  # characters in a role name (the column holds 40)
+
+
 class BreaksIni(BaseModel):
     click_wait_seconds: int = Field(5, ge=2, le=60)  # between starting and ending a break (a double tap)
     remind_minutes: int = Field(60, ge=10, le=240)  # (well under max_shift_hours) a break this long: remind the person
@@ -260,8 +271,8 @@ class SiteInsightsIni(BaseModel):
     min_search_chars: int = Field(2, ge=1, le=10)  # shorter searches are not recorded
     # Buttons whose clicks are counted. A button is tagged data-track="<name>" on the website.
     buttons: list[str] = Field(default_factory=lambda: [
-        "add_to_enquiry", "spec_sheet", "price_sheet", "whatsapp", "call", "send_enquiry", "configurator",
-        "sample_quote"])
+        # (add_to_enquiry and configurator went with the old site at go-live, D10; old clicks keep their labels)
+        "spec_sheet", "price_sheet", "whatsapp", "call", "send_enquiry", "sample_quote"])
     # Website pages counted by their address. Product and category pages count when the product or category
     # exists. Any other address is saved as "other" (it could carry anything, like an email).
     pages: list[str] = Field(default_factory=lambda: [
@@ -309,60 +320,87 @@ class SiteInsightsIni(BaseModel):
         return [w.lower() for w in v]
 
 
+SLUG = re.compile(r"^[a-z0-9]+(?:-[a-z0-9]+)*$")  # a category slug: lower-case words joined by "-"
+
+
+class CatalogueIni(BaseModel):
+    """Catalogue layout (catalogue.ini). [catalogue.groups]: a category shown inside another one.
+    `confectionery = chocolate-bars, wafers` puts those two inside Confectionery: the API counts and lists
+    them under it, hides them with it, and the website menu shows them in its dropdown. A new group needs no code.
+    A missing [catalogue.groups] section keeps today's groups; an empty one means no groups at all."""
+    model_config = ConfigDict(extra="forbid")
+
+    groups: dict[str, list[str]] = Field(default_factory=lambda: {
+        "confectionery": ["chocolate-bars", "wafers", "biscuits", "marshmallow-cakes"]})
+    # A product's pack lists (blends, bulk sizes, pack kinds): characters per entry, entries per list
+    pack_word_max: int = Field(default=40, ge=10, le=100)
+    pack_words_max: int = Field(default=20, ge=1, le=100)
+
+    @field_validator("groups", mode="before")
+    @classmethod
+    def split(cls, v):
+        # Each line is "parent = child, child" (strings from the file): split, trim, drop empties. The file keeps
+        # key case, so "Tea" and "tea" would be two lines for one group: refused, never silently merged.
+        if not isinstance(v, dict):
+            return v
+        out: dict = {}
+        for k, c in v.items():
+            key = str(k).strip().lower()
+            if key in out:
+                raise ValueError(f"[catalogue.groups] {key} is written twice (letter case doesn't count)")
+            kids = [x.strip().lower() for x in c.split(",") if x.strip()] if isinstance(c, str) else c
+            for kid in kids:
+                if kids.count(kid) > 1:
+                    raise ValueError(f"[catalogue.groups] {kid} is twice in the {key} group")
+            out[key] = kids
+        return out
+
+    @model_validator(mode="after")
+    def valid_groups(self):
+        seen: dict[str, str] = {}
+        for parent, kids in self.groups.items():
+            for slug in [parent, *kids]:
+                if not SLUG.match(slug):
+                    raise ValueError(f"[catalogue.groups] {slug!r} is not a category slug (lower-case words joined by -)")
+            if parent in kids:
+                raise ValueError(f"[catalogue.groups] {parent} can't sit inside itself")
+            for kid in kids:
+                if kid in seen:
+                    raise ValueError(f"[catalogue.groups] {kid} is in two groups ({seen[kid]} and {parent})")
+                seen[kid] = parent
+        for parent in self.groups:
+            if parent in seen:
+                raise ValueError(f"[catalogue.groups] {parent} has its own group but also sits inside "
+                                 f"{seen[parent]}: one level only")
+        return self
+
+    @property
+    def parent_of(self) -> dict[str, str]:
+        """child slug -> the slug of the category it sits inside."""
+        return {kid: parent for parent, kids in self.groups.items() for kid in kids}
+
+
 class SiteUiIni(BaseModel):
-    """Home page look and motion (site_ui.ini). Only display settings: everything here is safe for browsers."""
-    enabled: bool = True  # off = the home page stays as it was before the refresh
-    slide_seconds: int = Field(6, ge=3, le=30)  # hero banner: seconds per slide
+    """The website's look and motion (site_ui.ini). Only display settings: everything here is safe for browsers.
+    (The old site's keys, from hero slides to the offer box's pop-ups and new_look, went at go-live, D10.)"""
+    enabled: bool = True  # off = no ☀/☾ button and no glow (the website's extras)
     glow: bool = True  # soft pulse around the Ask Koko and WhatsApp buttons
     glow_seconds: int = Field(3, ge=1, le=10)  # seconds per pulse
-    reveal_left_to_right: bool = True  # tiles and product cards come in from the left
-    steps_light_up: bool = True  # "How it works" steps light up 1 to 4
-    steps_gap_ms: int = Field(450, ge=100, le=2000)  # gap between two steps lighting up
-    top_strip: bool = True  # thin strip above the header (since 2020, certificates, phone, email)
     theme_toggle: bool = True  # ☀/☾ button in the header for a dark website
     dark_follows_system: bool = False  # true = dark website for visitors whose device is in dark mode
-    partner_strip: bool = True  # sliding partner and certificate strip
-    partner_strip_px_per_second: int = Field(45, ge=10, le=200)  # its speed
-    # Admin > Website > Hero
-    hero_max_slides: int = Field(5, ge=1, le=10)  # slides that can be switched on at once
-    hero_max_stats: int = Field(4, ge=1, le=6)  # numbers in the stats box
+    # Admin > Website > Hero (the home page's numbers)
+    hero_max_stats: int = Field(4, ge=1, le=6)  # numbers in the numbers section
     image_max_px: int = Field(1600, ge=400, le=4000)  # uploaded pictures: longest side after shrinking
     image_quality: int = Field(82, ge=40, le=95)  # JPEG/WebP quality after shrinking
     # Admin > Website > Partner logos and Pop-up activity
-    partners_max: int = Field(12, ge=1, le=40)  # partners that can be on in the sliding strip
+    partners_max: int = Field(12, ge=1, le=40)  # partner logos that can be on at once
     activity_max_age_days: int = Field(60, ge=1, le=365)  # older activity lines stop showing by themselves
     activity_public_max: int = Field(100, ge=5, le=500)  # lines the website loads at most
-    # The site talks (PR C): hover messages, nudges, the "Get your offer" box and its pop-ups
-    talk: bool = True  # hover messages and nudges
-    talk_all_pages: bool = False  # false = home page only
-    typing_search: bool = True  # example searches type themselves in the search box
-    bubble_seconds: int = Field(5, ge=2, le=20)  # a nudge stays this long
-    idle_seconds: int = Field(20, ge=5, le=300)  # Koko speaks after this long without a move (once per visit)
-    phone_koko_seconds: int = Field(6, ge=2, le=120)  # phones: Koko speaks once after this long
-    phone_whatsapp_seconds: int = Field(16, ge=2, le=300)  # phones: WhatsApp speaks once after this long
-    offer_box: bool = True  # the "Get your offer" box, its pop-ups and form
-    popup_times: list[int] = Field(default_factory=lambda: [5, 8, 11, 15, 17, 25])  # seconds after page load; repeats
-    popup_show_seconds: int = Field(4, ge=1, le=30)  # a pop-up stays this long, then fades
-    popup_fade_ms: int = Field(1800, ge=200, le=5000)  # how slowly it fades
-    popups_on_screen: int = Field(3, ge=1, le=5)  # at most this many at once (computer)
-    popups_on_screen_phone: int = Field(1, ge=1, le=3)  # at most this many at once (phone)
-    popups_per_visit: int = Field(20, ge=1, le=200)  # then they stop for the visit
-    form_open_seconds: int = Field(14, ge=5, le=120)  # an untouched form closes itself after this long
-    form_warn_seconds: int = Field(4, ge=1, le=30)  # "about to slip away" shows this long before
-
-    @field_validator("popup_times")
-    @classmethod
-    def popup_times_ok(cls, v: list[int]) -> list[int]:
-        # Seconds after page load, rising: 5, 8, 11 ... A typo like "5, 3" must not fire two at once
-        if not v or len(v) > 20 or any(t < 1 or t > 600 for t in v) or v != sorted(set(v)):
-            raise ValueError("popup_times must be 1 to 20 rising numbers of seconds (1 to 600)")
-        return v
-
-    @model_validator(mode="after")
-    def warning_fits(self):
-        if self.form_warn_seconds >= self.form_open_seconds:
-            raise ValueError("form_warn_seconds must be less than form_open_seconds")
-        return self
+    # The pages (Dec 2026 redesign)
+    products_page_size: int = Field(8, ge=4, le=48)  # products shown before "Show more"
+    pack_carousel_seconds: int = Field(30, ge=5, le=120)  # home pack carousel: seconds per turn
+    featured_ring_seconds: int = Field(40, ge=5, le=120)  # products page featured ring: seconds per turn
+    whatsapp_after_px: int = Field(300, ge=0, le=2000)  # the WhatsApp button shows after scrolling this far
 
 
 MODULE_LEVELS = {"off": 0, "admin": 1, "on": 2}  # on = everyone, admin = admins only, off = nobody
@@ -393,6 +431,10 @@ class ModulesIni(BaseModel):
     # Laptop monitoring: the attendance feed for its server (and, later, its pages). Off when the line is missing.
     monitoring: ModuleLevel = "off"
     breaks: ModuleLevel = "off"  # starting a break (ending one always works). Off when the line is missing.
+    # Admin > Website builder (page sections, client packs). Off when the line is missing. The public site still
+    # reads its layout when off: it then gets the default order.
+    website_builder: ModuleLevel = "off"
+    roles: ModuleLevel = "on"  # Settings > Roles; on by default: people's access depends on roles
 
     @field_validator("*", mode="before")
     @classmethod
@@ -430,6 +472,9 @@ class Config(BaseModel):
     analytics: AnalyticsIni = AnalyticsIni()
     site_insights: SiteInsightsIni = SiteInsightsIni()
     site_ui: SiteUiIni = SiteUiIni()
+    catalogue: CatalogueIni = CatalogueIni()
+    website_builder: WebsiteBuilderIni = WebsiteBuilderIni()
+    roles: RolesIni = RolesIni()
     monitoring_link: MonitoringLinkIni = MonitoringLinkIni()
     breaks: BreaksIni = BreaksIni()
 
@@ -499,6 +544,14 @@ def _read_raw() -> dict:
                     values.update(parser[section])
                 if section == "logging" and parser.has_section("logging.levels"):
                     values["levels"] = dict(parser["logging.levels"])
+                if section == "catalogue":
+                    # A strict file: a misnamed groups section ([catalogue.group], [Catalogue.Groups]) would
+                    # otherwise be skipped silently and today's groups would come back
+                    other = [n for n in parser.sections() if n not in ("catalogue", "catalogue.groups")]
+                    if other:
+                        raise configparser.Error(f"unknown section [{other[0]}] (allowed: [catalogue], [catalogue.groups])")
+                    if parser.has_section("catalogue.groups"):
+                        values["groups"] = dict(parser["catalogue.groups"])
             except (configparser.Error, UnicodeDecodeError) as e:
                 broken[section] = f"config/{filename}: {e}"
                 values = {}
@@ -510,7 +563,7 @@ def _read_raw() -> dict:
     for key, value in os.environ.items():
         if key.startswith(ENV_PREFIX):
             parts = key[len(ENV_PREFIX):].lower().split("__")
-            if len(parts) == 2 and parts[0] in raw:
+            if len(parts) == 2 and parts[0] in raw and tuple(parts) not in NO_ENV:
                 raw[parts[0]][parts[1]] = value
                 from_env.setdefault(parts[0], {})[parts[1]] = value
 
@@ -662,6 +715,8 @@ def env_problems() -> list[str]:
         model = Config.model_fields[parts[0]].annotation if parts[0] in Config.model_fields else None
         if len(parts) != 2 or model is None or (parts[1] not in model.model_fields and parts[0] != "modules"):
             problems.append(f"{key}: no such setting (misspelt?), ignored")
+        elif tuple(parts) in NO_ENV:
+            problems.append(f"{key}: this setting can only be set in config/{FILES[parts[0]]}, ignored")
         else:
             sections.add(parts[0])
     try:
@@ -799,11 +854,14 @@ def effective_with_sources() -> list[dict]:
                 in_files |= {f"{section}.{k}" for k in parser[section]}
             if section == "logging" and parser.has_section("logging.levels"):
                 in_files.add("logging.levels")
+            if section == "catalogue" and parser.has_section("catalogue.groups"):
+                in_files.add("catalogue.groups")
     out = []
     for key, value in current.items():
         section, name = key.split(".", 1)
         env = f"{ENV_PREFIX}{section.upper()}__{name.upper()}"
-        source = "env" if env in os.environ else "ini" if key in in_files else "default"
+        source = ("env" if env in os.environ and (section, name) not in NO_ENV
+                  else "ini" if key in in_files else "default")
         # The file (or an env value) of this section was refused at the last load: say what is used instead
         kept = REFUSED.get(section)  # read once: another thread may clear it meanwhile
         note = f"config/{FILES[section]} was refused; using {kept}" if kept else ""

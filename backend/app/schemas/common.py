@@ -55,7 +55,7 @@ RequiredPhone = Annotated[str, AfterValidator(_check_phone), AfterValidator(_nee
 def _check_link(v: str) -> str:
     v = v.strip()
     # Only our own pages ("/products/x") or https:// sites. Blocks javascript: links, which would
-    # run code as our website for whoever clicks (e.g. an admin clicking the offers ticker).
+    # run code as our website for whoever clicks.
     if v and not (v.startswith("https://") or (v.startswith("/") and not v.startswith("//"))) or "\\" in v:
         raise ValueError("Link must start with / (a page on our site) or https://")
     return v

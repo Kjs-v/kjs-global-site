@@ -2,11 +2,6 @@
 @tailwind components;
 @tailwind utilities;
 
-/* Public site headings: a display font with slightly tighter letters (font set in [locale]/layout.tsx) */
-@layer base {
-  .site-public :is(h1, h2, h3) { font-family: var(--font-display), ui-sans-serif, system-ui, sans-serif; letter-spacing: -0.015em; }
-}
-
 @layer components {
   .btn { @apply inline-flex items-center justify-center gap-2 rounded-lg px-4 py-2 text-sm font-semibold transition-colors disabled:opacity-50; }
   .btn-gold { @apply btn bg-gold text-ink hover:bg-gold-light; }
@@ -23,7 +18,7 @@
   .title-accent { @apply relative pb-3 after:absolute after:bottom-0 after:left-0 after:h-1 after:w-14 after:rounded-full after:bg-gold after:content-['']; }
 }
 
-/* The header's ONE progress bar (ProgressBar in SiteHeader), shown while:
+/* The header's ONE progress bar (ProgressBar in NewHeader), shown while:
    - another page is loading: <html data-navigating>, set by NavigationProgress, or
    - a loading screen is on the page ([data-loading-screen], e.g. (home)/loading.tsx). This part is CSS,
      not React: a loading screen streamed by the server runs no JavaScript until the page arrives.
@@ -89,20 +84,4 @@ html.dark body:has(.site-shell) .keep-light .text-slate-500 { color: #64748B; }
 }
 @media (prefers-reduced-motion: reduce) {
   .glow-ring::after { animation: none; opacity: 0; }
-}
-
-/* Product cards grow 20% under the cursor and come in front of their neighbours.
-   Which way they grow (data-side) is set by HoverGrowSides: left edge → grows right, right edge →
-   grows left, middle → evenly. Only with a real mouse on tablet/desktop widths (phones: no effect).
-   Outside the Tailwind layers on purpose, so it wins over the cards' own hover lift. */
-@media (hover: hover) and (min-width: 768px) {
-  .hover-grow { transition: transform 0.3s ease, box-shadow 0.3s ease; }
-  .hover-grow:hover { transform: scale(1.2); box-shadow: 0 20px 40px -12px rgb(17 23 20 / 0.35); }
-  .hover-grow[data-side='left'] { transform-origin: left center; }
-  .hover-grow[data-side='right'] { transform-origin: right center; }
-  /* The card's grid cell goes on top, so the bigger card covers its neighbours instead of going under them */
-  .grid > :has(.hover-grow:hover) { position: relative; z-index: 20; }
-}
-@media (prefers-reduced-motion: reduce) {
-  .hover-grow { transition: none; }
 }

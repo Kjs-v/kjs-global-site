@@ -39,3 +39,8 @@ class Product(Base, TimestampMixin):
     # "per_case": 6}, ...]. They used to be "• Item ..." lines inside the description, read back with a strict
     # pattern, so a line written a little differently vanished from the site without a word.
     items: Mapped[list[dict]] = mapped_column(JSONB, default=list, server_default="[]")
+    # The new website's product page (D3): short words, e.g. blends ["Classic", "Strong"], bulk sizes ["25 kg bag"],
+    # pack kinds ["Stick pack", "Jar"]. Lists of text, checked on save (schemas/catalog.py PackWords)
+    blends: Mapped[list[str]] = mapped_column(JSONB, default=list, server_default="[]")
+    bulk_sizes: Mapped[list[str]] = mapped_column(JSONB, default=list, server_default="[]")
+    pack_kinds: Mapped[list[str]] = mapped_column(JSONB, default=list, server_default="[]")

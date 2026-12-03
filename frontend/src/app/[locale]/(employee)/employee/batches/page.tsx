@@ -1,10 +1,11 @@
 'use client';
 // My batches: buyer records given to me automatically. Work through each one and mark it done or skipped.
 import { useCallback, useEffect, useState } from 'react';
-import { fmtDay, PageTitle, Pill } from '@/components/portal/ui';
-import { api, ApiFailure, type BatchInfo, type BuyerRecord } from '@/lib/api';
-import Loading from '@/components/ui/Loading';
-import LoadError from '@/components/ui/LoadError';
+import { fmtDay, PageTitle, Pill } from '@/shared/ui/ui';
+import { api, ApiFailure } from '@/shared/lib/api';
+import { type BatchInfo, type BuyerRecord } from '@/features/assign/api';
+import Loading from '@/shared/ui/Loading';
+import LoadError from '@/shared/ui/LoadError';
 
 export default function MyBatches() {
   const [batches, setBatches] = useState<BatchInfo[] | null>(null);

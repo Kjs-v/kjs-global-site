@@ -7,9 +7,9 @@ import Link from 'next/link';
 import { useState } from 'react';
 import { FirebaseError } from 'firebase/app';
 import { sendPasswordResetEmail } from 'firebase/auth';
-import Spinner from '@/components/ui/Spinner';
-import { asset } from '@/lib/assets';
-import { backToLogin, firebaseAuth, firebaseMessage, OLD_ACCOUNT_HINT } from '@/lib/firebase';
+import Spinner from '@/shared/ui/Spinner';
+import { asset } from '@/shared/lib/assets';
+import { backToLogin, firebaseAuth, firebaseMessage, OLD_ACCOUNT_HINT } from '@/shared/lib/firebase';
 
 export default function ForgotPasswordPage() {
   const [busy, setBusy] = useState(false);
