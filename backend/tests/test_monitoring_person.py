@@ -100,6 +100,14 @@ async def test_the_timeline_joins_everything_newest_first(mon):
     assert len(d["breaks"]) == 1
 
 
+async def test_the_timeline_page_size_comes_from_the_config(mon, monkeypatch):
+    admin, me = await _admin(), await _person("me@kjsindia.com")
+    assert (await _day(admin, me))["timeline_page_size"] == 10
+    monkeypatch.setenv("KJS__MONITORING_LINK__TIMELINE_PAGE_SIZE", "25")
+    ini.reload_now()
+    assert (await _day(admin, me))["timeline_page_size"] == 25
+
+
 async def test_sites_and_apps_are_separate_lines(mon):
     admin, me = await _admin(), await _person("me@kjsindia.com")
     mon.spans = [_span(60, 40, "chrome.exe"), _span(60, 50, source="web", domain="a.com"), _span(50, 40, source="web", domain="b.com"),

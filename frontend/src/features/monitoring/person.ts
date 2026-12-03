@@ -24,6 +24,7 @@ export type PersonDay = {
   } | null;
   bar: { start: string; end: string; source: string | null; kind: string }[];
   timeline: TimelineItem[];
+  timeline_page_size: number; // lines per page of the timeline (config/monitoring_link.ini)
 };
 export type Segment = { from: number; to: number; kind: Kind };
 
