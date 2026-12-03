@@ -7,7 +7,12 @@ import { JsonLd } from '@/shells/site/JsonLd';
 import { GatedActions } from '@/features/enquiry';
 import { OfferBadge, type Product, type PublicFile, imageOf, isUploaded, itemsOf, summary } from '@/features/catalogue';
 import { TrackView } from '@/features/site-insights';
-import { features, serverGetFresh } from '@/shared/lib/api';
+import { features, serverGetFresh, siteUi } from '@/shared/lib/api';
+import { ProductIntro, TypeNav } from '@/features/catalogue';
+import { ProductEnquiry } from '@/features/enquiry';
+import { MoqFlow, PackPicker, hasPackData } from '@/features/packs';
+import { PageBlocks, orderBlocks, siteLayout } from '@/features/website-builder';
+import Container from '@/shared/ui/site/Container';
 import { SITE } from '@/shared/lib/site';
 
 // Next 15+: params arrive as a Promise.
@@ -15,12 +20,72 @@ type Props = { params: Promise<{ slug: string }> };
 
 export async function generateMetadata({ params }: Props): Promise<Metadata> {
   const { slug } = await params;
-  const p = await serverGetFresh<Product>(`/public/products/${encodeURIComponent(slug)}`);
+  // The API not answering: the default title, never an error page
+  const p = await serverGetFresh<Product>(`/public/products/${encodeURIComponent(slug)}`).catch(() => null);
   return p ? { title: p.name, description: summary(p.description).slice(0, 160) } : {};
+}
+
+/** The new look (site_ui.ini new_look, D7): the "product" sections in the Website builder's order. The pack picker
+ *  and the order steps show only for a product with pack data (Admin > Products pack lists) or a minimum order; a
+ *  section with nothing to show is left out. Unknown product → 404; the API not answering → a notice (never a 500). */
+async function NewProduct({ slug }: { slug: string }) {
+  const p = await serverGetFresh<Product>(`/public/products/${encodeURIComponent(slug)}`).catch(() => undefined);
+  if (p === null) notFound();
+  if (p === undefined) {
+    return (
+      <Container className="space-y-4 py-12">
+        <h1 className="text-3xl font-extrabold text-site-navy">Product</h1>
+        <p className="rounded-site border border-site-line bg-site-card p-6 font-semibold text-site-navy">
+          This product is not available right now. Please try again in a minute.
+        </p>
+      </Container>
+    );
+  }
+  const [files, siblings, layout] = await Promise.all([
+    serverGetFresh<PublicFile[]>(`/public/products/${p.slug}/files`).catch(() => null),
+    serverGetFresh<Product[]>(`/public/products?category=${encodeURIComponent(p.category_slug)}`).catch(() => null),
+    siteLayout(),
+  ]);
+  const photos = (files ?? []).filter((x) => x.content_type.startsWith('image/'));
+  const docs = (files ?? []).filter((x) => !x.content_type.startsWith('image/'));
+  const image = imageOf(p) || photos[0]?.url || null;
+  const packs = hasPackData(p);
+  const kinds = p.pack_kinds ?? [], blends = p.blends ?? [], bulk = p.bulk_sizes ?? [];
+  const types = (siblings ?? []).length >= 2 ? siblings! : [];
+  // Which sections have something to show; the order is worked out from the names first
+  const available = ['product_intro', ...(types.length ? ['type_nav'] : []), ...(packs ? ['pack_picker'] : []),
+    ...(packs || p.moq.trim() ? ['moq_flow'] : []), 'enquiry'];
+  const names = orderBlocks(layout.product, Object.fromEntries(available.map((n) => [n, true])));
+  const introFirst = names.length === 0 || names[0] === 'product_intro';
+  const intro = (main: boolean) => <ProductIntro p={p} image={image} uploaded={!!image && isUploaded(image)} docs={docs} main={main} />;
+  const blocks: Record<string, () => React.ReactNode> = {
+    product_intro: () => intro(introFirst),
+    ...(types.length ? { type_nav: () => <TypeNav current={p.slug} products={types} category={p.category_name} /> } : {}),
+    ...(packs ? { pack_picker: () => <PackPicker productSlug={p.slug} productName={p.name} kinds={kinds} blends={blends} bulkSizes={bulk} /> } : {}),
+    ...(packs || p.moq.trim() ? { moq_flow: () => <MoqFlow moq={p.moq} /> } : {}),
+    enquiry: () => <ProductEnquiry productSlug={p.slug} productName={p.name} />,
+  };
+  return (
+    <Container className="space-y-10 py-12">
+      <TrackView slug={p.slug} />
+      <JsonLd data={{ '@context': 'https://schema.org', '@type': 'Product', name: p.name, description: summary(p.description), category: p.category_name, brand: { '@type': 'Organization', name: 'KJS India' } }} />
+      <nav className="text-sm text-site-muted" aria-label="Breadcrumb">
+        <Link href="/products" className="hover:text-site-navy">Products</Link> /{' '}
+        <Link href={`/categories/${p.category_slug}`} className="hover:text-site-navy">{p.category_name}</Link> /{' '}
+        <span className="text-site-navy">{p.name}</span>
+      </nav>
+      {/* The page's one h1 comes first: the intro's, or a hidden one when the intro isn't the first section */}
+      {!introFirst && <h1 className="sr-only">{p.name}</h1>}
+      <PageBlocks page="product" layout={layout} blocks={blocks} fallback={intro(true)} />
+      {/* The product's name and photo are the page: shown even when the saved list leaves the intro out */}
+      {names.length > 0 && !names.includes('product_intro') && intro(false)}
+    </Container>
+  );
 }
 
 export default async function ProductPage({ params }: Props) {
   const { slug } = await params;
+  if ((await siteUi()).new_look) return <NewProduct slug={slug} />;
   const p = await serverGetFresh<Product>(`/public/products/${encodeURIComponent(slug)}`);
   if (!p) notFound();
   const [files, f] = await Promise.all([serverGetFresh<PublicFile[]>(`/public/products/${p.slug}/files`).catch(() => null), features()]);

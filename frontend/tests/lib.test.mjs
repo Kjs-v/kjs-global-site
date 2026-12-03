@@ -1509,3 +1509,16 @@ test('shelves: by top-level category, children inside their parent, hidden or un
   assert.equal(positive(2.5, 40), 2.5, 'seconds may be a fraction');
   for (const bad of [0, -3, NaN, Infinity, '40', undefined]) assert.equal(positive(bad, 40), 40, String(bad));
 });
+
+// ---------- D7: the product page's pack picker ----------
+test('iconFor / choiceMessage / hasPackData: known words, unknown kinds a plain box, only what was chosen', async () => {
+  const { iconFor, choiceMessage, hasPackData } = await load('packs');
+  assert.deepEqual(['Stick pack 18 g', 'SACHET', 'Glass jar', 'Doypack pouch', 'Tin 400 g', '25 kg bag', 'Bulk tote', 'Cup', 'Tincture', ''].map(iconFor),
+    ['stick', 'sachet', 'jar', 'pouch', 'tin', 'bag', 'bag', 'box', 'box', 'box'], '"Tincture" is not a tin: whole words');
+  for (const junk of [null, undefined, 42, {}]) assert.equal(iconFor(junk), 'box');
+  assert.equal(choiceMessage('Gold Coffee', { kind: 'Jar', blend: ' Strong ', bulk: null }), 'Gold Coffee. Pack: Jar · Blend: Strong');
+  assert.equal(choiceMessage('Gold Coffee', {}), '', 'nothing chosen: the form starts blank');
+  assert.equal(choiceMessage('Gold Coffee', { kind: '  ', blend: 7 }), '');
+  assert.equal(hasPackData({ blends: [], bulk_sizes: [], pack_kinds: ['Jar'] }), true);
+  for (const none of [{}, { blends: [] }, { blends: 'Strong' }, { pack_kinds: null }]) assert.equal(hasPackData(none), false, JSON.stringify(none));
+});

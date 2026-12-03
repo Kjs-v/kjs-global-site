@@ -979,3 +979,21 @@ Plan: `uiRestructUpdate.md` Part 2, D0 (split: D0a backend settings, D0b fronten
          give a 500. The new look's notices only show while /public/config answers. Goes away at go-live (D10: the
          old pages and new_look are removed); until then, the old pages could catch too.
    Ran: tsc, 149 frontend tests, build, browser cattabsring and cat (no JS errors).
+
+
+## Redesign D7: the new look's product page (3 Dec, branch `feat/site-product`, stacked on D6)
+
+1. features/packs (new): packs.ts (iconFor: words → icon, unknown → a plain box; choiceMessage; hasPackData),
+   PackIcons (SVG), PackPicker (pack kinds with icons, blends, bulk sizes from Admin > Products; click again to
+   un-choose; "Get a quote" sends the choices with the enquiry, as the old configurator did), MoqFlow (4 steps with
+   the product's minimum order). features/catalogue: ProductIntro (photo, name, badges, description, items, facts,
+   downloads, WhatsApp), TypeNav (the category's other products; fewer than 2: none). enquiry: ProductEnquiry.
+2. /products/[slug] (new look): the "product" sections through PageBlocks; pack picker only with pack data; order
+   steps with pack data or a minimum order; type links with 2+ products. The intro always shows (after the rest if
+   the saved list leaves it out); a hidden h1 first when it isn't the first section. Unknown → 404; API down → a
+   notice (metadata too), never a 500.
+3. Tests: lib.test +1 (icons by whole word: "Tincture" is not a tin; junk → box; message only of what was chosen;
+   pack data only with a non-empty list). Browser, 3 scenarios: p1 (icons incl. "Refill cup" → box; steps "From
+   100,000 sticks."; choices then quote form opens), p13 without pack data (no picker, no steps), unknown → 404;
+   saved order enquiry, product_intro (hidden h1 first); API down (notice, 200). No side scroll, no JS errors.
+4. Ran: tsc, 150 frontend tests, boundaries, build, the browser scenarios.
