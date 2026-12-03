@@ -3,7 +3,7 @@ import { CategoryGrid, ProductCard, type Category, type Product, imageOf } from 
 import { EnquiryButton } from '@/features/enquiry';
 import Reveal from '@/shared/ui/Reveal';
 import { serverGet, siteUi, SITE_UI_FALLBACK, texts } from '@/shared/lib/api';
-import { CategoryTiles, FeaturedRing, ProductList, ProductTabs, bestSellers, pageSize, shelves } from '@/features/catalogue';
+import { CategoryTiles, FeaturedRing, ProductList, ProductTabs, bestSellers, pageSize, positive, shelves } from '@/features/catalogue';
 import { PageBlocks, siteLayout } from '@/features/website-builder';
 import Container from '@/shared/ui/site/Container';
 import Eyebrow from '@/shared/ui/site/Eyebrow';
@@ -54,9 +54,14 @@ async function NewProducts({ size, ringSeconds }: { size: number; ringSeconds: n
   const blocks: Record<string, () => React.ReactNode> = {
     product_tabs: () => <ProductTabs active="all" />,
     ...(best.length ? { featured_ring: () => <FeaturedRing products={best} seconds={ringSeconds} /> } : {}),
-    ...(all.length ? { category_tiles: () => <CategoryTiles shelves={all} /> } : {}),
+    // No product list (the API failed for it): no tiles, or every category would say "Made to order"
+    ...(all.length && products !== undefined ? { category_tiles: () => <CategoryTiles shelves={all} /> } : {}),
     ...(stocked.length ? {
-      product_lists: () => (
+      product_lists: lists,
+    } : {}),
+  };
+  function lists() {
+    return (
         <div className="space-y-10">
           {stocked.map((s) => (
             <section key={s.category.slug} aria-labelledby={`list-${s.category.slug}`} className="space-y-4">
@@ -65,16 +70,16 @@ async function NewProducts({ size, ringSeconds }: { size: number; ringSeconds: n
             </section>
           ))}
         </div>
-      ),
-    } : {}),
-  };
+    );
+  }
   return (
     <Container className="space-y-10 py-12">
       <div>
         <Eyebrow>Products</Eyebrow>
         <h1 className="mt-2 text-3xl font-extrabold text-site-navy md:text-4xl">Our product range</h1>
       </div>
-      <PageBlocks page="products" layout={layout} blocks={blocks} fallback={null} />
+      {/* Nothing of the saved list has anything to show: the product lists (or the notice below) */}
+      <PageBlocks page="products" layout={layout} blocks={blocks} fallback={stocked.length ? lists() : null} />
       {/* No list to show: a notice in its place (the tabs and tiles above still show what they can) */}
       {stocked.length === 0 && <NoList down={down} />}
     </Container>
@@ -84,7 +89,7 @@ async function NewProducts({ size, ringSeconds }: { size: number; ringSeconds: n
 export default async function ProductsPage() {
   const ui = await siteUi();
   if (ui.new_look)
-    return <NewProducts size={pageSize(ui.products_page_size ?? SITE_UI_FALLBACK.products_page_size)} ringSeconds={ui.featured_ring_seconds ?? SITE_UI_FALLBACK.featured_ring_seconds ?? 40} />;
+    return <NewProducts size={pageSize(ui.products_page_size)} ringSeconds={positive(ui.featured_ring_seconds, SITE_UI_FALLBACK.featured_ring_seconds)} />;
   const [categories, products] = await Promise.all([
     serverGet<Category[]>('/public/categories'),
     serverGet<Product[]>('/public/products'),

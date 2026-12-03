@@ -1494,7 +1494,7 @@ test('repeatToFill: few packs repeated so one copy fills the strip; none stays n
 
 // ---------- D6: the new product pages ----------
 test('shelves: by top-level category, children inside their parent, hidden or unknown left out, counts agree', async () => {
-  const { shelves, bestSellers, pageSize } = await load('shelves');
+  const { shelves, bestSellers, pageSize, positive } = await load('shelves', "const SITE_UI_FALLBACK = { products_page_size: 8 };");
   const cat = (slug, parent = null) => ({ id: 0, slug, name: slug, description: '', product_count: 0, parent });
   const prod = (slug, category_slug, best = false) => ({ slug, category_slug, is_best_seller: best });
   const cats = [cat('coffee'), cat('confectionery'), cat('wafers', 'confectionery'), cat('orphan', 'gone-parent')];
@@ -1506,4 +1506,7 @@ test('shelves: by top-level category, children inside their parent, hidden or un
   assert.deepEqual(bestSellers([prod('a', 'x', true), prod('b', 'x'), prod('a', 'x', true), null]).map((p) => p.slug), ['a']);
   assert.equal(pageSize(12), 12);
   for (const bad of [0, -1, 2.5, NaN, '8', null]) assert.equal(pageSize(bad), 8, String(bad));
+  assert.equal(positive(2.5, 40), 2.5, 'seconds may be a fraction');
+  for (const bad of [0, -3, NaN, Infinity, '40', undefined]) assert.equal(positive(bad, 40), 40, String(bad));
+  assert.equal(positive(undefined, undefined), 1, 'no fallback at all: still a usable number');
 });

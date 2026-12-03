@@ -17,7 +17,8 @@ export default function ProductList({ products, pageSize, label }: Props) {
   const more = products.length - shown;
   return (
     <div>
-      <noscript dangerouslySetInnerHTML={{ __html: '<style>.site-later{display:flex!important}</style>' }} />
+      {/* Without scripts: every card, and no "Show more" (it couldn't do anything) */}
+      <noscript dangerouslySetInnerHTML={{ __html: '<style>.site-later{display:flex!important}.site-more{display:none!important}</style>' }} />
       <ul className="grid list-none gap-4 p-0 sm:grid-cols-2 lg:grid-cols-4" aria-label={label}>
         {products.map((p, i) => (
           <li key={p.slug} className={i >= shown ? LATER : 'flex'}><SiteProductCard p={p} /></li>
@@ -27,7 +28,7 @@ export default function ProductList({ products, pageSize, label }: Props) {
         <button
           type="button"
           onClick={() => setShown((n) => Math.min(products.length, n + pageSize))}
-          className="mt-5 min-h-11 rounded-full border border-site-line bg-site-card px-5 text-sm font-bold text-site-navy hover:border-site-gold"
+          className="site-more mt-5 min-h-11 rounded-full border border-site-line bg-site-card px-5 text-sm font-bold text-site-navy hover:border-site-gold"
         >
           Show more ({more} more)
         </button>

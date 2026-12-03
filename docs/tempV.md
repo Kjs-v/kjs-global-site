@@ -954,3 +954,16 @@ Plan: `uiRestructUpdate.md` Part 2, D0 (split: D0a backend settings, D0b fronten
    iv.   Old, not changed: during `next build` without the API, a category could be cached as 404. The page reads
          with no-store, so it isn't pre-rendered; the old look does the same.
    Ran: tsc, build, browser scenarios cat and catnolist (no JS errors).
+
+7. Review pass 2 (3 important, 2 small; all fixed, each checked in the browser):
+   i.    Products failing but categories loading: every tile said "Made to order" next to the "not available" notice.
+         No tiles then. Browser (products 500): only the notice.
+   ii.   The best-sellers ring kept sliding while a keyboard user was on one of its links: paused while anything in
+         the strip has keyboard focus (:has(:focus-visible)). Browser: 1 px in 1.5 s while focused (paused), 60 px
+         after.
+   iii.  /products could show only its heading (saved list with only empty sections): the fallback is now the product
+         lists. Browser (products = featured_ring, no best sellers): the lists show.
+   iv.   Without JS, "Show more" stayed and did nothing: hidden by the same <noscript> rule. Browser (scripts off):
+         12 of 12 cards, no button.
+   v.    The fallback numbers (40 s, 8) were copied: now only SITE_UI_FALLBACK, through `positive()` (tested).
+   Ran: tsc, 149 frontend tests, boundaries, build, 4 browser runs (no JS errors).

@@ -22,7 +22,7 @@ export default function FeaturedRing({ products, seconds }: { products: Product[
     <section aria-labelledby="featured-title" className="space-y-4">
       <h2 id="featured-title" className="text-2xl font-bold text-site-navy">Best sellers</h2>
       <div className="site-slide-box overflow-hidden" role="region" aria-label="Best sellers, sliding" tabIndex={0}>
-        <div className="site-slide flex w-max" style={{ '--site-slide-s': `${seconds > 0 ? seconds : 40}s` } as React.CSSProperties}>
+        <div className="site-slide flex w-max" style={{ '--site-slide-s': `${seconds}s` } as React.CSSProperties}>
           {row(false)}
           {row(true)}
         </div>

@@ -5,7 +5,7 @@ import { notFound } from 'next/navigation';
 import { EnquiryButton } from '@/features/enquiry';
 import { ProductCard, type Category, type Product } from '@/features/catalogue';
 import Reveal from '@/shared/ui/Reveal';
-import { serverGetFresh, siteUi, SITE_UI_FALLBACK } from '@/shared/lib/api';
+import { serverGetFresh, siteUi } from '@/shared/lib/api';
 import { ProductList, ProductTabs, pageSize } from '@/features/catalogue';
 import { ClientPacksGrid } from '@/features/showcase';
 import { PageBlocks, clientPacks, orderBlocks, siteLayout } from '@/features/website-builder';
@@ -81,7 +81,7 @@ async function NewCategory({ slug, size }: { slug: string; size: number }) {
 export default async function CategoryPage({ params }: Props) {
   const { slug } = await params;
   const ui = await siteUi();
-  if (ui.new_look) return <NewCategory slug={slug} size={pageSize(ui.products_page_size ?? SITE_UI_FALLBACK.products_page_size)} />;
+  if (ui.new_look) return <NewCategory slug={slug} size={pageSize(ui.products_page_size)} />;
   const [category, products] = await Promise.all([
     serverGetFresh<Category>(`/public/categories/${encodeURIComponent(slug)}`),
     serverGetFresh<Product[]>(`/public/products?category=${encodeURIComponent(slug)}`),

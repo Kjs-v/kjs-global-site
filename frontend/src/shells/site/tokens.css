@@ -80,6 +80,8 @@ html.dark body:has(.site-shell.site-new) {
    on keyboard focus only (a tap's focus doesn't count) */
 @media (hover: hover) { .site-new .site-slide-box:hover .site-slide { animation-play-state: paused; } }
 .site-new .site-slide-box:focus-visible .site-slide { animation-play-state: paused; }
+/* A keyboard user on a link inside the strip (the best sellers are links): it stops, so the focused card stays put */
+.site-new .site-slide-box:has(:focus-visible) .site-slide { animation-play-state: paused; }
 @media (prefers-reduced-motion: reduce) {
   /* No sliding: one still row the visitor scrolls sideways; the second copy is left out */
   .site-new .site-slide { animation: none !important; }
