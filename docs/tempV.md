@@ -1287,3 +1287,18 @@ Plan: `uiRestructUpdate.md` Part 2, D0 (split: D0a backend settings, D0b fronten
    iv.   Website insights: add_to_enquiry and configurator removed from the tracked buttons (default and
          site_insights.ini; nothing tags them now); their labels stay for old clicks; 2 tests moved to spec_sheet.
    Ran: tsc, 143 frontend tests, build, the browser check; config / content / lead / insights files one by one.
+
+10. Review pass 3 (2 important fixed, 2 small to the backlog):
+   i.    The two end-to-end scripts still looked for the old site. api_e2e.py: /private-label needles are the new page's
+         ("Your brand, our factory", "Start your private label"); the home check looks for the headline only (products
+         are on /products). browser_e2e.mjs: new needles for / and /private-label; the old home checks (green card
+         gap, Recommended, live product count, quick view) removed; best sellers checked in /products' strip; offer
+         badges checked on /products and a category page. Both scripts parse (node --check, py_compile); not run
+         end to end here (they need the full stack).
+   ii.   Found by it: the new product cards had no "Up to X% OFF" badge (the old cards had it): added to SiteProductCard.
+         Page check: the offered product shows it on /products and its category; others don't.
+   iii.  Backlog: Website insights only reports buttons in its list, so past add_to_enquiry / configurator clicks no
+         longer show (also for dates before go-live). Add the names found in the period's clicks to the report.
+   iv.   Backlog: pictures can still be uploaded to the old "hero" folder (nothing shows them): refuse new uploads
+         there, keep serving the old ones; with the hero_slides / offers tables clean-up (after a backup).
+   Ran: tsc, build, the badge page check.

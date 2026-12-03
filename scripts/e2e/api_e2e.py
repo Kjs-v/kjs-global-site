@@ -120,7 +120,7 @@ r = admin.post("/api/v1/admin/holidays", json={"day": "2026-11-09", "name": "Diw
 check("add holiday", r.status_code == 201, j(r))
 
 # ---------- Public pages (server-rendered) ----------
-pages = {"/products": ["Masala Tea Premix"], "/private-label": ["Build your product", "Instant Coffee 3-in-1 Stick"],
+pages = {"/products": ["Masala Tea Premix"], "/private-label": ["Your brand, our factory", "Start your private label"],
          "/partners": ["Apply to become a partner"], "/contact": ["Send an enquiry"],
          f"/products/{prod['slug']}": ["Request price sheet", "Get spec sheet", "Request a sample", "Get a quote", "spec-sheet.pdf"],
          "/categories/coffee": ["Instant Coffee 3-in-1 Stick"],
@@ -449,7 +449,7 @@ time.sleep(62)
 anon.get("/")
 time.sleep(3)
 r = anon.get("/")
-needles = ["E2E headline", "Free samples for new distributors", "Instant Coffee 3-in-1 Stick"]
+needles = ["E2E headline"]  # the new home page shows the headline; products are on /products
 check("home shows admin changes within a minute", r.status_code == 200 and all(n in r.text for n in needles),
       [n for n in needles if n not in r.text])
 for path in [*sorted(LISTS), "/sitemap.xml"]:  # past the 60 s now: this visit starts the refresh (see LISTS above)

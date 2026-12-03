@@ -58,29 +58,23 @@ await send('Page.enable');
 await send('Network.enable');
 
 // ---- Public pages ----
-const PUBLIC = { '/': 'Explore the range', '/products': 'Masala Tea Premix', '/private-label': 'Build your product', '/partners': 'Apply to become a partner', '/contact': 'Send an enquiry', '/categories/coffee': 'Instant Coffee', '/employee/login': 'Log in' };
+const PUBLIC = { '/': 'Explore Products', '/products': 'Masala Tea Premix', '/private-label': 'Your brand, our factory', '/partners': 'Apply to become a partner', '/contact': 'Send an enquiry', '/categories/coffee': 'Instant Coffee', '/employee/login': 'Log in' };
 // Everything the page shows, also parts hidden at this width (innerText skips those); scripts left out, as
 // they hold the product data and could contain any text
 const allText = () => evaluate('(() => { const b = document.body.cloneNode(true); b.querySelectorAll("script, style").forEach((e) => e.remove()); return b.textContent; })()');
 let homeAll = '';
-let homeCount = null;
-let homeGap = null;
 let capLinks = [];
-let homeBest = null;
-let homeRecommended = null;
+let bestSellers = null;
 for (const [path, needle] of Object.entries(PUBLIC)) {
   const t = await open(path);
   check(`browser ${path}`, t.includes(needle) && errors.length === 0, errors.join(' | ') || `missing "${needle}"`);
   if (path === '/') {
     homeAll = (await allText()) ?? '';
-    // Space between the "How it works" section and the green "Launching a product" card below it
-    homeGap = await evaluate('(() => { const card = [...document.querySelectorAll("h2")].find((h) => h.textContent.startsWith("Launching a product"))?.closest(".rounded-2xl"); const above = card?.closest("section")?.previousElementSibling; return card && above ? card.getBoundingClientRect().top - above.getBoundingClientRect().bottom : null; })()');
-    // The text of the "Best sellers" section (null if there is none)
-    homeBest = await evaluate('document.getElementById("best-sellers-title")?.closest("section")?.textContent ?? null');
-    homeRecommended = await evaluate('document.getElementById("recommended-title")?.closest("section")?.textContent ?? null');
-    // The number above "product families in the catalogue" in the dark stats box (null if the line is missing)
-    homeCount = await evaluate('[...document.querySelectorAll("p")].find((p) => p.textContent === "product families in the catalogue")?.previousElementSibling?.textContent ?? null');
     capLinks = (await evaluate('[...document.querySelectorAll("a[href*=\'/capabilities/\']")].map((a) => [a.getAttribute("href"), a.textContent.trim()])')) ?? [];
+  }
+  if (path === '/products') {
+    // Best sellers (UI step 5; since go-live the sliding strip on /products): only the products ticked "Best seller"
+    bestSellers = await evaluate('document.getElementById("featured-title")?.closest("section")?.textContent ?? null');
   }
 }
 
@@ -88,34 +82,22 @@ for (const [path, needle] of Object.entries(PUBLIC)) {
 // be in a product's text
 const leftOver = ['One partner from blend to pallet', 'products our two units can make'].filter((s) => homeAll.includes(s));
 check('home: Capabilities section and "250+" removed', homeAll !== '' && leftOver.length === 0, homeAll ? `still there: ${leftOver.join(', ')}` : 'could not read the home page');
-check('home: space above the green "Launching a product" card', homeGap !== null && homeGap >= 40, `gap: ${homeGap}px`);
-// Best sellers (UI step 5): only the products ticked "Best seller" in Admin > Products. The API suite ticks
-// "Instant Coffee 3-in-1 Stick" and not "Masala Tea Premix"
-check('home: best sellers section shows only ticked products', homeBest !== null && homeBest.includes('Instant Coffee 3-in-1 Stick') && !homeBest.includes('Masala Tea Premix'), `section: ${JSON.stringify(homeBest?.slice(0, 120) ?? null)}`);
-// ...and Recommended, right below, doesn't show them again
-check('home: Recommended does not repeat the best sellers', homeRecommended !== null && !homeRecommended.includes('Instant Coffee 3-in-1 Stick'), `recommended: ${JSON.stringify(homeRecommended?.slice(0, 120) ?? null)}`);
-// The stats box shows the real product count (the API is up here), never a made-up "50+"
-check('home: stats box shows the real product count', /^[1-9]\d*$/.test(homeCount ?? ''), `shows: ${JSON.stringify(homeCount)}`);
+// The API suite ticks "Instant Coffee 3-in-1 Stick" and not "Masala Tea Premix"
+check('products: best sellers show only ticked products', bestSellers !== null && bestSellers.includes('Instant Coffee 3-in-1 Stick') && !bestSellers.includes('Masala Tea Premix'), `section: ${JSON.stringify(bestSellers?.slice(0, 120) ?? null)}`);
 // The capability pages are removed for now: no link to them is left in the header or footer
 check('no links to the removed capability pages', capLinks.length === 0, `still linked: ${capLinks.map(([h]) => h).join(', ')}`);
 
 // Offer badge (UI step 6): "Up to 15% OFF" on the coffee product (the API suite sets 15 %), on no other card,
 // on the home page, the products page and the product page
-const badgesOn = (name) => evaluate(`[...document.querySelectorAll("article, a.card")].filter((c) => c.textContent.includes(${JSON.stringify(name)})).map((c) => c.textContent.includes("Up to 15% OFF"))`);
+const badgesOn = (name) => evaluate(`[...document.querySelectorAll("main ul a[href^='/products/']")].filter((c) => c.textContent.includes(${JSON.stringify(name)})).map((c) => c.textContent.includes("Up to 15% OFF"))`);
 const offerProblems = [];
-for (const path of ['/', '/products']) {
-  await open(path, path === '/' ? 2500 : 1000);
+for (const path of ['/products', '/categories/coffee']) {
+  await open(path, 1500);
   const coffee = (await badgesOn('Instant Coffee 3-in-1 Stick')) ?? [];
   const tea = (await badgesOn('Masala Tea Premix')) ?? [];
   if (!coffee.length || !coffee.every(Boolean)) offerProblems.push(`${path}: coffee card badges ${JSON.stringify(coffee)}`);
   if (tea.some(Boolean)) offerProblems.push(`${path}: tea card has a badge`);
 }
-// The home range card's quick-view button tells screen readers about the offer, and the quick view shows it
-await open('/', 2500);
-const quickLabel = await evaluate('document.querySelector("button[aria-label^=\'Quick view: Instant Coffee 3-in-1 Stick\']")?.getAttribute("aria-label") ?? null');
-if (quickLabel !== 'Quick view: Instant Coffee 3-in-1 Stick, Up to 15% OFF') offerProblems.push(`quick-view label: ${JSON.stringify(quickLabel)}`);
-await evaluate('document.querySelector("button[aria-label^=\'Quick view: Instant Coffee 3-in-1 Stick\']")?.click()');
-if (!(await waitFor('Up to 15% OFF', 3000)) || !(await evaluate('document.querySelector("[role=dialog]")?.textContent.includes("Up to 15% OFF") ?? false'))) offerProblems.push('quick view: no badge');
 const productPage = await open('/products/instant-coffee-3-in-1-stick', 1000);
 if (!productPage.includes('Up to 15% OFF')) offerProblems.push('product page: no badge');
 if ((await open('/products/masala-tea-premix', 1000)).includes('% OFF')) offerProblems.push('tea product page has a badge');
