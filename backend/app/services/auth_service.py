@@ -244,10 +244,7 @@ async def approve(db: AsyncSession, admin: User, user_id: int, permissions: list
     if unknown:
         raise AppError(422, "unknown_permission", "Unknown permission.", {"unknown": unknown})
     _check_can_manage(admin, user)
-    role_service.check_can_give(admin, permissions, extras=True)  # the extra ticks
-    if user.role_id is not None:
-        # The role they signed up with (the default role, which the super admin may have changed): within yours too
-        role_service.check_can_give(admin, user.role_permissions, role=True)
+    role_service.check_can_give(admin, permissions, extras=True)  # the extra ticks (their role: _check_can_manage)
     if admin.role != "admin":
         # A non-admin approver only approves NEW sign-ups (not re-enable or re-permission anyone),
         # and can't hand out more than they have themselves.
@@ -494,7 +491,9 @@ async def update_user(db: AsyncSession, admin: User, user_id: int, changes: dict
     before = {k: getattr(user, k) for k in STAFF_FIELDS}
     role_changed = data.role != user.role
     if role_changed and user.role_id is not None:
-        await role_service.check_not_last_super_admin(db, user)
+        # Someone with a role: the form's admin / employee word would replace their real role (HR, Manager, a custom
+        # one) with Admin or Staff. Roles change only in the role picker (PUT /admin/roles/people/{id})
+        raise AppError(409, "use_role_picker", "Change this person's role with the role picker, not the admin / employee choice.")
     for k in STAFF_FIELDS:
         setattr(user, k, getattr(data, k))
     role_before = user.role_id
@@ -523,7 +522,13 @@ async def _photo_access(db: AsyncSession, user: User, owner_id: str, action: str
     if "staff.approve" not in effective_permissions(user) or not owner_id.isdigit():
         return False
     owner = await db.get(User, int(owner_id))
-    return owner is not None and (owner.role != "admin" or user.role == "admin")
+    if owner is None:
+        return False
+    try:  # the same rule as every other change to a person: only people below you (roles rule 2)
+        role_service.check_can_change(user, owner)
+    except AppError:
+        return False
+    return True
 
 
 # Pictures only (TC-PROF-06): a GIF, PDF or video is refused, not saved as a broken "photo"

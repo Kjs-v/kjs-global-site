@@ -134,6 +134,9 @@ async def at_login(db: AsyncSession, user: User) -> None:
     role = await by_name(db, SUPER)
     if role is None or await active_super_admins(db):
         return
+    # First setup only: if anyone holds the role (a super admin switched off, say), nobody is promoted quietly
+    if await db.scalar(select(func.count()).select_from(User).where(User.role_id == role.id)):
+        return
     before = {"role_id": user.role_id}
     apply_role(user, role)
     audit_service.record(db, actor=None, action="user.role_changed", entity_type="user", entity_id=user.id,
@@ -289,7 +292,13 @@ async def update_role(db: AsyncSession, actor: User, role_id: int, version: int,
             raise AppError(409, "duplicate", "A role with this name already exists.")
         role.name = name
     if "permissions" in changes:
-        role.permissions = _clean_permissions(changes["permissions"], locked=False)
+        new = _clean_permissions(changes["permissions"], locked=False)
+        if legacy_role(role.permissions) == "admin" and legacy_role(new) != "admin":
+            dropped = sorted(LEGACY_ADMIN_CORE - set(new))
+            raise AppError(422, "would_drop_admins",
+                           "This role gives full admin access: taking these away would take admin powers from all its "
+                           "people. Make a new role with less access and move people to it instead.", {"dropped": dropped})
+        role.permissions = new
     if changes.get("is_default") is True and not role.is_default:
         await db.execute(update(Role).where(Role.is_default).values(is_default=False))
         await db.flush()
@@ -332,6 +341,7 @@ async def delete_role(db: AsyncSession, actor: User, role_id: int, move_to: int 
             raise AppError(422, "bad_move_to", "People can't be moved to the Super admin role this way.")
         for u in people:
             apply_role(u, moved_to)
+            u.permissions = []  # extras given against the deleted role don't come along
         await db.flush()
     audit_service.record(db, actor=actor, action="role.deleted", entity_type="role", entity_id=role.id,
                          before={"name": role.name, "permissions": sorted(role.permissions)},
@@ -352,14 +362,19 @@ async def assign_role(db: AsyncSession, actor: User, user_id: int, role_id: int)
     if role is None:
         raise AppError(404, "not_found", "Role not found.")
     check_can_change(actor, target)
+    if target.status != "pending" and actor.role != "admin":
+        # Changing an existing account is an admin's job on every route (auth_service: "Only an admin can change an
+        # existing account"); someone who only approves sign-ups (HR) doesn't change active people's roles
+        raise AppError(403, "admins_only", "Only an admin can change an existing account's role.")
     check_can_give(actor, role_permissions(role), role=True)
     if target.role_id == role.id:
         return target
     if MANAGE not in role.permissions:
         await check_not_last_super_admin(db, target)
-    before = {"role_id": target.role_id, "role": target.role}
+    before = {"role_id": target.role_id, "role": target.role, "extras": sorted(target.permissions or [])}
     apply_role(target, role)
+    target.permissions = []  # their extras were given against the old role: the new role decides (a demotion sticks)
     audit_service.record(db, actor=actor, action="user.role_changed", entity_type="user", entity_id=target.id,
-                         before=before, after={"role_id": role.id, "role_name": role.name})
+                         before=before, after={"role_id": role.id, "role_name": role.name, "extras": []})
     await db.commit()
     return target

@@ -1222,3 +1222,19 @@ Plan: `uiRestructUpdate.md` Part 2, D0 (split: D0a backend settings, D0b fronten
    The Admin role has it (it's in ADMIN_BASE, and in 0044's frozen list), so admins still make admins; HR, Manager and
    Staff don't. Tests (3, failed first): HR without it can't give HR, with it can; admins make admins; the tick is
    on the approval form's list. Ran: test_roles.py (35), the staff / permission files (171).
+
+14. Review of the decision-18 addition (5 important, 1 old, 1 small; all fixed; tests first):
+   i.    HR could change an ACTIVE person's role through the new route (every other route: "only an admin changes an
+         existing account"): assign_role refuses it for non-admins (403 admins_only); a sign-up's role HR may still
+         set, and the equal-role tick is about that (decision 18). Two earlier tests moved to a pending sign-up.
+   ii.   Unticking one of the 16 admin permissions on a full-admin role would quietly make all its people "employee"
+         (losing admin powers): refused (422 would_drop_admins, "make a new role and move people").
+   iii.  A new role kept the person's extras (a demoted HR kept leads.view_all): a role change (assign, move on delete)
+         clears the extras; audited.
+   iv.   The staff form's admin / employee word replaced a person's real role (HR, Manager, custom) with Admin or Staff:
+         for someone with a role it is refused (409 use_role_picker). P2's picker changes roles.
+   v.    tech@ was made super admin at any login with no ACTIVE super admin (a switched-off one too): only at first
+         setup now (nobody holds the role).
+   vi.   Old: profile photos used "target not admin or actor admin": now the same "only people below you" rule.
+   vii.  Small: approve() checked the pending role twice; once now.
+   Ran: test_roles.py (40), staff / profile / files / permission files (152).

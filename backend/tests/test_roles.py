@@ -285,9 +285,10 @@ async def test_hr_manages_staff_although_hr_has_no_leads_view(client):
     """leads.view (what every account starts with) doesn't count in 'below you' or 'give': HR (no leads.view) can still
     switch off a Staff member and give someone the Staff role."""
     ids = await everyone()
+    newbie = await person("new@kjsindia.com", "Staff", status="pending")
     await login(client, HR)
-    r = await client.put(f"/api/v1/admin/roles/people/{ids[STAFF]}", headers=HDR, json={"role_id": await role_id("Staff")})
-    assert r.status_code == 200, r.text
+    r = await client.put(f"/api/v1/admin/roles/people/{newbie}", headers=HDR, json={"role_id": await role_id("Staff")})
+    assert r.status_code == 200, r.text  # a sign-up's role: HR may (an active person's: admins only)
     r = await client.post(f"/api/v1/admin/users/{ids[STAFF]}/status", headers=HDR, json={"status": "disabled"})
     assert r.status_code == 200, r.text
 
@@ -357,7 +358,7 @@ async def test_the_form_admin_choice_never_makes_a_half_admin_when_the_admin_rol
     aid = await role_id("Admin")
     assert (await client.patch(f"/api/v1/admin/roles/{aid}", headers=HDR, json={"version": 1, "name": "Administrator"})).status_code == 200
     r = await client.patch(f"/api/v1/admin/users/{ids[STAFF]}", headers=HDR, json={"role": "admin"})
-    assert r.status_code == 409 and r.json()["code"] == "no_admin_role", r.text
+    assert r.status_code == 409 and r.json()["code"] == "use_role_picker", r.text
     me = (await login(client, STAFF)).json()
     assert me["role"] == "employee" and me["role_name"] == "Staff", "nothing changed"
 
@@ -457,13 +458,14 @@ async def test_the_migration_rollback_keeps_each_persons_access():
 async def test_equal_roles_need_the_give_equal_tick(client):
     ids = await everyone()
     hr2 = await person("hr2@kjsindia.com", "HR", extras=["roles.give_equal"])
+    newbie = await person("new@kjsindia.com", "Staff", status="pending")  # the tick is for approvals (decision 18)
     await login(client, HR)  # HR without the tick: only roles below their own
-    r = await client.put(f"/api/v1/admin/roles/people/{ids[STAFF]}", headers=HDR, json={"role_id": await role_id("HR")})
+    r = await client.put(f"/api/v1/admin/roles/people/{newbie}", headers=HDR, json={"role_id": await role_id("HR")})
     assert r.status_code == 403 and r.json()["code"] == "equal_role", r.text
     await login(client, "hr2@kjsindia.com")  # HR with the tick: may give HR
-    r = await client.put(f"/api/v1/admin/roles/people/{ids[STAFF]}", headers=HDR, json={"role_id": await role_id("HR")})
+    r = await client.put(f"/api/v1/admin/roles/people/{newbie}", headers=HDR, json={"role_id": await role_id("HR")})
     assert r.status_code == 200, r.text
-    assert hr2
+    assert hr2 and ids
 
 
 async def test_the_admin_role_has_the_tick_so_admins_still_make_admins(client):
@@ -481,3 +483,55 @@ async def test_the_tick_is_offered_on_the_approval_form(client):
     perms = (await client.get("/api/v1/admin/permissions")).json()
     keys = {p["key"] for p in perms} if isinstance(perms, list) else set(perms)
     assert "roles.give_equal" in keys
+
+
+
+# ---------- Review of decision 18's addition ----------
+
+async def test_hr_cannot_change_an_active_persons_role(client):
+    """Changing an existing account is an admin's job (as on every other route); HR approves sign-ups only."""
+    ids = await everyone()
+    await login(client, SUPER)  # a role well within HR's own access
+    helper = (await client.post("/api/v1/admin/roles", headers=HDR, json={"name": "Helper", "permissions": ["calendar.edit"]})).json()
+    await login(client, HR)
+    r = await client.put(f"/api/v1/admin/roles/people/{ids[STAFF]}", headers=HDR, json={"role_id": helper["id"]})
+    assert r.status_code == 403 and r.json()["code"] == "admins_only", r.text
+
+
+async def test_unticking_an_admin_core_permission_on_the_admin_role_is_refused(client):
+    await everyone()
+    await login(client, SUPER)
+    aid = await role_id("Admin")
+    roles = {r["id"]: r for r in (await client.get("/api/v1/admin/roles")).json()}
+    perms = [p for p in roles[aid]["permissions"] if p != "insights.view"]
+    r = await client.patch(f"/api/v1/admin/roles/{aid}", headers=HDR, json={"version": 1, "permissions": perms})
+    assert r.status_code == 422 and r.json()["code"] == "would_drop_admins", r.text
+
+
+async def test_a_new_role_clears_the_persons_extra_ticks(client):
+    ids = await everyone()
+    demoted = await person("hrx@kjsindia.com", "HR", extras=["leads.view_all"])
+    await login(client, SUPER)
+    r = await client.put(f"/api/v1/admin/roles/people/{demoted}", headers=HDR, json={"role_id": await role_id("Staff")})
+    assert r.status_code == 200
+    me = (await login(client, "hrx@kjsindia.com")).json()
+    assert me["permissions"] == ["leads.view"], "the old role's extras don't come along"
+    assert ids
+
+
+async def test_tech_is_not_made_super_admin_again_once_someone_has_been(client):
+    """First setup only: a super admin who was switched off (someone has held the role) isn't replaced by tech@
+    quietly at login."""
+    await person("boss@kjsindia.com", "Super admin", status="disabled")
+    await person(SUPER, "Staff")
+    me = (await login(client, SUPER)).json()
+    assert me["role_name"] == "Staff"
+
+
+async def test_an_admin_cannot_change_a_super_admins_photo(client):
+    ids = await everyone()
+    await login(client, ADMIN)
+    from tests.conftest import real_png
+    r = await client.post("/api/v1/files", headers=HDR, data={"owner_type": "user", "owner_id": str(ids[SUPER])},
+                          files={"file": ("me.png", real_png(), "image/png")})
+    assert r.status_code == 403
