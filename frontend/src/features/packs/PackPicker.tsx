@@ -8,7 +8,8 @@ import { buttonClass } from '@/shared/ui/site/Button';
 import PackIconSvg from './PackIcons';
 import { choiceMessage, iconFor, type PackChoice } from './packs';
 
-type Props = { productSlug: string; productName: string; kinds: string[]; blends: string[]; bulkSizes: string[] };
+/** quote: the "Get a quote" button (features.ini gated_actions, like the page's enquiry section); off: the choices only */
+type Props = { productSlug: string; productName: string; kinds: string[]; blends: string[]; bulkSizes: string[]; quote: boolean };
 
 function Choices({ legend, options, value, onPick, icons }: {
   legend: string; options: string[]; value: string | null; onPick: (v: string | null) => void; icons?: boolean;
@@ -38,7 +39,7 @@ function Choices({ legend, options, value, onPick, icons }: {
   );
 }
 
-export default function PackPicker({ productSlug, productName, kinds, blends, bulkSizes }: Props) {
+export default function PackPicker({ productSlug, productName, kinds, blends, bulkSizes, quote }: Props) {
   const [c, setC] = useState<PackChoice>({});
   const pick = (k: keyof PackChoice) => (v: string | null) => setC((x) => ({ ...x, [k]: v }));
   const message = choiceMessage(productName, c);
@@ -50,7 +51,7 @@ export default function PackPicker({ productSlug, productName, kinds, blends, bu
       <Choices legend="Bulk size" options={bulkSizes} value={c.bulk ?? null} onPick={pick('bulk')} />
       <div className="flex flex-wrap items-center gap-3 border-t border-site-line pt-4">
         <p className="flex-1 text-sm text-site-ink" aria-live="polite">{message || 'Pick what you need, or ask us for options.'}</p>
-        <EnquiryButton label="Get a quote" source="quote" productSlug={productSlug} extraMessage={message} title={`${productName}: get a quote`} className={buttonClass('accent', 'md')} />
+        {quote && <EnquiryButton label="Get a quote" source="quote" productSlug={productSlug} extraMessage={message} title={`${productName}: get a quote`} className={buttonClass('accent', 'md')} />}
       </div>
     </section>
   );

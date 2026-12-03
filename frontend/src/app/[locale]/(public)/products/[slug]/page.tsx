@@ -65,7 +65,7 @@ async function NewProduct({ slug }: { slug: string }) {
   const blocks: Record<string, () => React.ReactNode> = {
     product_intro: () => intro(introFirst),
     ...(types.length ? { type_nav: () => <TypeNav current={p.slug} products={types} category={p.category_name} categorySlug={p.category_slug} /> } : {}),
-    ...(packs ? { pack_picker: () => <PackPicker productSlug={p.slug} productName={p.name} kinds={pickerLists.kinds} blends={pickerLists.blends} bulkSizes={pickerLists.bulk} /> } : {}),
+    ...(packs ? { pack_picker: () => <PackPicker productSlug={p.slug} productName={p.name} kinds={pickerLists.kinds} blends={pickerLists.blends} bulkSizes={pickerLists.bulk} quote={f.gated_actions} /> } : {}),
     ...(packs || p.moq.trim() ? { moq_flow: () => <MoqFlow moq={p.moq} /> } : {}),
     // The four enquiry actions follow features.ini gated_actions, as on today's page
     ...(f.gated_actions ? { enquiry: () => <ProductEnquiry productSlug={p.slug} productName={p.name} /> } : {}),

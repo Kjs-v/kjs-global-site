@@ -4,12 +4,13 @@
 export type PackIcon = 'stick' | 'sachet' | 'jar' | 'pouch' | 'tin' | 'bag' | 'box';
 
 const WORDS: [PackIcon, RegExp][] = [
-  ['stick', /\bstick/],
-  ['sachet', /\bsachet/],
-  ['jar', /\bjar|\bbottle/],
-  ['pouch', /\bpouch|\bdoypack|\bzip/],
-  ['tin', /\btins?\b|\bcans?\b|\bcanister/],
-  ['bag', /\bbag|\bsack|\btote|\bbulk|\bdrum/], // a carton is a box: it gets the plain box
+  // Whole words, plurals too ("Sticker" is not a stick pack, "Baggage" not a bag)
+  ['stick', /\bsticks?\b/],
+  ['sachet', /\bsachets?\b/],
+  ['jar', /\bjars?\b|\bbottles?\b/],
+  ['pouch', /\bpouch(es)?\b|\bdoypacks?\b|\bzip(lock)?\b/],
+  ['tin', /\btins?\b|\bcans?\b|\bcanisters?\b/],
+  ['bag', /\bbags?\b|\bsacks?\b|\btotes?\b|\bbulk\b|\bdrums?\b/], // a carton is a box: it gets the plain box
 ];
 
 /** The icon for a pack kind as the admin typed it ("Stick pack 18 g", "Glass jar"): matched by its words, case

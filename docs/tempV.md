@@ -1009,3 +1009,11 @@ Plan: `uiRestructUpdate.md` Part 2, D0 (split: D0a backend settings, D0b fronten
    v.    Old, not changed: with new_look off and the API down, today's product page still gives a 500 (goes at D10;
          same as D6 item 8.iv).
    Ran: tsc, 150 frontend tests, build, browser prod / prodbig / prodnogate (no JS errors).
+
+6. Review pass 2 (1 important, 1 small; both fixed):
+   i.    With gated_actions off the pack picker's own "Get a quote" still showed (quote leads against the switch).
+         The picker now takes the switch: off → the choices only. Browser: off → picker, no quote button; on → both.
+   ii.   Icon words matched the start of longer words ("Sticker" → stick, "Baggage" → bag): whole words now, plurals
+         included; tests for Sticker, Baggage, Zipper, Jargon, Sticks, Pouches, Zip lock.
+   (The whole-API-down case of today's page is already item 5.v.)
+   Ran: tsc, 150 frontend tests, build, browser prodnogate / prod.
