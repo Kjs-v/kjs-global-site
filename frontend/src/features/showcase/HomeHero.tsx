@@ -15,7 +15,10 @@ export default function HomeHero({ title, text, logos, packs, carouselSeconds, m
   const Heading = main ? 'h1' : 'h2';
   return (
     <section className="bg-site-cream py-12 md:py-16" aria-labelledby="home-title">
-      <Container>
+      {/* As in the design: on a wide screen the words on the left and the pack carousel beside them; without packs
+          the words keep the whole width. On a phone the carousel comes below. */}
+      <Container className={packs.length > 0 ? 'lg:grid lg:grid-cols-[minmax(0,1.1fr)_minmax(0,1.3fr)] lg:items-center lg:gap-8' : ''}>
+        <div className="min-w-0">
         <Eyebrow>Co-manufacturing · Hyderabad, India</Eyebrow>
         <Heading id="home-title" className="mt-3 max-w-3xl text-4xl font-extrabold text-site-navy md:text-5xl">{title}</Heading>
         {text && <p className="mt-4 max-w-2xl text-lg text-site-ink">{text}</p>}
@@ -23,8 +26,12 @@ export default function HomeHero({ title, text, logos, packs, carouselSeconds, m
           <div className="mt-6 flex flex-wrap items-center gap-3" role="group" aria-label="Clients we make for">
             <span className="text-xs font-bold uppercase tracking-wide text-site-muted">Trusted by</span>
             {logos.map((l) => l.logo ? (
-              // eslint-disable-next-line @next/next/no-img-element -- an uploaded logo (Admin > Website > Partner logos)
-              <img key={l.name} src={l.logo} alt={l.name} className="h-8 w-auto max-w-[120px] object-contain" />
+              // A white tile per logo, as in the design (logos are made for white, also in dark mode: bg-[#fff], since the
+              // dark theme turns .bg-white dark in globals.css)
+              <span key={l.name} className="grid h-16 place-items-center rounded-xl border border-site-line bg-[#fff] px-4 shadow-site md:h-[72px]">
+                {/* eslint-disable-next-line @next/next/no-img-element -- an uploaded logo (Admin > Website > Partner logos) */}
+                <img src={l.logo} alt={l.name} className="max-h-10 w-auto max-w-[130px] object-contain md:max-h-12" />
+              </span>
             ) : (
               <span key={l.name} className="rounded-full border border-site-line bg-site-card px-3 py-1 text-sm font-semibold text-site-navy">{l.name}</span>
             ))}
@@ -34,7 +41,8 @@ export default function HomeHero({ title, text, logos, packs, carouselSeconds, m
           <Link href="/products" className={buttonClass('accent', 'lg')}>Explore Products</Link>
           <EnquiryButton label="Get a quote" source="quote" title="Get a quote" className={buttonClass('ghost', 'lg')} />
         </div>
-        {packs.length > 0 && <div className="mt-10"><PackCarousel packs={packs} seconds={carouselSeconds} /></div>}
+        </div>
+        {packs.length > 0 && <div className="mt-10 min-w-0 lg:mt-0"><PackCarousel packs={packs} seconds={carouselSeconds} /></div>}
       </Container>
     </section>
   );

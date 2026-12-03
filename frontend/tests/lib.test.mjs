@@ -1540,3 +1540,14 @@ test('givableRoles: only roles the server would let this person give', async () 
   for (const junk of [null, undefined]) assert.deepEqual(givableRoles(junk, hr), []);
   assert.deepEqual(givableRoles(roles, null), [], 'no one: nothing');
 });
+
+test('splitStat: the number and its ending ("+", "%") apart, so the ending can be gold as in the design', async () => {
+  const { splitStat } = await load('showcase');
+  assert.deepEqual(splitStat('400+'), { main: '400', end: '+' });
+  assert.deepEqual(splitStat('2020'), { main: '2020', end: '' });
+  assert.deepEqual(splitStat('98.5%'), { main: '98.5', end: '%' });
+  assert.deepEqual(splitStat('1,000+ '), { main: '1,000', end: '+' }, 'spaces trimmed');
+  assert.deepEqual(splitStat('Since 2020'), { main: 'Since 2020', end: '' }, 'ends on a digit: nothing split off');
+  assert.deepEqual(splitStat('Many'), { main: 'Many', end: '' }, 'no digit: all of it stays the number');
+  for (const junk of [null, undefined, 5, {}]) assert.deepEqual(splitStat(junk), { main: '', end: '' });
+});

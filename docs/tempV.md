@@ -1370,3 +1370,18 @@ Plan: `uiRestructUpdate.md` Part 2, D0 (split: D0a backend settings, D0b fronten
    c.    If /admin/roles fails, the picker just disappears: could show an error with Try again.
    d.    Fallback words differ: the users list says "Employee", the account badge "Staff" (only when no role name).
    Ran: tsc, 146 frontend tests, build, the browser run.
+
+
+## Site look vs the design (3 Dec, branch `fix/site-logo-stats`)
+
+Vineet: "check the ui, why it's not matching" (twins.kjsindia.com vs the design artifact).
+1. Why: (a) test data on twins (12 "AUTOTEST" client logos without pictures, "AUTOTEST stat 0-3" numbers, no
+   client pack photos so the carousel is hidden); (b) code: the header / footer used the white-letter logo on the
+   light theme (invisible); the numbers weren't styled like the design; the carousel sat under the words instead of
+   beside them and the logos were small (hidden on twins because no pack photos are uploaded); (c) by the plan:
+   enquiry steps on Private label, contact as the footer, hero words from Admin > Website > Text.
+2. Fixed (this PR): Kjs-dark.png on the light theme, Kjs.png on the dark one (header, footer); numbers as in the
+   design (label over a line, big outlined number, gold "+", left-aligned; splitStat tested incl. junk); hero in
+   two columns on wide screens when there are packs; client logos in white tiles (bg-[#fff]: globals.css turns
+   .bg-white dark on the dark theme).
+3. Checked in the browser (fake API): light and dark at 1440, phone at 390. Ran tsc, 147 tests, boundaries, build.

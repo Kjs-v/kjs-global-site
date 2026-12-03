@@ -18,6 +18,15 @@ export function heroLogos(partners: Logo[] | null | undefined, builtIn: string[]
 }
 
 /** The numbers (Admin > Website > Hero, stats part): only rows with both a number and a label. None: no section. */
+/** A number apart from its ending ("400+" -> "400" and "+"), so the ending can be gold as in the design. Only an
+ *  ending after a digit is split off ("Many", "Since 2020" stay whole). */
+export function splitStat(value: unknown): { main: string; end: string } {
+  if (typeof value !== 'string') return { main: '', end: '' };
+  const v = value.trim();
+  const m = /^(.*\d)([^\d]+)$/.exec(v);
+  return m ? { main: m[1], end: m[2].trim() } : { main: v, end: '' };
+}
+
 export function cleanStats(stats: Stat[] | null | undefined): Stat[] {
   return (Array.isArray(stats) ? stats : [])
     .filter((s) => typeof s?.number === 'string' && s.number.trim() && typeof s?.label === 'string' && s.label.trim())
