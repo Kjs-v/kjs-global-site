@@ -1402,3 +1402,9 @@ Vineet: "check the ui, why it's not matching" (twins.kjsindia.com vs the design 
    iii.  "10 k+" lost its space: kept as typed.
    iv.   The footer's other-theme logo loaded only after switching theme: both load at once (eager).
    Browser at 768: "1,000+" and "10 k+" outlined, "Over 400+" and "2020–2025" plain. Ran: tsc, 148 tests, build.
+6. Review pass 3 (1 important, 1 small; both fixed, nothing for the backlog):
+   i.    "100000+" passed the 6-character limit but is too wide on a tablet: limited by width instead (a digit or
+         an ending sign counts 1, a separator or space half, at most 6), so "10,000+" and "100000+" are plain text.
+   ii.   A browser without text outlines would show no number: solid by default, transparent only under
+         @supports (-webkit-text-stroke) (checked in the built CSS).
+   Ran: tsc, 148 tests, build.

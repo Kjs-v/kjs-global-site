@@ -1565,5 +1565,7 @@ test('isNumberStat: only a plain number (no words) gets the big outlined look', 
   for (const v of ['Over 400+', 'Rs 5k', 'Over 98%']) assert.equal(isNumberStat(v), false, v);
   // too long for a third of the page in the big style: plain text instead of running into the next column
   for (const v of ['10,000,000+', '2020–2025', '1234567']) assert.equal(isNumberStat(v), false, v);
-  assert.equal(isNumberStat('10,000+'), true, 'six characters before the ending still fit');
+  // by width: digits and the ending count 1, separators half (a tablet column fits about 6)
+  for (const v of ['400+', '2020', '1,000+', '98.5%', '10 k+', '50000']) assert.equal(isNumberStat(v), true, v);
+  for (const v of ['100000+', '10,000+', '250000%']) assert.equal(isNumberStat(v), false, v);
 });
