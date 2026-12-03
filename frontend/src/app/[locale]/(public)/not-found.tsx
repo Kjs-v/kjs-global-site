@@ -6,7 +6,6 @@ import { siteUi } from '@/shared/lib/api';
 import { SITE } from '@/shared/lib/site';
 import Container from '@/shared/ui/site/Container';
 import { buttonClass } from '@/shared/ui/site/Button';
-import Link from 'next/link';
 
 export const metadata: Metadata = { title: 'Page not found' };
 
@@ -18,11 +17,13 @@ export default async function NotFound() {
         <h1 className="text-3xl font-extrabold text-site-navy">We couldn&apos;t find that page</h1>
         <p className="mx-auto mt-3 max-w-xl text-site-ink">The link may be old, or the product may have moved.</p>
         <div className="mt-6 flex flex-wrap justify-center gap-3">
-          <Link href="/products" className={buttonClass('accent', 'md')}>Explore Products</Link>
-          <Link href="/" className={buttonClass('ghost', 'md')}>Go to the home page</Link>
+          {/* Plain links, like ErrorPanel: a full page load is the safest way out of a page that went wrong */}
+          <a href="/products" className={buttonClass('accent', 'md')}>Explore Products</a>
+          <a href="/" className={buttonClass('ghost', 'md')}>Go to the home page</a>
         </div>
         <p className="mt-8 text-sm text-site-muted">
           Need help now? Call <a href={`tel:${SITE.phone.replace(/\s/g, '')}`} className="font-semibold text-site-navy underline">{SITE.phone}</a>
+          , <a href={SITE.whatsapp} target="_blank" rel="noopener noreferrer" className="font-semibold text-site-navy underline">WhatsApp us</a>
           {' '}or email <a href={`mailto:${SITE.email}`} className="font-semibold text-site-navy underline">{SITE.email}</a>.
         </p>
       </Container>

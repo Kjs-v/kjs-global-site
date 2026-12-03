@@ -17,6 +17,7 @@ export default function ContactBoxes({ wide = true }: { wide?: boolean }) {
       <div className={BOX}>
         <p className={LABEL}>Phone / WhatsApp</p>
         <a href={`tel:${SITE.phone.replace(/\s/g, '')}`} className="mt-1 block text-sm font-semibold hover:text-site-rust">{SITE.phone}</a>
+        <a href={SITE.whatsapp} target="_blank" rel="noopener noreferrer" className="mt-1 inline-block text-sm text-site-rust underline">Chat on WhatsApp</a>
         <div className="mt-2"><CopyButton text={SITE.phone} label="Copy phone" /></div>
       </div>
       <div className={BOX}>

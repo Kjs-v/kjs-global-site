@@ -73,7 +73,7 @@ function NewPartners({ intro, stocked }: { intro: string; stocked: Category[] })
         <h2 id="how-title" className="text-2xl font-bold">How it works</h2>
         <ol className="mt-5 grid list-none gap-4 p-0 md:grid-cols-3">
           {STEPS.map((s, i) => (
-            <li key={s.t} className="rounded-site border border-white/15 p-4">
+            <li key={s.t} className="rounded-site border border-site-bg/20 p-4">
               <span className="flex h-8 w-8 items-center justify-center rounded-full bg-site-accent text-sm font-extrabold text-site-on-accent">{i + 1}</span>
               <h3 className="mt-3 font-semibold">{s.t}</h3>
               <p className="mt-1 text-sm opacity-80">{s.d}</p>

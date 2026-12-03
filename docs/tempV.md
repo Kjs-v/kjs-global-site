@@ -1101,3 +1101,15 @@ Plan: `uiRestructUpdate.md` Part 2, D0 (split: D0a backend settings, D0b fronten
    an unknown address 404 with both links; partners off → 404; new_look off → today's pages. No side scroll, no JS
    errors.
 6. Ran: tsc, 151 frontend tests, boundaries, build, the browser runs.
+
+7. Review pass 1 (6 small; 5 fixed, 1 kept on purpose):
+   i.    The new 404 had lost "WhatsApp us" (error pages give phone, WhatsApp and email): back. Its links are plain
+         <a> again, like ErrorPanel (a full page load out of a page that went wrong). Browser: both links, tel,
+         WhatsApp, mailto.
+   ii.   "Phone / WhatsApp" box had only a tel: link: "Chat on WhatsApp" added.
+   iii.  Dark mode: the step cards on the navy band (partners, MoqFlow, LabelRoute) had white borders on a band that
+         turns light: border-site-bg/20 now. Browser: light rgba(248,250,252,.2) on navy; dark rgba(10,16,28,.2) on
+         the light band.
+   iv.   CopyButton's comment names ContactBoxes now.
+   v.    Kept: /contact shows the boxes in the page and in the footer (the footer is the same on every page).
+   Ran: tsc, 151 frontend tests, build, the browser check.
