@@ -228,6 +228,8 @@ def _check_can_manage(actor: User, target: User) -> None:
     if target.id == actor.id:
         raise AppError(422, "self_change", "You can't change your own account.")
     if target.status == "pending":
+        if target.role_id is not None:  # its role (the default one at sign-up) must be within yours
+            role_service.check_can_give(actor, target.role_permissions)
         return
     role_service.check_can_change(actor, target)
 
@@ -249,10 +251,7 @@ async def approve(db: AsyncSession, admin: User, user_id: int, permissions: list
         # and can't hand out more than they have themselves.
         if user.status != "pending":
             raise AppError(403, "forbidden", "Only an admin can change an existing account.")
-        mine = effective_permissions(admin)
-        extra = sorted(set(permissions) - mine)
-        if extra:
-            raise AppError(403, "forbidden", "You can't give permissions you don't have.", {"not_yours": extra})
+        # (what they may give: role_service.check_can_give above, the baseline leads.view not counted)
     before = {"status": user.status, "permissions": user.permissions}
     user.status = "active"
     # With a role, leads.view comes from it (a role without it really takes it away); no role: the old rule
@@ -324,6 +323,7 @@ async def set_permissions(db: AsyncSession, admin: User, user_id: int, permissio
 
 async def set_status(db: AsyncSession, admin: User, user_id: int, status: str) -> User:
     # Locked: a lead handed to this person right now waits, then sees them switched off (R98, lead_service.assign)
+    await role_service.lock(db)  # before the person's row: the same order as a role save (no deadlock)
     user = await db.get(User, user_id, with_for_update=True, populate_existing=True)
     if user is None:
         raise AppError(404, "not_found", "User not found.")
@@ -473,6 +473,7 @@ async def create_user(db: AsyncSession, admin: User, data) -> tuple[User, str]:
 
 async def update_user(db: AsyncSession, admin: User, user_id: int, changes: dict) -> User:
     """Only the fields in `changes` change; the account as a whole is then checked (UserUpdateIn)."""
+    await role_service.lock(db)  # before the person's row: the same order as a role save (no deadlock)
     user = await db.get(User, user_id, with_for_update=True)
     if user is None:
         raise AppError(404, "not_found", "User not found.")
@@ -497,6 +498,8 @@ async def update_user(db: AsyncSession, admin: User, user_id: int, changes: dict
         await role_service.give_new_account_role(db, user, admin=data.role == "admin")
         if user.role_id is not None:
             role_service.check_can_give(admin, user.role_permissions)
+    if user.role_id is not None:
+        user.role = role_service.legacy_role(user.role_permissions)  # follows the role, never the form's word alone
     audit_service.record(db, actor=admin, action="user.updated", entity_type="user", entity_id=user.id,
                          before=before | {"role_id": role_before},
                          after={k: getattr(user, k) for k in STAFF_FIELDS} | {"role_id": user.role_id})

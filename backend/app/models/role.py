@@ -15,7 +15,9 @@ class Role(Base, TimestampMixin):
     other (the second save is refused and told to reload)."""
 
     __tablename__ = "roles"
-    __table_args__ = (Index("uq_roles_name_lower", text("lower(name)"), unique=True),)
+    __table_args__ = (Index("uq_roles_name_lower", text("lower(name)"), unique=True),
+                      # one default role at most (as in migration 0044)
+                      Index("uq_roles_one_default", "is_default", unique=True, postgresql_where=text("is_default")))
 
     name: Mapped[str] = mapped_column(String(40))
     permissions: Mapped[list[str]] = mapped_column(JSONB, default=list)

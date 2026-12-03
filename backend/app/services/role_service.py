@@ -73,11 +73,16 @@ async def default_role(db: AsyncSession) -> Role | None:
 
 async def give_new_account_role(db: AsyncSession, user: User, admin: bool = False) -> None:
     """The role of a new account, when roles exist (a new install before migration 0044 has none: the old rule).
-    The super admin email gets Super admin; an account made as an admin gets Admin; anyone else the default role."""
+    The super admin email gets Super admin; an account made as an admin gets Admin; anyone else the default role.
+    The staff form's "admin" choice needs a role named Admin: if the super admin renamed or deleted it, the choice is
+    refused (pick the role instead), never half-applied (users.role "admin" without a full-access role)."""
     if user.email.lower() == SUPER_ADMIN_EMAIL and admin:
         role = await by_name(db, SUPER)
     elif admin:
         role = await by_name(db, "Admin")
+        if role is None and await db.scalar(select(func.count()).select_from(Role)):
+            raise AppError(409, "no_admin_role",
+                           "There's no role named Admin any more: give this person a role in Settings > Roles instead.")
     else:
         role = await default_role(db)
     if role is not None:
@@ -170,6 +175,12 @@ async def list_roles(db: AsyncSession) -> list[dict]:
                                     .group_by(User.role_id))).all())
     rows = (await db.scalars(select(Role).order_by(Role.is_locked.desc(), Role.id))).all()
     return [role_out(r, counts.get(r.id, 0)) for r in rows]
+
+
+async def lock(db: AsyncSession) -> None:
+    """Take the roles lock FIRST, before locking any user row: a role save locks the lock, then its people's rows; a
+    change to a person must take them in the same order, or the two could wait for each other (a deadlock)."""
+    await _lock_roles(db)
 
 
 async def _lock_roles(db: AsyncSession) -> None:
@@ -273,6 +284,7 @@ async def delete_role(db: AsyncSession, actor: User, role_id: int, move_to: int 
 
 async def assign_role(db: AsyncSession, actor: User, user_id: int, role_id: int) -> User:
     """Rules 2-5 and 7: give someone a role."""
+    await _lock_roles(db)  # before the person's row (see lock())
     target = await db.get(User, user_id, with_for_update=True, populate_existing=True)
     if target is None:
         raise AppError(404, "not_found", "User not found.")

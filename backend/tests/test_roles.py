@@ -18,7 +18,7 @@ async def person(email: str, role: str, status: str = "active", extras: list[str
     async with AsyncSessionLocal() as db:
         await role_service.ensure_starting_roles(db)
         u = User(name=email.split("@")[0], email=email, firebase_uid=uid_of(email), status=status,
-                 permissions=extras or [])
+                 permissions=extras or [], phone="9876543210", employee_code="E" + email[:3], branch="Sales")
         role_service.apply_role(u, await role_service.by_name(db, role))
         db.add(u)
         await db.commit()
@@ -347,3 +347,35 @@ async def test_the_migration_drops_the_copied_leads_view_from_extras(monkeypatch
         w = await db.scalar(select(User).where(User.email == "w@kjsindia.com"))
     assert w.permissions == ["calendar.edit"], "leads.view now comes from the Staff role"
     assert effective_permissions(w) == {"leads.view", "calendar.edit"}, "same access as before"
+
+
+# ---------- Review pass 2 ----------
+
+async def test_the_form_admin_choice_never_makes_a_half_admin_when_the_admin_role_is_renamed(client):
+    ids = await everyone()
+    await login(client, SUPER)
+    aid = await role_id("Admin")
+    assert (await client.patch(f"/api/v1/admin/roles/{aid}", headers=HDR, json={"version": 1, "name": "Administrator"})).status_code == 200
+    r = await client.patch(f"/api/v1/admin/users/{ids[STAFF]}", headers=HDR, json={"role": "admin"})
+    assert r.status_code == 409 and r.json()["code"] == "no_admin_role", r.text
+    me = (await login(client, STAFF)).json()
+    assert me["role"] == "employee" and me["role_name"] == "Staff", "nothing changed"
+
+
+async def test_a_waiting_sign_up_with_a_role_above_you_is_not_yours_to_reject(client):
+    await everyone()
+    await login(client, SUPER)
+    aid = await role_id("Admin")
+    assert (await client.patch(f"/api/v1/admin/roles/{aid}", headers=HDR, json={"version": 1, "is_default": True})).status_code == 200
+    newbie = await person("new@kjsindia.com", "Admin", status="pending")
+    await login(client, HR)
+    r = await client.post(f"/api/v1/admin/users/{newbie}/reject", headers=HDR, json={"reason": "Not a member of our team"})
+    assert r.status_code == 403
+
+
+async def test_hr_approves_with_the_usual_leads_view_tick(client):
+    await everyone()
+    newbie = await person("new@kjsindia.com", "Staff", status="pending")
+    await login(client, HR)
+    r = await client.post(f"/api/v1/admin/users/{newbie}/approve", headers=HDR, json={"permissions": ["leads.view"]})
+    assert r.status_code == 200, r.text

@@ -1180,3 +1180,17 @@ Plan: `uiRestructUpdate.md` Part 2, D0 (split: D0a backend settings, D0b fronten
    vi.   The migration needs tech@kjsindia.com ACTIVE (a disabled one would leave nobody to manage roles). Test.
    vii.  Small: a role switch from the staff form is in the user.updated audit (role_id before / after).
    Ran: test_roles.py (25), the staff / auth / admin / modules / clean files (161).
+
+11. Review pass 2 (4 important, 2 small; all fixed):
+   i.    The form's "admin" choice found the Admin role by name: renamed or deleted, it set users.role "admin" with a
+         Staff role (a half admin the 46 old checks would trust). Now refused (409 no_admin_role, "pick the role"),
+         and users.role always follows the role after an edit. Test (failed first; mutation: refusal off → fails).
+   ii.   Deadlock: a role save locks the roles lock then people's rows; assign / status / edit locked the person then
+         the roles lock. They now take the roles lock first (role_service.lock).
+   iii.  A pending sign-up with a role above yours (Admin made the default) could be rejected or edited: its role
+         must be within yours now, in every path (_check_can_manage). Test (mutation: off → fails).
+   iv.   approve()'s old non-admin check counted leads.view and refused HR's usual tick: removed (check_can_give
+         covers it, baseline not counted). Test.
+   v.    Small: uq_roles_one_default in the model too; the router comment names the real route.
+   Ran: test_roles.py (28); the staff files one by one and together (164). One earlier run of them hung with no DB
+   connection open, right after the mutation check had swapped files; it didn't happen again (2 more runs).
