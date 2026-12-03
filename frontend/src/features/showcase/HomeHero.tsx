@@ -20,7 +20,7 @@ export default function HomeHero({ title, text, logos, packs, carouselSeconds, m
         <Heading id="home-title" className="mt-3 max-w-3xl text-4xl font-extrabold text-site-navy md:text-5xl">{title}</Heading>
         {text && <p className="mt-4 max-w-2xl text-lg text-site-ink">{text}</p>}
         {logos.length > 0 && (
-          <div className="mt-6 flex flex-wrap items-center gap-3" aria-label="Clients we make for">
+          <div className="mt-6 flex flex-wrap items-center gap-3" role="group" aria-label="Clients we make for">
             <span className="text-xs font-bold uppercase tracking-wide text-site-muted">Trusted by</span>
             {logos.map((l) => l.logo ? (
               // eslint-disable-next-line @next/next/no-img-element -- an uploaded logo (Admin > Website > Partner logos)

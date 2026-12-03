@@ -911,3 +911,11 @@ Plan: `uiRestructUpdate.md` Part 2, D0 (split: D0a backend settings, D0b fronten
    vi.   Not changed: the old home page awaits siteUi() before its other reads; the layout already made the same
          request, so Next answers it from the request's memo (no extra wait).
    Ran: tsc, 148 frontend tests, build, the browser checks above.
+
+8. Review pass 3 (4 small, all fixed; nothing to the backlog):
+   i.    The carousel's second copy (off screen, aria-hidden) loads lazily; the first copy at once. Browser: 8 lazy.
+   ii.   The section order is worked out from the names before the blocks are made (no use of `names` before its
+         declaration).
+   iii.  The logo row's label is read (role="group").
+   iv.   loopSeconds no longer repeats the backend's 5-120 range; only a value that can't be a duration uses 30.
+   Ran: tsc, 148 frontend tests, build, browser scenarios full and statsonly (no JS errors).

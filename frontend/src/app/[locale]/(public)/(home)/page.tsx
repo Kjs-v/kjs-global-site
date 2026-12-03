@@ -64,15 +64,17 @@ async function NewHome({ carouselSeconds }: { carouselSeconds: number }) {
   // A section with nothing to show is left out of the list, so "only the numbers on, but none saved" falls back to the
   // hero instead of a blank page
   const stats = cleanStats(hero.stats);
-  // In the default order (DEFAULT_LAYOUT.home): used as it is when no list is saved
-  const blocks: Record<string, () => React.ReactNode> = {
-    home_hero: () => heroBlock(names[0] === 'home_hero' || names.length === 0), ...(stats.length ? { stats: () => <Stats stats={stats} /> } : {}),
-    offer_line: () => <OfferLine />,
-  };
+  // In the default order (DEFAULT_LAYOUT.home): used as it is when no list is saved. The order is worked out from the
+  // names first (orderBlocks only reads the keys), then the blocks are made.
+  const available = ['home_hero', ...(stats.length ? ['stats'] : []), 'offer_line'];
+  const names = orderBlocks(layout.home, Object.fromEntries(available.map((n) => [n, true])));
   // The page's one h1 comes first: the hero's when the hero is the first section; otherwise a hidden one before
   // everything (the hero's title is then an h2), so headings stay in order for screen readers and Google
-  const names = orderBlocks(layout.home, blocks);
   const heroFirst = names.length === 0 || names[0] === 'home_hero';
+  const blocks: Record<string, () => React.ReactNode> = {
+    home_hero: () => heroBlock(heroFirst), ...(stats.length ? { stats: () => <Stats stats={stats} /> } : {}),
+    offer_line: () => <OfferLine />,
+  };
   return (
     <>
       {!heroFirst && <h1 className="sr-only">KJS India: {t['home.hero_title'] || SITE.tagline}</h1>}

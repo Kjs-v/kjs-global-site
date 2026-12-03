@@ -33,9 +33,9 @@ export function repeatToFill<T>(items: T[], min: number): T[] {
   return out;
 }
 
-/** The pack carousel's speed: one full loop in `seconds` (site_ui.ini pack_carousel_seconds, 5 to 120). An odd value
- *  is brought into range, so a bad setting never stops or races the carousel. */
+/** The pack carousel's speed: one full loop in `seconds` (site_ui.ini pack_carousel_seconds; its range is checked by
+ *  the backend, not repeated here). Only a value that can't be a duration (missing, not a number, 0 or less) uses
+ *  the fallback 30, so a bad answer never stops the carousel. */
 export function loopSeconds(seconds: unknown): number {
-  const n = typeof seconds === 'number' && Number.isFinite(seconds) ? seconds : 30;
-  return Math.min(120, Math.max(5, n));
+  return typeof seconds === 'number' && Number.isFinite(seconds) && seconds > 0 ? seconds : 30;
 }

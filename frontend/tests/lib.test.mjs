@@ -1476,8 +1476,9 @@ test('heroLogos / cleanStats / loopSeconds: junk skipped, never an empty hero, o
     [{ number: '400+', label: 'tons per day' }]);
   for (const junk of [null, undefined, 'x', {}]) assert.deepEqual(cleanStats(junk), []);
   assert.equal(loopSeconds(30), 30);
-  assert.equal(loopSeconds(1), 5);
-  assert.equal(loopSeconds(9999), 120);
+  assert.equal(loopSeconds(1), 1, 'the range is checked by the backend (site_ui.ini), not repeated here');
+  assert.equal(loopSeconds(300), 300);
+  for (const bad of [0, -5]) assert.equal(loopSeconds(bad), 30, String(bad));
   for (const odd of [NaN, Infinity, '30', null, undefined]) assert.equal(loopSeconds(odd), 30, String(odd));
 });
 
