@@ -919,3 +919,25 @@ Plan: `uiRestructUpdate.md` Part 2, D0 (split: D0a backend settings, D0b fronten
    iii.  The logo row's label is read (role="group").
    iv.   loopSeconds no longer repeats the backend's 5-120 range; only a value that can't be a duration uses 30.
    Ran: tsc, 148 frontend tests, build, browser scenarios full and statsonly (no JS errors).
+
+
+## Redesign D6: the new look's products and category pages (3 Dec, branch `feat/site-catalogue`, stacked on D5)
+
+1. features/catalogue: ProductTabs (All products · Private label), SiteProductCard, ProductList ("Show more" by
+   site_ui.ini products_page_size; without JS every card is in the page), FeaturedRing (best sellers, the same CSS
+   loop as the pack carousel), CategoryTiles (up to 4 photos, count, "Made to order"), shelves.ts (products grouped
+   by top-level category, children inside their parent; the tile count = the list's length, so they never
+   disagree: the old ProductExplorer count mismatch can't happen here). features/showcase: ClientPacksGrid.
+2. /products (new look): the h1 always; the "products" sections through PageBlocks, each only when it has something
+   (no best sellers: no ring). The API down → 200 with "not available right now" + catalogue request (today's page
+   gives a 500: backlog item, fixed for the new look). Nothing published → "being published".
+3. /categories/[slug] (new look): h1 + description + price sheet button; "category" sections (tabs, list with Show
+   more, Packs we make). Unknown category → 404; API down → a notice, never a false 404 or a 500 (generateMetadata
+   no longer throws either).
+4. Tests: lib.test +1 (shelves: children in the parent, a child whose parent isn't shown stands alone, hidden /
+   unknown categories left out, junk; best sellers once; page size, odd values → 8). Browser, 3 fake-API
+   scenarios: full (tiles Coffee 12 / Confectionery 2 incl. its Wafers child / Tea "Made to order"; lists 8 of 12,
+   Show more → 12; ring describes 2; packs grid; no-such → 404), API down (both pages 200 with notices), no
+   products ("being published", "being added"). No side scroll, no JS errors. new_look false: today's pages.
+   (Lesson: Git Bash turns a "/products" argument into a Windows path: MSYS_NO_PATHCONV=1.)
+5. Ran: tsc, 149 frontend tests, boundaries, build, the browser scenarios.

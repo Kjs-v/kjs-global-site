@@ -1491,3 +1491,19 @@ test('repeatToFill: few packs repeated so one copy fills the strip; none stays n
   assert.deepEqual(repeatToFill([], 8), []);
   for (const odd of [0, -1, NaN, undefined]) assert.deepEqual(repeatToFill(['a', 'b'], odd), ['a', 'b'], String(odd));
 });
+
+// ---------- D6: the new product pages ----------
+test('shelves: by top-level category, children inside their parent, hidden or unknown left out, counts agree', async () => {
+  const { shelves, bestSellers, pageSize } = await load('shelves');
+  const cat = (slug, parent = null) => ({ id: 0, slug, name: slug, description: '', product_count: 0, parent });
+  const prod = (slug, category_slug, best = false) => ({ slug, category_slug, is_best_seller: best });
+  const cats = [cat('coffee'), cat('confectionery'), cat('wafers', 'confectionery'), cat('orphan', 'gone-parent')];
+  const got = shelves(cats, [prod('a', 'coffee'), prod('b', 'wafers'), prod('c', 'confectionery'), prod('d', 'hidden-cat'), prod('e', 'orphan'), null]);
+  assert.deepEqual(got.map((s) => [s.category.slug, s.products.map((p) => p.slug)]),
+    [['coffee', ['a']], ['confectionery', ['b', 'c']], ['orphan', ['e']]], 'a child whose parent is not shown stands on its own');
+  assert.deepEqual(shelves(cats, []).map((s) => s.products.length), [0, 0, 0], 'a category with no products still has its shelf');
+  for (const junk of [null, undefined, 'x']) { assert.deepEqual(shelves(junk, junk), []); }
+  assert.deepEqual(bestSellers([prod('a', 'x', true), prod('b', 'x'), prod('a', 'x', true), null]).map((p) => p.slug), ['a']);
+  assert.equal(pageSize(12), 12);
+  for (const bad of [0, -1, 2.5, NaN, '8', null]) assert.equal(pageSize(bad), 8, String(bad));
+});
