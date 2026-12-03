@@ -1113,3 +1113,13 @@ Plan: `uiRestructUpdate.md` Part 2, D0 (split: D0a backend settings, D0b fronten
    iv.   CopyButton's comment names ContactBoxes now.
    v.    Kept: /contact shows the boxes in the page and in the footer (the footer is the same on every page).
    Ran: tsc, 151 frontend tests, build, the browser check.
+
+8. Review pass 2 (4 small; 1 fixed, 3 noted):
+   i.    Fixed: the footer linked WhatsApp twice (the phone box's new link + the quick link): the phone box's link
+         now shows only on the contact page.
+   ii.   No change: the 404's siteUi() is the same cached request as the layout's (serverGet is React cache() per
+         request + Next's 60 s fetch cache), so no extra API call.
+   iii.  Kept (as 7.v): /contact shows the boxes in the page and the footer.
+   iv.   Backlog: the 404's "Need help now?" line copies ErrorPanel's by hand (rel already differs); a shared
+         HelpLine for both at D10, when the old 404 goes anyway.
+   Ran: tsc.
