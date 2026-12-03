@@ -16,7 +16,10 @@ export default function NewHeader({ theme = null }: { theme?: { followSystem: bo
     <header className="sticky top-0 z-40 border-b border-site-line bg-site-bg/90 backdrop-blur">
       <div className="mx-auto flex h-16 w-full max-w-site items-center justify-between gap-3 px-4 sm:px-[4vw]">
         <Link href="/" className="flex shrink-0 items-center" aria-label="KJS India home">
-          <Image src={asset('/images/kjs/logo/Kjs.png')} alt="KJS India" width={140} height={32} priority className="h-8 w-auto" />
+          {/* Kjs-dark.png has dark letters (light theme); Kjs.png white letters (dark theme): only one is shown;
+              both load early (small files), so the logo never appears late in either theme */}
+          <Image src={asset('/images/kjs/logo/Kjs-dark.png')} alt="KJS India" width={140} height={36} priority className="h-8 w-auto dark:hidden" />
+          <Image src={asset('/images/kjs/logo/Kjs.png')} alt="KJS India" width={140} height={36} priority className="hidden h-8 w-auto dark:block" />
         </Link>
         <div className="flex items-center gap-2">
           <Link href="/products" className={buttonClass('accent', 'md', 'max-sm:!px-4')}>

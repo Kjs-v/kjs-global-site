@@ -1540,3 +1540,32 @@ test('givableRoles: only roles the server would let this person give', async () 
   for (const junk of [null, undefined]) assert.deepEqual(givableRoles(junk, hr), []);
   assert.deepEqual(givableRoles(roles, null), [], 'no one: nothing');
 });
+
+test('splitStat: the number and its ending ("+", "%") apart, so the ending can be gold as in the design', async () => {
+  const { splitStat } = await load('showcase');
+  assert.deepEqual(splitStat('400+'), { main: '400', end: '+' });
+  assert.deepEqual(splitStat('2020'), { main: '2020', end: '' });
+  assert.deepEqual(splitStat('98.5%'), { main: '98.5', end: '%' });
+  assert.deepEqual(splitStat('1,000+ '), { main: '1,000', end: '+' }, 'spaces trimmed');
+  assert.deepEqual(splitStat('Since 2020'), { main: 'Since 2020', end: '' }, 'ends on a digit: nothing split off');
+  assert.deepEqual(splitStat('400 tons'), { main: '400 tons', end: '' }, 'a word after the number stays with it (no "400tons")');
+  assert.deepEqual(splitStat('2-3 days'), { main: '2-3 days', end: '' });
+  assert.deepEqual(splitStat('10 k+'), { main: '10', end: ' k+' }, 'a short symbol ending, the space kept as typed');
+  assert.deepEqual(splitStat('5x'), { main: '5', end: 'x' });
+  assert.deepEqual(splitStat('Many'), { main: 'Many', end: '' }, 'no digit: all of it stays the number');
+  for (const junk of [null, undefined, 5, {}]) assert.deepEqual(splitStat(junk), { main: '', end: '' });
+});
+
+test('isNumberStat: only a plain number (no words) gets the big outlined look', async () => {
+  const { isNumberStat } = await load('showcase');
+  for (const v of ['400+', '2020', '1,000+', '98.5%']) assert.equal(isNumberStat(v), true, v);
+  for (const v of ['Since 2020', 'Many', '400 tons', '2-3 days', '', '  ', null, undefined, 7]) assert.equal(isNumberStat(v), false, String(v));
+  assert.equal(isNumberStat('2-3'), true, 'a range of numbers is still a number');
+  // words before the number: the whole phrase as typed (never "Over 400" without its "+")
+  for (const v of ['Over 400+', 'Rs 5k', 'Over 98%']) assert.equal(isNumberStat(v), false, v);
+  // too long for a third of the page in the big style: plain text instead of running into the next column
+  for (const v of ['10,000,000+', '2020–2025', '1234567']) assert.equal(isNumberStat(v), false, v);
+  // by width: digits and the ending count 1, separators half (a tablet column fits about 6)
+  for (const v of ['400+', '2020', '1,000+', '98.5%', '10 k+', '50000']) assert.equal(isNumberStat(v), true, v);
+  for (const v of ['100000+', '10,000+', '250000%']) assert.equal(isNumberStat(v), false, v);
+});

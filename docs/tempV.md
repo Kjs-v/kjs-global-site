@@ -1370,3 +1370,41 @@ Plan: `uiRestructUpdate.md` Part 2, D0 (split: D0a backend settings, D0b fronten
    c.    If /admin/roles fails, the picker just disappears: could show an error with Try again.
    d.    Fallback words differ: the users list says "Employee", the account badge "Staff" (only when no role name).
    Ran: tsc, 146 frontend tests, build, the browser run.
+
+
+## Site look vs the design (3 Dec, branch `fix/site-logo-stats`)
+
+Vineet: "check the ui, why it's not matching" (twins.kjsindia.com vs the design artifact).
+1. Why: (a) test data on twins (12 "AUTOTEST" client logos without pictures, "AUTOTEST stat 0-3" numbers, no
+   client pack photos so the carousel is hidden); (b) code: the header / footer used the white-letter logo on the
+   light theme (invisible); the numbers weren't styled like the design; the carousel sat under the words instead of
+   beside them and the logos were small (hidden on twins because no pack photos are uploaded); (c) by the plan:
+   enquiry steps on Private label, contact as the footer, hero words from Admin > Website > Text.
+2. Fixed (this PR): Kjs-dark.png on the light theme, Kjs.png on the dark one (header, footer); numbers as in the
+   design (label over a line, big outlined number, gold "+", left-aligned; splitStat tested incl. junk); hero in
+   two columns on wide screens when there are packs; client logos in white tiles (bg-[#fff]: globals.css turns
+   .bg-white dark on the dark theme).
+3. Checked in the browser (fake API): light and dark at 1440, phone at 390. Ran tsc, 147 tests, boundaries, build.
+4. Review pass 1 (3 important, 3 small; all fixed):
+   i.    "400 tons" showed as "400tons" with "tons" in gold: only a short symbol ending (+ % x k) is split off.
+   ii.   A long number could break in half on a tablet: three columns from md, a smaller minimum size, no wrapping.
+   iii.  Phrases ("Since 2020", "400 tons") were huge outlines: only plain numbers get the outline; words are plain
+         text (isNumberStat, tested). Browser at 768: "1,000+" on one line, phrases readable.
+   iv.   The dark theme's logo also loads early (priority on both).
+   v.    splitStat's comment sat between cleanStats' comment and cleanStats: moved.
+   vi.   A logo without a picture is a white tile of the same size, so a mixed row lines up.
+   Ran: tsc, 148 tests, build, browser at 768.
+5. Review pass 2 (2 important, 2 small; all fixed):
+   i.    "Over 400+" showed as "Over 400" (the ending cut off, then only the number shown): the choice is made on the
+         whole value; a phrase is shown exactly as typed.
+   ii.   A long number ("2020–2025", "10,000,000+") ran into the next column: the big outlined look only up to 6
+         characters before the ending; longer is plain text.
+   iii.  "10 k+" lost its space: kept as typed.
+   iv.   The footer's other-theme logo loaded only after switching theme: both load at once (eager).
+   Browser at 768: "1,000+" and "10 k+" outlined, "Over 400+" and "2020–2025" plain. Ran: tsc, 148 tests, build.
+6. Review pass 3 (1 important, 1 small; both fixed, nothing for the backlog):
+   i.    "100000+" passed the 6-character limit but is too wide on a tablet: limited by width instead (a digit or
+         an ending sign counts 1, a separator or space half, at most 6), so "10,000+" and "100000+" are plain text.
+   ii.   A browser without text outlines would show no number: solid by default, transparent only under
+         @supports (-webkit-text-stroke) (checked in the built CSS).
+   Ran: tsc, 148 tests, build.

@@ -21,7 +21,10 @@ export default function NewFooter({ range, showPartners }: Props) {
     <footer className="mt-20 border-t border-site-line bg-site-cream text-site-ink">
       <Container className="grid gap-8 py-12 md:grid-cols-[1.2fr_2fr_1fr]">
         <div className="space-y-3">
-          <Image src={asset('/images/kjs/logo/Kjs.png')} alt="KJS India" width={140} height={32} className="h-8 w-auto" />
+          {/* dark letters on the light theme, white letters on the dark one (as in the header); both load at once
+              (a hidden lazy image isn't fetched, so it would pop in late after switching theme) */}
+          <Image src={asset('/images/kjs/logo/Kjs-dark.png')} alt="KJS India" width={140} height={36} loading="eager" className="h-8 w-auto dark:hidden" />
+          <Image src={asset('/images/kjs/logo/Kjs.png')} alt="KJS India" width={140} height={36} loading="eager" className="hidden h-8 w-auto dark:block" />
           <p className="max-w-xs text-sm text-site-muted">Co-manufacturing and private label for {range}. Since {SITE.since}.</p>
         </div>
         <ContactBoxes />

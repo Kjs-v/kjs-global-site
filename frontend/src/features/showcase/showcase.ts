@@ -17,6 +17,27 @@ export function heroLogos(partners: Logo[] | null | undefined, builtIn: string[]
     : builtIn.map((name) => ({ name, logo: null }));
 }
 
+/** A number apart from a short symbol ending ("400+" -> "400" and "+"; "10 k+", "98.5%", "5x"), so the ending can be
+ *  gold as in the design. Words stay with the number ("400 tons", "2-3 days", "Since 2020" are not split). */
+export function splitStat(value: unknown): { main: string; end: string } {
+  if (typeof value !== 'string') return { main: '', end: '' };
+  const v = value.trim();
+  const m = /^(.*\d)(\s*[+%×xXkK]{1,3})$/.exec(v); // the space before the ending is kept as typed
+  return m ? { main: m[1], end: m[2] } : { main: v, end: '' };
+}
+
+// How wide a value is in the big outlined style, in digit widths: a digit or an ending sign counts 1, a separator or a
+// space half. A third of the page on a tablet fits about 6 (measured at 768px: "10,000+" = 6.5 runs over).
+const BIG_MAX = 6;
+const width = (v: string) => [...v].reduce((w, c) => w + (/[\d+%×xXkK]/.test(c) ? 1 : 0.5), 0);
+
+/** Only a short plain number ("400", "1,000+", "2-3", "98.5%") gets the big outlined look; anything with words
+ *  ("Since 2020", "Over 400+") or too wide ("10,000+", "2020–2025") is plain text, shown exactly as typed. */
+export function isNumberStat(value: unknown): boolean {
+  if (typeof value !== 'string' || !/^\d[\d.,\-–/]*\s*[+%×xXkK]{0,3}$/.test(value.trim())) return false;
+  return width(value.trim()) <= BIG_MAX;
+}
+
 /** The numbers (Admin > Website > Hero, stats part): only rows with both a number and a label. None: no section. */
 export function cleanStats(stats: Stat[] | null | undefined): Stat[] {
   return (Array.isArray(stats) ? stats : [])
