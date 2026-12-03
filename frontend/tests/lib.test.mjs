@@ -1488,3 +1488,36 @@ test('brandText / colorOf / fitSize / ideaMessage: trimmed, capped on whole char
   assert.equal(ideaMessage('Kopi", Crimson label, tin. Real: "X', 'Coffee brown', 'jar'),
     'Private label idea: brand "Kopi”, Crimson label, tin. Real: ”X", Coffee brown label, jar.', 'quotes inside the name cannot end it');
 });
+
+// ---------- Part 3: who may do what (shared/lib/can.ts) ----------
+test('can / fullAccess / roleLabel: by permission, the full-access flag, the role name to show', async () => {
+  const { can, fullAccess, roleLabel } = await load('can');
+  const hr = { role: 'employee', role_name: 'HR', permissions: ['staff.approve', 'calendar.edit'] };
+  assert.equal(can(hr, 'staff.approve'), true);
+  assert.equal(can(hr, 'leads.view'), false);
+  for (const junk of [null, undefined, {}, { permissions: 'staff.approve' }]) assert.equal(can(junk, 'staff.approve'), false);
+  assert.equal(fullAccess({ role: 'admin' }), true);
+  assert.equal(fullAccess(hr), false);
+  assert.equal(fullAccess(null), false);
+  assert.equal(roleLabel(hr), 'HR');
+  assert.equal(roleLabel({ role: 'admin', role_name: '  ' }), 'Admin', 'no name: the old words');
+  assert.equal(roleLabel({ role: 'employee' }), 'Staff');
+  assert.equal(roleLabel(null), 'Staff');
+});
+
+test('roles: permissions grouped by area in a fixed order, junk skipped; ticks compared as sets', async () => {
+  const { groupPermissions, samePermissions, toggle } = await load('roles');
+  const rows = [{ key: 'monitoring.view', label: 'M' }, { key: 'leads.view', label: 'L' }, { key: 'leads.view_all', label: 'LA' },
+    { key: 'shipping.new', label: 'New' }, { key: '', label: 'x' }, null, { key: 'staff.approve', label: 'S' }];
+  assert.deepEqual(groupPermissions(rows).map((g) => [g.area, g.rows.map((r) => r.key)]),
+    [['Leads', ['leads.view', 'leads.view_all']], ['Staff', ['staff.approve']], ['Monitoring', ['monitoring.view']], ['Shipping', ['shipping.new']]],
+    'a new area (shipping) keeps its own word, after the known ones');
+  for (const junk of [null, undefined, 'x']) assert.deepEqual(groupPermissions(junk), []);
+  assert.equal(samePermissions(['a', 'b'], ['b', 'a']), true);
+  assert.equal(samePermissions(['a'], ['a', 'b']), false);
+  assert.equal(samePermissions(null, []), true);
+  const t = ['a'];
+  assert.deepEqual(toggle(t, 'b'), ['a', 'b']);
+  assert.deepEqual(toggle(t, 'a'), []);
+  assert.deepEqual(t, ['a'], 'the original list is never changed');
+});

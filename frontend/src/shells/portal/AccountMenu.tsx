@@ -2,6 +2,7 @@
 // The account corner of the staff portal (UI updates part 2, step 1): a round avatar with initials, a small
 // menu under it (who you are, My profile, Log out), and the "are you sure?" popup before logging out.
 import Link from 'next/link';
+import { roleLabel } from '@/shared/lib/can';
 import { useEffect, useRef, useState } from 'react';
 import type { Me } from '@/shared/lib/api';
 import Spinner from '@/shared/ui/Spinner';
@@ -23,10 +24,11 @@ export function Avatar({ name, className = 'h-9 w-9 text-sm' }: { name: string; 
 }
 
 /** `dark`: on the charcoal sidebar or menu header (lighter colours, so it stays readable). */
-export function RoleBadge({ role, dark = false }: { role: Me['role']; dark?: boolean }) {
+export function RoleBadge({ me, dark = false }: { me: Pick<Me, 'role' | 'role_name'>; dark?: boolean }) {
+  const role = me.role;
   return (
     <span className={`inline-block rounded-full px-2 py-0.5 text-[10px] font-bold uppercase tracking-wider ${role === 'admin' ? (dark ? 'bg-gold/20 text-gold-light' : 'bg-gold/20 text-gold-dark') : dark ? 'bg-emerald-400/20 text-emerald-200' : 'bg-emerald-100 text-emerald-800'}`}>
-      {role === 'admin' ? 'Admin' : 'Staff'}
+      {roleLabel(me)}
     </span>
   );
 }
@@ -95,7 +97,7 @@ export default function AccountMenu({ me, onLogout }: { me: Me; onLogout: () => 
             <div className="min-w-0">
               <p className="truncate font-semibold">{me.name}</p>
               <p className="truncate text-xs text-stone-300">{me.email}</p>
-              <div className="mt-1"><RoleBadge role={me.role} dark /></div>
+              <div className="mt-1"><RoleBadge me={me} dark /></div>
             </div>
           </div>
           <div className="p-2">

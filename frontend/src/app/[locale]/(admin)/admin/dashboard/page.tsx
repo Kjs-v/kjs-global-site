@@ -11,6 +11,7 @@ import { api } from '@/shared/lib/api';
 import { canSee } from '@/shared/lib/modules';
 import Loading from '@/shared/ui/Loading';
 import LoadError from '@/shared/ui/LoadError';
+import { can, fullAccess } from '@/shared/lib/can';
 
 type Stats = {
   // null: this person can't see every lead (no leads.view_all), so the lead tiles are hidden
@@ -59,8 +60,7 @@ export default function AdminDashboard() {
   const pending = users.filter((u) => u.status === 'pending');
   const others = users.filter((u) => u.status !== 'pending' && u.status !== 'rejected'); // rejected: in Approvals
   // Links only to pages this person can open (the sidebar hides the others too)
-  const can = (p: string) => me.role === 'admin' || me.permissions.includes(p);
-  const leadsHref = can('leads.view_all') ? '/admin/leads' : '/employee/dashboard';
+  const leadsHref = can(me, 'leads.view_all') ? '/admin/leads' : '/employee/dashboard';
 
   // One short line under the greeting: what needs attention, or "all caught up"
   const todo = [
@@ -72,7 +72,7 @@ export default function AdminDashboard() {
   const actions: { label: string; href: string; icon: IconName; show: boolean }[] = [
     { label: 'Approve staff', href: '#approvals', icon: 'check', show: stats.staff_pending > 0 },
     { label: 'View new leads', href: leadsHref, icon: 'inbox', show: true },
-    { label: 'Add product', href: '/admin/products', icon: 'plus', show: can('catalog.edit') && canSee(me, 'website_admin') },
+    { label: 'Add product', href: '/admin/products', icon: 'plus', show: can(me, 'catalog.edit') && canSee(me, 'website_admin') },
   ];
 
   return (
@@ -146,7 +146,7 @@ export default function AdminDashboard() {
                   <td className="p-3">{u.status}</td>
                   <td className="p-3 text-right">
                     {/* Staff are managed in one place: Manage employees (edit, permissions, disable / enable) */}
-                    {me.role === 'admin' && u.id !== me.id && (
+                    {fullAccess(me) && u.id !== me.id && (
                       <Link href={`/admin/users/${u.id}`} className="text-xs font-semibold underline">Edit</Link>
                     )}
                   </td>

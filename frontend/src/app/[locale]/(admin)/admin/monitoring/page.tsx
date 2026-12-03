@@ -13,6 +13,7 @@ import { useMe } from '@/shared/lib/me';
 import { EmptyState, PageTitle } from '@/shared/ui/ui';
 import Loading from '@/shared/ui/Loading';
 import { canSee } from '@/shared/lib/modules';
+import { fullAccess } from '@/shared/lib/can';
 
 // useSearchParams needs a Suspense boundary
 export default function MonitoringPage() {
@@ -36,7 +37,7 @@ function Monitoring() {
   const tab = tabs.find((t) => t.key === at.get('tab'))?.key ?? 'team';
   return (
     <div className="space-y-5">
-      <PageTitle title="Employee Monitoring" sub={`${me.role === 'admin' ? 'Everyone' : 'The people who report to you'}. Updates the moment something changes.`} />
+      <PageTitle title="Employee Monitoring" sub={`${fullAccess(me) ? 'Everyone' : 'The people who report to you'}. Updates the moment something changes.`} />
       {tabs.length > 1 && (
         <nav aria-label="Employee Monitoring" className="flex flex-wrap gap-1 border-b print:hidden">
           {tabs.map((t) => (

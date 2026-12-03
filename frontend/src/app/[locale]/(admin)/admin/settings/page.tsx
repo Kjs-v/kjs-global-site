@@ -7,6 +7,9 @@ import { PageTitle, Pill } from '@/shared/ui/ui';
 import { api, ApiFailure } from '@/shared/lib/api';
 import Loading from '@/shared/ui/Loading';
 import LoadError from '@/shared/ui/LoadError';
+import Link from 'next/link';
+import { useMe } from '@/shared/lib/me';
+import { can } from '@/shared/lib/can';
 
 type Row = { key: string; value: unknown; default: unknown; source: 'env' | 'ini' | 'default'; file: string; env_var: string };
 
@@ -17,6 +20,7 @@ export default function SettingsPage() {
   const [filter, setFilter] = useState('');
   const [loadErr, setLoadErr] = useState<unknown>(null);
   const toast = useToast();
+  const me = useMe();
   const load = useCallback(() => {
     setLoadErr(null);
     api<Row[]>('/admin/config').then(setRows).catch(setLoadErr);
@@ -44,6 +48,7 @@ export default function SettingsPage() {
         <div className="flex gap-2">
           <input value={filter} onChange={(e) => setFilter(e.target.value)} placeholder="Search, e.g. sla" className="input w-48" />
           <button onClick={reload} className="btn-ghost">Re-read files now</button>
+          {can(me, 'roles.manage') && <Link href="/admin/settings/roles" className="btn-ghost">Roles</Link>}
         </div>
       </PageTitle>
       {groups.map((g) => (

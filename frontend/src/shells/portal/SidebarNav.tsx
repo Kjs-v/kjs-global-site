@@ -87,6 +87,7 @@ const NAV: NavGroup[] = [
       { href: '/admin/complaints', label: 'Complaints', icon: 'info', perm: 'staff.approve' },
       { href: '/admin/audit', label: 'Activity log', icon: 'file', perm: 'audit.view' },
       { href: '/admin/settings', label: 'Manage settings', icon: 'settings', perm: 'staff.approve' },
+      { href: '/admin/settings/roles', label: 'Roles', icon: 'users', perm: 'roles.manage' },
     ],
   },
 ];

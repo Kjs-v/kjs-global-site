@@ -1,10 +1,12 @@
 'use client';
 // Users > edit one person (same form as creating; the email can't change), and below it what they may do
-// (Permissions: admin only, for an approved employee who isn't you).
+// (their role: the role picker; their own extra permissions: admin only, for an approved employee who isn't you).
 import Link from 'next/link';
 import { useParams } from 'next/navigation';
 import { useCallback, useEffect, useState } from 'react';
 import PermissionsBox from '@/features/users/PermissionsBox';
+import RolePicker from '@/features/roles/RolePicker';
+import { can, fullAccess } from '@/shared/lib/can';
 import { useMe } from '@/shared/lib/me';
 import UserForm from '@/features/users/UserForm';
 import { EmptyState } from '@/shared/ui/ui';
@@ -34,7 +36,9 @@ export default function EditUserPage() {
       {loadErr ? <LoadError error={loadErr} onRetry={load} /> : user === undefined ? <Loading /> : user === null ? <EmptyState title="User not found" /> : (
         <>
           <UserForm user={user} onSaved={setUser} />
-          {me.role === 'admin' && user.id !== me.id && user.role !== 'admin' && (user.status === 'active' || user.status === 'disabled') && (
+          {/* Their role (Settings > Roles): the server decides which roles you may give and to whom */}
+          {can(me, 'staff.approve') && user.id !== me.id && <RolePicker user={user} onSaved={setUser} />}
+          {fullAccess(me) && user.id !== me.id && user.role !== 'admin' && (user.status === 'active' || user.status === 'disabled') && (
             <PermissionsBox user={user} onSaved={setUser} />
           )}
         </>

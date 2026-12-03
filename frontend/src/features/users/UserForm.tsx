@@ -16,6 +16,7 @@ import UserCard, { uploadPhoto, usePhoto } from './UserCard';
 import { Msg } from '@/shared/ui/ui';
 import LoadError from '@/shared/ui/LoadError';
 import Spinner from '@/shared/ui/Spinner';
+import { fullAccess } from '@/shared/lib/can';
 
 const DEPARTMENTS = ['Main Branch']; // suggestions only: any department can be typed (KJS to send the real list)
 const ADD_TITLE = '__add__';
@@ -175,7 +176,7 @@ export default function UserForm({ user, onSaved }: { user?: StaffUser; onSaved?
                 {/* A saved title that is no longer in the list still shows */}
                 {v.job_title && !titles.includes(v.job_title) && <option value={v.job_title}>{v.job_title}</option>}
                 {titles.map((t) => <option key={t} value={t}>{t}</option>)}
-                {me.role === 'admin' && <option value={ADD_TITLE}>+ Add new title…</option>}
+                {fullAccess(me) && <option value={ADD_TITLE}>+ Add new title…</option>}
               </select>
             ) : (
               <div className="flex gap-1">
@@ -199,7 +200,7 @@ export default function UserForm({ user, onSaved }: { user?: StaffUser; onSaved?
             <input id="u-photo" type="file" accept="image/png,image/jpeg,image/webp" onChange={(e) => setFile(e.target.files?.[0] ?? null)} className="input py-1.5 text-base md:text-sm" />
           </div>
         </div>
-        {me.role === 'admin' && user?.id !== me.id && (
+        {fullAccess(me) && !user && (
           <label className="flex items-start gap-2 rounded-lg border border-amber-200 bg-amber-50 p-3 text-sm">
             <input type="checkbox" checked={v.role === 'admin'} onChange={(e) => setAdmin(e.target.checked)} className="mt-0.5" />
             <span><span className="font-semibold">Admin access</span>: every permission and every admin page. Leave off for employees;

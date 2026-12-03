@@ -19,6 +19,7 @@ import { ToastProvider } from '@/shared/ui/Toast';
 import Loading from '@/shared/ui/Loading';
 import { asset } from '@/shared/lib/assets';
 import { MeContext } from '@/shared/lib/me';
+import { fullAccess } from '@/shared/lib/can';
 
 
 // "Who am I", asked on every page: loading, ready (the account), or error (server down, unreachable, or no
@@ -225,7 +226,7 @@ export default function PortalShell({ children, requirePerm }: { children: React
               <span aria-hidden>✕</span>
             </button>
             <Image src={asset('/images/kjs/logo/Kjs.png')} alt="KJS India" width={120} height={28} className="h-7 w-auto" />
-            <p className="mt-1 text-[11px] uppercase tracking-widest text-gold">{me.role === 'admin' ? 'Admin console' : 'Employee portal'}</p>
+            <p className="mt-1 text-[11px] uppercase tracking-widest text-gold">{fullAccess(me) ? 'Admin console' : 'Employee portal'}</p>
           </div>
           {/* The links: groups open and close, and can be dragged into any order (SidebarNav) */}
           <SidebarNav me={me} pathname={pathname} onNavigate={() => isPhone && setMenu(false, { focusButton: true })} />
@@ -235,7 +236,7 @@ export default function PortalShell({ children, requirePerm }: { children: React
               <Avatar name={me.name} className="h-9 w-9 text-sm ring-offset-ink" />
               <div className="min-w-0 flex-1">
                 <p className="truncate text-sm font-semibold text-white">{me.name}</p>
-                <RoleBadge role={me.role} dark />
+                <RoleBadge me={me} dark />
               </div>
             </div>
             <button
@@ -261,11 +262,11 @@ export default function PortalShell({ children, requirePerm }: { children: React
               >
                 <span aria-hidden>{menuOpen ? '✕' : '☰'}</span>
               </button>
-              <span className="font-semibold text-sm text-slate-800">KJS {me.role === 'admin' ? 'Admin' : 'Portal'}</span>
+              <span className="font-semibold text-sm text-slate-800">KJS {fullAccess(me) ? 'Admin' : 'Portal'}</span>
             </div>
             <div className="ml-auto flex items-center gap-2">
               <ReportProblem />
-              <Bell meId={me.id} admin={me.role === 'admin'} />
+              <Bell meId={me.id} admin={fullAccess(me)} />
               <MonitorBell me={me} />
               {/* Avatar menu with Log out, on every screen: the sidebar (with its own Log out) starts hidden */}
               <AccountMenu me={me} onLogout={() => setConfirmLogout(true)} />

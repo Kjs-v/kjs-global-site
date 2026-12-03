@@ -1302,3 +1302,27 @@ Plan: `uiRestructUpdate.md` Part 2, D0 (split: D0a backend settings, D0b fronten
    iv.   Backlog: pictures can still be uploaded to the old "hero" folder (nothing shows them): refuse new uploads
          there, keep serving the old ones; with the hero_slides / offers tables clean-up (after a backup).
    Ran: tsc, build, the badge page check.
+
+
+## Roles P2: the roles screens (3 Dec, branch `feat/roles-frontend`, stacked on D10)
+
+1. shared/lib/can.ts: can(me, permission), fullAccess(me) (the server's "full access" flag, users.role admin), roleLabel.
+   The frontend's `role === 'admin'` checks on ME now use them: the dashboard's own can() → can(me, …); the rest
+   (approvals' rejected tab, users list, monitoring heading, login redirect, portal shell, the form's add-title
+   option) → fullAccess(me), because the server still decides those by its full-access flag (replacing them with a
+   single permission would show buttons the server refuses). Checks on the OTHER person's flag (u.role) stay: they
+   mirror the server's rules for that person.
+2. features/roles: RolesAdmin (Settings > Roles, /admin/settings/roles: the roles with locked / default / people;
+   name, ticks grouped by area, Save with the role's version, "New people get this role", Delete with a move-to role
+   when people have it; roles.manage never offered; the Super admin role read-only), RolePicker (a person's page:
+   their role now, choose and change; the server's message shown), roles.ts (grouping, set compare, toggle; tested).
+3. Sidebar "Roles" (roles.manage); Settings links to it; the `roles` area in modules.ts (kept in step with backend).
+4. The person page: the role picker for staff.approve holders (the server decides who may give what); the form's
+   admin / employee box only when making an account (the server refuses it for an existing person:
+   use_role_picker). Users list "Access" and the account badge show the role's name (fallback Admin / Staff).
+5. Tests: lib.test +2 (can / fullAccess / roleLabel incl. junk; roles grouping incl. an unknown area, set compare,
+   toggle). Browser (dummy session, the roles routes faked): the list, Super admin read-only, HR's ticks, a tick saved
+   with version 4, Manager's delete blocked until a move-to role is picked then DELETE ?move_to=5, a new role POSTed,
+   the picker shows "Staff" and PUTs role 3, no admin checkbox when editing. (2 JS errors: the portal's notice
+   pop-ups with the fake empty data, as on every portal page since D2.)
+6. Ran: tsc, 145 frontend tests, boundaries, build, the browser run.

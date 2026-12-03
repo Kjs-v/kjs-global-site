@@ -15,6 +15,7 @@ import { type Regularization } from '@/features/attendance/api';
 import { useOnUpdate } from '@/shared/lib/updates';
 import Loading from '@/shared/ui/Loading';
 import LoadError from '@/shared/ui/LoadError';
+import { fullAccess } from '@/shared/lib/can';
 
 type Inbox = {
   email_checks_off?: boolean;
@@ -103,7 +104,7 @@ export default function Approvals() {
           )}
 
           {tab === 'rejected' && (
-            me.role === 'admin'
+            fullAccess(me)
               // An admin can still approve a rejected sign-up: the same card, with the reason shown
               ? (inbox.rejected ?? []).length === 0
                 ? <EmptyState tone="done" title="No rejected sign-ups" text="Sign-ups you reject show here with the reason." />
