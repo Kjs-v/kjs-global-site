@@ -1086,3 +1086,18 @@ Plan: `uiRestructUpdate.md` Part 2, D0 (split: D0a backend settings, D0b fronten
    iv.   Backlog (as 6.iv): the demo's numbers in code (22, 100, 40-120 px, 14 px, 3000 ms, the turn speed) and no
          on/off switch for the 3D demo: move to an ini through /public/config.
    Ran: tsc, 151 frontend tests, build, 1 screenshot.
+
+
+## Redesign D9: partners, contact and 404 in the new look (3 Dec, branch `feat/site-other-pages`, stacked on D8)
+
+1. features/contact/ContactBoxes (address, phone / WhatsApp, email, each with a copy button), now used by the new
+   footer too (the same boxes were written out there; one copy now).
+2. /partners (new look): the same content and form (benefits, who can apply, how it works, what buyers can order),
+   in the new style; still a 404 with features.ini partners off; the form shows even if the categories don't load.
+3. /contact (new look): the contact boxes with copy buttons next to the enquiry form.
+4. 404 (new look): the message, Explore Products and Home, phone and email; the status stays 404. siteUi() never
+   throws, so the page always shows.
+5. Browser at 375 px, the new look on and off: partners 200 with the form; contact with 3 copy buttons and the form;
+   an unknown address 404 with both links; partners off → 404; new_look off → today's pages. No side scroll, no JS
+   errors.
+6. Ran: tsc, 151 frontend tests, boundaries, build, the browser runs.
