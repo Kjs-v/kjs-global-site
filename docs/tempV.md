@@ -1354,3 +1354,19 @@ Plan: `uiRestructUpdate.md` Part 2, D0 (split: D0a backend settings, D0b fronten
    viii. Role names are squeezed like the server does (a double space doesn't keep Save on).
    ix.   The dashboard's roles request runs on plain true / false inputs (no repeat if `me` is a new object).
    Ran: tsc, 146 frontend tests, build, the browser run.
+
+9. Review pass 3 (2 important fixed, 1 small fixed, 4 small in the backlog):
+   Fixed:
+   i.    Right after "Add role" its editor opened empty (picked before the reload had it), so a save from there would
+         wipe the ticks just sent: the new role is picked after the reload (browser: name and tick shown).
+   ii.   A person with no role (no roles yet, before 0044, or the roles area off) could no longer be made admin / employee:
+         the form's box shows, and `role` is sent, for a person whose role_id is empty (the server still accepts it).
+   iii.  The "added" message no longer says "tick its permissions and save" (they were already sent).
+   Backlog (small):
+   a.    A second Save clicked during the reload after a save sends the old version (refused, then the reload fixes it).
+         Could keep Save off until the reload ends.
+   b.    A full-access admin sees the picker on another admin (not the super admin), and the server refuses
+         (not_below_you). Could hide it with the same "below me" rule as the server.
+   c.    If /admin/roles fails, the picker just disappears: could show an error with Try again.
+   d.    Fallback words differ: the users list says "Employee", the account badge "Staff" (only when no role name).
+   Ran: tsc, 146 frontend tests, build, the browser run.

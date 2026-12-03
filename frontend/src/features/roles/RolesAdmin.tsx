@@ -23,11 +23,11 @@ export default function RolesAdmin() {
   const toast = useToast();
   const load = useCallback(() => {
     setErr(null);
-    Promise.all([api<Role[]>('/admin/roles'), api<PermissionRow[]>('/admin/permissions')])
+    return Promise.all([api<Role[]>('/admin/roles'), api<PermissionRow[]>('/admin/permissions')])
       .then(([r, p]) => { setRoles(r); setPerms(p); setPicked((x) => x ?? r[0]?.id ?? null); })
       .catch(setErr);
   }, []);
-  useEffect(load, [load]);
+  useEffect(() => { load(); }, [load]);
   if (err) return <LoadError error={err} onRetry={load} />;
   if (!roles) return <Loading />;
   const role = picked === 'new' ? null : roles.find((r) => r.id === picked) ?? null;
@@ -49,8 +49,8 @@ export default function RolesAdmin() {
       </aside>
       {/* key: another role always gets a fresh form (never the last one's ticks) */}
       <RoleEditor key={picked ?? 'none'} role={role} isNew={picked === 'new'} perms={perms} roles={roles}
-        onSaved={(id) => { setPicked(id); load(); }} onDeleted={() => { setPicked(null); load(); }} onRefused={load}
-        onAdded={(name) => toast(`Role "${name}" added. Tick its permissions and save.`)} />
+        onSaved={(id) => { load().then(() => setPicked(id)); }} onDeleted={() => { setPicked(null); load(); }} onRefused={load}
+        onAdded={(name) => toast(`Role "${name}" added.`)} />
     </div>
   );
 }

@@ -100,7 +100,9 @@ export default function UserForm({ user, onSaved }: { user?: StaffUser; onSaved?
     // The admin / employee choice only when making an account: an existing person's role changes with the role picker
     // (sending it again could be an old value after a role change, which the server refuses)
     const body = { name: v.name, phone, employee_code: v.employee_code, branch: v.branch, job_title: v.job_title,
-      reporting_to: v.reporting_to ? Number(v.reporting_to) : null, ...(user ? {} : { role: v.role }) };
+      reporting_to: v.reporting_to ? Number(v.reporting_to) : null, 
+      // A person without a role (no roles yet, before 0044) keeps the old admin / employee switch: the server accepts it
+      ...(!user || user.role_id == null ? { role: v.role } : {}) };
     setBusy(true);
     setMsg(null);
     try {
@@ -202,7 +204,7 @@ export default function UserForm({ user, onSaved }: { user?: StaffUser; onSaved?
             <input id="u-photo" type="file" accept="image/png,image/jpeg,image/webp" onChange={(e) => setFile(e.target.files?.[0] ?? null)} className="input py-1.5 text-base md:text-sm" />
           </div>
         </div>
-        {fullAccess(me) && !user && (
+        {fullAccess(me) && (!user || (user.role_id == null && user.id !== me.id)) && (
           <label className="flex items-start gap-2 rounded-lg border border-amber-200 bg-amber-50 p-3 text-sm">
             <input type="checkbox" checked={v.role === 'admin'} onChange={(e) => setAdmin(e.target.checked)} className="mt-0.5" />
             <span><span className="font-semibold">Admin access</span>: every permission and every admin page. Leave off for employees;
