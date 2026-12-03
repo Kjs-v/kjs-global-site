@@ -8,6 +8,9 @@ import * as THREE from 'three';
 import { brandText, drawLabel, type Shape } from './label-art';
 import type { LABEL_COLORS } from './label-art';
 
+// How long a lost GPU context may take to come back before the still label shows
+const RESTORE_MS = 3000;
+
 type Props = { brand: string; color: (typeof LABEL_COLORS)[number]; shape: Shape; product: string; onFail: () => void };
 
 /** texture: the label round a jar or tin; face: the label sized for a pouch face (its own proportions, not squashed) */
@@ -120,8 +123,18 @@ export default function LabelDemo3D({ brand, color, shape, product, onFail }: Pr
     host.addEventListener('pointermove', move);
     host.addEventListener('pointerup', up);
     host.addEventListener('pointercancel', up);
-    const lost = (e: Event) => { e.preventDefault(); onFail(); }; // the GPU dropped the context: the still label
+    // The GPU dropped the context (a phone often does when the tab goes to the background): ask for it back and
+    // wait; only if it doesn't come back (in RESTORE_MS after the tab is visible again) the still label shows
+    let giveUp: ReturnType<typeof setTimeout> | null = null;
+    const startWaiting = () => { if (giveUp === null) giveUp = setTimeout(onFail, RESTORE_MS); };
+    const lost = (e: Event) => {
+      e.preventDefault();
+      if (document.visibilityState === 'visible') startWaiting();
+      else document.addEventListener('visibilitychange', startWaiting, { once: true });
+    };
+    const restored = () => { if (giveUp !== null) clearTimeout(giveUp); giveUp = null; document.removeEventListener('visibilitychange', startWaiting); };
     renderer.domElement.addEventListener('webglcontextlost', lost);
+    renderer.domElement.addEventListener('webglcontextrestored', restored);
 
     return () => {
       cancelAnimationFrame(frame);
@@ -129,6 +142,9 @@ export default function LabelDemo3D({ brand, color, shape, product, onFail }: Pr
       host.removeEventListener('pointerdown', down); host.removeEventListener('pointermove', move);
       host.removeEventListener('pointerup', up); host.removeEventListener('pointercancel', up);
       renderer.domElement.removeEventListener('webglcontextlost', lost);
+      renderer.domElement.removeEventListener('webglcontextrestored', restored);
+      document.removeEventListener('visibilitychange', startWaiting);
+      if (giveUp !== null) clearTimeout(giveUp);
       disposePack(pack); tex.dispose(); faceTex.dispose(); renderer.dispose();
       renderer.forceContextLoss(); // free the browser's WebGL context now, not at some later garbage collection
       renderer.domElement.remove();

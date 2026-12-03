@@ -6,7 +6,7 @@ import dynamic from 'next/dynamic';
 import { useEffect, useRef, useState } from 'react';
 import EnquiryButton from '@/features/enquiry/EnquiryButton';
 import { buttonClass } from '@/shared/ui/site/Button';
-import { BRAND_MAX, LABEL_COLORS, SHAPES, brandText, colorOf, drawLabel, ideaMessage, type Shape } from './label-art';
+import { IDEA_BRAND_MAX, LABEL_COLORS, SHAPES, brandText, colorOf, drawLabel, ideaMessage, type Shape } from './label-art';
 
 const LabelDemo3D = dynamic(() => import('./LabelDemo3D'), {
   ssr: false,
@@ -16,7 +16,8 @@ const LabelDemo3D = dynamic(() => import('./LabelDemo3D'), {
 function hasWebGL(): boolean {
   try {
     const c = document.createElement('canvas');
-    const gl = (c.getContext('webgl2') || c.getContext('webgl')) as WebGLRenderingContext | null;
+    // three.js 0.187 draws with WebGL2 only: a WebGL1-only phone gets the still label without downloading three.js
+    const gl = c.getContext('webgl2');
     // Only a test: let the context go at once (a browser keeps about 16; each visit must not leave one behind)
     gl?.getExtension('WEBGL_lose_context')?.loseContext();
     return !!gl;
@@ -50,7 +51,7 @@ export default function LabelDemo({ product = 'Instant coffee' }: { product?: st
         <h2 id="label-demo" className="text-2xl font-bold text-site-navy">See your brand on our pack</h2>
         <div>
           <label htmlFor="pl-brand" className="text-sm font-bold text-site-navy">Your brand name</label>
-          <input id="pl-brand" value={brand} maxLength={BRAND_MAX * 2} onChange={(e) => setBrand(e.target.value)} placeholder="Your Brand"
+          <input id="pl-brand" value={brand} maxLength={IDEA_BRAND_MAX} onChange={(e) => setBrand(e.target.value)} placeholder="Your Brand"
             className="mt-1 min-h-11 w-full rounded-site border border-site-line bg-site-bg px-3 text-site-ink" />
         </div>
         <fieldset>

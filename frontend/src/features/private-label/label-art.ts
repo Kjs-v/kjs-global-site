@@ -22,10 +22,16 @@ export function characters(s: string): string[] {
   return Seg ? [...new Seg(undefined, { granularity: 'grapheme' }).segment(s)].map((x) => x.segment) : [...s];
 }
 
-/** What the visitor typed, cleaned: control characters (line breaks, tabs, hidden ones) become spaces, then spaces
- *  are squeezed and trimmed (so "Line\nbreak" stays two words and no double space is left behind). */
+/** What the visitor typed, cleaned: control characters (line breaks, tabs) become spaces; invisible format
+ *  characters (zero-width spaces, direction overrides, a byte-order mark) go, except the joiner inside an emoji
+ *  (family, profession); then spaces are squeezed and trimmed ("Line\nbreak" stays two words, no double space). */
 function cleaned(input: unknown): string {
-  return typeof input === 'string' ? input.replace(/[\u0000-\u001f\u007f]/g, ' ').replace(/\s+/g, ' ').trim() : '';
+  if (typeof input !== 'string') return '';
+  return input
+    .replace(/\p{Cc}/gu, ' ')
+    .replace(/(?<=\p{Extended_Pictographic}\p{M}*)‍(?=\p{Extended_Pictographic})|\p{Cf}/gu, (m) => (m === '‍' ? m : ''))
+    .replace(/\s+/g, ' ')
+    .trim();
 }
 
 /** The brand name as the label shows it: cleaned, at most BRAND_MAX characters (cut between characters, never inside
@@ -45,7 +51,7 @@ export function fitSize(text: string, width: number): number {
 }
 
 /** The longest brand name the enquiry carries (the label shows BRAND_MAX of it; sales get what was typed) */
-const IDEA_BRAND_MAX = 100;
+export const IDEA_BRAND_MAX = 100;
 
 /** The visitor's idea for the enquiry: "Private label idea: brand "Kopi", Forest green label, jar." The brand name in
  *  full as typed (cleaned), never the label's shortened one; nothing typed → "no brand name yet", never "Your Brand". */

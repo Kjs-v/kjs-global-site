@@ -1063,3 +1063,16 @@ Plan: `uiRestructUpdate.md` Part 2, D0 (split: D0a backend settings, D0b fronten
    iv.   Backlog: the demo's numbers (22 characters, 40-120 px, the turn speed) are in code; move them to an ini
          (site_ui.ini or a private_label.ini) through /public/config, with an on/off switch for the 3D demo.
    Ran: tsc, 151 frontend tests, build, 2 screenshots (long name on a jar, pouch).
+
+7. Review pass 2 (6 small; 5 fixed, 1 already in the backlog):
+   i.    three.js 0.187 needs WebGL2: only WebGL2 counts now, so a WebGL1-only phone gets the still label without
+         downloading three.js.
+   ii.   The brand box took 44 code units, the enquiry promises up to 100 characters: the box takes 100.
+   iii.  A name of only invisible characters (zero-width space, direction override, BOM, C1 control) gave a blank
+         label and an empty brand in the enquiry: all control and format characters go, except the joiner inside an
+         emoji (a family stays whole). Tests; mutation check: the old cleaning fails them.
+   iv.   A lost GPU context (a phone backgrounding the tab) switched to the still label for the whole visit: it now
+         waits up to 3 s, after the tab is visible again, for the context to come back.
+   v.    Three imports of the same feature in the page: one.
+   vi.   The numbers in code: already the backlog item in 6.iv.
+   Ran: tsc, 151 frontend tests, boundaries, build, the browser check with and without WebGL (no JS errors).

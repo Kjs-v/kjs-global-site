@@ -1,12 +1,10 @@
 // Private label: how it works and the configurator (pick product, pack, quantity,
 // market -> send to sales). No price is shown until KJS gives price bands (backlog I3, A23).
 import type { Metadata } from 'next';
-import { Configurator } from '@/features/private-label';
+import { Configurator, LabelDemo, LabelRoute } from '@/features/private-label';
 import { EnquiryButton } from '@/features/enquiry';
 import { features, serverGet, siteUi } from '@/shared/lib/api';
 import { ProductTabs } from '@/features/catalogue';
-import { LabelDemo } from '@/features/private-label';
-import { LabelRoute } from '@/features/private-label';
 import { PageBlocks, siteLayout } from '@/features/website-builder';
 import Container from '@/shared/ui/site/Container';
 import Eyebrow from '@/shared/ui/site/Eyebrow';

@@ -1548,4 +1548,11 @@ test('brandText / colorOf / fitSize / ideaMessage: trimmed, capped on whole char
   const flag = '\u{1F1EE}\u{1F1F3}'; // the Indian flag: two code points, one character
   assert.equal(brandText('A'.repeat(BRAND_MAX - 1) + flag), 'A'.repeat(BRAND_MAX - 1) + flag, 'a flag counts as one character');
   assert.equal(brandText('A'.repeat(BRAND_MAX) + flag), 'A'.repeat(BRAND_MAX), 'cut before it, never inside');
+  for (const hidden of ['​', '﻿​', '‮', '\u0085'])
+    assert.equal(brandText(hidden), 'Your Brand', `only invisible characters: ${escape(hidden)}`);
+  assert.equal(brandText('‮Kopi'), 'Kopi', 'a direction override goes');
+  assert.equal(brandText('Ko​pi'), 'Kopi', 'a zero-width space goes');
+  const family = '\u{1F468}‍\u{1F469}‍\u{1F467}';
+  assert.equal(brandText(family), family, 'the joiner inside an emoji stays');
+  assert.equal(ideaMessage('​', 'x', 'jar'), 'Private label idea: no brand name yet, Coffee brown label, jar.');
 });
