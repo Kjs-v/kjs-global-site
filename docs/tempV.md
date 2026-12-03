@@ -885,3 +885,15 @@ Plan: `uiRestructUpdate.md` Part 2, D0 (split: D0a backend settings, D0b fronten
    saved (the hero fallback), layout and packs answering 500 (default order). Every scenario: one h1, no side
    scroll at 375 px, Get a quote opens the form, no JS errors. new_look false: today's home page.
 5. Ran: tsc, 147 frontend tests, boundaries, build, the browser scenarios.
+
+6. Review pass 1 (4 important, 2 small; all fixed, each checked in the browser):
+   i.    Blank page: only `stats` on and no numbers saved → nothing. A section with nothing to show is now left out of
+         the list, so that case falls back to the hero. Browser: shows the hero.
+   ii.   No h1 with the hero switched off or moved: a hidden h1 is added then. Browser (offer_line, stats): one hidden h1.
+   iii.  The loop jumped half a gap each cycle (gap-6 on the track): now mr-6 on each photo. Browser: the second copy
+         starts at exactly half the track (1600 of 3200 px).
+   iv.   Few packs slid into empty space: repeated in whole rounds to at least 8 per copy (`repeatToFill`, tested);
+         only the first round is described to screen readers. Browser: 2 packs → 8 per copy, 2 described.
+   v.    Small: the row is focusable (keyboard pause; reduced motion: scroll by arrow keys); the old home page reads
+         the site settings once.
+   Ran: tsc, 148 frontend tests, build, browser scenarios full / statsonly / nohero.

@@ -24,6 +24,15 @@ export function cleanStats(stats: Stat[] | null | undefined): Stat[] {
     .map((s) => ({ number: s.number.trim(), label: s.label.trim() }));
 }
 
+/** The pack carousel with only a few packs: repeated in whole rounds until there are at least `min`, so one copy of
+ *  the row is wider than the strip and the loop never slides into empty space. */
+export function repeatToFill<T>(items: T[], min: number): T[] {
+  if (!items.length || !(min > 0)) return items;
+  const out: T[] = [];
+  while (out.length < min) out.push(...items);
+  return out;
+}
+
 /** The pack carousel's speed: one full loop in `seconds` (site_ui.ini pack_carousel_seconds, 5 to 120). An odd value
  *  is brought into range, so a bad setting never stops or races the carousel. */
 export function loopSeconds(seconds: unknown): number {

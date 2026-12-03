@@ -1480,3 +1480,13 @@ test('heroLogos / cleanStats / loopSeconds: junk skipped, never an empty hero, o
   assert.equal(loopSeconds(9999), 120);
   for (const odd of [NaN, Infinity, '30', null, undefined]) assert.equal(loopSeconds(odd), 30, String(odd));
 });
+
+test('repeatToFill: few packs repeated so one copy fills the strip; none stays none', async () => {
+  const { repeatToFill } = await load('showcase');
+  assert.deepEqual(repeatToFill(['a', 'b'], 5), ['a', 'b', 'a', 'b', 'a', 'b'], 'whole rounds, at least 5');
+  assert.deepEqual(repeatToFill(['a'], 3), ['a', 'a', 'a']);
+  const many = Array.from({ length: 9 }, (_, i) => i);
+  assert.deepEqual(repeatToFill(many, 8), many, 'enough already: unchanged');
+  assert.deepEqual(repeatToFill([], 8), []);
+  for (const odd of [0, -1, NaN, undefined]) assert.deepEqual(repeatToFill(['a', 'b'], odd), ['a', 'b'], String(odd));
+});

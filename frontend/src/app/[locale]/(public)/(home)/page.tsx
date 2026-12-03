@@ -4,7 +4,7 @@ import Image from 'next/image';
 import Link from 'next/link';
 import { EnquiryButton, OfferLine } from '@/features/enquiry';
 import { HomeHero, Stats, cleanStats, heroLogos } from '@/features/showcase';
-import { PageBlocks, clientPacks, siteLayout } from '@/features/website-builder';
+import { PageBlocks, clientPacks, orderBlocks, siteLayout } from '@/features/website-builder';
 import { CatalogueProvider, CategoryMenu, HomeProductCard, HomeSearch, ProductExplorer, RecommendedProducts, type Category, type Product, coffeeOnly, focusText, isUploaded, toHomeProduct, type HomeProduct } from '@/features/catalogue';
 import { HeroCarousel, type Slide, StepsLightUp, CountUp, publicHero, type HeroTone } from '@/features/website-content';
 import { PartnerStrip, type StripPartner, brandPartners } from '@/features/partners';
@@ -59,24 +59,31 @@ async function NewHome({ carouselSeconds }: { carouselSeconds: number }) {
       carouselSeconds={carouselSeconds}
     />
   );
+  // A section with nothing to show is left out of the list, so "only the numbers on, but none saved" falls back to the
+  // hero instead of a blank page
+  const stats = cleanStats(hero.stats);
+  const blocks: Record<string, () => React.ReactNode> = {
+    home_hero: heroBlock, offer_line: () => <OfferLine />, ...(stats.length ? { stats: () => <Stats stats={stats} /> } : {}),
+  };
+  // The page's one h1 is the hero's; with the hero switched off (or nothing else to show) a hidden one keeps the page
+  // titled for Google and screen readers
+  const names = orderBlocks(layout.home, blocks);
+  const heroShown = names.length === 0 || names.includes('home_hero');
   return (
-    <PageBlocks
-      page="home"
-      layout={layout}
-      blocks={{ home_hero: heroBlock, stats: () => <Stats stats={cleanStats(hero.stats)} />, offer_line: () => <OfferLine /> }}
-      fallback={heroBlock()}
-    />
+    <>
+      {!heroShown && <h1 className="sr-only">KJS India: {t['home.hero_title'] || SITE.tagline}</h1>}
+      <PageBlocks page="home" layout={layout} blocks={blocks} fallback={heroBlock()} />
+    </>
   );
 }
 
 export default async function HomePage() {
-  const look = await siteUi();
-  if (look.new_look) return <NewHome carouselSeconds={look.pack_carousel_seconds ?? SITE_UI_FALLBACK.pack_carousel_seconds ?? 30} />;
-  const [categories, productList, t, ui, hero, brands] = await Promise.all([
+  const ui = await siteUi();
+  if (ui.new_look) return <NewHome carouselSeconds={ui.pack_carousel_seconds ?? SITE_UI_FALLBACK.pack_carousel_seconds ?? 30} />;
+  const [categories, productList, t, hero, brands] = await Promise.all([
     serverGet<Category[]>('/public/categories'),
     serverGet<Product[]>('/public/products'),
     texts(),
-    siteUi(),
     publicHero(), // Admin > Website > Hero; empty = the built-in slides and live counts below
     brandPartners(), // Admin > Website > Partner logos; empty = the built-in names
   ]);
