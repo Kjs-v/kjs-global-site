@@ -186,7 +186,7 @@ async def person(db: AsyncSession, user: User, user_id: int, day: date, now: dat
         "laptop": laptop,
         "bar": [{"start": s["started_at"], "end": s["ended_at"], "source": s.get("source"),
                  "kind": "idle" if s.get("is_idle") else s.get("category") or "neutral"} for s in spans],
-        "timeline": timeline,
+        "timeline": timeline, "timeline_page_size": cfg().monitoring_link.timeline_page_size,
     }
 
 

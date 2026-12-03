@@ -17,7 +17,7 @@ import { NOW_LABEL } from './team';
 import OpenItems from './OpenItems';
 import { ALERT_LABEL, NOW_STYLE, PRINT, useLive } from './shared';
 
-const FIRST_LINES = 60; // of the timeline, then "Show all"
+const FALLBACK_PAGE_SIZE = 10; // timeline lines per page if the server sends none (the real value is in monitoring_link.ini)
 const SHOTS_SHOWN = 24;
 const KIND: Record<Kind, { label: string; color: string }> = {
   productive: { label: 'Productive', color: 'bg-forest' }, neutral: { label: 'Neutral', color: 'bg-slate-400' },
@@ -114,8 +114,8 @@ function Day({ id, day }: { id: string; day: string | null }) {
         {hasLaptop(p) && <Top title="Websites visited" rows={d?.top_sites ?? []} />}
         {p.work && <Work p={p} />}
       </div>
-      <Timeline p={p} />
       {p.sees.screenshots && hasLaptop(p) && <Screenshots key={p.day} p={p} />}
+      <Timeline p={p} />
       {p.sees.screenshots && hasLaptop(p) && <OpenItems key={`open ${p.user.id} ${p.day}`} p={p} />}
       {p.lists && <LeadsTasks p={p} lists={p.lists} />}
       {p.week && <Week week={p.week} />}
@@ -134,16 +134,21 @@ function Box({ title, note, children }: { title: string; note?: string; children
 }
 const Empty = ({ text }: { text: string }) => <p className="px-4 py-4 text-sm text-slate-600">{text}</p>;
 
+const ON_BAR: Kind[] = ['productive', 'unproductive', 'break']; // idle and neutral time are left out of the bar
+
 function Bar({ p }: { p: PersonDay }) {
-  const list = segments(p);
+  const all = segments(p);
+  const list = all.filter((s) => ON_BAR.includes(s.kind));
   const { from, to } = hoursShown(list);
   const pct = (m: number) => `${((m - from) / (to - from)) * 100}%`;
-  const ticks = [0, 0.25, 0.5, 0.75, 1].map((x) => from + (to - from) * x);
+  const step = to - from > 12 * 60 ? 120 : 60; // a label every hour; every 2 hours on a very long day
+  const ticks = Array.from({ length: Math.floor((to - from) / step) + 1 }, (_, i) => from + i * step);
   return (
     <Box title={`The day, ${clock(from)} to ${clock(to)}`} note={p.laptop?.cut ? 'A very busy day: the earliest activity is not shown here. The totals are complete.' : undefined}>
-      {list.length === 0 ? <Empty text="No activity was recorded on a laptop this day." /> : (
+      {all.length === 0 ? <Empty text="No activity was recorded on a laptop this day." /> : (
         <div className="p-4">
           <div className={`relative h-8 overflow-hidden rounded bg-slate-50 ring-1 ring-inset ring-slate-200 ${PRINT}`} role="img" aria-label="Activity through the day">
+            {ticks.slice(1, -1).map((m) => <span key={`t${m}`} className="absolute inset-y-0 w-px bg-slate-200" style={{ left: pct(m) }} aria-hidden />)}
             {list.map((s, i) => (
               <span key={i} title={`${KIND[s.kind].label}, ${clock(s.from)} to ${clock(s.to)}`} className={`absolute inset-y-0 ${KIND[s.kind].color}`}
                 style={{ left: pct(s.from), width: `${((s.to - s.from) / (to - from)) * 100}%` }} />
@@ -151,7 +156,7 @@ function Bar({ p }: { p: PersonDay }) {
           </div>
           <div className="mt-1 flex justify-between text-xs tabular-nums text-slate-600">{ticks.map((m) => <span key={m}>{clock(m)}</span>)}</div>
           <div className={`mt-3 flex flex-wrap gap-4 text-xs text-slate-700 ${PRINT}`}>
-            {Object.values(KIND).map((k) => <span key={k.label} className="flex items-center gap-1.5"><span className={`h-3 w-3 rounded-sm ring-1 ring-inset ring-slate-300 ${k.color}`} aria-hidden />{k.label}</span>)}
+            {ON_BAR.map((kind) => KIND[kind]).map((k) => <span key={k.label} className="flex items-center gap-1.5"><span className={`h-3 w-3 rounded-sm ring-1 ring-inset ring-slate-300 ${k.color}`} aria-hidden />{k.label}</span>)}
           </div>
         </div>
       )}
@@ -191,21 +196,25 @@ function Work({ p }: { p: PersonDay }) {
 }
 
 function Timeline({ p }: { p: PersonDay }) {
-  const [all, setAll] = useState(false);
+  const [page, setPage] = useState(0);
   const [only, setOnly] = useState<'all' | keyof typeof FROM>('all');
   const rows = p.timeline.filter((i) => only === 'all' || i.from === only);
+  const size = p.timeline_page_size || FALLBACK_PAGE_SIZE;
+  const pages = Math.max(1, Math.ceil(rows.length / size));
+  const at = Math.min(page, pages - 1); // a reload can bring fewer lines
+  const onPage = (n: number) => n >= at * size && n < (at + 1) * size;
   return (
     <Box title="Everything in order, newest first">
       <div className="flex flex-wrap gap-1.5 border-b px-4 py-2 print:hidden" role="group" aria-label="Show">
         {(['all', 'laptop', 'crm', 'attendance'] as const).map((k) => (
-          <button key={k} aria-pressed={only === k} onClick={() => setOnly(k)}
+          <button key={k} aria-pressed={only === k} onClick={() => { setOnly(k); setPage(0); }}
             className={`rounded-lg px-3 py-1.5 text-sm font-semibold ${only === k ? 'bg-ink text-white' : 'border border-slate-300 bg-white text-slate-800 hover:bg-slate-50'}`}>{k === 'all' ? 'All' : FROM[k]}</button>
         ))}
       </div>
       {rows.length === 0 ? <Empty text="Nothing this day." /> : (
         <ol className="divide-y text-sm">
           {rows.map((i, n) => (
-            <li key={`${i.at}-${n}`} className={`gap-3 px-4 py-2 ${all || n < FIRST_LINES ? 'flex' : 'hidden print:flex'}`}>
+            <li key={`${i.at}-${n}`} className={`gap-3 px-4 py-2 ${onPage(n) ? 'flex' : 'hidden print:flex'}`}>
               <span className="w-12 shrink-0 tabular-nums text-slate-600">{time(i.at)}</span>
               <span className="w-24 shrink-0 text-slate-500">{FROM[i.from]}</span>
               <span className="min-w-0 flex-1 break-words">{i.text}{i.minutes !== undefined && <span className="text-slate-500"> · {minutes(i.minutes)}</span>}</span>
@@ -213,7 +222,13 @@ function Timeline({ p }: { p: PersonDay }) {
           ))}
         </ol>
       )}
-      {!all && rows.length > FIRST_LINES && <button className="btn-ghost m-3 print:hidden" onClick={() => setAll(true)}>Show all {rows.length}</button>}
+      {pages > 1 && (
+        <div className="flex items-center justify-end gap-2 border-t px-4 py-2 text-sm print:hidden">
+          <button className="btn-ghost" disabled={at === 0} onClick={() => setPage(at - 1)}>Previous</button>
+          <span className="tabular-nums">Page {at + 1} of {pages}</span>
+          <button className="btn-ghost" disabled={at === pages - 1} onClick={() => setPage(at + 1)}>Next</button>
+        </div>
+      )}
     </Box>
   );
 }
