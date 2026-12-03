@@ -8,6 +8,7 @@ import { api, ApiFailure } from '@/shared/lib/api';
 import Loading from '@/shared/ui/Loading';
 import LoadError from '@/shared/ui/LoadError';
 import { Msg, Pill } from '@/shared/ui/ui';
+import { useToast } from '@/shared/ui/Toast';
 import type { Role } from './api';
 import { groupPermissions, samePermissions, toggle, type PermissionRow } from './roles';
 
@@ -19,6 +20,7 @@ export default function RolesAdmin() {
   const [perms, setPerms] = useState<PermissionRow[]>([]);
   const [err, setErr] = useState<unknown>(null);
   const [picked, setPicked] = useState<number | 'new' | null>(null);
+  const toast = useToast();
   const load = useCallback(() => {
     setErr(null);
     Promise.all([api<Role[]>('/admin/roles'), api<PermissionRow[]>('/admin/permissions')])
@@ -47,14 +49,18 @@ export default function RolesAdmin() {
       </aside>
       {/* key: another role always gets a fresh form (never the last one's ticks) */}
       <RoleEditor key={picked ?? 'none'} role={role} isNew={picked === 'new'} perms={perms} roles={roles}
-        onSaved={(id) => { setPicked(id); load(); }} onDeleted={() => { setPicked(null); load(); }} />
+        onSaved={(id) => { setPicked(id); load(); }} onDeleted={() => { setPicked(null); load(); }} onRefused={load}
+        onAdded={(name) => toast(`Role "${name}" added. Tick its permissions and save.`)} />
     </div>
   );
 }
 
-function RoleEditor({ role, isNew, perms, roles, onSaved, onDeleted }: {
+function RoleEditor({ role, isNew, perms, roles, onSaved, onDeleted, onRefused, onAdded }: {
   role: Role | null; isNew: boolean; perms: PermissionRow[]; roles: Role[];
   onSaved: (id: number) => void; onDeleted: () => void;
+  /** after a refusal: reload the roles (a newer version, a changed people count), keeping what was typed */
+  onRefused: () => void;
+  onAdded: (name: string) => void;
 }) {
   const [name, setName] = useState(role?.name ?? '');
   const [ticks, setTicks] = useState<string[]>(role?.permissions ?? []);
@@ -63,7 +69,9 @@ function RoleEditor({ role, isNew, perms, roles, onSaved, onDeleted }: {
   const [msg, setMsg] = useState<Note>(null);
   if (!role && !isNew) return <p className="card p-6 text-sm text-slate-500">Pick a role, or add a new one.</p>;
   const locked = !!role?.is_locked;
-  const changed = isNew || name.trim() !== role!.name || !samePermissions(ticks, role!.permissions);
+  // The name as the server stores it (spaces squeezed), so a saved name never looks changed
+  const tidy = name.split(/\s+/).filter(Boolean).join(' ');
+  const changed = isNew || tidy !== role!.name || !samePermissions(ticks, role!.permissions);
   // roles.manage belongs to the locked Super admin role only (the server refuses it elsewhere): not offered here
   const offered = perms.filter((p) => p.key !== 'roles.manage');
 
@@ -72,11 +80,12 @@ function RoleEditor({ role, isNew, perms, roles, onSaved, onDeleted }: {
     setMsg(null);
     try {
       if (isNew) {
-        const r = await api<Role>('/admin/roles', { method: 'POST', body: { name, permissions: ticks } });
+        const r = await api<Role>('/admin/roles', { method: 'POST', body: { name: tidy, permissions: ticks } });
+        onAdded(r.name);
         onSaved(r.id);
       } else {
         const body: Record<string, unknown> = { version: role!.version };
-        if (name.trim() !== role!.name) body.name = name;
+        if (tidy !== role!.name) body.name = tidy;
         if (!samePermissions(ticks, role!.permissions)) body.permissions = ticks;
         const r = await api<Role>(`/admin/roles/${role!.id}`, { method: 'PATCH', body });
         setMsg({ ok: true, text: `Saved. ${r.people} ${r.people === 1 ? 'person has' : 'people have'} the new access now.` });
@@ -84,6 +93,7 @@ function RoleEditor({ role, isNew, perms, roles, onSaved, onDeleted }: {
       }
     } catch (e) {
       setMsg({ ok: false, text: fail(e, 'Could not save. Please try again.') });
+      onRefused();
     } finally {
       setBusy(false);
     }
@@ -91,7 +101,7 @@ function RoleEditor({ role, isNew, perms, roles, onSaved, onDeleted }: {
   async function makeDefault() {
     setBusy(true);
     try { await api(`/admin/roles/${role!.id}`, { method: 'PATCH', body: { version: role!.version, is_default: true } }); onSaved(role!.id); }
-    catch (e) { setMsg({ ok: false, text: fail(e, 'Could not change it. Please try again.') }); }
+    catch (e) { setMsg({ ok: false, text: fail(e, 'Could not change it. Please try again.') }); onRefused(); }
     finally { setBusy(false); }
   }
   async function remove() {
@@ -102,6 +112,7 @@ function RoleEditor({ role, isNew, perms, roles, onSaved, onDeleted }: {
       onDeleted();
     } catch (e) {
       setMsg({ ok: false, text: fail(e, 'Could not delete it. Please try again.') });
+      onRefused(); // e.g. people got the role meanwhile: the move-to box appears
     } finally {
       setBusy(false);
     }

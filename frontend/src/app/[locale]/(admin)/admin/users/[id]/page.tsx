@@ -40,8 +40,8 @@ export default function EditUserPage() {
           {/* Changing an existing account's role is an admin's job on the server; others only a sign-up's */}
           {can(me, 'staff.approve') && user.id !== me.id && (fullAccess(me) || user.status === 'pending') && <RolePicker user={user} onSaved={setUser} />}
           {fullAccess(me) && user.id !== me.id && user.role !== 'admin' && (user.status === 'active' || user.status === 'disabled') && (
-            // key: a role change clears their extras on the server; the box starts again from the new list
-            <PermissionsBox key={`${user.role_id ?? ''}:${user.permissions.join(',')}`} user={user} onSaved={setUser} />
+            // key: a role change clears their extras on the server; the box starts again (its own save resets it)
+            <PermissionsBox key={user.role_id ?? 'none'} user={user} onSaved={setUser} />
           )}
         </>
       )}

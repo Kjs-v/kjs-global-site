@@ -14,6 +14,7 @@ import { api, ApiFailure } from '@/shared/lib/api';
 import { type StaffUser } from '@/features/users/api';
 import LoadError from '@/shared/ui/LoadError';
 import { fullAccess } from '@/shared/lib/can';
+import { canSee } from '@/shared/lib/modules';
 
 type Tab = 'active' | 'rejected' | 'pending' | 'disabled' | 'all';
 const TABS: [Tab, string][] = [['active', 'Accepted'], ['rejected', 'Rejected'], ['pending', 'Pending'], ['disabled', 'Disabled'], ['all', 'All']];
@@ -24,9 +25,11 @@ export default function UsersPage() {
   const [rows, setRows] = useState<StaffUser[] | null>(null);
   // Role names for the Access column (Settings > Roles); none yet or not loaded: Admin / Employee as before
   const [roleNames, setRoleNames] = useState<Map<number, string>>(new Map());
+  const rolesOn = canSee(me, 'roles');
   useEffect(() => {
+    if (!rolesOn) return; // the roles area is off: no request (it would answer module_off)
     api<{ id: number; name: string }[]>('/admin/roles').then((r) => setRoleNames(new Map(r.map((x) => [x.id, x.name])))).catch(() => {});
-  }, []);
+  }, [rolesOn]);
   const [loadErr, setLoadErr] = useState<unknown>(null);
   const [tab, setTab] = useState<Tab>('active');
   const load = useCallback(() => {

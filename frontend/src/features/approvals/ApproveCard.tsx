@@ -9,7 +9,7 @@ import { useToast } from '@/shared/ui/Toast';
 import { fmtIST } from '@/shared/ui/ui';
 
 export type StaffUser = {
-  id: number; name: string; email: string; phone: string | null; role: string; status: string; permissions: string[];
+  id: number; name: string; email: string; phone: string | null; role: string; role_id?: number | null; status: string; permissions: string[];
   created_at: string; employee_code?: string; branch?: string; job_title?: string; reporting_to?: number | null;
   approved_by?: number | null; approved_at?: string | null; rejection_reason?: string | null; decided_by_name?: string;
 };

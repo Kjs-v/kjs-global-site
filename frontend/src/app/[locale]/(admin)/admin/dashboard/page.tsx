@@ -38,6 +38,14 @@ export default function AdminDashboard() {
   const me = useMe();
   const [stats, setStats] = useState<Stats | null>(null);
   const [users, setUsers] = useState<User[]>([]);
+  // Roles (Settings > Roles) by id: the Role column's name and what the role gives (area off / older API: none)
+  const [roleById, setRoleById] = useState<Map<number, { name: string; permissions: string[] }>>(new Map());
+  // Plain true / false as the effect's inputs: `me` may be a new object on every render (no repeated requests)
+  const wantRoles = canSee(me, 'roles') && can(me, 'staff.approve');
+  useEffect(() => {
+    if (!wantRoles) return;
+    api<{ id: number; name: string; permissions: string[] }[]>('/admin/roles').then((r) => setRoleById(new Map(r.map((x) => [x.id, x])))).catch(() => {});
+  }, [wantRoles]);
   const [perms, setPerms] = useState<Perm[]>([]);
   const [error, setError] = useState<unknown>(null);
 
@@ -141,8 +149,9 @@ export default function AdminDashboard() {
                 <tr key={u.id} className="border-t">
                   <td className="p-3 font-medium">{u.name}</td>
                   <td className="p-3">{u.email}</td>
-                  <td className="p-3">{u.role}</td>
-                  <td className="p-3 text-xs text-slate-500">{u.role === 'admin' ? 'all' : u.permissions.join(', ')}</td>
+                  <td className="p-3">{(u.role_id != null && roleById.get(u.role_id)?.name) || u.role}</td>
+                  {/* what the role gives plus their own extras (since roles, `permissions` are only the extras) */}
+                  <td className="p-3 text-xs text-slate-500">{u.role === 'admin' ? 'all' : [...new Set([...(u.role_id != null ? roleById.get(u.role_id)?.permissions ?? [] : []), ...u.permissions])].join(', ')}</td>
                   <td className="p-3">{u.status}</td>
                   <td className="p-3 text-right">
                     {/* Staff are managed in one place: Manage employees (edit, permissions, disable / enable) */}

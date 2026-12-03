@@ -1529,8 +1529,12 @@ test('givableRoles: only roles the server would let this person give', async () 
     role(3, ['leads.view']), role(4, ['calendar.edit']), role(5, ['catalog.edit'])];
   const hr = { permissions: ['staff.approve', 'calendar.edit'] };
   assert.deepEqual(givableRoles(roles, hr).map((r) => r.id), [3, 4], 'below theirs (leads.view not counted); not their equal, not more, not Super admin');
+  // Their own level exactly: a role with all of hrTick's permissions (the tick included) is equal, not below
   const hrTick = { permissions: ['staff.approve', 'calendar.edit', 'roles.give_equal'] };
-  assert.deepEqual(givableRoles(roles, hrTick).map((r) => r.id), [2, 3, 4], 'with "May give a role equal to their own": their own role too');
+  const same = role(6, ['staff.approve', 'calendar.edit', 'roles.give_equal']);
+  assert.deepEqual(givableRoles([...roles, same], hrTick).map((r) => r.id), [2, 3, 4, 6], 'with "May give a role equal to their own": their own level too');
+  const sameNoTick = { permissions: ['staff.approve', 'calendar.edit'] };
+  assert.deepEqual(givableRoles([role(7, ['staff.approve', 'calendar.edit'])], sameNoTick).map((r) => r.id), [], 'equal without the tick: refused');
   const sup = { permissions: ['roles.manage'] };
   assert.deepEqual(givableRoles(roles, sup).map((r) => r.id), [1, 2, 3, 4, 5], 'the super admin gives any role');
   for (const junk of [null, undefined]) assert.deepEqual(givableRoles(junk, hr), []);

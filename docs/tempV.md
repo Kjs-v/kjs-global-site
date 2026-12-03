@@ -1338,3 +1338,19 @@ Plan: `uiRestructUpdate.md` Part 2, D0 (split: D0a backend settings, D0b fronten
          (givableRoles, the same rules as role_service.check_can_give incl. the equal-role tick; tested).
    v.    Small: on /admin/settings/roles both Manage settings and Roles were marked current: only the longest match.
    Ran: tsc, 146 frontend tests, build, the browser run (one sidebar link current: Roles).
+
+8. Review pass 2 (1 important, 1 old, 7 small; all fixed, Vineet: "r u fixing all bugs?"):
+   i.    After a refused save / default / delete the editor kept the old version and people count, so every retry was
+         refused too: it reloads the roles (keeping what was typed).
+   ii.   Old: the dashboard's Permissions column showed only the extras (an HR person: empty): the role's name and the
+         role's permissions plus the extras.
+   iii.  Roles area off: no /admin/roles request (users list, picker, dashboard); Settings' Roles button follows the
+         area.
+   iv.   The picker with no role to give: a short note, not an empty list.
+   v.    "Add role" now says it was added.
+   vi.   The extras box restarts only on a role change (its own save no longer reloads it and jumps the page).
+   vii.  The equal-role test really tests the tick now (a role with exactly their permissions); mutation: the tick
+         check removed → fails.
+   viii. Role names are squeezed like the server does (a double space doesn't keep Save on).
+   ix.   The dashboard's roles request runs on plain true / false inputs (no repeat if `me` is a new object).
+   Ran: tsc, 146 frontend tests, build, the browser run.

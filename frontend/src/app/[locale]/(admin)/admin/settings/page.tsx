@@ -10,6 +10,7 @@ import LoadError from '@/shared/ui/LoadError';
 import Link from 'next/link';
 import { useMe } from '@/shared/lib/me';
 import { can } from '@/shared/lib/can';
+import { canSee } from '@/shared/lib/modules';
 
 type Row = { key: string; value: unknown; default: unknown; source: 'env' | 'ini' | 'default'; file: string; env_var: string };
 
@@ -48,7 +49,7 @@ export default function SettingsPage() {
         <div className="flex gap-2">
           <input value={filter} onChange={(e) => setFilter(e.target.value)} placeholder="Search, e.g. sla" className="input w-48" />
           <button onClick={reload} className="btn-ghost">Re-read files now</button>
-          {can(me, 'roles.manage') && <Link href="/admin/settings/roles" className="btn-ghost">Roles</Link>}
+          {can(me, 'roles.manage') && canSee(me, 'roles') && <Link href="/admin/settings/roles" className="btn-ghost">Roles</Link>}
         </div>
       </PageTitle>
       {groups.map((g) => (

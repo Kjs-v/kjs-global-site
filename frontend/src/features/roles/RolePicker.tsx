@@ -8,6 +8,7 @@ import { Msg } from '@/shared/ui/ui';
 import type { Role } from './api';
 import { useMe } from '@/shared/lib/me';
 import { givableRoles } from './roles';
+import { canSee } from '@/shared/lib/modules';
 
 type Person = { id: number; role_id?: number | null };
 
@@ -17,12 +18,15 @@ export default function RolePicker<T extends Person>({ user, onSaved }: { user: 
   const [busy, setBusy] = useState(false);
   const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null);
   const me = useMe();
+  const on = canSee(me, 'roles');
   useEffect(() => {
+    if (!on) return; // the roles area is off (modules.ini): no picker, no request
     api<Role[]>('/admin/roles').then(setRoles).catch(() => setRoles([]));
-  }, []);
+  }, [on]);
   useEffect(() => setPick(user.role_id ?? ''), [user.role_id]);
-  if (roles === null || roles.length === 0) return null; // still loading, or no roles yet (before migration 0044)
+  if (!on || roles === null || roles.length === 0) return null; // area off, still loading, or no roles yet (before 0044)
   const current = roles.find((r) => r.id === user.role_id);
+  const offered = givableRoles(roles, me);
 
   async function save() {
     if (!pick) return;
@@ -43,14 +47,18 @@ export default function RolePicker<T extends Person>({ user, onSaved }: { user: 
     <section className="card space-y-3 p-5" aria-labelledby="role-picker">
       <h2 id="role-picker" className="font-semibold">Role</h2>
       <p className="text-sm text-slate-600">Now: <span className="font-semibold">{current?.name ?? 'none yet'}</span>. A role is a set of permissions; extra ticks below add to it.</p>
+      {offered.length === 0 ? (
+        <p className="text-sm text-slate-500">There's no role you may give to this person.</p>
+      ) : (
       <div className="flex flex-wrap items-center gap-2">
         <select value={pick} onChange={(e) => setPick(e.target.value ? Number(e.target.value) : '')} disabled={busy} className="input w-auto" aria-label="New role">
           <option value="">Choose a role…</option>
           {/* Only roles the server would let you give (their current one shown above either way) */}
-          {givableRoles(roles, me).map((r) => <option key={r.id} value={r.id}>{r.name}</option>)}
+          {offered.map((r) => <option key={r.id} value={r.id}>{r.name}</option>)}
         </select>
         <button type="button" onClick={save} disabled={busy || !pick || pick === user.role_id} className="btn-dark">{busy ? 'Saving…' : 'Change role'}</button>
       </div>
+      )}
       <Msg msg={msg} />
     </section>
   );
