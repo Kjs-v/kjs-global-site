@@ -1,6 +1,15 @@
-// The new website look: the enquiry section of a product page (enquiry): a quote, a sample, or the price sheet.
+// The new website look: the enquiry section of a product page (enquiry): the same four actions as today's page
+// (GatedActions: price sheet, spec sheet, sample, quote), in the new style. Shown only with features.ini
+// gated_actions on, as today.
 import { buttonClass } from '@/shared/ui/site/Button';
 import EnquiryButton from './EnquiryButton';
+
+const ACTIONS = [
+  { source: 'price_sheet', label: 'Request price sheet' },
+  { source: 'spec_pdf', label: 'Get spec sheet' },
+  { source: 'sample', label: 'Request a sample' },
+  { source: 'quote', label: 'Get a quote' },
+] as const;
 
 export default function ProductEnquiry({ productSlug, productName }: { productSlug: string; productName: string }) {
   return (
@@ -10,8 +19,10 @@ export default function ProductEnquiry({ productSlug, productName }: { productSl
         <p className="mt-1 text-site-ink">No online payment. Our sales team replies with a quote within one working day.</p>
       </div>
       <div className="flex flex-wrap gap-3">
-        <EnquiryButton label="Get a quote" source="quote" productSlug={productSlug} title={`${productName}: get a quote`} className={buttonClass('accent', 'md')} />
-        <EnquiryButton label="Request a sample" source="sample" productSlug={productSlug} title={`${productName}: request a sample`} className={buttonClass('ghost', 'md')} />
+        {ACTIONS.map((a, i) => (
+          <EnquiryButton key={a.source} label={a.label} source={a.source} productSlug={productSlug}
+            title={`${productName}: ${a.label.toLowerCase()}`} className={buttonClass(i === 0 ? 'accent' : 'ghost', 'md')} />
+        ))}
       </div>
     </section>
   );

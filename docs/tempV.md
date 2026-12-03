@@ -997,3 +997,15 @@ Plan: `uiRestructUpdate.md` Part 2, D0 (split: D0a backend settings, D0b fronten
    100,000 sticks."; choices then quote form opens), p13 without pack data (no picker, no steps), unknown → 404;
    saved order enquiry, product_intro (hidden h1 first); API down (notice, 200). No side scroll, no JS errors.
 4. Ran: tsc, 150 frontend tests, boundaries, build, the browser scenarios.
+
+5. Review pass 1 (1 important, 3 small fixed, 1 old):
+   i.    The new page had lost "Request price sheet" and "Get spec sheet" and ignored features.ini gated_actions. The
+         enquiry section now has today's four actions (price sheet, spec sheet, sample, quote) in the new style, and
+         shows only with gated_actions on. Browser: 4 buttons; gated_actions off → none.
+   ii.   Icons: plurals ("Tins", "Cans") get the tin; a carton is a box, not a bag (test).
+   iii.  A big category showed every product as a link: at most 12 (always with the current one) + "All N …".
+         Browser (20 coffee products, on the 20th): 12 links incl. it, "All 20 coffee products".
+   iv.   Pack lists shown each entry once (the API already does; a guard).
+   v.    Old, not changed: with new_look off and the API down, today's product page still gives a 500 (goes at D10;
+         same as D6 item 8.iv).
+   Ran: tsc, 150 frontend tests, build, browser prod / prodbig / prodnogate (no JS errors).

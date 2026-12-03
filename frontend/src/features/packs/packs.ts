@@ -8,8 +8,8 @@ const WORDS: [PackIcon, RegExp][] = [
   ['sachet', /\bsachet/],
   ['jar', /\bjar|\bbottle/],
   ['pouch', /\bpouch|\bdoypack|\bzip/],
-  ['tin', /\btin\b|\bcan\b|\bcanister/],
-  ['bag', /\bbag|\bsack|\btote|\bbulk|\bdrum|\bcarton/],
+  ['tin', /\btins?\b|\bcans?\b|\bcanister/],
+  ['bag', /\bbag|\bsack|\btote|\bbulk|\bdrum/], // a carton is a box: it gets the plain box
 ];
 
 /** The icon for a pack kind as the admin typed it ("Stick pack 18 g", "Glass jar"): matched by its words, case
