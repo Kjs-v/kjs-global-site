@@ -277,3 +277,73 @@ async def test_the_migration_stops_without_the_super_admin_account_and_is_safe_t
         boss = await db.scalar(select(User).where(User.email == "boss@kjsindia.com"))
     assert got == {"tech@kjsindia.com": "Super admin", "boss@kjsindia.com": "Admin", "worker@kjsindia.com": "Staff"}
     assert effective_permissions(boss) == effective_permissions("admin", []), "an old admin keeps exactly their access"
+
+
+# ---------- Review pass 1 ----------
+
+async def test_hr_manages_staff_although_hr_has_no_leads_view(client):
+    """leads.view (what every account starts with) doesn't count in 'below you' or 'give': HR (no leads.view) can still
+    switch off a Staff member and give someone the Staff role."""
+    ids = await everyone()
+    await login(client, HR)
+    r = await client.put(f"/api/v1/admin/roles/people/{ids[STAFF]}", headers=HDR, json={"role_id": await role_id("Staff")})
+    assert r.status_code == 200, r.text
+    r = await client.post(f"/api/v1/admin/users/{ids[STAFF]}/status", headers=HDR, json={"status": "disabled"})
+    assert r.status_code == 200, r.text
+
+
+async def test_roles_manage_never_comes_as_a_personal_extra(client):
+    ids = await everyone()
+    await login(client, SUPER)
+    r = await client.put(f"/api/v1/admin/users/{ids[STAFF]}/permissions", headers=HDR, json={"permissions": ["roles.manage"]})
+    assert r.status_code == 403, "not even from the super admin: only the Super admin role gives it"
+
+
+async def test_an_approver_cannot_approve_someone_into_a_role_above_them(client):
+    await everyone()
+    await login(client, SUPER)
+    aid = await role_id("Admin")
+    assert (await client.patch(f"/api/v1/admin/roles/{aid}", headers=HDR, json={"version": 1, "is_default": True})).status_code == 200
+    newbie = await person("new@kjsindia.com", "Admin", status="pending")  # signed up while Admin was the default
+    await login(client, HR)
+    r = await client.post(f"/api/v1/admin/users/{newbie}/approve", headers=HDR, json={"permissions": []})
+    assert r.status_code == 403, "the role itself is checked at approval too"
+
+
+async def test_a_role_without_leads_view_takes_it_away(client):
+    """An approved person's extras don't quietly keep leads.view after their role drops it."""
+    newbie = await person("new@kjsindia.com", "Staff", status="pending")
+    await everyone()
+    await login(client, ADMIN)
+    assert (await client.post(f"/api/v1/admin/users/{newbie}/approve", headers=HDR, json={"permissions": []})).status_code == 200
+    await login(client, SUPER)
+    sid = await role_id("Staff")
+    assert (await client.patch(f"/api/v1/admin/roles/{sid}", headers=HDR, json={"version": 1, "permissions": ["calendar.edit"]})).status_code == 200
+    me = (await login(client, "new@kjsindia.com")).json()
+    assert me["permissions"] == ["calendar.edit"]
+
+
+async def test_the_migration_needs_an_active_super_admin_account(monkeypatch):
+    mod = _migration()
+    monkeypatch.delenv("KJS_ROLES_ALLOW_NO_SUPER_ADMIN", raising=False)
+    await _add("boss@kjsindia.com", role="admin")
+    async with AsyncSessionLocal() as db:
+        db.add(User(name="t", email="tech@kjsindia.com", firebase_uid=uid_of("tech@kjsindia.com"), status="disabled",
+                    role="admin", permissions=[]))
+        await db.commit()
+    with pytest.raises(RuntimeError, match="active"):
+        await _run_fill(mod)
+
+
+async def test_the_migration_drops_the_copied_leads_view_from_extras(monkeypatch):
+    mod = _migration()
+    await _add("tech@kjsindia.com", role="admin")
+    async with AsyncSessionLocal() as db:
+        db.add(User(name="w", email="w@kjsindia.com", firebase_uid=uid_of("w@kjsindia.com"), status="active",
+                    role="employee", permissions=["leads.view", "calendar.edit"]))
+        await db.commit()
+    await _run_fill(mod)
+    async with AsyncSessionLocal() as db:
+        w = await db.scalar(select(User).where(User.email == "w@kjsindia.com"))
+    assert w.permissions == ["calendar.edit"], "leads.view now comes from the Staff role"
+    assert effective_permissions(w) == {"leads.view", "calendar.edit"}, "same access as before"

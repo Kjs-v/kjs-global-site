@@ -1163,3 +1163,20 @@ Plan: `uiRestructUpdate.md` Part 2, D0 (split: D0a backend settings, D0b fronten
    checks: rule 2 off, stale check off, refresh off, migration stop off → each fails a test.
    Changed: test_staff_manage (admin → other admin is now 403 not_below_you), test_clean_test_data (roles kept).
 9. Ran: the whole backend suite in 4 batches (332 + 351 + 439 + 245 = 1,367 after the fixes).
+
+10. Review pass 1 (6 important, 1 small; all fixed; 6 tests first, each failed before):
+   i.    HR (no leads.view) could manage no Staff at all: leads.view, the baseline every account starts with, is not
+         counted in "below you" or "give". Test: HR switches off Staff and gives the Staff role.
+   ii.   leads.view copied into everyone's extras kept it after a role dropped it: with a role, only the chosen extras
+         are stored (approve, permissions, create), and the migration takes the copied leads.view out of extras
+         (access unchanged: Staff and Admin have it). Tests: a role without leads.view takes it away; the migration
+         drops the copy and the person's access stays the same.
+   iii.  An approver could approve someone into a strong default role (Admin made the default): approval checks the
+         role too. Test.
+   iv.   Two super admins demoting each other at once could leave none: the last-super-admin check takes the roles
+         lock before counting (no test: a race; by reading).
+   v.    roles.manage as a personal extra (even from the super admin): refused; it comes only with the Super admin
+         role. Test.
+   vi.   The migration needs tech@kjsindia.com ACTIVE (a disabled one would leave nobody to manage roles). Test.
+   vii.  Small: a role switch from the staff form is in the user.updated audit (role_id before / after).
+   Ran: test_roles.py (25), the staff / auth / admin / modules / clean files (161).

@@ -75,19 +75,23 @@ def fill() -> None:
             "WHERE NOT EXISTS (SELECT 1 FROM roles WHERE lower(name) = lower(CAST(:n AS varchar)))"),
             {"n": name, "p": json.dumps(perms), "l": locked, "d": default})
     staff = conn.scalar(sa.text("SELECT count(*) FROM users"))
-    tech = conn.scalar(sa.text("SELECT id FROM users WHERE lower(email) = :e"), {"e": SUPER_ADMIN_EMAIL})
+    # Only an ACTIVE account: a disabled or pending one would leave nobody able to manage roles
+    tech = conn.scalar(sa.text("SELECT id FROM users WHERE lower(email) = :e AND status = 'active'"), {"e": SUPER_ADMIN_EMAIL})
     # The tests' database keeps rows from the last run until the tests empty it (after migrating): only they set this
     if staff and tech is None and os.environ.get("KJS_ROLES_ALLOW_NO_SUPER_ADMIN") != "1":
         raise RuntimeError(
-            f"Roles migration stopped: there are {staff} staff accounts but no {SUPER_ADMIN_EMAIL} account to make "
-            f"the super admin (decision 16). Create that account (Admin > Manage employees, or app.seed), then run "
+            f"Roles migration stopped: there are {staff} staff accounts but no active {SUPER_ADMIN_EMAIL} account to "
+            f"make the super admin (decision 16). Create it (or switch it on) in Admin > Manage employees, then run "
             f"`alembic upgrade head` again. Nothing was changed.")
     role_of = dict(conn.execute(sa.text("SELECT name, id FROM roles")).all())
 
     def give(where: str, role: str, as_admin: bool, params: dict | None = None) -> None:
         perms = next(p for n, p, _, _ in STARTING if n == role)
+        # leads.view was copied into everyone's own extras before roles: it comes from the role now (Staff has it), so
+        # it's taken out of the extras, or removing it from a role later would change nothing (`- 'x'` drops it)
         conn.execute(sa.text(
-            f"UPDATE users SET role_id = :r, role_permissions = CAST(:p AS jsonb), role = :legacy "
+            f"UPDATE users SET role_id = :r, role_permissions = CAST(:p AS jsonb), role = :legacy, "
+            f"permissions = CASE WHEN CAST(:p AS jsonb) ? 'leads.view' THEN permissions - 'leads.view' ELSE permissions END "
             f"WHERE role_id IS NULL AND {where}"),
             {"r": role_of[role], "p": json.dumps(perms), "legacy": "admin" if as_admin else "employee", **(params or {})})
 

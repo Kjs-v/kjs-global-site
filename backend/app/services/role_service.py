@@ -19,7 +19,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.config.ini import cfg
 from app.core.errors import AppError
-from app.core.permissions import ADMIN_BASE, PERMISSIONS, effective_permissions
+from app.core.permissions import ADMIN_BASE, EMPLOYEE_DEFAULTS, PERMISSIONS, effective_permissions
 from app.models.role import Role
 from app.models.user import User
 from app.services import audit_service
@@ -90,24 +90,30 @@ def is_super_admin(user: User) -> bool:
 
 # ---------- The rules about people (2, 3, 4) ----------
 
+# What every account starts with (leads.view): not counted when comparing access. HR has no leads.view, yet Staff
+# (who have only that) are below HR, and HR may give the Staff role.
+BASELINE = frozenset(EMPLOYEE_DEFAULTS)
+
+
 def check_can_change(actor: User, target: User) -> None:
-    """Rules 4 and 2: not yourself; and only someone below you (all their permissions within yours, and fewer).
-    The super admin may change anyone but themselves."""
+    """Rules 4 and 2: not yourself; and only someone below you (all their permissions within yours, and fewer; the
+    baseline leads.view not counted). The super admin may change anyone but themselves."""
     if target.id == actor.id:
         raise AppError(422, "self_change", "You can't change your own account.")
     if is_super_admin(actor):
         return
-    mine, theirs = effective_permissions(actor), effective_permissions(target)
+    mine, theirs = effective_permissions(actor) - BASELINE, effective_permissions(target) - BASELINE
     if not theirs < mine:
         raise AppError(403, "not_below_you",
                        "You can only change people whose access is less than yours (not an equal or higher role).")
 
 
-def check_can_give(actor: User, permissions) -> None:
-    """Rule 3: nobody gives a permission they don't have. roles.manage only comes with the Super admin role."""
-    asked = set(permissions)
-    if MANAGE in asked and not is_super_admin(actor):
-        raise AppError(403, "forbidden", "Only the super admin gives the Super admin role.")
+def check_can_give(actor: User, permissions, extras: bool = False) -> None:
+    """Rule 3: nobody gives a permission they don't have (the baseline leads.view not counted). roles.manage only
+    comes with the Super admin role: never as a personal extra (`extras`), whoever gives it."""
+    asked = set(permissions) - BASELINE
+    if MANAGE in asked and (extras or not is_super_admin(actor)):
+        raise AppError(403, "forbidden", "Managing roles comes only with the Super admin role.")
     missing = sorted(asked - effective_permissions(actor))
     if missing:
         raise AppError(403, "forbidden", "You can't give permissions you don't have.", {"not_yours": missing})
@@ -120,8 +126,12 @@ async def active_super_admins(db: AsyncSession) -> int:
 
 
 async def check_not_last_super_admin(db: AsyncSession, target: User) -> None:
-    """Rule 5: the last active super admin can't lose the role or be switched off."""
-    if MANAGE in (target.role_permissions or []) and target.status == "active" and await active_super_admins(db) <= 1:
+    """Rule 5: the last active super admin can't lose the role or be switched off. Under the roles lock: two super
+    admins demoting each other at the same moment are done one after the other, so the second sees the first."""
+    if MANAGE not in (target.role_permissions or []) or target.status != "active":
+        return
+    await _lock_roles(db)
+    if await active_super_admins(db) <= 1:
         raise AppError(409, "last_super_admin", "This is the only super admin: make someone else super admin first.")
 
 

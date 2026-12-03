@@ -240,7 +240,10 @@ async def approve(db: AsyncSession, admin: User, user_id: int, permissions: list
     if unknown:
         raise AppError(422, "unknown_permission", "Unknown permission.", {"unknown": unknown})
     _check_can_manage(admin, user)
-    role_service.check_can_give(admin, permissions)  # the extra ticks; the role itself is the default one
+    role_service.check_can_give(admin, permissions, extras=True)  # the extra ticks
+    if user.role_id is not None:
+        # The role they signed up with (the default role, which the super admin may have changed): within yours too
+        role_service.check_can_give(admin, user.role_permissions)
     if admin.role != "admin":
         # A non-admin approver only approves NEW sign-ups (not re-enable or re-permission anyone),
         # and can't hand out more than they have themselves.
@@ -252,7 +255,8 @@ async def approve(db: AsyncSession, admin: User, user_id: int, permissions: list
             raise AppError(403, "forbidden", "You can't give permissions you don't have.", {"not_yours": extra})
     before = {"status": user.status, "permissions": user.permissions}
     user.status = "active"
-    user.permissions = sorted(set(EMPLOYEE_DEFAULTS) | set(permissions))
+    # With a role, leads.view comes from it (a role without it really takes it away); no role: the old rule
+    user.permissions = sorted(set(permissions)) if user.role_id is not None else sorted(set(EMPLOYEE_DEFAULTS) | set(permissions))
     user.approved_by = admin.id
     user.approved_at = datetime.now(timezone.utc)
     user.rejection_reason = None  # a rejected sign-up approved later (admin only, checked above)
@@ -303,13 +307,13 @@ async def set_permissions(db: AsyncSession, admin: User, user_id: int, permissio
     if user is None:
         raise AppError(404, "not_found", "User not found.")
     _check_can_manage(admin, user)
-    role_service.check_can_give(admin, permissions)
+    role_service.check_can_give(admin, permissions, extras=True)
     if user.role == "admin":
         raise AppError(422, "admin_has_all", "An admin already has every permission.")
     if user.status not in ("active", "disabled"):
         raise AppError(409, "not_approved", "Approve the sign-up first; permissions are chosen there.")
     before = sorted(user.permissions or [])
-    after = sorted(set(EMPLOYEE_DEFAULTS) | set(permissions))
+    after = sorted(set(permissions)) if user.role_id is not None else sorted(set(EMPLOYEE_DEFAULTS) | set(permissions))
     if after != before:
         user.permissions = after
         audit_service.record(db, actor=admin, action="user.permissions_changed", entity_type="user",
@@ -449,6 +453,7 @@ async def create_user(db: AsyncSession, admin: User, data) -> tuple[User, str]:
     await role_service.give_new_account_role(db, user, admin=data.role == "admin")
     if user.role_id is not None:
         role_service.check_can_give(admin, user.role_permissions)
+        user.permissions = []  # leads.view comes from the role
     db.add(user)
     try:
         await db.flush()
@@ -486,13 +491,15 @@ async def update_user(db: AsyncSession, admin: User, user_id: int, changes: dict
         await role_service.check_not_last_super_admin(db, user)
     for k in STAFF_FIELDS:
         setattr(user, k, getattr(data, k))
+    role_before = user.role_id
     if role_changed:
         # Only when the choice changed: editing an HR person's phone keeps them HR (their role says "employee" too)
         await role_service.give_new_account_role(db, user, admin=data.role == "admin")
         if user.role_id is not None:
             role_service.check_can_give(admin, user.role_permissions)
     audit_service.record(db, actor=admin, action="user.updated", entity_type="user", entity_id=user.id,
-                         before=before, after={k: getattr(user, k) for k in STAFF_FIELDS})
+                         before=before | {"role_id": role_before},
+                         after={k: getattr(user, k) for k in STAFF_FIELDS} | {"role_id": user.role_id})
     await db.commit()
     return user
 
