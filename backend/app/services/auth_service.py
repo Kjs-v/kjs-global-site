@@ -125,6 +125,7 @@ async def login(db: AsyncSession, id_token: str, ip_hash: str | None = None,
             UserSession.user_id == user.id, UserSession.created_at < cutoff))).rowcount
         if ended:
             log.info("auth.old_sessions_ended", extra={"login_user_id": user.id, "sessions": ended})
+    await role_service.at_login(db, user)
     token = await _new_session(db, user)
     audit_service.record(db, actor=user, action="auth.login_ok", entity_type="user", entity_id=user.id, ip_hash=ip_hash)
     await db.commit()
@@ -235,7 +236,8 @@ def _check_can_manage(actor: User, target: User) -> None:
 
 
 async def approve(db: AsyncSession, admin: User, user_id: int, permissions: list[str]) -> User:
-    user = await db.get(User, user_id)
+    await role_service.lock(db)  # before the person's row, as everywhere (no deadlock with a role save)
+    user = await db.get(User, user_id, with_for_update=True, populate_existing=True)
     if user is None:
         raise AppError(404, "not_found", "User not found.")
     unknown = [p for p in permissions if p not in PERMISSIONS]
@@ -431,6 +433,10 @@ async def create_user(db: AsyncSession, admin: User, data) -> tuple[User, str]:
     await _check_staff_details(db, admin, None, data)
     if await db.scalar(select(func.count()).select_from(User).where(User.email == data.email)):
         raise AppError(409, "email_taken", "An account with this email already exists.")
+    # The role, decided and checked BEFORE any Firebase call: a refusal leaves no login behind
+    new_role = await role_service.new_account_role(db, data.email, admin=data.role == "admin")
+    if new_role is not None:
+        role_service.check_can_give(admin, role_service.role_permissions(new_role))
     temp_password = secrets.token_urlsafe(9)  # 12 characters, above the 10 a password needs
     # A sign-up that stopped halfway can leave a Firebase account with this email but no row here: reuse it
     # (new one-time password, switched on), unless it is already the login of another account. Checked
@@ -449,10 +455,9 @@ async def create_user(db: AsyncSession, admin: User, data) -> tuple[User, str]:
         permissions=list(EMPLOYEE_DEFAULTS), employee_code=data.employee_code, branch=data.branch,
         job_title=data.job_title, reporting_to=data.reporting_to, approved_by=admin.id, approved_at=datetime.now(timezone.utc),
     )
-    # The form's admin / employee choice -> the Admin role or the default role (until P2's role picker)
-    await role_service.give_new_account_role(db, user, admin=data.role == "admin")
-    if user.role_id is not None:
-        role_service.check_can_give(admin, user.role_permissions)
+    # The form's admin / employee choice -> the Admin role or the default role (until P2's role picker; checked above)
+    if new_role is not None:
+        role_service.apply_role(user, new_role)
         user.permissions = []  # leads.view comes from the role
     db.add(user)
     try:

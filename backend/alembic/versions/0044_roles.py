@@ -74,7 +74,8 @@ def fill() -> None:
             "SELECT CAST(:n AS varchar), CAST(:p AS jsonb), :l, :d "
             "WHERE NOT EXISTS (SELECT 1 FROM roles WHERE lower(name) = lower(CAST(:n AS varchar)))"),
             {"n": name, "p": json.dumps(perms), "l": locked, "d": default})
-    staff = conn.scalar(sa.text("SELECT count(*) FROM users"))
+    # Only people with access to lose: leftover pending or rejected sign-ups don't block the migration
+    staff = conn.scalar(sa.text("SELECT count(*) FROM users WHERE status = 'active'"))
     # Only an ACTIVE account: a disabled or pending one would leave nobody able to manage roles
     tech = conn.scalar(sa.text("SELECT id FROM users WHERE lower(email) = :e AND status = 'active'"), {"e": SUPER_ADMIN_EMAIL})
     # The tests' database keeps rows from the last run until the tests empty it (after migrating): only they set this
@@ -101,7 +102,17 @@ def fill() -> None:
     give("TRUE", "Staff", False)
 
 
+def give_back_role_permissions() -> None:
+    """Before the role columns go: each non-admin's role permissions are merged into their own list, so the old rule
+    (leads.view + their list) gives them the same access as their role did (HR, Manager, a custom role)."""
+    op.get_bind().execute(sa.text(
+        "UPDATE users SET permissions = (SELECT coalesce(jsonb_agg(DISTINCT x), '[]'::jsonb) "
+        "FROM jsonb_array_elements(permissions || role_permissions) AS x) "
+        "WHERE role_id IS NOT NULL AND role <> 'admin'"))
+
+
 def downgrade() -> None:
+    give_back_role_permissions()
     op.drop_column("users", "role_permissions")
     op.drop_index("ix_users_role_id", "users")
     op.drop_column("users", "role_id")

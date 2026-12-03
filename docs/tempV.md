@@ -1194,3 +1194,21 @@ Plan: `uiRestructUpdate.md` Part 2, D0 (split: D0a backend settings, D0b fronten
    v.    Small: uq_roles_one_default in the model too; the router comment names the real route.
    Ran: test_roles.py (28); the staff files one by one and together (164). One earlier run of them hung with no DB
    connection open, right after the mutation check had swapped files; it didn't happen again (2 more runs).
+
+12. Review pass 3 (4 important, 3 small; 4 + 2 fixed, 1 to the backlog):
+   i.    The locked Super admin role kept its stored list: a permission added to the code later would never reach it,
+         and users.role would flip to "employee" for Admin / Super admin people. Now the locked role means every
+         permission in the code (role_permissions(), sync_locked_role at a super admin's login and with the starting
+         roles), and users.role "admin" = the frozen 16 permissions of 0044 (LEGACY_ADMIN_CORE). Test.
+   ii.   No way to get a super admin (new install whose first admin isn't tech@, or tech@ made as Staff): at login,
+         the active tech@kjsindia.com becomes Super admin when nobody active is (role_service.at_login). Test.
+   iii.  Rollback lost the access people had from HR / Manager / custom roles: downgrade merges each non-admin's role
+         permissions into their own list first (give_back_role_permissions). Test.
+   iv.   create_user made the Firebase login before a role refusal (no_admin_role / not yours): the role is decided and
+         checked before any Firebase call. Test (no Firebase call made).
+   v.    Small, fixed: approve() takes the roles lock then the person's row (same order everywhere); the migration's
+         stop counts active accounts only.
+   vi.   Backlog (a decision for Vineet): giving a role EQUAL to your own is allowed (an Admin makes an Admin, HR makes
+         HR, as admins create admins today); afterwards you can't manage that person. Refuse equal roles?
+   Ran: test_roles.py (32); batch 1 of the whole suite (332). Batches 2-4 were stopped by the system for low memory
+   (not a failure): to run again when memory allows. Committed locally, NOT pushed until they pass.

@@ -49,18 +49,44 @@ async def ensure_starting_roles(db: AsyncSession) -> None:
         if name.lower() not in have:
             db.add(Role(name=name, permissions=perms, is_locked=locked, is_default=default))
     await db.flush()
+    await sync_locked_role(db)
+
+
+# What an admin had when roles came (migration 0044), frozen: users.role says "admin" when a role gives all of these.
+# A permission added to the code later doesn't change who is "admin" (else Admin people would turn "employee").
+LEGACY_ADMIN_CORE = frozenset({
+    "leads.view", "leads.view_all", "catalog.edit", "staff.approve", "audit.view", "calendar.edit", "attendance.manage",
+    "boards.manage", "assign.manage", "content.edit", "website.layout", "tasks.assign", "files.approve",
+    "insights.view", "monitoring.view", "monitoring.approve"})
 
 
 def legacy_role(perms) -> str:
-    """users.role for a set of permissions: "admin" = full access (every permission but roles.manage)."""
-    return "admin" if ADMIN_BASE <= set(perms) else "employee"
+    """users.role for a set of permissions: "admin" = full access (everything an admin had when roles came)."""
+    return "admin" if LEGACY_ADMIN_CORE <= set(perms) else "employee"
+
+
+def role_permissions(role: Role) -> list[str]:
+    """What a role gives. The locked Super admin role means "everything": every permission in the code today, a new
+    one included, whatever its stored list says."""
+    return sorted(PERMISSIONS) if role.is_locked else sorted(p for p in role.permissions if p in PERMISSIONS)
 
 
 def apply_role(user: User, role: Role) -> None:
     """Gives `user` this role: its id, a copy of its permissions, and users.role in step."""
     user.role_id = role.id
-    user.role_permissions = sorted(p for p in role.permissions if p in PERMISSIONS)
+    user.role_permissions = role_permissions(role)
     user.role = legacy_role(user.role_permissions)
+
+
+async def sync_locked_role(db: AsyncSession) -> None:
+    """The Super admin role and its people get every permission in the code (one added since included). Called at a
+    super admin's login and with the starting roles; does nothing when nothing changed."""
+    role = await db.scalar(select(Role).where(Role.is_locked))
+    if role is None or sorted(role.permissions) == sorted(PERMISSIONS):
+        return
+    role.permissions = sorted(PERMISSIONS)
+    await db.flush()
+    await _refresh_people(db, role)
 
 
 async def by_name(db: AsyncSession, name: str) -> Role | None:
@@ -71,22 +97,47 @@ async def default_role(db: AsyncSession) -> Role | None:
     return await db.scalar(select(Role).where(Role.is_default))
 
 
+async def new_account_role(db: AsyncSession, email: str, admin: bool = False) -> Role | None:
+    """Which role a new account gets (see give_new_account_role), without touching it: create_user asks this
+    BEFORE making the Firebase login, so a refused role leaves no login behind."""
+    if email.lower() == SUPER_ADMIN_EMAIL and admin:
+        return await by_name(db, SUPER)
+    if admin:
+        role = await by_name(db, "Admin")
+        if role is None and await db.scalar(select(func.count()).select_from(Role)):
+            raise AppError(409, "no_admin_role",
+                           "There's no role named Admin any more: give this person a role in Settings > Roles instead.")
+        return role
+    return await default_role(db)
+
+
 async def give_new_account_role(db: AsyncSession, user: User, admin: bool = False) -> None:
     """The role of a new account, when roles exist (a new install before migration 0044 has none: the old rule).
     The super admin email gets Super admin; an account made as an admin gets Admin; anyone else the default role.
     The staff form's "admin" choice needs a role named Admin: if the super admin renamed or deleted it, the choice is
     refused (pick the role instead), never half-applied (users.role "admin" without a full-access role)."""
-    if user.email.lower() == SUPER_ADMIN_EMAIL and admin:
-        role = await by_name(db, SUPER)
-    elif admin:
-        role = await by_name(db, "Admin")
-        if role is None and await db.scalar(select(func.count()).select_from(Role)):
-            raise AppError(409, "no_admin_role",
-                           "There's no role named Admin any more: give this person a role in Settings > Roles instead.")
-    else:
-        role = await default_role(db)
+    role = await new_account_role(db, user.email, admin)
     if role is not None:
         apply_role(user, role)
+
+
+async def at_login(db: AsyncSession, user: User) -> None:
+    """At each login: a super admin's role picks up permissions added to the code since; and when NOBODY is an
+    active super admin (a new install whose first admin isn't tech@, or tech@ made as Staff), the active
+    tech@kjsindia.com becomes one, so roles can always be managed (decision 16)."""
+    if MANAGE in (user.role_permissions or []):
+        await sync_locked_role(db)
+        return
+    if user.email.lower() != SUPER_ADMIN_EMAIL or user.status != "active":
+        return
+    await _lock_roles(db)
+    role = await by_name(db, SUPER)
+    if role is None or await active_super_admins(db):
+        return
+    before = {"role_id": user.role_id}
+    apply_role(user, role)
+    audit_service.record(db, actor=None, action="user.role_changed", entity_type="user", entity_id=user.id,
+                         before=before, after={"role_id": role.id, "role_name": role.name, "why": "first super admin"})
 
 
 def is_super_admin(user: User) -> bool:
@@ -190,7 +241,7 @@ async def _lock_roles(db: AsyncSession) -> None:
 
 async def _refresh_people(db: AsyncSession, role: Role) -> None:
     """Rule 7's other half: everyone with this role gets its new permissions in the same transaction."""
-    perms = sorted(p for p in role.permissions if p in PERMISSIONS)
+    perms = role_permissions(role)
     await db.execute(update(User).where(User.role_id == role.id).values(role_permissions=perms, role=legacy_role(perms)))
 
 

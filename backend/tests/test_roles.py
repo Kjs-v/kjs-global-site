@@ -379,3 +379,74 @@ async def test_hr_approves_with_the_usual_leads_view_tick(client):
     await login(client, HR)
     r = await client.post(f"/api/v1/admin/users/{newbie}/approve", headers=HDR, json={"permissions": ["leads.view"]})
     assert r.status_code == 200, r.text
+
+
+# ---------- Review pass 3 ----------
+
+async def test_the_super_admin_role_always_has_every_permission_even_new_ones(monkeypatch):
+    """A permission added to the code later reaches the Super admin role (it means "everything"); and a new permission
+    doesn't turn Admin and Super admin people into "employee" in users.role."""
+    from app.core import permissions as P
+    await everyone()
+    monkeypatch.setitem(P.PERMISSIONS, "reports.view", "A new permission")
+    async with AsyncSessionLocal() as db:
+        await role_service.sync_locked_role(db)
+        await db.commit()
+        tech = await db.scalar(select(User).where(User.email == SUPER))
+        admin = await db.scalar(select(User).where(User.email == ADMIN))
+    assert "reports.view" in effective_permissions(tech)
+    assert tech.role == "admin" and admin.role == "admin", "users.role doesn't flip when a permission is added"
+
+
+async def test_tech_becomes_super_admin_at_login_when_nobody_is(client):
+    """A new install whose first admin isn't tech@, or tech@ made as Staff: tech@ logging in gets Super admin when
+    there is no active super admin; never when there already is one."""
+    await person(ADMIN, "Admin")
+    await person(SUPER, "Staff")  # tech@ made the ordinary way
+    me = (await login(client, SUPER)).json()
+    assert me["role_name"] == "Super admin" and "roles.manage" in me["permissions"]
+    async with AsyncSessionLocal() as db:
+        await role_service.ensure_starting_roles(db)
+        other = User(name="t2", email="other@kjsindia.com", firebase_uid=uid_of("other@kjsindia.com"), status="active",
+                     permissions=[])
+        role_service.apply_role(other, await role_service.by_name(db, "Staff"))
+        db.add(other)
+        await db.commit()
+    me = (await login(client, "other@kjsindia.com")).json()
+    assert me["role_name"] == "Staff", "only tech@, and only when nobody is super admin"
+
+
+async def test_creating_an_account_refused_by_the_role_leaves_no_firebase_login(client, monkeypatch):
+    from app.core import firebase
+    made = []
+    async def fake_create(email, password, name):
+        made.append(email)
+        return "uid-" + email
+    monkeypatch.setattr(firebase, "create_user", fake_create)
+    await everyone()
+    await login(client, SUPER)
+    aid = await role_id("Admin")
+    assert (await client.patch(f"/api/v1/admin/roles/{aid}", headers=HDR, json={"version": 1, "name": "Administrator"})).status_code == 200
+    r = await client.post("/api/v1/admin/users", headers=HDR, json={
+        "name": "New Person", "email": "newp@kjsindia.com", "phone": "9876543210", "employee_code": "E900",
+        "branch": "Sales", "role": "admin"})
+    assert r.status_code == 409 and r.json()["code"] == "no_admin_role", r.text
+    assert made == [], "refused before any Firebase login was made"
+
+
+async def test_the_migration_rollback_keeps_each_persons_access():
+    """downgrade(): the role's permissions go back into each person's own list (the old rule then gives the same
+    access), so a rollback after people got HR or Manager doesn't take their access away."""
+    mod = _migration()
+    hr = await person(HR, "HR")
+    from alembic.migration import MigrationContext
+    from alembic.operations import Operations
+    def merge(sync_conn):
+        mod.op = Operations(MigrationContext.configure(sync_conn))
+        mod.give_back_role_permissions()
+    async with engine.begin() as conn:
+        await conn.run_sync(merge)
+    async with AsyncSessionLocal() as db:
+        u = await db.get(User, hr)
+    assert set(effective_permissions("employee", u.permissions)) == {
+        "leads.view", "staff.approve", "attendance.manage", "calendar.edit", "tasks.assign", "audit.view"}
