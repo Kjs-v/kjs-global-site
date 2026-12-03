@@ -79,16 +79,13 @@ def _human(mins: int) -> str:
 
 
 # ---------- Capture ----------
-FEATURE_OF_SOURCE = {"koko": "koko", "configurator": "configurator"}  # lead source -> features.ini switch
+FEATURE_OF_SOURCE = {"koko": "koko"}  # lead source -> features.ini switch
 async def create(db: AsyncSession, data: LeadIn, ip_hash: str | None, rate_key: str | None = None) -> Lead | None:
     if data.website:  # honeypot filled = bot. Pretend success, save nothing.
         return None
     # A source whose feature is switched off (config/features.ini) is refused, not only hidden (CR8)
     flag = FEATURE_OF_SOURCE.get(data.source)
     if flag and not getattr(cfg().features, flag):
-        raise AppError(404, "feature_off", "This form is not available right now.")
-    # The offer box lives in site_ui.ini: switched off there, its form is refused too (not only hidden)
-    if data.source == "website_offer" and not (cfg().site_ui.enabled and cfg().site_ui.offer_box):
         raise AppError(404, "feature_off", "This form is not available right now.")
     lead_limiter.check(rate_key or ip_hash)
     # The AI summary before the lead is saved. Only the saved transcript is read first, and the connection is

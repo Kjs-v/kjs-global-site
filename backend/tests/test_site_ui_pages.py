@@ -1,4 +1,4 @@
-"""config/site_ui.ini: the new website look's settings (Dec 2026 redesign). Normal values, the edges of each range,
+"""config/site_ui.ini: the website's page settings (the Dec 2026 new look; new_look itself went at go-live, D10). Normal values, the edges of each range,
 and deliberately bad files: a bad value refuses the whole file and the last good values stay."""
 import logging
 import os
@@ -8,13 +8,13 @@ import pytest
 
 from app.core.config import ini
 
-DEFAULTS = {"new_look": False, "products_page_size": 8, "pack_carousel_seconds": 30,
+DEFAULTS = {"theme_toggle": True, "products_page_size": 8, "pack_carousel_seconds": 30,
             "featured_ring_seconds": 40, "whatsapp_after_px": 300}
 
 
 @pytest.fixture
 def config_dir(tmp_path, monkeypatch):
-    # A developer may have KJS__SITE_UI__NEW_LOOK=true exported to try the new look: env beats files, so clear them
+    # A developer may have KJS__SITE_UI__* exported: env beats files, so clear them
     for key in [k for k in os.environ if k.startswith("KJS__SITE_UI__")]:
         monkeypatch.delenv(key)
     monkeypatch.setattr(ini, "CONFIG_DIR", tmp_path)
@@ -39,17 +39,6 @@ def test_defaults_when_the_lines_are_missing(config_dir):
     assert {k: getattr(ui(), k) for k in DEFAULTS} == DEFAULTS
 
 
-def test_the_repo_file_keeps_the_new_look_off(monkeypatch):
-    # config/site_ui.ini as shipped: visitors see today's website until go-live (a developer's own
-    # KJS__SITE_UI__NEW_LOOK, used to try the new look, must not decide this test)
-    monkeypatch.delenv("KJS__SITE_UI__NEW_LOOK", raising=False)
-    try:
-        assert ini.reload_now().site_ui.new_look is False
-    finally:
-        monkeypatch.undo()
-        ini.reload_now()
-
-
 @pytest.mark.parametrize("key, low, high", [
     ("products_page_size", 4, 48), ("pack_carousel_seconds", 5, 120),
     ("featured_ring_seconds", 5, 120), ("whatsapp_after_px", 0, 2000),
@@ -68,18 +57,18 @@ def test_the_edges_of_each_range_are_accepted(config_dir, key, low, high):
     ("whatsapp_after_px = -1", "whatsapp_after_px"),
     ("products_page_size = eight", "products_page_size"),     # not a number
     ("products_page_size = 8.5", "products_page_size"),       # not a whole number
-    ("new_look = maybe", "new_look"),                         # not true/false
+    ("theme_toggle = maybe", "theme_toggle"),                 # not true/false
 ])
 def test_a_bad_value_refuses_the_file_and_the_last_good_stays(config_dir, caplog, line, why):
-    write(config_dir / "site_ui.ini", "[site_ui]\nnew_look = true\nproducts_page_size = 12\n")
-    assert ui().new_look is True and ui().products_page_size == 12
+    write(config_dir / "site_ui.ini", "[site_ui]\ntheme_toggle = false\nproducts_page_size = 12\n")
+    assert ui().theme_toggle is False and ui().products_page_size == 12
     # The bad line is the ONLY line for its key (a repeated key would be refused as a syntax error instead,
     # and the test would pass for the wrong reason)
-    keep = "" if line.startswith("new_look") else "new_look = true\n"
+    keep = "" if line.startswith("theme_toggle") else "theme_toggle = false\n"
     write(config_dir / "site_ui.ini", f"[site_ui]\n{keep}{line}\n")
     with caplog.at_level(logging.ERROR, logger="app.config"):
         u = ui()
-    assert u.new_look is True and u.products_page_size == 12  # last good values, not the defaults
+    assert u.theme_toggle is False and u.products_page_size == 12  # last good values, not the defaults
     reasons = [getattr(r, "reason", "") for r in caplog.records]
     assert any("site_ui.ini" in r and why in r for r in reasons), reasons
     assert not any("already exists" in r or "Duplicate" in r for r in reasons), "refused for a repeated key, not the value"
@@ -87,19 +76,19 @@ def test_a_bad_value_refuses_the_file_and_the_last_good_stays(config_dir, caplog
 
 @pytest.mark.parametrize("text, expected", [("true", True), ("True", True), ("yes", True), ("false", False), ("0", False)])
 def test_switch_spellings(config_dir, text, expected):
-    write(config_dir / "site_ui.ini", f"[site_ui]\nnew_look = {text}\n")
-    assert ui().new_look is expected
+    write(config_dir / "site_ui.ini", f"[site_ui]\ntheme_toggle = {text}\n")
+    assert ui().theme_toggle is expected
 
 
 def test_an_env_var_beats_the_file(config_dir, monkeypatch):
-    write(config_dir / "site_ui.ini", "[site_ui]\nnew_look = false\n")
-    monkeypatch.setenv("KJS__SITE_UI__NEW_LOOK", "true")
-    assert ui().new_look is True
+    write(config_dir / "site_ui.ini", "[site_ui]\nproducts_page_size = 8\n")
+    monkeypatch.setenv("KJS__SITE_UI__PRODUCTS_PAGE_SIZE", "20")
+    assert ui().products_page_size == 20
 
 
 def test_the_public_config_carries_the_new_settings_to_the_website(config_dir):
-    write(config_dir / "site_ui.ini", "[site_ui]\nnew_look = true\nproducts_page_size = 16\n")
+    write(config_dir / "site_ui.ini", "[site_ui]\nproducts_page_size = 16\n")
     ini.reload_now()
     public = ini.public_config()["site_ui"]
-    assert public["new_look"] is True and public["products_page_size"] == 16
+    assert public["products_page_size"] == 16 and "new_look" not in public
     assert set(DEFAULTS) <= set(public)

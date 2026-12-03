@@ -1,7 +1,6 @@
 import type { Metadata } from 'next';
-import { CategoryGrid, ProductCard, type Category, type Product, imageOf } from '@/features/catalogue';
+import type { Category, Product } from '@/features/catalogue';
 import { EnquiryButton } from '@/features/enquiry';
-import Reveal from '@/shared/ui/Reveal';
 import { serverGet, siteUi, SITE_UI_FALLBACK, texts } from '@/shared/lib/api';
 import { CategoryTiles, FeaturedRing, ProductList, ProductTabs, bestSellers, pageSize, positive, shelves } from '@/features/catalogue';
 import { PageBlocks, orderBlocks, siteLayout } from '@/features/website-builder';
@@ -18,16 +17,6 @@ export async function generateMetadata(): Promise<Metadata> {
   };
 }
 
-/** The first product picture of each category, for the category cards. */
-function firstImages(products: Product[]): Record<string, string> {
-  const out: Record<string, string> = {};
-  for (const p of products) {
-    const img = imageOf(p);
-    if (img && !out[p.category_slug]) out[p.category_slug] = img;
-  }
-  return out;
-}
-
 /** The products list can't be shown (the API can't be reached, or nothing published yet): say so, offer the catalogue */
 function NoList({ down }: { down: boolean }) {
   return (
@@ -39,7 +28,7 @@ function NoList({ down }: { down: boolean }) {
   );
 }
 
-/** The new look (site_ui.ini new_look, D6): the "products" sections in the Website builder's order. The API being
+/** The page (the new look, D6): the "products" sections in the Website builder's order. The API being
  *  down never makes this page an error: the list is then replaced by a short notice with the catalogue request. */
 async function NewProducts({ size, ringSeconds }: { size: number; ringSeconds: number }) {
   const [categories, products, layout] = await Promise.all([
@@ -92,37 +81,5 @@ async function NewProducts({ size, ringSeconds }: { size: number; ringSeconds: n
 
 export default async function ProductsPage() {
   const ui = await siteUi();
-  if (ui.new_look)
-    return <NewProducts size={pageSize(ui.products_page_size)} ringSeconds={positive(ui.featured_ring_seconds, SITE_UI_FALLBACK.featured_ring_seconds!)} />;
-  const [categories, products] = await Promise.all([
-    serverGet<Category[]>('/public/categories'),
-    serverGet<Product[]>('/public/products'),
-  ]);
-
-  return (
-    <div className="mx-auto max-w-7xl space-y-10 px-4 py-12">
-      <div>
-        <p className="eyebrow">Products</p>
-        <h1 className="mt-2 text-3xl font-bold">Our product range</h1>
-        <p className="mt-2 text-slate-600">Choose a category, or ask us for the full catalogue.</p>
-      </div>
-      <CategoryGrid categories={categories ?? []} images={firstImages(products ?? [])} />
-      {products && products.length > 0 ? (
-        <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
-          {/* Cards pop in, row by row, every time they scroll into view (down or up) */}
-          {products.map((p) => (
-            <Reveal key={p.id} stagger repeat className="flex">
-              <ProductCard p={p} />
-            </Reveal>
-          ))}
-        </div>
-      ) : (
-        <div className="card flex flex-col items-start gap-3 p-6">
-          <p className="font-semibold">Our detailed product list is being published.</p>
-          <p className="text-sm text-slate-600">Tell us what you need and we will send the catalogue and price sheet.</p>
-          <EnquiryButton label="Request catalogue" source="price_sheet" title="Request our catalogue" />
-        </div>
-      )}
-    </div>
-  );
+  return <NewProducts size={pageSize(ui.products_page_size)} ringSeconds={positive(ui.featured_ring_seconds, SITE_UI_FALLBACK.featured_ring_seconds!)} />;
 }

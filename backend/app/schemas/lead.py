@@ -49,11 +49,10 @@ class ChatMessage(BaseModel):
 
 
 class LeadIn(BaseModel):
-    # price_sheet / spec_pdf / sample / quote = gated buttons on product pages; configurator = private-label tool
-    # website_offer = the "Get your offer" form on the home page: phone required, name optional
-    source: Literal["enquiry_form", "price_sheet", "spec_pdf", "sample", "quote", "configurator", "koko",
-                    "website_offer"] = "enquiry_form"
-    name: OneLine = Field(default="", max_length=120)  # at least 2 characters, except for website_offer
+    # price_sheet / spec_pdf / sample / quote = the product page's buttons. (configurator and website_offer, the old
+    # site's private-label tool and "Get your offer" box, went at go-live, D10: old leads keep them as their source)
+    source: Literal["enquiry_form", "price_sheet", "spec_pdf", "sample", "quote", "koko"] = "enquiry_form"
+    name: OneLine = Field(default="", max_length=120)  # at least 2 characters
     company: OneLine = Field(default="", max_length=200)
     email: Email | None = None
     phone: RequiredPhone = Field(max_length=30)
@@ -83,8 +82,8 @@ class LeadIn(BaseModel):
     def need_contact(self):
         if not self.consent:
             raise ValueError("Please agree to be contacted.")
-        # Checked after cleaning ("  " becomes ""). The offer form asks only for a phone number.
-        if self.source != "website_offer" and len(self.name) < 2:
+        # Checked after cleaning ("  " becomes "")
+        if len(self.name) < 2:
             raise ValueError("Please enter your name.")
         return self
 

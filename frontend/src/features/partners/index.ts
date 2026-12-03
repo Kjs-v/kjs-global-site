@@ -3,7 +3,5 @@
 // public file (frontend/CLAUDE.md item 6). Browser files ('use client') only expose their component, types and
 // the names used outside the feature.
 export { default as PartnerForm } from './PartnerForm';
-export { default as PartnerStrip } from './PartnerStrip';
-export type * from './PartnerStrip';
 export * from './api';
 export * from './partners';

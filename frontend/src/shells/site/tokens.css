@@ -1,6 +1,6 @@
 /* The new website look (Dec 2026 redesign, uiRestructUpdate.md Part 2): its colours and shapes in ONE place.
-   Everything is scoped to .site-new (the public layout adds it when site_ui.ini new_look = true), so the staff
-   portal and today's website never see these values. Dark mode is our .dark class on <html> (themeScript).
+   Everything is scoped to .site-new (the public layout always adds it since go-live, D10), so the staff portal
+   never sees these values. Dark mode is our .dark class on <html> (themeScript).
    A restyle later = change the values here; the parts in shared/ui/site use them through Tailwind's site-* names.
    Colours are RGB channels ("248 250 252"), so Tailwind's opacity forms work (bg-site-card/90).
    Fonts: the body keeps Inter from [locale]/layout.tsx (next/font, a hashed name: never write "Inter" here);

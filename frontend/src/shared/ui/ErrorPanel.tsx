@@ -2,7 +2,7 @@
 // and our phone, WhatsApp and email, so a buyer who hits an error can still reach sales.
 // Used by error.tsx, global-error.tsx and not-found.tsx. Plain links (<a>), not next/link: after a crash
 // a full page load is the safest way back.
-import { SITE } from '@/shared/lib/site';
+import HelpLine from './HelpLine';
 
 export default function ErrorPanel({ title, text, onRetry }: { title: string; text: string; onRetry?: () => void }) {
   return (
@@ -13,12 +13,7 @@ export default function ErrorPanel({ title, text, onRetry }: { title: string; te
         {onRetry && <button onClick={onRetry} className="btn-dark">Try again</button>}
         <a href="/" className="btn-ghost">Go to the home page</a>
       </div>
-      <p className="mt-8 text-sm text-slate-600">
-        Need help now? Call{' '}
-        <a href={`tel:${SITE.phone.replace(/\s/g, '')}`} className="font-semibold underline">{SITE.phone}</a>
-        , <a href={SITE.whatsapp} target="_blank" rel="noopener" className="font-semibold underline">WhatsApp us</a>
-        {' '}or email <a href={`mailto:${SITE.email}`} className="font-semibold underline">{SITE.email}</a>.
-      </p>
+      <HelpLine className="mt-8 text-sm text-slate-600" />
     </div>
   );
 }

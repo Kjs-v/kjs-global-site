@@ -11,7 +11,7 @@ export const SITE = {
   whatsapp: 'https://wa.me/919703735666',
   email: 'contact@kjsindia.com',
   careers: 'hr@kjsindia.com',
-  linkedin: '', // the company LinkedIn page's address; empty = the new footer shows no LinkedIn link (not known yet)
+  linkedin: 'https://www.linkedin.com/company/kjs-india-pvt-ltd/', // the footer's LinkedIn link (decision 19)
   address: 'Plot No. 1 & 2, Phase-III, IDA Pashamylaram, Patancheru, Sangareddy, Hyderabad, Telangana 502307',
   trustedBy: ['Nestlé', 'Unilever', 'Mayora', "Dr. Reddy's"], // Dr. Reddy's confirmed by Vineet, 19 Nov 2026
   certifications: [

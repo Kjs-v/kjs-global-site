@@ -1,5 +1,5 @@
 'use client';
-// Website: page text + SEO, offers ticker, partner applications. Changes show within a minute.
+// Website: page text + SEO, the home page's numbers, partner logos, pop-up activity, partner applications. Changes show within a minute.
 import { useCallback, useEffect, useState } from 'react';
 import { useMe } from '@/shared/lib/me';
 import { fmtIST, Msg, PageTitle, Pill } from '@/shared/ui/ui';
@@ -12,19 +12,16 @@ import HeroAdmin from '@/features/website-admin/HeroAdmin';
 import { ActivityAdmin, PartnerLogosAdmin } from '@/features/website-admin/ShowcaseAdmin';
 
 type TextRow = { key: string; label: string; value: string; changed: boolean };
-type OfferRow = { id: number; text: string; link: string; starts_at: string | null; ends_at: string | null; is_active: boolean; sort_order: number };
 type Partner = { id: number; name: string; company: string; partner_type: string; country: string; email: string; phone: string; message: string; status: string; created_at: string };
 
-const toLocal = (iso: string | null) => (iso ? new Date(iso).toLocaleString('sv-SE', { timeZone: 'Asia/Kolkata' }).slice(0, 16).replace(' ', 'T') : '');
 const countNew = (rows: Partner[]) => rows.filter((p) => p.status === 'new').length;
-const fromLocal = (v: string) => (v ? new Date(`${v}:00+05:30`).toISOString() : null);
 
 export default function WebsiteAdmin() {
   const me = useMe();
   const canEdit = me.permissions.includes('content.edit');
-  const [tab, setTab] = useState<'texts' | 'hero' | 'logos' | 'activity' | 'offers' | 'partners'>(canEdit ? 'texts' : 'partners');
+  const [tab, setTab] = useState<'texts' | 'hero' | 'logos' | 'activity' | 'partners'>(canEdit ? 'texts' : 'partners');
   const seesPartners = me.permissions.includes('leads.view_all');
-  const tabs = [...(canEdit ? (['texts', 'hero', 'logos', 'activity', 'offers'] as const) : []), ...(seesPartners ? (['partners'] as const) : [])];
+  const tabs = [...(canEdit ? (['texts', 'hero', 'logos', 'activity'] as const) : []), ...(seesPartners ? (['partners'] as const) : [])];
   // How many partner applications wait for approve / reject: shown on the Partners tab.
   // Asked once here; the Partners list updates it each time it loads.
   const [newPartners, setNewPartners] = useState(0);
@@ -38,7 +35,7 @@ export default function WebsiteAdmin() {
       <div className="flex gap-2 text-sm">
         {tabs.map((t) => (
           <button key={t} onClick={() => setTab(t)} className={`rounded-full px-3 py-1 capitalize ${tab === t ? 'bg-ink text-white' : 'bg-white ring-1 ring-slate-200'}`}>
-            {t === 'texts' ? 'Text & SEO' : t === 'hero' ? 'Home banner' : t === 'logos' ? 'Partner logos' : t === 'activity' ? 'Pop-up activity' : t === 'offers' ? 'Product offers' : t}
+            {t === 'texts' ? 'Text & SEO' : t === 'hero' ? 'Home numbers' : t === 'logos' ? 'Partner logos' : t === 'activity' ? 'Pop-up activity' : t}
             {t === 'partners' && newPartners > 0 && (
               <span className="ml-1.5 inline-block min-w-[20px] rounded-full bg-red-600 px-1.5 text-center text-[11px] font-bold leading-5 text-white">
                 {newPartners > 99 ? '99+' : newPartners}
@@ -52,7 +49,6 @@ export default function WebsiteAdmin() {
       {tab === 'hero' && <HeroAdmin />}
       {tab === 'logos' && <PartnerLogosAdmin />}
       {tab === 'activity' && <ActivityAdmin />}
-      {tab === 'offers' && <Offers />}
       {tab === 'partners' && <Partners onCount={setNewPartners} />}
     </div>
   );
@@ -110,83 +106,6 @@ function TextEditor({ row, onSave }: { row: TextRow; onSave: (k: string, v: stri
       <div className="flex gap-2">
         <button disabled={v === row.value} onClick={() => onSave(row.key, v)} className="btn-dark py-1">Save</button>
         {row.changed && <button onClick={() => onSave(row.key, null)} className="btn-ghost py-1">Back to default</button>}
-      </div>
-    </div>
-  );
-}
-
-function Offers() {
-  const [rows, setRows] = useState<OfferRow[]>([]);
-  const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null);
-  const [loadErr, setLoadErr] = useState<unknown>(null);
-  const toast = useToast();
-  const load = useCallback(() => {
-    setLoadErr(null);
-    api<OfferRow[]>('/content/offers').then(setRows).catch(setLoadErr);
-  }, []);
-  useEffect(() => {
-    load();
-  }, [load]);
-
-  async function add(e: React.FormEvent<HTMLFormElement>) {
-    e.preventDefault();
-    const form = e.currentTarget;
-    const f = Object.fromEntries(new FormData(form)) as Record<string, string>;
-    try {
-      await api('/content/offers', { method: 'POST', body: { text: f.text, link: f.link, starts_at: fromLocal(f.starts_at), ends_at: fromLocal(f.ends_at), sort_order: Number(f.sort_order || 0) } });
-      setMsg({ ok: true, text: 'Offer added.' });
-      form.reset();
-      load();
-    } catch (err) {
-      setMsg({ ok: false, text: err instanceof ApiFailure ? err.message : 'Could not save.' });
-    }
-  }
-
-  async function toggle(o: OfferRow) {
-    try {
-      await api(`/content/offers/${o.id}`, { method: 'PATCH', body: { ...o, is_active: !o.is_active } });
-      load();
-    } catch (e) {
-      toast(e instanceof ApiFailure ? e.message : 'Could not change it. Please try again.', 'error');
-    }
-  }
-
-  async function remove(o: OfferRow) {
-    if (!confirm(`Delete "${o.text}"?`)) return;
-    try {
-      await api(`/content/offers/${o.id}`, { method: 'DELETE' });
-      load();
-    } catch (e) {
-      toast(e instanceof ApiFailure ? e.message : 'Could not delete it. Please try again.', 'error');
-    }
-  }
-
-  return (
-    <div className="space-y-4">
-      <form method="post" onSubmit={add} className="card grid gap-3 p-4 md:grid-cols-6">
-        <div className="md:col-span-3"><label className="label">Offer text</label><input name="text" required minLength={3} maxLength={200} className="input" placeholder="Free samples for new distributors this month" /></div>
-        <div className="md:col-span-3"><label className="label">Link (optional)</label><input name="link" maxLength={255} className="input" placeholder="/private-label" /></div>
-        <div className="md:col-span-2"><label className="label">Starts (IST, optional)</label><input type="datetime-local" name="starts_at" className="input" /></div>
-        <div className="md:col-span-2"><label className="label">Ends (IST, optional)</label><input type="datetime-local" name="ends_at" className="input" /></div>
-        <div><label className="label">Order</label><input type="number" name="sort_order" defaultValue={0} className="input" /></div>
-        <div className="flex items-end"><button className="btn-dark w-full">Add</button></div>
-        <div className="md:col-span-6"><Msg msg={msg} /></div>
-      </form>
-      <div className="card divide-y">
-        {loadErr ? <LoadError error={loadErr} onRetry={load} className="m-3" />
-          : rows.length === 0 && <p className="p-4 text-sm text-slate-500">No offers yet. The ticker stays hidden until there is a live one.</p>}
-        {rows.map((o) => (
-          <div key={o.id} className="flex flex-wrap items-center gap-2 p-3 text-sm">
-            <span className="font-medium">{o.text}</span>
-            {o.link && <span className="text-xs text-slate-500">→ {o.link}</span>}
-            <span className="text-xs text-slate-500">{o.starts_at ? `from ${toLocal(o.starts_at).replace('T', ' ')}` : ''} {o.ends_at ? `until ${toLocal(o.ends_at).replace('T', ' ')}` : ''}</span>
-            <Pill value={o.is_active ? 'ok' : 'off'} label={o.is_active ? 'on' : 'off'} />
-            <span className="ml-auto flex gap-3 text-xs">
-              <button onClick={() => toggle(o)} className="underline">{o.is_active ? 'Switch off' : 'Switch on'}</button>
-              <button onClick={() => remove(o)} className="text-red-700 underline">Delete</button>
-            </span>
-          </div>
-        ))}
       </div>
     </div>
   );

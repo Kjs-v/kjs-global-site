@@ -5,7 +5,7 @@ import type { Metadata } from 'next';
 import Link from 'next/link';
 import { notFound } from 'next/navigation';
 import { PartnerForm, partnerLabel, type PartnerType } from '@/features/partners';
-import { features, serverGet, siteUi, texts } from '@/shared/lib/api';
+import { features, serverGet, texts } from '@/shared/lib/api';
 import Container from '@/shared/ui/site/Container';
 import Eyebrow from '@/shared/ui/site/Eyebrow';
 import { type Category } from '@/features/catalogue';
@@ -35,7 +35,7 @@ const STEPS = [
   { t: 'Agree the terms', d: 'Commission and how referrals work are agreed with our team, then you start referring buyers.' },
 ];
 
-/** The new look (site_ui.ini new_look, D9): the same content and form, in the new style. */
+/** The page (the new look, D9): the same content and form, in the new style. */
 function NewPartners({ intro, stocked }: { intro: string; stocked: Category[] }) {
   const card = 'rounded-site border border-site-line bg-site-card p-4';
   return (
@@ -102,72 +102,9 @@ function NewPartners({ intro, stocked }: { intro: string; stocked: Category[] })
 
 export default async function PartnersPage() {
   // A failed categories list only hides that section: the form must always show
-  const [f, t, categories, ui] = await Promise.all([features(), texts(), serverGet<Category[]>('/public/categories').catch(() => null), siteUi()]);
+  const [f, t, categories] = await Promise.all([features(), texts(), serverGet<Category[]>('/public/categories').catch(() => null)]);
   if (!f.partners) notFound();
   // Only categories with products in the catalogue (none shown if the list didn't load)
   const stocked = (categories ?? []).filter((c) => c.product_count > 0);
-  if (ui.new_look) return <NewPartners intro={t['partners.intro'] ?? 'Refer buyers to KJS India and grow with us.'} stocked={stocked} />;
-  return (
-    <div className="mx-auto max-w-7xl space-y-14 px-4 py-12">
-      <div className="grid gap-10 md:grid-cols-5">
-        <div className="space-y-5 md:col-span-2">
-          <p className="eyebrow">Partner programme</p>
-          <h1 className="text-3xl font-bold">Grow with KJS India</h1>
-          <p className="text-slate-600">{t['partners.intro'] ?? 'Refer buyers to KJS India and grow with us.'}</p>
-          <ul className="space-y-3">
-            {BENEFITS.map((b) => (
-              <li key={b.t} className="card p-4">
-                <p className="font-semibold">{b.t}</p>
-                <p className="text-sm text-slate-600">{b.d}</p>
-              </li>
-            ))}
-          </ul>
-        </div>
-        <div className="card p-6 md:col-span-3">
-          <PartnerForm />
-        </div>
-      </div>
-
-      <section>
-        <h2 className="text-2xl font-bold">Who can apply</h2>
-        <ul className="mt-5 grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
-          {WHO.map((w) => (
-            <li key={w.type} className="card p-4">
-              <p className="font-semibold">{partnerLabel(w.type)}</p>
-              <p className="mt-1 text-sm text-slate-600">{w.d}</p>
-            </li>
-          ))}
-        </ul>
-      </section>
-
-      <section>
-        <h2 className="text-2xl font-bold">How it works</h2>
-        <ol className="mt-5 grid gap-4 md:grid-cols-3">
-          {STEPS.map((s, i) => (
-            <li key={s.t} className="rounded-xl border border-slate-200 bg-paper p-5">
-              <span className="flex h-9 w-9 items-center justify-center rounded-full bg-gold text-sm font-extrabold text-ink">{i + 1}</span>
-              <h3 className="mt-3 font-semibold">{s.t}</h3>
-              <p className="mt-1 text-sm text-slate-600">{s.d}</p>
-            </li>
-          ))}
-        </ol>
-      </section>
-
-      {stocked.length > 0 && (
-        <section>
-          <h2 className="text-2xl font-bold">What your buyers can order</h2>
-          <p className="mt-1 text-slate-600">Our current catalogue, for private label and export.</p>
-          <ul className="mt-5 flex flex-wrap gap-2">
-            {stocked.map((c) => (
-              <li key={c.slug}>
-                <Link href={`/categories/${c.slug}`} className="inline-block rounded-full bg-paper px-4 py-2 text-sm font-semibold hover:bg-gold-light/50">
-                  {c.name} <span className="font-normal text-slate-500">({c.product_count})</span>
-                </Link>
-              </li>
-            ))}
-          </ul>
-        </section>
-      )}
-    </div>
-  );
+  return <NewPartners intro={t['partners.intro'] ?? 'Refer buyers to KJS India and grow with us.'} stocked={stocked} />;
 }

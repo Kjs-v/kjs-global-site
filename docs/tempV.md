@@ -1238,3 +1238,30 @@ Plan: `uiRestructUpdate.md` Part 2, D0 (split: D0a backend settings, D0b fronten
    vi.   Old: profile photos used "target not admin or actor admin": now the same "only people below you" rule.
    vii.  Small: approve() checked the pending role twice; once now.
    Ran: test_roles.py (40), staff / profile / files / permission files (152).
+
+
+## Redesign D10: go-live (3 Dec, branch `chore/site-go-live`, stacked on P1; decision 19)
+
+1. The new look is the only look: every public page's old branch and the `new_look` switch removed (pages, layout,
+   404). `site-new` stays as the class every website style is scoped to (the portal never sees them).
+2. Deleted (6.5) with their settings and admin parts: hero slides (HeroCarousel, the slides part of Admin > Website >
+   Hero, its API and service; the numbers stay as "Home numbers"), search (HomeSearch), the configurator, the offers
+   ticker (admin tab, API, service), the offer box and its pop-ups (OfferDock), the top strip, talk bubbles, Connect
+   pop-up, hover-grow sides, steps / counters, the old header / footer / phone menu, the old catalogue parts
+   (CategoryMenu, ProductExplorer, RecommendedProducts, HomeProductCard, CategoryGrid, ProductCard, CardImage,
+   CatalogueContext), PartnerStrip, GatedActions: 26 files. Keys removed: site_ui.ini (slides, reveal, steps, top
+   strip, partner strip, slide limit, talk, typing search, bubbles, idle, offer box, pop-ups, form times, new_look)
+   and features.ini (offers_ticker, configurator, connect_popup); the talk.* and offer.* texts. Lead sources
+   configurator and website_offer refused for new leads (old leads keep them; their labels stay in reports).
+3. Kept on purpose: the hero_slides and offers tables (only their code went; dropping them deletes data: a later
+   migration after a backup, backlog); the "hero" picture folder (old pictures stay served); history.ts (the page-view
+   tracker uses it); SafeLink (now tested directly, for the next link field); the pop-up activity lines (not in 6.5).
+4. Footer: LinkedIn https://www.linkedin.com/company/kjs-india-pvt-ltd/ (decision 19). HelpLine shared by ErrorPanel
+   and the 404 (D9 backlog 8.iv done).
+5. Tests: removed with their parts (test_site_talk.py; the slide / offer tests); test_site_ui_new_look.py →
+   test_site_ui_pages.py (theme_toggle where new_look was); the offer-link security test now checks SafeLink itself.
+   Lead sources: configurator / website_offer → 422.
+6. Ran: tsc, 148 frontend tests, build; browser: all 8 public pages 200 (404 for an unknown one) with the new look,
+   LinkedIn in the footer, no old-site text, lists and Show more, no JS errors (the fake API still sends new_look
+   false: ignored); the whole backend suite in 12 batches of 8 files (1,375 passed).
+7. Not edited (task branch rule): docs/memory.md, backlog.md, kb.md, learning-log mention the old parts.

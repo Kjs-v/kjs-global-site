@@ -1,4 +1,4 @@
-// The new website look's footer (site_ui.ini new_look): address, phone and email, each with a copy button, and the
+// The website's footer (the new look, D4): address, phone and email, each with a copy button, and the
 // quick links (Explore products, Private label, Partners, Contact, WhatsApp, Careers, LinkedIn). Partners and Contact are linked only
 // here. LinkedIn shows only once SITE.linkedin has the company page's address.
 import Image from 'next/image';

@@ -25,8 +25,8 @@ export default function PagesAdmin() {
   return (
     <div className="space-y-6">
       <p className="text-xs text-slate-500">
-        Only the new website look uses this (site_ui.ini new_look). Saved changes show on the website within about a
-        minute once the Website builder area is on for everyone (modules.ini); before that visitors see the default order.
+        Saved changes show on the website within about a minute once the Website builder area is on for everyone
+        (modules.ini); before that visitors see the default order.
       </p>
       {Object.entries(saved.pages).map(([page, rows]) => (
         // A functional update: two pages saved close together each keep their own result (never the other's old rows)

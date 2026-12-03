@@ -85,12 +85,9 @@ class AppIni(BaseModel):
 
 class FeaturesIni(BaseModel):
     koko: bool = True
-    offers_ticker: bool = True
-    configurator: bool = False  # needs price bands from KJS (I3)
     partners: bool = True
     gated_actions: bool = True
     whatsapp_button: bool = True
-    connect_popup: bool = True  # "let's connect" WhatsApp popup on the public site
 
 
 class SlaIni(BaseModel):
@@ -384,65 +381,26 @@ class CatalogueIni(BaseModel):
 
 
 class SiteUiIni(BaseModel):
-    """Home page look and motion (site_ui.ini). Only display settings: everything here is safe for browsers."""
-    enabled: bool = True  # off = the home page stays as it was before the refresh
-    slide_seconds: int = Field(6, ge=3, le=30)  # hero banner: seconds per slide
+    """The website's look and motion (site_ui.ini). Only display settings: everything here is safe for browsers.
+    (The old site's keys, from hero slides to the offer box's pop-ups and new_look, went at go-live, D10.)"""
+    enabled: bool = True  # off = no ☀/☾ button and no glow (the website's extras)
     glow: bool = True  # soft pulse around the Ask Koko and WhatsApp buttons
     glow_seconds: int = Field(3, ge=1, le=10)  # seconds per pulse
-    reveal_left_to_right: bool = True  # tiles and product cards come in from the left
-    steps_light_up: bool = True  # "How it works" steps light up 1 to 4
-    steps_gap_ms: int = Field(450, ge=100, le=2000)  # gap between two steps lighting up
-    top_strip: bool = True  # thin strip above the header (since 2020, certificates, phone, email)
     theme_toggle: bool = True  # ☀/☾ button in the header for a dark website
     dark_follows_system: bool = False  # true = dark website for visitors whose device is in dark mode
-    partner_strip: bool = True  # sliding partner and certificate strip
-    partner_strip_px_per_second: int = Field(45, ge=10, le=200)  # its speed
-    # Admin > Website > Hero
-    hero_max_slides: int = Field(5, ge=1, le=10)  # slides that can be switched on at once
-    hero_max_stats: int = Field(4, ge=1, le=6)  # numbers in the stats box
+    # Admin > Website > Hero (the home page's numbers)
+    hero_max_stats: int = Field(4, ge=1, le=6)  # numbers in the numbers section
     image_max_px: int = Field(1600, ge=400, le=4000)  # uploaded pictures: longest side after shrinking
     image_quality: int = Field(82, ge=40, le=95)  # JPEG/WebP quality after shrinking
     # Admin > Website > Partner logos and Pop-up activity
-    partners_max: int = Field(12, ge=1, le=40)  # partners that can be on in the sliding strip
+    partners_max: int = Field(12, ge=1, le=40)  # partner logos that can be on at once
     activity_max_age_days: int = Field(60, ge=1, le=365)  # older activity lines stop showing by themselves
     activity_public_max: int = Field(100, ge=5, le=500)  # lines the website loads at most
-    # The site talks (PR C): hover messages, nudges, the "Get your offer" box and its pop-ups
-    talk: bool = True  # hover messages and nudges
-    talk_all_pages: bool = False  # false = home page only
-    typing_search: bool = True  # example searches type themselves in the search box
-    bubble_seconds: int = Field(5, ge=2, le=20)  # a nudge stays this long
-    idle_seconds: int = Field(20, ge=5, le=300)  # Koko speaks after this long without a move (once per visit)
-    phone_koko_seconds: int = Field(6, ge=2, le=120)  # phones: Koko speaks once after this long
-    phone_whatsapp_seconds: int = Field(16, ge=2, le=300)  # phones: WhatsApp speaks once after this long
-    offer_box: bool = True  # the "Get your offer" box, its pop-ups and form
-    popup_times: list[int] = Field(default_factory=lambda: [5, 8, 11, 15, 17, 25])  # seconds after page load; repeats
-    popup_show_seconds: int = Field(4, ge=1, le=30)  # a pop-up stays this long, then fades
-    popup_fade_ms: int = Field(1800, ge=200, le=5000)  # how slowly it fades
-    popups_on_screen: int = Field(3, ge=1, le=5)  # at most this many at once (computer)
-    popups_on_screen_phone: int = Field(1, ge=1, le=3)  # at most this many at once (phone)
-    popups_per_visit: int = Field(20, ge=1, le=200)  # then they stop for the visit
-    form_open_seconds: int = Field(14, ge=5, le=120)  # an untouched form closes itself after this long
-    form_warn_seconds: int = Field(4, ge=1, le=30)  # "about to slip away" shows this long before
-    # The new website look (Dec 2026 redesign): off = today's website. Only while building; removed at go-live.
-    new_look: bool = False
+    # The pages (Dec 2026 redesign)
     products_page_size: int = Field(8, ge=4, le=48)  # products shown before "Show more"
     pack_carousel_seconds: int = Field(30, ge=5, le=120)  # home pack carousel: seconds per turn
     featured_ring_seconds: int = Field(40, ge=5, le=120)  # products page featured ring: seconds per turn
     whatsapp_after_px: int = Field(300, ge=0, le=2000)  # the WhatsApp button shows after scrolling this far
-
-    @field_validator("popup_times")
-    @classmethod
-    def popup_times_ok(cls, v: list[int]) -> list[int]:
-        # Seconds after page load, rising: 5, 8, 11 ... A typo like "5, 3" must not fire two at once
-        if not v or len(v) > 20 or any(t < 1 or t > 600 for t in v) or v != sorted(set(v)):
-            raise ValueError("popup_times must be 1 to 20 rising numbers of seconds (1 to 600)")
-        return v
-
-    @model_validator(mode="after")
-    def warning_fits(self):
-        if self.form_warn_seconds >= self.form_open_seconds:
-            raise ValueError("form_warn_seconds must be less than form_open_seconds")
-        return self
 
 
 MODULE_LEVELS = {"off": 0, "admin": 1, "on": 2}  # on = everyone, admin = admins only, off = nobody

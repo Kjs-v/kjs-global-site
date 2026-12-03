@@ -186,38 +186,28 @@ export type InsightsConfig = {
 
 export type PublicConfig = {
   site_name: string;
-  features: { koko: boolean; offers_ticker: boolean; configurator: boolean; partners: boolean; gated_actions: boolean; whatsapp_button: boolean; connect_popup?: boolean };
+  features: { koko: boolean; partners: boolean; gated_actions: boolean; whatsapp_button: boolean };
   insights?: InsightsConfig; // Website insights tracker (config/site_insights.ini); missing on an older API
-  site_ui?: SiteUi; // Home page look and motion (config/site_ui.ini); missing on an older API
+  site_ui?: SiteUi; // The website's look and motion (config/site_ui.ini); missing on an older API
 };
-/** Home page look and motion settings (config/site_ui.ini). */
+/** The website's look and motion settings (config/site_ui.ini). The page sizes and speeds are optional: an older
+ *  API doesn't send them, and SITE_UI_FALLBACK's values are used. */
 export type SiteUi = {
-  enabled: boolean; slide_seconds: number; glow: boolean; glow_seconds: number;
-  reveal_left_to_right: boolean; steps_light_up: boolean; partner_strip: boolean; partner_strip_px_per_second: number;
-  top_strip: boolean; theme_toggle: boolean; dark_follows_system: boolean; steps_gap_ms: number;
-  // The site talks (PR C); optional: an older API doesn't send them, and then nothing talks (=== true checks)
-  talk?: boolean; talk_all_pages?: boolean; typing_search?: boolean; bubble_seconds?: number; idle_seconds?: number;
-  phone_koko_seconds?: number; phone_whatsapp_seconds?: number; offer_box?: boolean; popup_times?: number[];
-  popup_show_seconds?: number; popup_fade_ms?: number; popups_on_screen?: number; popups_on_screen_phone?: number;
-  popups_per_visit?: number; form_open_seconds?: number; form_warn_seconds?: number;
-  // The new website look (Dec 2026 redesign); optional: an older API doesn't send them, and then it's today's site
-  new_look?: boolean; products_page_size?: number; pack_carousel_seconds?: number; featured_ring_seconds?: number;
-  whatsapp_after_px?: number;
+  enabled: boolean; glow: boolean; glow_seconds: number; theme_toggle: boolean; dark_follows_system: boolean;
+  products_page_size?: number; pack_carousel_seconds?: number; featured_ring_seconds?: number; whatsapp_after_px?: number;
 };
-/** Fallback when the API is down or older: today's look (refresh off), today's 6 s slides. */
+/** Fallback when the API is down or older: no extras (no ☀/☾, no glow), config/site_ui.ini's defaults for the rest, so
+ *  no code ever does sums with a missing value. */
 export const SITE_UI_FALLBACK: SiteUi = {
-  enabled: false, slide_seconds: 6, glow: false, glow_seconds: 3,
-  reveal_left_to_right: false, steps_light_up: false, partner_strip: false, partner_strip_px_per_second: 45,
-  top_strip: false, theme_toggle: false, dark_follows_system: false, steps_gap_ms: 450,
-  // The new look: off, with config/site_ui.ini's defaults, so no code ever does sums with a missing value
-  new_look: false, products_page_size: 8, pack_carousel_seconds: 30, featured_ring_seconds: 40, whatsapp_after_px: 300,
+  enabled: false, glow: false, glow_seconds: 3, theme_toggle: false, dark_follows_system: false,
+  products_page_size: 8, pack_carousel_seconds: 30, featured_ring_seconds: 40, whatsapp_after_px: 300,
 };
 export type Texts = Record<string, string>;
 
 /** Feature switches from config/features.ini. If the API is down, assume the safe defaults. */
 export async function features(): Promise<PublicConfig['features']> {
   const c = await serverGet<PublicConfig>('/public/config').catch(() => null);
-  return c?.features ?? { koko: true, offers_ticker: false, configurator: false, partners: true, gated_actions: true, whatsapp_button: true, connect_popup: true };
+  return c?.features ?? { koko: true, partners: true, gated_actions: true, whatsapp_button: true };
 }
 
 /** Home page look and motion (config/site_ui.ini). API down or older: the old look. */

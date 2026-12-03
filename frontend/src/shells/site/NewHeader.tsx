@@ -1,4 +1,4 @@
-// The new website look's header (site_ui.ini new_look): logo, Explore Products, the ☀/☾ button, the staff login
+// The website's header (the new look, D4): logo, Explore Products, the ☀/☾ button, the staff login
 // icon. No search box and no other links: Partners and Contact are in the footer only (uiRestructUpdate.md 6.4).
 // It fits a phone as it is, so there is no separate phone menu.
 import Image from 'next/image';
