@@ -1123,3 +1123,10 @@ Plan: `uiRestructUpdate.md` Part 2, D0 (split: D0a backend settings, D0b fronten
    iv.   Backlog: the 404's "Need help now?" line copies ErrorPanel's by hand (rel already differs); a shared
          HelpLine for both at D10, when the old 404 goes anyway.
    Ran: tsc.
+
+9. Review pass 3 (3 small; 2 fixed, 1 already in the backlog):
+   i.    ContactBoxes has its own `whatsapp` prop (not tied to the layout's `wide`), and the label says
+         "Phone / WhatsApp" only where the WhatsApp link shows. Page check: footer "Phone"; /contact page
+         "Phone / WhatsApp" + "Chat on WhatsApp", its footer "Phone".
+   ii.   The shared HelpLine: 8.iv (D10).
+   Ran: tsc, 151 frontend tests, build, the page check.
