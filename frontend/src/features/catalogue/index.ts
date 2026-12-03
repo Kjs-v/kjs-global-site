@@ -12,6 +12,4 @@ export { default as SiteProductCard } from './SiteProductCard';
 export { default as TypeNav } from './TypeNav';
 export * from './api';
 export * from './catalogue';
-export { rememberViewed } from './history';
-export type * from './history';
 export * from './shelves';

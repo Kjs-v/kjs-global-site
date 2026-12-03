@@ -210,7 +210,8 @@ export async function features(): Promise<PublicConfig['features']> {
   return c?.features ?? { koko: true, partners: true, gated_actions: true, whatsapp_button: true };
 }
 
-/** Home page look and motion (config/site_ui.ini). API down or older: the old look. */
+/** The website's look and motion (config/site_ui.ini). API down or older: SITE_UI_FALLBACK (no ☀/☾, no glow;
+ *  the page settings' defaults). */
 export async function siteUi(): Promise<SiteUi> {
   const c = await serverGet<PublicConfig>('/public/config').catch(() => null);
   return c?.site_ui ?? SITE_UI_FALLBACK;

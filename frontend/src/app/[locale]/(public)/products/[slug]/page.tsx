@@ -4,7 +4,6 @@ import Link from 'next/link';
 import { notFound } from 'next/navigation';
 import { JsonLd } from '@/shells/site/JsonLd';
 import { type Product, type PublicFile, imageOf, isUploaded, summary } from '@/features/catalogue';
-import { TrackView } from '@/features/site-insights';
 import { features, serverGetFresh } from '@/shared/lib/api';
 import { ProductIntro, TypeNav } from '@/features/catalogue';
 import { ProductEnquiry } from '@/features/enquiry';
@@ -72,7 +71,6 @@ async function NewProduct({ slug }: { slug: string }) {
   };
   return (
     <Container className="space-y-10 py-12">
-      <TrackView slug={p.slug} />
       <JsonLd data={{ '@context': 'https://schema.org', '@type': 'Product', name: p.name, description: summary(p.description), category: p.category_name, brand: { '@type': 'Organization', name: 'KJS India' } }} />
       <nav className="text-sm text-site-muted" aria-label="Breadcrumb">
         <Link href="/products" className="hover:text-site-navy">Products</Link> /{' '}

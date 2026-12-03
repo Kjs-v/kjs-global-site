@@ -111,8 +111,9 @@ check("upload public product photo", r.status_code == 201, j(r))
 r = admin.post("/api/v1/files", data={"owner_type": "product", "owner_id": prod["slug"], "is_public": "true"},
                files={"file": ("spec-sheet.pdf", b"%PDF-1.4 spec %%EOF", "application/pdf")}, headers=H)
 check("upload public spec PDF", r.status_code == 201, j(r))
+# The offers ticker went at go-live (D10): its admin route is gone
 r = admin.post("/api/v1/content/offers", json={"text": "Free samples for new distributors"}, headers=H)
-check("add offer", r.status_code == 201, j(r))
+check("offers ticker gone (D10)", r.status_code in (404, 405), j(r))
 r = admin.put("/api/v1/content/texts/home.hero_title", json={"value": "E2E headline: stick packs made right"}, headers=H)
 check("edit home headline", r.status_code == 204, j(r))
 r = admin.post("/api/v1/admin/holidays", json={"day": "2026-11-09", "name": "Diwali"}, headers=H)
@@ -144,10 +145,9 @@ lead = {"name": "Omar Al Noor", "company": "Al Noor Trading", "email": "omar@aln
 check("enquiry form lead", anon.post("/api/v1/public/leads", json=lead | {"message": "Need 3-in-1 sticks"}, headers=H).status_code == 201)
 check("gated price-sheet lead", anon.post("/api/v1/public/leads", json=lead | {"source": "price_sheet", "product_slug": prod["slug"]}, headers=H).status_code == 201)
 check("gated quote lead", anon.post("/api/v1/public/leads", json=lead | {"source": "quote", "product_slug": prod["slug"]}, headers=H).status_code == 201)
-# A switched-off feature refuses its API too (PR #45); config/features.ini has configurator = false
-conf_on = j(anon.get("/api/v1/public/config"))["features"]["configurator"]
+# The configurator went at go-live (D10): its lead source is refused (old leads keep it)
 r = anon.post("/api/v1/public/leads", json=lead | {"source": "configurator", "message": "Pack: Stick pack"}, headers=H)
-check("configurator lead follows its on/off switch", r.status_code == (201 if conf_on else 404), j(r))
+check("configurator lead refused (D10)", r.status_code == 422, j(r))
 r = anon.post("/api/v1/public/leads", json=lead | {"consent": False}, headers=H)
 check("lead without consent rejected", r.status_code == 422, j(r))
 r = anon.post("/api/v1/public/partners", json={"name": "Ravi", "partner_type": "forwarder", "country": "UAE",
@@ -239,7 +239,7 @@ check("Esha works a record", j(r)["left"] == 1, j(r))
 
 # ---------- Leads ----------
 leads = j(e1.get("/api/v1/employee/leads"))
-WEB_LEADS = 3 + (1 if conf_on else 0)  # enquiry, price sheet, quote (+ configurator when it is on)
+WEB_LEADS = 3  # enquiry, price sheet, quote
 check("Esha sees unassigned leads with SLA", len(leads) == WEB_LEADS and all(x["sla_label"] for x in leads), leads[:1])
 lid = leads[0]["id"]
 check("log a call", e1.post(f"/api/v1/employee/leads/{lid}/notes", json={"kind": "call", "text": "Wants samples"}, headers=H).status_code == 204)
@@ -250,7 +250,7 @@ check("Farhan gets a notification", bell["unread"] >= 1 and any("assigned to you
 r = e2.patch(f"/api/v1/employee/leads/{lid}", json={"status": "closed", "outcome": "sample_sent"}, headers=H)
 check("Farhan closes with outcome", r.status_code == 204, j(r))
 all_leads = j(admin.get("/api/v1/admin/leads"))
-check("admin sees all leads + sources", {x["source"] for x in all_leads} == {"enquiry_form", "price_sheet", "quote"} | ({"configurator"} if conf_on else set()), [x["source"] for x in all_leads])
+check("admin sees all leads + sources", {x["source"] for x in all_leads} == {"enquiry_form", "price_sheet", "quote"}, [x["source"] for x in all_leads])
 check("employee can't open admin leads", e1.get("/api/v1/admin/leads").status_code == 403)
 
 # ---------- Lead management and contacts (PR #33) ----------

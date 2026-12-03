@@ -1265,3 +1265,14 @@ Plan: `uiRestructUpdate.md` Part 2, D0 (split: D0a backend settings, D0b fronten
    LinkedIn in the footer, no old-site text, lists and Show more, no JS errors (the fake API still sends new_look
    false: ignored); the whole backend suite in 12 batches of 8 files (1,375 passed).
 7. Not edited (task branch rule): docs/memory.md, backlog.md, kb.md, learning-log mention the old parts.
+
+8. Review pass 1 (1 important, 5 small; all fixed):
+   i.    scripts/e2e/api_e2e.py still added an offer and read features["configurator"] (KeyError, the run stops):
+         it now checks the offers route is gone and a configurator lead gets 422; WEB_LEADS = 3.
+   ii.   The coffee-only texts (coffee.home.hero_text, coffee.seo.home.*) were still editable but read by nothing:
+         removed (TEXTS, the Text & SEO "coffee." case, their test).
+   iii.  LeadSource still allowed 'configurator' (the API refuses it): removed from the type and its label.
+   iv.   Viewed products were still saved in the browser with nothing reading them (RecommendedProducts etc. gone):
+         TrackView and history.ts removed (and their 2 tests).
+   v.    Unused `or_` import; the siteUi() comment no longer promises "the old look".
+   Ran: tsc, 146 frontend tests, build, test_content + test_config (47).

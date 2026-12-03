@@ -3,6 +3,5 @@
 // public file (frontend/CLAUDE.md item 6). Browser files ('use client') only expose their component, types and
 // the names used outside the feature.
 export { default as SiteTracker } from './SiteTracker';
-export { default as TrackView } from './TrackView';
 export { default as WebsiteInsights } from './WebsiteInsights';
 export * from './api';

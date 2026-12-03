@@ -10,7 +10,7 @@ import { api, ApiFailure } from '@/shared/lib/api';
 import { track } from '@/shared/lib/insights';
 import Spinner from '@/shared/ui/Spinner';
 
-export type LeadSource = 'enquiry_form' | 'price_sheet' | 'spec_pdf' | 'sample' | 'quote' | 'configurator';
+export type LeadSource = 'enquiry_form' | 'price_sheet' | 'spec_pdf' | 'sample' | 'quote';
 type Visitor = { name: string; company: string; email: string; phone: string; country: string; buyer_type: string };
 const KEY = 'kjs_visitor';
 
@@ -25,12 +25,12 @@ function loadVisitor(): Visitor | null {
 
 const BUTTON: Record<LeadSource, string> = {
   enquiry_form: 'Send enquiry', price_sheet: 'Request price sheet', spec_pdf: 'Get spec sheet',
-  sample: 'Request a sample', quote: 'Get a quote', configurator: 'Send to sales',
+  sample: 'Request a sample', quote: 'Get a quote',
 };
 
 type Props = {
   source?: LeadSource;
-  extraMessage?: string; // e.g. the configurator's choices
+  extraMessage?: string; // e.g. the pack picker's or the label demo's choices
   productSlug?: string;
   categorySlug?: string;
   title?: string;
