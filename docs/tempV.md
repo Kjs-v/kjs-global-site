@@ -1394,3 +1394,11 @@ Vineet: "check the ui, why it's not matching" (twins.kjsindia.com vs the design 
    v.    splitStat's comment sat between cleanStats' comment and cleanStats: moved.
    vi.   A logo without a picture is a white tile of the same size, so a mixed row lines up.
    Ran: tsc, 148 tests, build, browser at 768.
+5. Review pass 2 (2 important, 2 small; all fixed):
+   i.    "Over 400+" showed as "Over 400" (the ending cut off, then only the number shown): the choice is made on the
+         whole value; a phrase is shown exactly as typed.
+   ii.   A long number ("2020–2025", "10,000,000+") ran into the next column: the big outlined look only up to 6
+         characters before the ending; longer is plain text.
+   iii.  "10 k+" lost its space: kept as typed.
+   iv.   The footer's other-theme logo loaded only after switching theme: both load at once (eager).
+   Browser at 768: "1,000+" and "10 k+" outlined, "Over 400+" and "2020–2025" plain. Ran: tsc, 148 tests, build.

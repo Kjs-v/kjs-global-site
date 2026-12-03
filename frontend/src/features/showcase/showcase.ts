@@ -22,14 +22,18 @@ export function heroLogos(partners: Logo[] | null | undefined, builtIn: string[]
 export function splitStat(value: unknown): { main: string; end: string } {
   if (typeof value !== 'string') return { main: '', end: '' };
   const v = value.trim();
-  const m = /^(.*\d)\s*([+%×xXkK]{1,3})$/.exec(v);
+  const m = /^(.*\d)(\s*[+%×xXkK]{1,3})$/.exec(v); // the space before the ending is kept as typed
   return m ? { main: m[1], end: m[2] } : { main: v, end: '' };
 }
 
-/** Only a plain number ("400", "1,000+", "2-3", "98.5%") gets the big outlined look (it fits its column on one line);
- *  anything with words ("Since 2020", "400 tons") is plain text that can wrap. */
+// The longest number (before its ending) that fits a third of the page in the big outlined style on one line
+const BIG_MAX = 6;
+
+/** Only a short plain number ("400", "10,000+", "2-3", "98.5%") gets the big outlined look; anything with words
+ *  ("Since 2020", "Over 400+") or too long ("2020–2025") is plain text, shown exactly as typed. */
 export function isNumberStat(value: unknown): boolean {
-  return typeof value === 'string' && /^\d[\d.,\-–/]*\s*[+%×xXkK]{0,3}$/.test(value.trim());
+  if (typeof value !== 'string' || !/^\d[\d.,\-–/]*\s*[+%×xXkK]{0,3}$/.test(value.trim())) return false;
+  return splitStat(value).main.length <= BIG_MAX;
 }
 
 /** The numbers (Admin > Website > Hero, stats part): only rows with both a number and a label. None: no section. */

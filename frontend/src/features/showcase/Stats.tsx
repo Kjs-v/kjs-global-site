@@ -15,19 +15,20 @@ export default function Stats({ stats }: { stats: Stat[] }) {
       <Container>
         <dl className="grid gap-10 pb-16 pt-12 md:grid-cols-3">
           {stats.map((s, i) => {
+            // decided on the whole value: a phrase keeps its ending ("Over 400+"), only a short number is split
+            const big = isNumberStat(s.number);
             const { main, end } = splitStat(s.number);
-            const big = isNumberStat(main);
             return (
               // by position: two numbers may share a label. Screen readers hear "label: number" (dt then dd)
               <div key={i} className="min-w-0">
                 <dt className="mb-4 border-b border-site-line pb-4 text-[clamp(18px,1.4vw,24px)] font-medium leading-tight tracking-tight text-site-muted">{s.label}</dt>
                 {big ? (
                   <dd className={`whitespace-nowrap font-[Arial,sans-serif] text-[clamp(56px,7vw,130px)] font-normal leading-none tabular-nums text-transparent ${OUTLINE}`}>
-                    {main}{end && <span className={GOLD}>{end}</span>}
+                    {main}{end && <span className={`whitespace-pre ${GOLD}`}>{end}</span>}
                   </dd>
                 ) : (
                   // a phrase ("Since 2020"): plain solid text, readable and wrapping
-                  <dd className="text-3xl font-extrabold leading-tight text-site-navy md:text-4xl">{main}</dd>
+                  <dd className="break-words text-3xl font-extrabold leading-tight text-site-navy md:text-4xl">{s.number.trim()}</dd>
                 )}
               </div>
             );
