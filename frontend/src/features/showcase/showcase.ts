@@ -17,16 +17,22 @@ export function heroLogos(partners: Logo[] | null | undefined, builtIn: string[]
     : builtIn.map((name) => ({ name, logo: null }));
 }
 
-/** The numbers (Admin > Website > Hero, stats part): only rows with both a number and a label. None: no section. */
-/** A number apart from its ending ("400+" -> "400" and "+"), so the ending can be gold as in the design. Only an
- *  ending after a digit is split off ("Many", "Since 2020" stay whole). */
+/** A number apart from a short symbol ending ("400+" -> "400" and "+"; "10 k+", "98.5%", "5x"), so the ending can be
+ *  gold as in the design. Words stay with the number ("400 tons", "2-3 days", "Since 2020" are not split). */
 export function splitStat(value: unknown): { main: string; end: string } {
   if (typeof value !== 'string') return { main: '', end: '' };
   const v = value.trim();
-  const m = /^(.*\d)([^\d]+)$/.exec(v);
-  return m ? { main: m[1], end: m[2].trim() } : { main: v, end: '' };
+  const m = /^(.*\d)\s*([+%×xXkK]{1,3})$/.exec(v);
+  return m ? { main: m[1], end: m[2] } : { main: v, end: '' };
 }
 
+/** Only a plain number ("400", "1,000+", "2-3", "98.5%") gets the big outlined look (it fits its column on one line);
+ *  anything with words ("Since 2020", "400 tons") is plain text that can wrap. */
+export function isNumberStat(value: unknown): boolean {
+  return typeof value === 'string' && /^\d[\d.,\-–/]*\s*[+%×xXkK]{0,3}$/.test(value.trim());
+}
+
+/** The numbers (Admin > Website > Hero, stats part): only rows with both a number and a label. None: no section. */
 export function cleanStats(stats: Stat[] | null | undefined): Stat[] {
   return (Array.isArray(stats) ? stats : [])
     .filter((s) => typeof s?.number === 'string' && s.number.trim() && typeof s?.label === 'string' && s.label.trim())

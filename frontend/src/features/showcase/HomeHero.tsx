@@ -33,7 +33,8 @@ export default function HomeHero({ title, text, logos, packs, carouselSeconds, m
                 <img src={l.logo} alt={l.name} className="max-h-10 w-auto max-w-[130px] object-contain md:max-h-12" />
               </span>
             ) : (
-              <span key={l.name} className="rounded-full border border-site-line bg-site-card px-3 py-1 text-sm font-semibold text-site-navy">{l.name}</span>
+              // no picture: the name in the same white tile, so a mixed row lines up
+              <span key={l.name} className="grid h-16 place-items-center rounded-xl border border-site-line bg-[#fff] px-4 text-sm font-semibold text-[#0f172a] shadow-site md:h-[72px]">{l.name}</span>
             ))}
           </div>
         )}

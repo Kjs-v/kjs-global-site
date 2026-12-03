@@ -1548,6 +1548,17 @@ test('splitStat: the number and its ending ("+", "%") apart, so the ending can b
   assert.deepEqual(splitStat('98.5%'), { main: '98.5', end: '%' });
   assert.deepEqual(splitStat('1,000+ '), { main: '1,000', end: '+' }, 'spaces trimmed');
   assert.deepEqual(splitStat('Since 2020'), { main: 'Since 2020', end: '' }, 'ends on a digit: nothing split off');
+  assert.deepEqual(splitStat('400 tons'), { main: '400 tons', end: '' }, 'a word after the number stays with it (no "400tons")');
+  assert.deepEqual(splitStat('2-3 days'), { main: '2-3 days', end: '' });
+  assert.deepEqual(splitStat('10 k+'), { main: '10', end: 'k+' }, 'a short symbol ending, even after a space');
+  assert.deepEqual(splitStat('5x'), { main: '5', end: 'x' });
   assert.deepEqual(splitStat('Many'), { main: 'Many', end: '' }, 'no digit: all of it stays the number');
   for (const junk of [null, undefined, 5, {}]) assert.deepEqual(splitStat(junk), { main: '', end: '' });
+});
+
+test('isNumberStat: only a plain number (no words) gets the big outlined look', async () => {
+  const { isNumberStat } = await load('showcase');
+  for (const v of ['400+', '2020', '1,000+', '98.5%']) assert.equal(isNumberStat(v), true, v);
+  for (const v of ['Since 2020', 'Many', '400 tons', '2-3 days', '', '  ', null, undefined, 7]) assert.equal(isNumberStat(v), false, String(v));
+  assert.equal(isNumberStat('2-3'), true, 'a range of numbers is still a number');
 });

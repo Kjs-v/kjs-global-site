@@ -1385,3 +1385,12 @@ Vineet: "check the ui, why it's not matching" (twins.kjsindia.com vs the design 
    two columns on wide screens when there are packs; client logos in white tiles (bg-[#fff]: globals.css turns
    .bg-white dark on the dark theme).
 3. Checked in the browser (fake API): light and dark at 1440, phone at 390. Ran tsc, 147 tests, boundaries, build.
+4. Review pass 1 (3 important, 3 small; all fixed):
+   i.    "400 tons" showed as "400tons" with "tons" in gold: only a short symbol ending (+ % x k) is split off.
+   ii.   A long number could break in half on a tablet: three columns from md, a smaller minimum size, no wrapping.
+   iii.  Phrases ("Since 2020", "400 tons") were huge outlines: only plain numbers get the outline; words are plain
+         text (isNumberStat, tested). Browser at 768: "1,000+" on one line, phrases readable.
+   iv.   The dark theme's logo also loads early (priority on both).
+   v.    splitStat's comment sat between cleanStats' comment and cleanStats: moved.
+   vi.   A logo without a picture is a white tile of the same size, so a mixed row lines up.
+   Ran: tsc, 148 tests, build, browser at 768.
