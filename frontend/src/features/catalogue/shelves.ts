@@ -31,10 +31,10 @@ export function bestSellers(products: Product[] | null | undefined): Product[] {
 
 /** A setting that must be a positive number (seconds, a count): the value, or `fallback` when it can't be one. The
  *  range is the backend's (site_ui.ini); the fallback comes from SITE_UI_FALLBACK, its only copy in the frontend. */
-export function positive(n: unknown, fallback: number | undefined, whole = false): number {
+export function positive(n: unknown, fallback: number, whole = false): number {
   const ok = typeof n === 'number' && Number.isFinite(n) && n > 0 && (!whole || Number.isInteger(n));
-  return ok ? n : fallback ?? 1;
+  return ok ? n : fallback;
 }
 
 /** How many products show before "Show more" (site_ui.ini products_page_size). */
-export const pageSize = (n: unknown): number => positive(n, SITE_UI_FALLBACK.products_page_size, true);
+export const pageSize = (n: unknown): number => positive(n, SITE_UI_FALLBACK.products_page_size!, true);

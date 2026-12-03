@@ -1508,5 +1508,4 @@ test('shelves: by top-level category, children inside their parent, hidden or un
   for (const bad of [0, -1, 2.5, NaN, '8', null]) assert.equal(pageSize(bad), 8, String(bad));
   assert.equal(positive(2.5, 40), 2.5, 'seconds may be a fraction');
   for (const bad of [0, -3, NaN, Infinity, '40', undefined]) assert.equal(positive(bad, 40), 40, String(bad));
-  assert.equal(positive(undefined, undefined), 1, 'no fallback at all: still a usable number');
 });

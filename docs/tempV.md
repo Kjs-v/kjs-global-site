@@ -967,3 +967,15 @@ Plan: `uiRestructUpdate.md` Part 2, D0 (split: D0a backend settings, D0b fronten
          12 of 12 cards, no button.
    v.    The fallback numbers (40 s, 8) were copied: now only SITE_UI_FALLBACK, through `positive()` (tested).
    Ran: tsc, 149 frontend tests, boundaries, build, 4 browser runs (no JS errors).
+
+8. Review pass 3 (1 important and 2 small fixed, 1 old to the backlog):
+   i.    Fixed: /products could still show only the tabs (the tabs alone count as a shown section). With products
+         published and no saved section but the tabs showing anything, the lists follow. Browser (products =
+         product_tabs, featured_ring; no best sellers): the lists show.
+   ii.   Fixed: after the last "Show more" keyboard focus fell to <body>; it now moves to the first card just shown.
+         Browser (Enter on the button): focus on card 9.
+   iii.  Fixed: positive() had its own `?? 1`; the fallback is now required (SITE_UI_FALLBACK only).
+   iv.   Backlog (old): with the WHOLE API down, siteUi() falls back to new_look false, so the old pages run and still
+         give a 500. The new look's notices only show while /public/config answers. Goes away at go-live (D10: the
+         old pages and new_look are removed); until then, the old pages could catch too.
+   Ran: tsc, 149 frontend tests, build, browser cattabsring and cat (no JS errors).

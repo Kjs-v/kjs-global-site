@@ -4,7 +4,7 @@ import { EnquiryButton } from '@/features/enquiry';
 import Reveal from '@/shared/ui/Reveal';
 import { serverGet, siteUi, SITE_UI_FALLBACK, texts } from '@/shared/lib/api';
 import { CategoryTiles, FeaturedRing, ProductList, ProductTabs, bestSellers, pageSize, positive, shelves } from '@/features/catalogue';
-import { PageBlocks, siteLayout } from '@/features/website-builder';
+import { PageBlocks, orderBlocks, siteLayout } from '@/features/website-builder';
 import Container from '@/shared/ui/site/Container';
 import Eyebrow from '@/shared/ui/site/Eyebrow';
 
@@ -60,6 +60,8 @@ async function NewProducts({ size, ringSeconds }: { size: number; ringSeconds: n
       product_lists: lists,
     } : {}),
   };
+  const shownNames = orderBlocks(layout.products, blocks);
+  const onlyTabs = shownNames.length > 0 && shownNames.every((n) => n === 'product_tabs');
   function lists() {
     return (
         <div className="space-y-10">
@@ -80,6 +82,8 @@ async function NewProducts({ size, ringSeconds }: { size: number; ringSeconds: n
       </div>
       {/* Nothing of the saved list has anything to show: the product lists (or the notice below) */}
       <PageBlocks page="products" layout={layout} blocks={blocks} fallback={stocked.length ? lists() : null} />
+      {/* The tabs alone aren't content: with products published but no saved section showing any, the lists follow */}
+      {stocked.length > 0 && onlyTabs && lists()}
       {/* No list to show: a notice in its place (the tabs and tiles above still show what they can) */}
       {stocked.length === 0 && <NoList down={down} />}
     </Container>
@@ -89,7 +93,7 @@ async function NewProducts({ size, ringSeconds }: { size: number; ringSeconds: n
 export default async function ProductsPage() {
   const ui = await siteUi();
   if (ui.new_look)
-    return <NewProducts size={pageSize(ui.products_page_size)} ringSeconds={positive(ui.featured_ring_seconds, SITE_UI_FALLBACK.featured_ring_seconds)} />;
+    return <NewProducts size={pageSize(ui.products_page_size)} ringSeconds={positive(ui.featured_ring_seconds, SITE_UI_FALLBACK.featured_ring_seconds!)} />;
   const [categories, products] = await Promise.all([
     serverGet<Category[]>('/public/categories'),
     serverGet<Product[]>('/public/products'),
