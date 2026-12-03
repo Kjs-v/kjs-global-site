@@ -8,7 +8,7 @@ import Reveal from '@/shared/ui/Reveal';
 import { serverGetFresh, siteUi, SITE_UI_FALLBACK } from '@/shared/lib/api';
 import { ProductList, ProductTabs, pageSize } from '@/features/catalogue';
 import { ClientPacksGrid } from '@/features/showcase';
-import { PageBlocks, clientPacks, siteLayout } from '@/features/website-builder';
+import { PageBlocks, clientPacks, orderBlocks, siteLayout } from '@/features/website-builder';
 import Container from '@/shared/ui/site/Container';
 
 // Next 15+: params arrive as a Promise.
@@ -34,8 +34,8 @@ async function NewCategory({ slug, size }: { slug: string; size: number }) {
   if (category === undefined) {
     return (
       <Container className="space-y-6 py-12">
-        <ProductTabs active="all" />
-        <h1 className="text-3xl font-extrabold text-site-navy">Products</h1>
+        <ProductTabs active={null} />
+        <h1 className="text-3xl font-extrabold text-site-navy">Product category</h1>
         <div className="flex flex-col items-start gap-3 rounded-site border border-site-line bg-site-card p-6">
           <p className="font-semibold text-site-navy">This category is not available right now. Please try again in a minute.</p>
           <EnquiryButton label="Request price sheet" source="price_sheet" title="Request price sheet" />
@@ -52,6 +52,8 @@ async function NewCategory({ slug, size }: { slug: string; size: number }) {
         Request the price sheet and our team will send the full list.
       </div>
     );
+  const names = orderBlocks(layout.category, { product_tabs: 1, product_list: 1, ...(packs.length ? { client_packs: 1 } : {}) });
+  const listOff = names.length > 0 && !names.includes('product_list');
   const blocks: Record<string, () => React.ReactNode> = {
     product_tabs: () => <ProductTabs active={null} />,
     product_list: productList,
@@ -69,8 +71,9 @@ async function NewCategory({ slug, size }: { slug: string; size: number }) {
         </div>
         <EnquiryButton label="Request price sheet" source="price_sheet" categorySlug={category.slug} title={`${category.name}: request price sheet`} />
       </div>
-      {/* Nothing of the saved list shows: the product list, the page's purpose */}
+      {/* The product list is the page's purpose: shown even when the saved list leaves it out (after the rest) */}
       <PageBlocks page="category" layout={layout} blocks={blocks} fallback={productList()} />
+      {listOff && productList()}
     </Container>
   );
 }

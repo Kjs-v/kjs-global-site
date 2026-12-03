@@ -941,3 +941,16 @@ Plan: `uiRestructUpdate.md` Part 2, D0 (split: D0a backend settings, D0b fronten
    products ("being published", "being added"). No side scroll, no JS errors. new_look false: today's pages.
    (Lesson: Git Bash turns a "/products" argument into a Windows path: MSYS_NO_PATHCONV=1.)
 5. Ran: tsc, 149 frontend tests, boundaries, build, the browser scenarios.
+
+6. Review pass 1 (1 important, 3 small fixed, 1 old):
+   i.    "Show more" hid nothing: `hidden` on an <li> with the `flex` class (the class wins). My browser check counted
+         the attribute, not what is visible, so it passed; now it measures the cards' size (failed first: 12/12).
+         Now a `hidden` class on the later cards; the server already sends them hidden (no jump after loading); a
+         <noscript> rule shows all cards without JS. Browser: 8 of 12 visible, Show more → 12.
+   ii.   The category page's "not available" notice marked "All products" as the current page: no tab marked now.
+   iii.  A category page always shows its product list, even when the saved list leaves product_list out (after the
+         rest). Browser (category = client_packs, product_tabs): the list still shows. (/products with product_lists
+         off keeps the tiles, which link to each category: left as the admin's choice.)
+   iv.   Old, not changed: during `next build` without the API, a category could be cached as 404. The page reads
+         with no-store, so it isn't pre-rendered; the old look does the same.
+   Ran: tsc, build, browser scenarios cat and catnolist (no JS errors).
