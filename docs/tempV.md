@@ -1017,3 +1017,14 @@ Plan: `uiRestructUpdate.md` Part 2, D0 (split: D0a backend settings, D0b fronten
          included; tests for Sticker, Baggage, Zipper, Jargon, Sticks, Pouches, Zip lock.
    (The whole-API-down case of today's page is already item 5.v.)
    Ran: tsc, 150 frontend tests, build, browser prodnogate / prod.
+
+7. Review pass 3 (6 small; 4 fixed, 2 to the backlog):
+   i.    Fixed: two "Get a quote" buttons on a product with the picker (only the picker's sends the choices): the
+         enquiry section leaves its quote out then. Browser: p1 one quote button (the picker's) + 3; p13 all four.
+   ii.   Fixed: icons, first match wins: carton / box words first ("Bulk carton" → box), bag before pouch ("Zip lock
+         bag" → bag); "bulk" alone no longer means bag. Tests.
+   iii.  Fixed: the picker's lists keep the admin's first spelling of a repeat (not the last).
+   iv.   Backlog: TypeNav's 12-link cap is a number in code: move it to site_ui.ini (backend SiteUiIni key + the
+         public config) with the other page sizes.
+   v.    Backlog (known, item 5.v): today's product page 500 with the whole API down, until D10.
+   Ran: tsc, 150 frontend tests, build, browser prod (p1, p13).

@@ -26,7 +26,10 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
 }
 
 /** A pack list as the picker shows it: each entry once (case ignored; the API already does this, kept as a guard). */
-const unique = (l: string[] | undefined) => [...new Map((l ?? []).map((w) => [w.toLowerCase(), w])).values()];
+const unique = (l: string[] | undefined) => {
+  const seen = new Set<string>();
+  return (l ?? []).filter((w) => !seen.has(w.toLowerCase()) && (seen.add(w.toLowerCase()), true)); // the first spelling stays
+};
 
 /** The new look (site_ui.ini new_look, D7): the "product" sections in the Website builder's order. The pack picker
  *  and the order steps show only for a product with pack data (Admin > Products pack lists) or a minimum order; a
@@ -68,7 +71,7 @@ async function NewProduct({ slug }: { slug: string }) {
     ...(packs ? { pack_picker: () => <PackPicker productSlug={p.slug} productName={p.name} kinds={pickerLists.kinds} blends={pickerLists.blends} bulkSizes={pickerLists.bulk} quote={f.gated_actions} /> } : {}),
     ...(packs || p.moq.trim() ? { moq_flow: () => <MoqFlow moq={p.moq} /> } : {}),
     // The four enquiry actions follow features.ini gated_actions, as on today's page
-    ...(f.gated_actions ? { enquiry: () => <ProductEnquiry productSlug={p.slug} productName={p.name} /> } : {}),
+    ...(f.gated_actions ? { enquiry: () => <ProductEnquiry productSlug={p.slug} productName={p.name} quote={!packs} /> } : {}),
   };
   return (
     <Container className="space-y-10 py-12">

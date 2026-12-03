@@ -1518,6 +1518,7 @@ test('iconFor / choiceMessage / hasPackData: known words, unknown kinds a plain 
   assert.deepEqual(['Tins 400 g', 'Cans', 'Export carton'].map(iconFor), ['tin', 'tin', 'box'], 'plurals; a carton is a box');
   assert.deepEqual(['Sticker label pack', 'Baggage', 'Zipper', 'Jargon', 'Sticks', 'Pouches', 'Zip lock'].map(iconFor),
     ['box', 'box', 'box', 'box', 'stick', 'pouch', 'pouch'], 'whole words only');
+  assert.deepEqual(['Bulk carton', 'Zip lock bag', 'Ziplock bag', 'Gift box', 'Bulk'].map(iconFor), ['box', 'bag', 'bag', 'box', 'box'], 'box and bag words win');
   for (const junk of [null, undefined, 42, {}]) assert.equal(iconFor(junk), 'box');
   assert.equal(choiceMessage('Gold Coffee', { kind: 'Jar', blend: ' Strong ', bulk: null }), 'Gold Coffee. Pack: Jar · Blend: Strong');
   assert.equal(choiceMessage('Gold Coffee', {}), '', 'nothing chosen: the form starts blank');

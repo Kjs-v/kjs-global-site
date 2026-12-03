@@ -11,7 +11,8 @@ const ACTIONS = [
   { source: 'quote', label: 'Get a quote' },
 ] as const;
 
-export default function ProductEnquiry({ productSlug, productName }: { productSlug: string; productName: string }) {
+/** quote: false when the page has the pack picker, whose "Get a quote" sends the visitor's choices (one quote button) */
+export default function ProductEnquiry({ productSlug, productName, quote = true }: { productSlug: string; productName: string; quote?: boolean }) {
   return (
     <section aria-labelledby="product-enquiry" className="flex flex-col items-start justify-between gap-4 rounded-site border border-site-line bg-site-cream p-5 md:flex-row md:items-center md:p-6">
       <div>
@@ -19,7 +20,7 @@ export default function ProductEnquiry({ productSlug, productName }: { productSl
         <p className="mt-1 text-site-ink">No online payment. Our sales team replies with a quote within one working day.</p>
       </div>
       <div className="flex flex-wrap gap-3">
-        {ACTIONS.map((a, i) => (
+        {ACTIONS.filter((a) => quote || a.source !== 'quote').map((a, i) => (
           <EnquiryButton key={a.source} label={a.label} source={a.source} productSlug={productSlug}
             title={`${productName}: ${a.label.toLowerCase()}`} className={buttonClass(i === 0 ? 'accent' : 'ghost', 'md')} />
         ))}

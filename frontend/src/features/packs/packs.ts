@@ -3,14 +3,16 @@
 /** The icons we draw. Any other pack kind (a new one typed in Admin > Products) gets the plain box. */
 export type PackIcon = 'stick' | 'sachet' | 'jar' | 'pouch' | 'tin' | 'bag' | 'box';
 
+// The first match wins: a carton or box is a box whatever else it says ("Bulk carton"); a bag is a bag ("Zip lock bag")
 const WORDS: [PackIcon, RegExp][] = [
+  ['box', /\bcartons?\b|\bbox(es)?\b/],
   // Whole words, plurals too ("Sticker" is not a stick pack, "Baggage" not a bag)
   ['stick', /\bsticks?\b/],
   ['sachet', /\bsachets?\b/],
   ['jar', /\bjars?\b|\bbottles?\b/],
+  ['bag', /\bbags?\b|\bsacks?\b|\btotes?\b|\bdrums?\b/],
   ['pouch', /\bpouch(es)?\b|\bdoypacks?\b|\bzip(lock)?\b/],
   ['tin', /\btins?\b|\bcans?\b|\bcanisters?\b/],
-  ['bag', /\bbags?\b|\bsacks?\b|\btotes?\b|\bbulk\b|\bdrums?\b/], // a carton is a box: it gets the plain box
 ];
 
 /** The icon for a pack kind as the admin typed it ("Stick pack 18 g", "Glass jar"): matched by its words, case
