@@ -1028,3 +1028,24 @@ Plan: `uiRestructUpdate.md` Part 2, D0 (split: D0a backend settings, D0b fronten
          public config) with the other page sizes.
    v.    Backlog (known, item 5.v): today's product page 500 with the whole API down, until D10.
    Ran: tsc, 150 frontend tests, build, browser prod (p1, p13).
+
+
+## Redesign D8: the new look's private label page with the 3D label demo (3 Dec, branch `feat/site-private-label`)
+
+1. Dependency (agreed in the plan, decision 3): three 0.187.0 and @types/three 0.187.0, pinned exactly (released
+   30 Oct). package.json +2 lines; package-lock.json only these.
+2. features/private-label: label-art.ts (brand name trimmed, line breaks to spaces, control characters out, at most
+   22 characters cut on whole characters; colours; font size 40-120 px; the idea message; drawLabel), LabelDemo
+   (brand, colour, pack jar / tin / pouch; "Send this idea" sends them with the enquiry), LabelDemo3D (three.js:
+   loaded with dynamic(..., { ssr: false }) only on this page; turns slowly unless reduced motion; drag to turn;
+   stops drawing when scrolled away; frees the GPU memory on leaving; a lost GPU context → the still label),
+   LabelRoute (4 steps). Without WebGL: the same label drawn flat, as a picture; three.js is then never loaded.
+3. /private-label (new look): tabs (Private label marked), label_demo, label_route, enquiry through PageBlocks; the
+   h1 always. The configurator is not part of the new look (removed at go-live).
+4. Tests: lib.test +1 (empty / junk → "Your Brand"; 50 characters → 22; emoji cut between characters; line break
+   and tab → spaces: this found a real bug, the words ran together, fixed; colours; size limits; idea message).
+   Browser: three.js loaded 0 times on / and /products, once on /private-label, 0 times without WebGL; with WebGL
+   the 3D canvas, without it the still label in the chosen colour (pixel checked); "Send this idea" opens the form;
+   no side scroll, no JS errors. Screenshots: the name was too wide for the jar's front and the start showed its
+   back; narrowed to about 80 degrees and turned to face you (checked again with reduced motion).
+5. Ran: tsc, 151 frontend tests, boundaries, build, the browser checks and 2 screenshots.

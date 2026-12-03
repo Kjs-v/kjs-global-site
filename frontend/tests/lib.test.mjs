@@ -1526,3 +1526,20 @@ test('iconFor / choiceMessage / hasPackData: known words, unknown kinds a plain 
   assert.equal(hasPackData({ blends: [], bulk_sizes: [], pack_kinds: ['Jar'] }), true);
   for (const none of [{}, { blends: [] }, { blends: 'Strong' }, { pack_kinds: null }]) assert.equal(hasPackData(none), false, JSON.stringify(none));
 });
+
+// ---------- D8: the private label demo's label ----------
+test('brandText / colorOf / fitSize / ideaMessage: trimmed, capped on whole characters, junk safe', async () => {
+  const { brandText, colorOf, fitSize, ideaMessage, BRAND_MAX, LABEL_COLORS } = await load('label-art');
+  assert.equal(brandText('  Kopi   Kita '), 'Kopi Kita');
+  for (const empty of ['', '   ', null, undefined, 42, '\u0007\u0000']) assert.equal(brandText(empty), 'Your Brand', String(empty));
+  assert.equal([...brandText('x'.repeat(50))].length, BRAND_MAX);
+  const emoji = '☕'.repeat(30);
+  assert.equal(brandText(emoji), '☕'.repeat(BRAND_MAX), 'cut between characters, never inside one');
+  assert.equal(brandText('Line\nbreak\ttab'), 'Line break tab');
+  assert.equal(colorOf('Crimson').bg, '#8c1c2b');
+  assert.equal(colorOf('Neon pink'), LABEL_COLORS[0]);
+  assert.equal(fitSize('K', 400), 120, 'never huge');
+  assert.equal(fitSize('x'.repeat(200), 400), 40, 'never unreadably small');
+  assert.equal(ideaMessage(' Kopi ', 'Forest green', 'tin'), 'Private label idea: brand "Kopi", Forest green label, tin.');
+  assert.equal(ideaMessage('', 'x', 'barrel'), 'Private label idea: brand "Your Brand", Coffee brown label, jar.');
+});
