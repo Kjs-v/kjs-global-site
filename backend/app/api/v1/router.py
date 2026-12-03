@@ -1,6 +1,6 @@
 from fastapi import APIRouter
 
-from app.api.v1.endpoints import admin, assign, attendance, auth, boards, chat, complaints, content, employee, files, harvest, hero, koko, monitoring, monitoring_link, public, showcase, site_builder, site_insights, tasks
+from app.api.v1.endpoints import admin, assign, attendance, auth, boards, chat, complaints, content, employee, files, harvest, hero, koko, monitoring, monitoring_link, public, roles, showcase, site_builder, site_insights, tasks
 from app.core.modules import area
 
 api_router = APIRouter()
@@ -34,6 +34,8 @@ api_router.include_router(showcase.router, prefix="/content/showcase", tags=["We
 api_router.include_router(site_builder.public_router, prefix="/public", tags=["Public"])
 api_router.include_router(site_builder.router, prefix="/admin/site-builder", tags=["Website builder"],
                           dependencies=area("website_builder"))
+# Roles (Part 3): /admin/roles, /admin/users/{id}/role
+api_router.include_router(roles.router, prefix="/admin", tags=["Roles"], dependencies=area("roles"))
 api_router.include_router(chat.router, prefix="/chat", tags=["Chat"], dependencies=area("chat"))
 # The live connection has no Request, so a route dependency would break it: it checks the area itself
 api_router.include_router(chat.ws_router, prefix="/chat", tags=["Chat"])

@@ -198,6 +198,12 @@ class WebsiteBuilderIni(BaseModel):
     pack_name_max: int = Field(60, ge=10, le=80)  # characters in a pack name (the column holds 80)
 
 
+class RolesIni(BaseModel):
+    """Settings > Roles (roles.ini, Part 3): limits for the roles the super admin makes."""
+    roles_max: int = Field(20, ge=5, le=100)  # roles in all, the 5 starting ones included
+    name_max: int = Field(40, ge=10, le=40)  # characters in a role name (the column holds 40)
+
+
 class BreaksIni(BaseModel):
     click_wait_seconds: int = Field(5, ge=2, le=60)  # between starting and ending a break (a double tap)
     remind_minutes: int = Field(60, ge=10, le=240)  # (well under max_shift_hours) a break this long: remind the person
@@ -470,6 +476,7 @@ class ModulesIni(BaseModel):
     # Admin > Website builder (page sections, client packs). Off when the line is missing. The public site still
     # reads its layout when off: it then gets the default order.
     website_builder: ModuleLevel = "off"
+    roles: ModuleLevel = "on"  # Settings > Roles; on by default: people's access depends on roles
 
     @field_validator("*", mode="before")
     @classmethod
@@ -509,6 +516,7 @@ class Config(BaseModel):
     site_ui: SiteUiIni = SiteUiIni()
     catalogue: CatalogueIni = CatalogueIni()
     website_builder: WebsiteBuilderIni = WebsiteBuilderIni()
+    roles: RolesIni = RolesIni()
     monitoring_link: MonitoringLinkIni = MonitoringLinkIni()
     breaks: BreaksIni = BreaksIni()
 

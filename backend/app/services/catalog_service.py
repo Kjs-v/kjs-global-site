@@ -237,7 +237,7 @@ async def _product_files_access(db: AsyncSession, user: User, owner_id: str, act
     if action == "read":
         return True
     # Uploads only to a product that exists (not to a typo slug, where nobody would ever see them)
-    return ("catalog.edit" in effective_permissions(user.role, user.permissions)
+    return ("catalog.edit" in effective_permissions(user)
             and bool(await db.scalar(select(Product.id).where(Product.slug == owner_id))))
 
 

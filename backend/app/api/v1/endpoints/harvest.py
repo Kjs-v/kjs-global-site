@@ -34,7 +34,7 @@ router = APIRouter()
 def require_harvest_access(user: User = Depends(current_user)) -> User:
     """Requires assign.manage (admins have it). The same rule as the sidebar link. Before the security fix
     leads.view_all (a read-only leads permission) and staff.approve could also add and run harvesters."""
-    if "assign.manage" not in effective_permissions(user.role, user.permissions):
+    if "assign.manage" not in effective_permissions(user):
         raise AppError(403, "forbidden", "You don't have permission to manage harvest schedulers.")
     return user
 

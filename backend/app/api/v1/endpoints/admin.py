@@ -29,7 +29,7 @@ async def stats(user: User = Depends(require_permission("staff.approve")), db: A
     users = dict((await db.execute(select(User.status, func.count()).group_by(User.status))).all())
     shop = visible(user, "website_admin")  # null = that area is hidden (config/modules.ini)
     # Company-wide lead numbers only for people who may see every lead; null = the tiles are hidden
-    see_leads = "leads.view_all" in effective_permissions(user.role, user.permissions)
+    see_leads = "leads.view_all" in effective_permissions(user)
     leads = await lead_service.counts(db) if see_leads else {}
     this_week, last_week = await lead_service.weekly_counts(db) if see_leads else (None, None)
     return {
@@ -197,7 +197,7 @@ async def sla_settings(_: User = Depends(require_permission("leads.view_all"))):
 async def approvals(user: User = Depends(current_user), db: AsyncSession = Depends(get_db)):
     """One inbox: each section only if you may approve it (null = not yours). `approved` and `rejected`
     are the decided sign-ups (newest decision first), with the name of who decided."""
-    perms = effective_permissions(user.role, user.permissions)
+    perms = effective_permissions(user)
     staff = "staff.approve" in perms
     signups = await auth_service.list_users(db, "pending") if staff else None
     return {

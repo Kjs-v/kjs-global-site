@@ -1130,3 +1130,36 @@ Plan: `uiRestructUpdate.md` Part 2, D0 (split: D0a backend settings, D0b fronten
          "Phone / WhatsApp" + "Chat on WhatsApp", its footer "Phone".
    ii.   The shared HelpLine: 8.iv (D10).
    Ran: tsc, 151 frontend tests, build, the page check.
+
+
+## Roles P1: real roles in the backend (3 Dec, branch `feat/roles-backend`, stacked on D9 for migration order)
+
+1. roles table (models/role.py: name unique ignoring case, permissions, is_locked, is_default (one at most), version)
+   and users.role_id + users.role_permissions (a copy of the role's permissions). New permission roles.manage.
+2. Migration 0044 (not 0041: 0042/0043 are taken): the 5 starting roles (frozen copy); tech@kjsindia.com → Super
+   admin; old admins → Admin; everyone else → Staff (their extra ticks stay). Stops with a message when staff exist
+   but tech@ doesn't ("nothing was changed": Postgres runs it in one transaction). Safe to run again. The tests'
+   database migrates with last run's rows still in it, so conftest sets KJS_ROLES_ALLOW_NO_SUPER_ADMIN=1 (tests only).
+3. effective_permissions(user) = the role's permissions + the person's extras, no DB read (the copy is refreshed in
+   the same transaction by role_service). No role yet → the old rule (admin = everything but roles.manage). Every
+   caller changed from (u.role, u.permissions) to (u).
+4. users.role stays and follows the role ("admin" when the role gives every permission but roles.manage). So the 46
+   `role == "admin"` checks (the plan said ~17; most mean "full access": monitoring of everyone, all files...) keep
+   their meaning unchanged: nothing visible changes (P1's promise). Replacing them is not needed for roles to work.
+5. role_service: the 7 rules. Rule 2 "only people below you" = their permissions a strict subset of yours (so an
+   admin can't change an admin, decision 17); a sign-up still pending is left to approve/reject. Rule 3: extras
+   only (the default role isn't counted, or HR, which has no leads.view, could approve nobody). roles.manage only
+   in the locked Super admin role. Rule 5 on demote and switch-off. Stale saves (version) refused.
+6. API (module `roles`, on): GET /admin/roles and PUT /admin/roles/people/{id} (staff.approve; the rules apply);
+   POST / PATCH / DELETE /admin/roles (roles.manage). /auth/me gives role_name; UserOut gives role_id.
+   config/roles.ini (roles_max 20, name_max 40) + RolesIni.
+7. The staff form's admin / employee choice still works: on create, and on edit only when it changes (an HR person's
+   phone edit keeps them HR), it gives the Admin role or the default role.
+8. Tests: test_roles.py (19: each role's permissions and /auth/me; Admin role = old admin; HR can't open
+   monitoring, staff no admin route, manager can't approve; admin can't change admin / super admin / self; nobody
+   gives what they don't have; HR vs Manager neither below; super admin changes anyone but self; last super admin;
+   only the super admin manages roles; locked Super admin; edits reach people at once; stale save refused; delete
+   in use needs move_to; one default; the migration stops without tech@, then fills, again no change). Mutation
+   checks: rule 2 off, stale check off, refresh off, migration stop off → each fails a test.
+   Changed: test_staff_manage (admin → other admin is now 403 not_below_you), test_clean_test_data (roles kept).
+9. Ran: the whole backend suite in 4 batches (332 + 351 + 439 + 245 = 1,367 after the fixes).

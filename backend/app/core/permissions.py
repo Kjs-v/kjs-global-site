@@ -1,9 +1,11 @@
 """Permission keys (backlog D5).
 
-Routes check a *permission*, never a role name. A role is only a default bundle:
-- admin    -> every permission
+Routes check a *permission*, never a role name. A role (the roles table, Part 3) is a named bundle of
+permissions; a person gets one role plus any extras ticked for them. Before roles (and for an account with no role):
+- admin    -> every permission except roles.manage (ADMIN_BASE)
 - employee -> EMPLOYEE_DEFAULTS, plus any extras the admin ticks for that person
-Adding a new permission = add a line here + use require_permission("...") on the route.
+Adding a new permission = add a line here + use require_permission("...") on the route (and tick it in the roles
+that should have it: Settings > Roles).
 """
 
 PERMISSIONS: dict[str, str] = {
@@ -23,12 +25,32 @@ PERMISSIONS: dict[str, str] = {
     "insights.view": "See Website insights (what visitors view, search and click)",
     "monitoring.view": "See Employee Monitoring (live status, alerts, reports) of the people who report to them",
     "monitoring.approve": "Approve or reject laptop unlock requests of the people who report to them",
+    "roles.manage": "Add, edit and delete roles (the super admin)",
 }
 
 EMPLOYEE_DEFAULTS: list[str] = ["leads.view"]
 
+# What an admin had before roles (and what the Admin role starts with): everything except managing roles
+ADMIN_BASE: frozenset[str] = frozenset(PERMISSIONS) - {"roles.manage"}
 
-def effective_permissions(role: str, extra: list[str] | None) -> set[str]:
-    if role == "admin":
-        return set(PERMISSIONS)
-    return set(EMPLOYEE_DEFAULTS) | {p for p in (extra or []) if p in PERMISSIONS}
+
+def effective_permissions(user_or_role, extra: list[str] | None = None) -> set[str]:
+    """What a person may do (Part 3, real roles): their role's permissions plus their own extra ticks.
+
+    Pass the user. Their role's permissions are copied onto them (users.role_permissions) whenever the role or its
+    permissions change (services/role_service.py, same transaction), so this needs no database read.
+    A person with no role yet (before migration 0044, or an account made the old way) keeps the old rule from
+    users.role: admin = everything but roles.manage, employee = leads.view + the extras.
+    The old call effective_permissions(role, extra) still works and gives the old rule."""
+    if isinstance(user_or_role, str):
+        role, role_id, from_role = user_or_role, None, None
+    else:
+        u = user_or_role
+        role, role_id, from_role, extra = u.role, getattr(u, "role_id", None), getattr(u, "role_permissions", None), u.permissions
+    if role_id is not None:
+        base = set(from_role or [])
+    elif role == "admin":
+        base = set(ADMIN_BASE)
+    else:
+        base = set(EMPLOYEE_DEFAULTS)
+    return {p for p in base | set(extra or []) if p in PERMISSIONS}

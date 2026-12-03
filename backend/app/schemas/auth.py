@@ -31,6 +31,7 @@ class MeOut(BaseModel):
     name: str
     email: str
     role: str
+    role_name: str | None = None  # the person's role (roles table, Part 3); None: no role yet (the old rule)
     permissions: list[str]
     modules: dict[str, bool] = {}  # portal area -> can this person use it (config/modules.ini)
     limits: dict[str, int] = {}  # limits the portal checks as you type, from config/*.ini (no copies in the frontend)
@@ -42,6 +43,7 @@ class UserOut(BaseModel):
     email: str
     phone: str | None
     role: str
+    role_id: int | None = None  # their role (roles table, Part 3); `permissions` are their own extra ticks
     status: str
     permissions: list[str]
     created_at: datetime

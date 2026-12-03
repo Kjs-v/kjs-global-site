@@ -36,7 +36,7 @@ def notify(db: AsyncSession, user_ids: set[int] | list[int], kind: str, title: s
 async def users_with(db: AsyncSession, permission: str, area: str | None = None) -> list[int]:
     """Active staff who hold a permission (admins hold all) and see that portal area (None = any)."""
     users = (await db.scalars(select(User).where(User.status == "active"))).all()
-    return [u.id for u in users if permission in effective_permissions(u.role, u.permissions) and visible(u, area)]
+    return [u.id for u in users if permission in effective_permissions(u) and visible(u, area)]
 
 
 async def copy_to_admins(db: AsyncSession, kind: str, title: str, body: str = "", link: str = "", *,

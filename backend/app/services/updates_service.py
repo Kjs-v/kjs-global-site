@@ -20,7 +20,7 @@ LEAD_SOURCES = {"koko": "koko", "internal": "internal"}  # badge -> lead source
 
 
 async def counters(db: AsyncSession, user: User) -> dict:
-    perms = effective_permissions(user.role, user.permissions)
+    perms = effective_permissions(user)
     count = lambda q: db.scalar(select(func.count()).select_from(q.subquery()))  # noqa: E731
 
     out: dict = {"notifications": await db.scalar(

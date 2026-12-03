@@ -119,7 +119,7 @@ def board_state(board: OrderBoard, steps: list[BoardStep], today: date, holidays
 
 # ---------- Access ----------
 def can_manage(user: User) -> bool:
-    return "boards.manage" in effective_permissions(user.role, user.permissions)
+    return "boards.manage" in effective_permissions(user)
 
 
 def can_admin(user: User, board: OrderBoard) -> bool:

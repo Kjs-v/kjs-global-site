@@ -30,7 +30,7 @@ MAX_IMAGES = 3  # the banner shows three packs side by side
 async def _files_access(db: AsyncSession, user: User, owner_id: str, action: str) -> bool:
     if owner_id not in FOLDERS:
         return False  # only these folders exist
-    return action == "read" or FOLDER_PERMISSION[owner_id] in effective_permissions(user.role, user.permissions)
+    return action == "read" or FOLDER_PERMISSION[owner_id] in effective_permissions(user)
 
 
 async def _always_public(db: AsyncSession, owner_id: str) -> bool:

@@ -9,6 +9,7 @@ from app.core.deps import CSRF_HEADER, current_user, visitor_keys
 from app.core.errors import AppError
 from app.core.modules import visible_to
 from app.core.permissions import effective_permissions
+from app.models.role import Role
 from app.models.user import User
 from app.schemas.auth import LoginIn, MeOut, PasswordChangedIn, SignupIn
 from app.schemas.common import OneLine, RequiredPhone
@@ -17,10 +18,11 @@ from app.services import auth_service
 router = APIRouter()
 
 
-def _me(user: User) -> MeOut:
-    return MeOut(id=user.id, name=user.name, email=user.email, role=user.role,
-                 permissions=sorted(effective_permissions(user.role, user.permissions)),
-                 modules=visible_to(user), limits=portal_limits())
+async def _me(db: AsyncSession, user: User) -> MeOut:
+    # The frontend checks permissions, never role names: the role's name is only shown
+    role = await db.get(Role, user.role_id) if user.role_id is not None else None
+    return MeOut(id=user.id, name=user.name, email=user.email, role=user.role, role_name=role.name if role else None,
+                 permissions=sorted(effective_permissions(user)), modules=visible_to(user), limits=portal_limits())
 
 
 def portal_limits() -> dict[str, int]:
@@ -48,7 +50,7 @@ async def signup(data: SignupIn, request: Request, db: AsyncSession = Depends(ge
 async def login(data: LoginIn, request: Request, response: Response, db: AsyncSession = Depends(get_db)):
     user, token = await auth_service.login(db, data.id_token, *visitor_keys(request))
     _set_session_cookie(response, token)
-    return _me(user)
+    return await _me(db, user)
 
 
 def _set_session_cookie(response: Response, token: str) -> None:
@@ -69,8 +71,8 @@ async def logout(request: Request, response: Response, db: AsyncSession = Depend
 
 
 @router.get("/me", response_model=MeOut)
-async def me(user: User = Depends(current_user)):
-    return _me(user)
+async def me(user: User = Depends(current_user), db: AsyncSession = Depends(get_db)):
+    return await _me(db, user)
 
 
 class ProfileIn(BaseModel):

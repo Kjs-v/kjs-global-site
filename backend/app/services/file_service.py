@@ -92,7 +92,7 @@ async def _owner_approvers(db: AsyncSession, owner_type: str, owner_id: str) -> 
 
 async def can_decide(db: AsyncSession, user: User, owner_type: str, owner_id: str) -> bool:
     """May this person approve or reject delete requests for this owner's files?"""
-    if "files.approve" in effective_permissions(user.role, user.permissions):
+    if "files.approve" in effective_permissions(user):
         return True
     return user.id in (await _owner_approvers(db, owner_type, owner_id))[0]
 
@@ -303,7 +303,7 @@ async def decide_delete(db: AsyncSession, approver: User, file_id: int, approve:
     # file exists or not, and never takes the row lock.
     f = await db.get(StoredFile, file_id)
     allowed = f is not None and await can_decide(db, approver, f.owner_type, f.owner_id)
-    if not allowed and "files.approve" not in effective_permissions(approver.role, approver.permissions):
+    if not allowed and "files.approve" not in effective_permissions(approver):
         raise AppError(403, "forbidden", "Only the owner or an approver can decide this.")
     f = await _get(db, file_id, lock=True)
     require_visible(approver, area_of_file(f.owner_type, f.owner_id))

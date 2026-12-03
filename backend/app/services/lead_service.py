@@ -140,7 +140,7 @@ async def create(db: AsyncSession, data: LeadIn, ip_hash: str | None, rate_key: 
 
 # ---------- Reading ----------
 def _can_see_all(user: User) -> bool:
-    return "leads.view_all" in effective_permissions(user.role, user.permissions)
+    return "leads.view_all" in effective_permissions(user)
 
 
 async def list_for(db: AsyncSession, user: User, status: str | None = None, owner: int | None = None,
@@ -474,7 +474,7 @@ async def _files_access(db: AsyncSession, user: User, owner_id: str, action: str
     """Files on a lead (a visiting card, a price list): whoever can see the lead can see its files.
     Adding or asking to delete needs the lead to be yours (or leads.view_all), not just unassigned."""
     lead_id = _lead_id(owner_id)
-    if "leads.view" not in effective_permissions(user.role, user.permissions) or lead_id is None:
+    if "leads.view" not in effective_permissions(user) or lead_id is None:
         return False
     try:
         lead = await _lead_for(db, user, lead_id)
@@ -565,7 +565,7 @@ async def assign(db: AsyncSession, user: User, lead_id: int, to_user_id: int) ->
     lead = await _lead_for(db, user, lead_id, lock=True)
     if target is None or target.status != "active":
         raise AppError(422, "bad_user", "Pick an active colleague.")
-    if "leads.view" not in effective_permissions(target.role, target.permissions):
+    if "leads.view" not in effective_permissions(target):
         raise AppError(422, "bad_user", f"{target.name} can't work on leads.")
     before = lead.assigned_to
     lead.assigned_to = target.id

@@ -160,7 +160,8 @@ async def test_permissions_not_for_yourself_admins_unknown_or_pending(client):
     assert r.status_code == 422 and r.json()["code"] == "unknown_permission"
     other_admin = users["admin2@kjs.test"]["id"]
     r = await client.put(f"{API}/users/{other_admin}/permissions", headers=HDR, json={"permissions": []})
-    assert r.status_code == 422 and r.json()["code"] == "admin_has_all"
+    # Since roles (Part 3, decision 17): an admin can't change another admin at all (only the super admin can)
+    assert r.status_code == 403 and r.json()["code"] == "not_below_you"
 
 
 # ---------------------------------------------------------------- job titles and admin access
