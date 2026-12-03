@@ -29,7 +29,7 @@ SUPER_ADMIN_EMAIL = "tech@kjsindia.com"
 # Frozen copies (as of this migration): a later change to app/core/permissions.py never changes what this did
 ALL = ["leads.view", "leads.view_all", "catalog.edit", "staff.approve", "audit.view", "calendar.edit",
        "attendance.manage", "boards.manage", "assign.manage", "content.edit", "website.layout", "tasks.assign",
-       "files.approve", "insights.view", "monitoring.view", "monitoring.approve", "roles.manage"]
+       "files.approve", "insights.view", "monitoring.view", "monitoring.approve", "roles.give_equal", "roles.manage"]
 STARTING = [
     # name, permissions, is_locked, is_default
     ("Super admin", ALL, True, False),

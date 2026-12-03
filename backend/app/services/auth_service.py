@@ -230,7 +230,7 @@ def _check_can_manage(actor: User, target: User) -> None:
         raise AppError(422, "self_change", "You can't change your own account.")
     if target.status == "pending":
         if target.role_id is not None:  # its role (the default one at sign-up) must be within yours
-            role_service.check_can_give(actor, target.role_permissions)
+            role_service.check_can_give(actor, target.role_permissions, role=True)
         return
     role_service.check_can_change(actor, target)
 
@@ -247,7 +247,7 @@ async def approve(db: AsyncSession, admin: User, user_id: int, permissions: list
     role_service.check_can_give(admin, permissions, extras=True)  # the extra ticks
     if user.role_id is not None:
         # The role they signed up with (the default role, which the super admin may have changed): within yours too
-        role_service.check_can_give(admin, user.role_permissions)
+        role_service.check_can_give(admin, user.role_permissions, role=True)
     if admin.role != "admin":
         # A non-admin approver only approves NEW sign-ups (not re-enable or re-permission anyone),
         # and can't hand out more than they have themselves.
@@ -436,7 +436,7 @@ async def create_user(db: AsyncSession, admin: User, data) -> tuple[User, str]:
     # The role, decided and checked BEFORE any Firebase call: a refusal leaves no login behind
     new_role = await role_service.new_account_role(db, data.email, admin=data.role == "admin")
     if new_role is not None:
-        role_service.check_can_give(admin, role_service.role_permissions(new_role))
+        role_service.check_can_give(admin, role_service.role_permissions(new_role), role=True)
     temp_password = secrets.token_urlsafe(9)  # 12 characters, above the 10 a password needs
     # A sign-up that stopped halfway can leave a Firebase account with this email but no row here: reuse it
     # (new one-time password, switched on), unless it is already the login of another account. Checked
@@ -502,7 +502,7 @@ async def update_user(db: AsyncSession, admin: User, user_id: int, changes: dict
         # Only when the choice changed: editing an HR person's phone keeps them HR (their role says "employee" too)
         await role_service.give_new_account_role(db, user, admin=data.role == "admin")
         if user.role_id is not None:
-            role_service.check_can_give(admin, user.role_permissions)
+            role_service.check_can_give(admin, user.role_permissions, role=True)
     if user.role_id is not None:
         user.role = role_service.legacy_role(user.role_permissions)  # follows the role, never the form's word alone
     audit_service.record(db, actor=admin, action="user.updated", entity_type="user", entity_id=user.id,

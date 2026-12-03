@@ -26,6 +26,8 @@ PERMISSIONS: dict[str, str] = {
     "monitoring.view": "See Employee Monitoring (live status, alerts, reports) of the people who report to them",
     "monitoring.approve": "Approve or reject laptop unlock requests of the people who report to them",
     "roles.manage": "Add, edit and delete roles (the super admin)",
+    # Decision 18: without it you give only roles below your own; the Admin role has it (admins still make admins)
+    "roles.give_equal": "May give a role equal to their own (not only roles below theirs)",
 }
 
 EMPLOYEE_DEFAULTS: list[str] = ["leads.view"]

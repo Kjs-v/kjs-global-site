@@ -164,13 +164,22 @@ def check_can_change(actor: User, target: User) -> None:
                        "You can only change people whose access is less than yours (not an equal or higher role).")
 
 
-def check_can_give(actor: User, permissions, extras: bool = False) -> None:
+GIVE_EQUAL = "roles.give_equal"  # decision 18: may give a role equal to your own
+
+
+def check_can_give(actor: User, permissions, extras: bool = False, role: bool = False) -> None:
     """Rule 3: nobody gives a permission they don't have (the baseline leads.view not counted). roles.manage only
-    comes with the Super admin role: never as a personal extra (`extras`), whoever gives it."""
+    comes with the Super admin role: never as a personal extra (`extras`), whoever gives it.
+    `role`: these are a role's permissions. Without roles.give_equal (decision 18, ticked at approval) the role must
+    be below yours, not equal; the super admin gives any role."""
     asked = set(permissions) - BASELINE
     if MANAGE in asked and (extras or not is_super_admin(actor)):
         raise AppError(403, "forbidden", "Managing roles comes only with the Super admin role.")
-    missing = sorted(asked - effective_permissions(actor))
+    mine = effective_permissions(actor)
+    if role and not is_super_admin(actor) and GIVE_EQUAL not in mine and asked <= mine and asked == mine - BASELINE:
+        raise AppError(403, "equal_role", "You may give only roles below your own: giving your own role needs the "
+                                          "\"May give a role equal to their own\" permission.")
+    missing = sorted(asked - mine)
     if missing:
         raise AppError(403, "forbidden", "You can't give permissions you don't have.", {"not_yours": missing})
 
@@ -343,7 +352,7 @@ async def assign_role(db: AsyncSession, actor: User, user_id: int, role_id: int)
     if role is None:
         raise AppError(404, "not_found", "Role not found.")
     check_can_change(actor, target)
-    check_can_give(actor, role.permissions)
+    check_can_give(actor, role_permissions(role), role=True)
     if target.role_id == role.id:
         return target
     if MANAGE not in role.permissions:

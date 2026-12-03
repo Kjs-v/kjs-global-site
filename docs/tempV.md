@@ -1212,3 +1212,13 @@ Plan: `uiRestructUpdate.md` Part 2, D0 (split: D0a backend settings, D0b fronten
          HR, as admins create admins today); afterwards you can't manage that person. Refuse equal roles?
    Ran: test_roles.py (32); batch 1 of the whole suite (332). Batches 2-4 were stopped by the system for low memory
    (not a failure): to run again when memory allows. Committed locally, NOT pushed until they pass.
+   Then (Vineet, "divide the test in small batches"): files 24-89 in 10 batches of 8, one at a time: all passed
+   (1,048 + batch 1's 332 = 1,380). Pushed.
+
+13. Decision 18 (Vineet, 3 Dec): giving a role equal to your own is a checkbox at approval: a new permission
+   roles.give_equal ("May give a role equal to their own"), listed on the approval form's ticks by itself (the
+   form reads /admin/permissions; no frontend change). Without it, a role you give must be below yours
+   (check_can_give(..., role=True): assign, create, edit, approve, a pending sign-up's role); the super admin gives any.
+   The Admin role has it (it's in ADMIN_BASE, and in 0044's frozen list), so admins still make admins; HR, Manager and
+   Staff don't. Tests (3, failed first): HR without it can't give HR, with it can; admins make admins; the tick is
+   on the approval form's list. Ran: test_roles.py (35), the staff / permission files (171).

@@ -450,3 +450,34 @@ async def test_the_migration_rollback_keeps_each_persons_access():
         u = await db.get(User, hr)
     assert set(effective_permissions("employee", u.permissions)) == {
         "leads.view", "staff.approve", "attendance.manage", "calendar.edit", "tasks.assign", "audit.view"}
+
+
+# ---------- Decision 18: giving a role equal to your own needs roles.give_equal ----------
+
+async def test_equal_roles_need_the_give_equal_tick(client):
+    ids = await everyone()
+    hr2 = await person("hr2@kjsindia.com", "HR", extras=["roles.give_equal"])
+    await login(client, HR)  # HR without the tick: only roles below their own
+    r = await client.put(f"/api/v1/admin/roles/people/{ids[STAFF]}", headers=HDR, json={"role_id": await role_id("HR")})
+    assert r.status_code == 403 and r.json()["code"] == "equal_role", r.text
+    await login(client, "hr2@kjsindia.com")  # HR with the tick: may give HR
+    r = await client.put(f"/api/v1/admin/roles/people/{ids[STAFF]}", headers=HDR, json={"role_id": await role_id("HR")})
+    assert r.status_code == 200, r.text
+    assert hr2
+
+
+async def test_the_admin_role_has_the_tick_so_admins_still_make_admins(client):
+    ids = await everyone()
+    await login(client, ADMIN)
+    me = (await client.get("/api/v1/auth/me")).json()
+    assert "roles.give_equal" in me["permissions"]
+    r = await client.put(f"/api/v1/admin/roles/people/{ids[STAFF]}", headers=HDR, json={"role_id": await role_id("Admin")})
+    assert r.status_code == 200, r.text
+
+
+async def test_the_tick_is_offered_on_the_approval_form(client):
+    await everyone()
+    await login(client, ADMIN)
+    perms = (await client.get("/api/v1/admin/permissions")).json()
+    keys = {p["key"] for p in perms} if isinstance(perms, list) else set(perms)
+    assert "roles.give_equal" in keys
