@@ -897,3 +897,17 @@ Plan: `uiRestructUpdate.md` Part 2, D0 (split: D0a backend settings, D0b fronten
    v.    Small: the row is focusable (keyboard pause; reduced motion: scroll by arrow keys); the old home page reads
          the site settings once.
    Ran: tsc, 148 frontend tests, build, browser scenarios full / statsonly / nohero.
+
+7. Review pass 2 (1 important, 5 small; 5 fixed):
+   i.    The page title / description still came from the coffee texts with new_look on (coffeeOnly in
+         generateMetadata). The new look now uses the general seo.home.* texts. Browser: new look "general title";
+         new_look false keeps today's coffee title.
+   ii.   Heading order with the hero moved down: the hidden h1 now comes first whenever the hero isn't the first
+         section, and the hero's title is then an h2. Browser (offer_line, stats, home_hero): h1(hidden), h2, h2.
+   iii.  Sections in the default order when no list is saved (blocks object = DEFAULT_LAYOUT order).
+   iv.   Phones: the carousel paused for good after a tap (:hover sticks). Hover pause only with a real pointer;
+         focus pause only for keyboard focus (:focus-visible).
+   v.    Carousel photos not lazy (they slide in from outside the view and popped in).
+   vi.   Not changed: the old home page awaits siteUi() before its other reads; the layout already made the same
+         request, so Next answers it from the request's memo (no extra wait).
+   Ran: tsc, 148 frontend tests, build, the browser checks above.

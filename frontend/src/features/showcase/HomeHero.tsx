@@ -8,14 +8,16 @@ import Link from 'next/link';
 import PackCarousel from './PackCarousel';
 import type { Logo } from './showcase';
 
-type Props = { title: string; text: string; logos: Logo[]; packs: PublicPack[]; carouselSeconds: number };
+/** main: the page's h1 (the first section); false = an h2 (the page has its h1 above) */
+type Props = { title: string; text: string; logos: Logo[]; packs: PublicPack[]; carouselSeconds: number; main?: boolean };
 
-export default function HomeHero({ title, text, logos, packs, carouselSeconds }: Props) {
+export default function HomeHero({ title, text, logos, packs, carouselSeconds, main = true }: Props) {
+  const Heading = main ? 'h1' : 'h2';
   return (
     <section className="bg-site-cream py-12 md:py-16" aria-labelledby="home-title">
       <Container>
         <Eyebrow>Co-manufacturing · Hyderabad, India</Eyebrow>
-        <h1 id="home-title" className="mt-3 max-w-3xl text-4xl font-extrabold text-site-navy md:text-5xl">{title}</h1>
+        <Heading id="home-title" className="mt-3 max-w-3xl text-4xl font-extrabold text-site-navy md:text-5xl">{title}</Heading>
         {text && <p className="mt-4 max-w-2xl text-lg text-site-ink">{text}</p>}
         {logos.length > 0 && (
           <div className="mt-6 flex flex-wrap items-center gap-3" aria-label="Clients we make for">

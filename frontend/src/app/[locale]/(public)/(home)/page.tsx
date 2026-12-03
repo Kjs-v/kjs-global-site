@@ -16,8 +16,9 @@ import { SITE } from '@/shared/lib/site';
 // Title, description and headline are editable in Admin > Website (defaults in content_service.py).
 export async function generateMetadata(): Promise<Metadata> {
   // Categories down: the normal title and description, never an error page
-  const [t, categories] = await Promise.all([texts(), serverGet<Category[]>('/public/categories').catch(() => null)]);
-  const coffee = coffeeOnly(categories);
+  const [t, categories, ui] = await Promise.all([texts(), serverGet<Category[]>('/public/categories').catch(() => null), siteUi()]);
+  // The new look has no coffee special cases (6.1): its title and description are the general ones
+  const coffee = !ui.new_look && coffeeOnly(categories);
   return {
     title: { absolute: focusText(t, 'seo.home.title', coffee) ?? 'KJS India' },
     description: focusText(t, 'seo.home.description', coffee),
@@ -50,8 +51,9 @@ const STEPS = [
  *  Each section shows only what it has (no client packs: no carousel; no numbers: no numbers section). */
 async function NewHome({ carouselSeconds }: { carouselSeconds: number }) {
   const [t, hero, brands, packs, layout] = await Promise.all([texts(), publicHero(), brandPartners(), clientPacks(), siteLayout()]);
-  const heroBlock = () => (
+  const heroBlock = (main = true) => (
     <HomeHero
+      main={main}
       title={t['home.hero_title'] || SITE.tagline}
       text={t['home.hero_text'] || 'Made and packed for your brand in Hyderabad, India.'}
       logos={heroLogos(brands, SITE.trustedBy)}
@@ -62,16 +64,18 @@ async function NewHome({ carouselSeconds }: { carouselSeconds: number }) {
   // A section with nothing to show is left out of the list, so "only the numbers on, but none saved" falls back to the
   // hero instead of a blank page
   const stats = cleanStats(hero.stats);
+  // In the default order (DEFAULT_LAYOUT.home): used as it is when no list is saved
   const blocks: Record<string, () => React.ReactNode> = {
-    home_hero: heroBlock, offer_line: () => <OfferLine />, ...(stats.length ? { stats: () => <Stats stats={stats} /> } : {}),
+    home_hero: () => heroBlock(names[0] === 'home_hero' || names.length === 0), ...(stats.length ? { stats: () => <Stats stats={stats} /> } : {}),
+    offer_line: () => <OfferLine />,
   };
-  // The page's one h1 is the hero's; with the hero switched off (or nothing else to show) a hidden one keeps the page
-  // titled for Google and screen readers
+  // The page's one h1 comes first: the hero's when the hero is the first section; otherwise a hidden one before
+  // everything (the hero's title is then an h2), so headings stay in order for screen readers and Google
   const names = orderBlocks(layout.home, blocks);
-  const heroShown = names.length === 0 || names.includes('home_hero');
+  const heroFirst = names.length === 0 || names[0] === 'home_hero';
   return (
     <>
-      {!heroShown && <h1 className="sr-only">KJS India: {t['home.hero_title'] || SITE.tagline}</h1>}
+      {!heroFirst && <h1 className="sr-only">KJS India: {t['home.hero_title'] || SITE.tagline}</h1>}
       <PageBlocks page="home" layout={layout} blocks={blocks} fallback={heroBlock()} />
     </>
   );
