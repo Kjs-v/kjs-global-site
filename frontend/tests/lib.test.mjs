@@ -1541,5 +1541,11 @@ test('brandText / colorOf / fitSize / ideaMessage: trimmed, capped on whole char
   assert.equal(fitSize('K', 400), 120, 'never huge');
   assert.equal(fitSize('x'.repeat(200), 400), 40, 'never unreadably small');
   assert.equal(ideaMessage(' Kopi ', 'Forest green', 'tin'), 'Private label idea: brand "Kopi", Forest green label, tin.');
-  assert.equal(ideaMessage('', 'x', 'barrel'), 'Private label idea: brand "Your Brand", Coffee brown label, jar.');
+  // The enquiry carries what the visitor typed in full (the label only shortens it); no name typed: none claimed
+  assert.equal(ideaMessage('Sri Lakshmi Filter Coffee Co', 'Crimson', 'jar'), 'Private label idea: brand "Sri Lakshmi Filter Coffee Co", Crimson label, jar.');
+  assert.equal(ideaMessage('', 'x', 'barrel'), 'Private label idea: no brand name yet, Coffee brown label, jar.');
+  assert.equal(brandText('Kopi \u0000 Kita'), 'Kopi Kita', 'no double space where a hidden character was');
+  const flag = '\u{1F1EE}\u{1F1F3}'; // the Indian flag: two code points, one character
+  assert.equal(brandText('A'.repeat(BRAND_MAX - 1) + flag), 'A'.repeat(BRAND_MAX - 1) + flag, 'a flag counts as one character');
+  assert.equal(brandText('A'.repeat(BRAND_MAX) + flag), 'A'.repeat(BRAND_MAX), 'cut before it, never inside');
 });

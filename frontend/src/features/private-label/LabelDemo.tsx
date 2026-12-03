@@ -16,7 +16,10 @@ const LabelDemo3D = dynamic(() => import('./LabelDemo3D'), {
 function hasWebGL(): boolean {
   try {
     const c = document.createElement('canvas');
-    return !!(c.getContext('webgl2') || c.getContext('webgl'));
+    const gl = (c.getContext('webgl2') || c.getContext('webgl')) as WebGLRenderingContext | null;
+    // Only a test: let the context go at once (a browser keeps about 16; each visit must not leave one behind)
+    gl?.getExtension('WEBGL_lose_context')?.loseContext();
+    return !!gl;
   } catch {
     return false;
   }
@@ -27,7 +30,7 @@ function StillLabel({ brand, color, product }: { brand: string; color: (typeof L
   const c = useRef<HTMLCanvasElement>(null);
   useEffect(() => {
     const ctx = c.current?.getContext('2d');
-    if (ctx) drawLabel(ctx, brand, color, product);
+    if (ctx) drawLabel(ctx, brand, color, product, 'face'); // flat: the name may use most of the width
   }, [brand, color, product]);
   return <canvas ref={c} width={1024} height={512} role="img" aria-label={`Your label: ${brandText(brand)}`} className="h-auto w-full rounded-site shadow-site" />;
 }

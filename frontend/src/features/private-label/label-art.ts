@@ -15,12 +15,23 @@ export type Shape = (typeof SHAPES)[number];
 /** The longest brand name the label shows (more would not fit at a readable size) */
 export const BRAND_MAX = 22;
 
-/** The brand name as the label shows it: trimmed, spaces squeezed, no control characters, at most BRAND_MAX
- *  characters (cut on a whole character, never inside an emoji). Empty → "Your Brand". */
+/** The characters of `s` as a person sees them: a flag or a joined emoji (family, skin tone) is one, not several
+ *  code points (Intl.Segmenter; an older browser without it counts code points). */
+export function characters(s: string): string[] {
+  const Seg = (Intl as { Segmenter?: typeof Intl.Segmenter }).Segmenter;
+  return Seg ? [...new Seg(undefined, { granularity: 'grapheme' }).segment(s)].map((x) => x.segment) : [...s];
+}
+
+/** What the visitor typed, cleaned: control characters (line breaks, tabs, hidden ones) become spaces, then spaces
+ *  are squeezed and trimmed (so "Line\nbreak" stays two words and no double space is left behind). */
+function cleaned(input: unknown): string {
+  return typeof input === 'string' ? input.replace(/[\u0000-\u001f\u007f]/g, ' ').replace(/\s+/g, ' ').trim() : '';
+}
+
+/** The brand name as the label shows it: cleaned, at most BRAND_MAX characters (cut between characters, never inside
+ *  a flag or an emoji). Empty → "Your Brand". */
 export function brandText(input: unknown): string {
-  // Line breaks and tabs become spaces first (else "Line\nbreak" would run together); other control characters go
-  const s = typeof input === 'string' ? input.replace(/\s+/g, ' ').replace(/[\u0000-\u001f\u007f]/g, '').trim() : '';
-  const chars = [...s];
+  const chars = characters(cleaned(input));
   return chars.length ? chars.slice(0, BRAND_MAX).join('').trim() : 'Your Brand';
 }
 
@@ -30,17 +41,37 @@ export const colorOf = (name: unknown) => LABEL_COLORS.find((c) => c.name === na
 /** The font size that fits `text` in `width` (a rough width per character), between 40 and 120 px. */
 export function fitSize(text: string, width: number): number {
   const per = 0.62; // average character width as a share of the font size (bold sans)
-  return Math.max(40, Math.min(120, Math.floor(width / Math.max(1, [...text].length) / per)));
+  return Math.max(40, Math.min(120, Math.floor(width / Math.max(1, characters(text).length) / per)));
 }
 
-/** The visitor's idea for the enquiry: "Private label idea: brand "Kopi", Forest green label, jar." */
+/** The longest brand name the enquiry carries (the label shows BRAND_MAX of it; sales get what was typed) */
+const IDEA_BRAND_MAX = 100;
+
+/** The visitor's idea for the enquiry: "Private label idea: brand "Kopi", Forest green label, jar." The brand name in
+ *  full as typed (cleaned), never the label's shortened one; nothing typed → "no brand name yet", never "Your Brand". */
 export function ideaMessage(brand: unknown, color: unknown, shape: unknown): string {
   const s = SHAPES.includes(shape as Shape) ? (shape as Shape) : 'jar';
-  return `Private label idea: brand "${brandText(brand)}", ${colorOf(color).name} label, ${s}.`;
+  const typed = characters(cleaned(brand)).slice(0, IDEA_BRAND_MAX).join('').trim();
+  return `Private label idea: ${typed ? `brand "${typed}"` : 'no brand name yet'}, ${colorOf(color).name} label, ${s}.`;
 }
 
-/** Paints the label (1024 × 512) for the brand and colour. */
-export function drawLabel(ctx: CanvasRenderingContext2D, brand: string, color: (typeof LABEL_COLORS)[number], product: string) {
+/** `wrap`: the label round a jar or tin (1024 × 512, the name kept to the front); `face`: one face of a pouch
+ *  (512 × 664, the name across most of it). */
+export type LabelLayout = 'wrap' | 'face';
+
+/** The font size at which `text` fits `maxWidth`: from the estimate down, measured, never below 14 px. */
+function fittedFont(ctx: CanvasRenderingContext2D, text: string, maxWidth: number): number {
+  let size = fitSize(text, maxWidth);
+  ctx.font = `800 ${size}px system-ui, sans-serif`;
+  while (size > 14 && ctx.measureText(text).width > maxWidth) {
+    size -= 2;
+    ctx.font = `800 ${size}px system-ui, sans-serif`;
+  }
+  return size;
+}
+
+/** Paints the label for the brand and colour, on the canvas's own size. */
+export function drawLabel(ctx: CanvasRenderingContext2D, brand: string, color: (typeof LABEL_COLORS)[number], product: string, layout: LabelLayout = 'wrap') {
   const { width: w, height: h } = ctx.canvas;
   ctx.fillStyle = color.bg;
   ctx.fillRect(0, 0, w, h);
@@ -52,15 +83,16 @@ export function drawLabel(ctx: CanvasRenderingContext2D, brand: string, color: (
   ctx.fillStyle = color.ink;
   ctx.textAlign = 'center';
   ctx.textBaseline = 'middle';
-  // The label wraps all round a jar or tin: the name keeps to the middle 2/9 (about 80 degrees), so the whole of it
-  // is on the front when the pack faces you
+  // Round a jar or tin the name keeps to the middle 2/9 (about 80 degrees, the front when the pack faces you); on a
+  // pouch face it may use most of the width. Measured: a long name gets a smaller font, never spills round the back.
   const text = brandText(brand);
-  ctx.font = `800 ${fitSize(text, w / 4.5)}px system-ui, sans-serif`;
+  const front = layout === 'wrap' ? w / 4.5 : w * 0.82;
+  fittedFont(ctx, text, front);
   ctx.fillText(text, w / 2, h * 0.45);
-  ctx.font = '600 34px system-ui, sans-serif';
-  ctx.fillText(product, w / 2, h * 0.68);
+  ctx.font = `600 ${layout === 'wrap' ? 34 : 30}px system-ui, sans-serif`;
+  ctx.fillText(product, w / 2, h * 0.68, front * (layout === 'wrap' ? 1.6 : 1));
   ctx.font = '500 22px system-ui, sans-serif';
   ctx.globalAlpha = 0.7;
-  ctx.fillText('Made by KJS India · Hyderabad', w / 2, h * 0.84);
+  ctx.fillText('Made by KJS India · Hyderabad', w / 2, h * 0.84, front * (layout === 'wrap' ? 1.6 : 1));
   ctx.globalAlpha = 1;
 }

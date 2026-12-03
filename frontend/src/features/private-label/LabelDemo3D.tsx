@@ -5,14 +5,15 @@
 // frees its GPU memory when the page is left.
 import { useEffect, useRef } from 'react';
 import * as THREE from 'three';
-import { drawLabel, type Shape } from './label-art';
+import { brandText, drawLabel, type Shape } from './label-art';
 import type { LABEL_COLORS } from './label-art';
 
 type Props = { brand: string; color: (typeof LABEL_COLORS)[number]; shape: Shape; product: string; onFail: () => void };
 
-function packMesh(shape: Shape, texture: THREE.Texture): THREE.Group {
+/** texture: the label round a jar or tin; face: the label sized for a pouch face (its own proportions, not squashed) */
+function packMesh(shape: Shape, texture: THREE.Texture, face: THREE.Texture): THREE.Group {
   const group = new THREE.Group();
-  const labelMat = new THREE.MeshStandardMaterial({ map: texture, roughness: 0.55 });
+  const labelMat = new THREE.MeshStandardMaterial({ map: shape === 'pouch' ? face : texture, roughness: 0.55 });
   const plain = new THREE.MeshStandardMaterial({ color: shape === 'tin' ? 0xb9bcc2 : 0xf4f1ea, metalness: shape === 'tin' ? 0.7 : 0, roughness: 0.35 });
   if (shape === 'pouch') {
     // A flat pouch: the label on the front and back, plain edges
@@ -34,7 +35,9 @@ function packMesh(shape: Shape, texture: THREE.Texture): THREE.Group {
 export default function LabelDemo3D({ brand, color, shape, product, onFail }: Props) {
   const box = useRef<HTMLDivElement>(null);
   const labelCanvas = useRef<HTMLCanvasElement | null>(null);
+  const faceCanvas = useRef<HTMLCanvasElement | null>(null);
   const texture = useRef<THREE.CanvasTexture | null>(null);
+  const faceTexture = useRef<THREE.CanvasTexture | null>(null);
   const rebuild = useRef<((s: Shape) => void) | null>(null);
 
   // The scene: built once, torn down on leaving
@@ -68,8 +71,15 @@ export default function LabelDemo3D({ brand, color, shape, product, onFail }: Pr
     tex.colorSpace = THREE.SRGBColorSpace;
     tex.anisotropy = Math.min(8, renderer.capabilities.getMaxAnisotropy());
     texture.current = tex;
+    // The pouch face: 1.7 × 2.2 in the scene, so a canvas of the same proportions
+    const fc = document.createElement('canvas');
+    fc.width = 512; fc.height = 664;
+    faceCanvas.current = fc;
+    const faceTex = new THREE.CanvasTexture(fc);
+    faceTex.colorSpace = THREE.SRGBColorSpace;
+    faceTexture.current = faceTex;
 
-    let pack = packMesh(shape, tex);
+    let pack = packMesh(shape, tex, faceTex);
     scene.add(pack);
     const disposePack = (g: THREE.Group) => g.traverse((o) => {
       if (o instanceof THREE.Mesh) {
@@ -77,7 +87,7 @@ export default function LabelDemo3D({ brand, color, shape, product, onFail }: Pr
         (Array.isArray(o.material) ? o.material : [o.material]).forEach((m) => m.dispose());
       }
     });
-    rebuild.current = (s) => { scene.remove(pack); disposePack(pack); pack = packMesh(s, tex); scene.add(pack); };
+    rebuild.current = (s) => { scene.remove(pack); disposePack(pack); pack = packMesh(s, tex, faceTex); scene.add(pack); };
 
     const still = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
     // Start with the label's middle facing you: on a cylinder the texture's middle is at the back (u 0.5 = angle π);
@@ -119,9 +129,10 @@ export default function LabelDemo3D({ brand, color, shape, product, onFail }: Pr
       host.removeEventListener('pointerdown', down); host.removeEventListener('pointermove', move);
       host.removeEventListener('pointerup', up); host.removeEventListener('pointercancel', up);
       renderer.domElement.removeEventListener('webglcontextlost', lost);
-      disposePack(pack); tex.dispose(); renderer.dispose();
+      disposePack(pack); tex.dispose(); faceTex.dispose(); renderer.dispose();
+      renderer.forceContextLoss(); // free the browser's WebGL context now, not at some later garbage collection
       renderer.domElement.remove();
-      texture.current = null; rebuild.current = null;
+      texture.current = null; faceTexture.current = null; rebuild.current = null;
     };
     // Built once: the label and shape change through the effects below, not by rebuilding the scene
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -129,11 +140,9 @@ export default function LabelDemo3D({ brand, color, shape, product, onFail }: Pr
 
   // The label follows the brand name and colour
   useEffect(() => {
-    const c = labelCanvas.current, tex = texture.current;
-    const ctx = c?.getContext('2d');
-    if (!c || !tex || !ctx) return;
-    drawLabel(ctx, brand, color, product);
-    tex.needsUpdate = true;
+    const ctx = labelCanvas.current?.getContext('2d'), fctx = faceCanvas.current?.getContext('2d');
+    if (ctx && texture.current) { drawLabel(ctx, brand, color, product, 'wrap'); texture.current.needsUpdate = true; }
+    if (fctx && faceTexture.current) { drawLabel(fctx, brand, color, product, 'face'); faceTexture.current.needsUpdate = true; }
   }, [brand, color, product]);
 
   // The pack follows the shape
@@ -143,5 +152,6 @@ export default function LabelDemo3D({ brand, color, shape, product, onFail }: Pr
     rebuild.current?.(shape);
   }, [shape]);
 
-  return <div ref={box} className="h-full w-full cursor-grab touch-pan-y active:cursor-grabbing" />;
+  // A picture for screen readers (the canvas itself is hidden from them), like the still label without WebGL
+  return <div ref={box} role="img" aria-label={`Your label: ${brandText(brand)}, on a ${shape}`} className="h-full w-full cursor-grab touch-pan-y active:cursor-grabbing" />;
 }

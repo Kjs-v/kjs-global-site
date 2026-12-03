@@ -1049,3 +1049,17 @@ Plan: `uiRestructUpdate.md` Part 2, D0 (split: D0a backend settings, D0b fronten
    no side scroll, no JS errors. Screenshots: the name was too wide for the jar's front and the start showed its
    back; narrowed to about 80 degrees and turned to face you (checked again with reduced motion).
 5. Ran: tsc, 151 frontend tests, boundaries, build, the browser checks and 2 screenshots.
+
+6. Review pass 1 (2 important, 5 small fixed, 1 to the backlog):
+   i.    Long names spilled round the back of the jar (the 40 px floor beat the width; my "narrowed" fix in item 4
+         only moved the estimate). The font is now measured down until the name fits the front. Screenshot: a 28-
+         character name sits on the front.
+   ii.   "Send this idea" sent the label's shortened name, and "Your Brand" when nothing was typed. The enquiry now
+         carries the name in full as typed (cleaned, up to 100 characters), or "no brand name yet". Tests first.
+   iii.  Small, fixed: the WebGL test context and the 3D renderer's context are released (no pile-up across
+         visits); hidden characters become spaces before squeezing (no double space); characters counted as people
+         see them (a flag is one; Intl.Segmenter); the pouch has its own label canvas in its proportions (screenshot:
+         not squashed); the 3D preview is a described picture for screen readers.
+   iv.   Backlog: the demo's numbers (22 characters, 40-120 px, the turn speed) are in code; move them to an ini
+         (site_ui.ini or a private_label.ini) through /public/config, with an on/off switch for the 3D demo.
+   Ran: tsc, 151 frontend tests, build, 2 screenshots (long name on a jar, pouch).
