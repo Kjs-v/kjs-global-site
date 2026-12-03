@@ -6,6 +6,8 @@ import { useEffect, useState } from 'react';
 import { api, ApiFailure } from '@/shared/lib/api';
 import { Msg } from '@/shared/ui/ui';
 import type { Role } from './api';
+import { useMe } from '@/shared/lib/me';
+import { givableRoles } from './roles';
 
 type Person = { id: number; role_id?: number | null };
 
@@ -14,6 +16,7 @@ export default function RolePicker<T extends Person>({ user, onSaved }: { user: 
   const [pick, setPick] = useState<number | ''>(user.role_id ?? '');
   const [busy, setBusy] = useState(false);
   const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null);
+  const me = useMe();
   useEffect(() => {
     api<Role[]>('/admin/roles').then(setRoles).catch(() => setRoles([]));
   }, []);
@@ -43,7 +46,8 @@ export default function RolePicker<T extends Person>({ user, onSaved }: { user: 
       <div className="flex flex-wrap items-center gap-2">
         <select value={pick} onChange={(e) => setPick(e.target.value ? Number(e.target.value) : '')} disabled={busy} className="input w-auto" aria-label="New role">
           <option value="">Choose a role…</option>
-          {roles.map((r) => <option key={r.id} value={r.id}>{r.name}</option>)}
+          {/* Only roles the server would let you give (their current one shown above either way) */}
+          {givableRoles(roles, me).map((r) => <option key={r.id} value={r.id}>{r.name}</option>)}
         </select>
         <button type="button" onClick={save} disabled={busy || !pick || pick === user.role_id} className="btn-dark">{busy ? 'Saving…' : 'Change role'}</button>
       </div>

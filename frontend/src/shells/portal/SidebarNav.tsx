@@ -131,7 +131,11 @@ function save(key: string, value: unknown) {
   } catch {}
 }
 
-const isActive = (pathname: string, href: string) => pathname.startsWith(href);
+const startsAt = (pathname: string, href: string) => pathname === href || pathname.startsWith(href.endsWith('/') ? href : `${href}/`);
+// The longest link the page starts with is the active one (Roles, not also Manage settings, on /admin/settings/roles)
+const ALL_HREFS = (): string[] => NAV.flatMap((g) => g.items.map((n) => n.href));
+const isActive = (pathname: string, href: string) =>
+  startsAt(pathname, href) && !ALL_HREFS().some((h) => h.length > href.length && startsAt(pathname, h));
 
 export default function SidebarNav({ me, pathname, onNavigate }: { me: Me; pathname: string; onNavigate: () => void }) {
   const u = useUpdates(me.id);

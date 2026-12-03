@@ -1521,3 +1521,18 @@ test('roles: permissions grouped by area in a fixed order, junk skipped; ticks c
   assert.deepEqual(toggle(t, 'a'), []);
   assert.deepEqual(t, ['a'], 'the original list is never changed');
 });
+
+test('givableRoles: only roles the server would let this person give', async () => {
+  const { givableRoles } = await load('roles');
+  const role = (id, permissions, is_locked = false) => ({ id, name: `r${id}`, permissions, is_locked, is_default: false, version: 1, people: 0 });
+  const roles = [role(1, ['leads.view', 'roles.manage', 'staff.approve'], true), role(2, ['staff.approve', 'calendar.edit']),
+    role(3, ['leads.view']), role(4, ['calendar.edit']), role(5, ['catalog.edit'])];
+  const hr = { permissions: ['staff.approve', 'calendar.edit'] };
+  assert.deepEqual(givableRoles(roles, hr).map((r) => r.id), [3, 4], 'below theirs (leads.view not counted); not their equal, not more, not Super admin');
+  const hrTick = { permissions: ['staff.approve', 'calendar.edit', 'roles.give_equal'] };
+  assert.deepEqual(givableRoles(roles, hrTick).map((r) => r.id), [2, 3, 4], 'with "May give a role equal to their own": their own role too');
+  const sup = { permissions: ['roles.manage'] };
+  assert.deepEqual(givableRoles(roles, sup).map((r) => r.id), [1, 2, 3, 4, 5], 'the super admin gives any role');
+  for (const junk of [null, undefined]) assert.deepEqual(givableRoles(junk, hr), []);
+  assert.deepEqual(givableRoles(roles, null), [], 'no one: nothing');
+});

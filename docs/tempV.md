@@ -1326,3 +1326,15 @@ Plan: `uiRestructUpdate.md` Part 2, D0 (split: D0a backend settings, D0b fronten
    the picker shows "Staff" and PUTs role 3, no admin checkbox when editing. (2 JS errors: the portal's notice
    pop-ups with the fake empty data, as on every portal page since D2.)
 6. Ran: tsc, 145 frontend tests, boundaries, build, the browser run.
+
+7. Review pass 1 (4 important, 1 small; all fixed):
+   i.    After a role change, saving the person's details sent the form's old admin / employee word (refused,
+         use_role_picker): the edit form no longer sends `role` (only a new account does).
+   ii.   After a role change, the extras box still held the old ticks (Save would bring them back): it restarts when
+         the role or the extras change (key).
+   iii.  HR saw the picker on active accounts, which the server refuses (admins only): shown to full-access people,
+         or for a waiting sign-up.
+   iv.   The picker offered every role (Super admin, roles above yours): only roles the server would let you give
+         (givableRoles, the same rules as role_service.check_can_give incl. the equal-role tick; tested).
+   v.    Small: on /admin/settings/roles both Manage settings and Roles were marked current: only the longest match.
+   Ran: tsc, 146 frontend tests, build, the browser run (one sidebar link current: Roles).

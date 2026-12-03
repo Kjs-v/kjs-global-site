@@ -97,8 +97,10 @@ export default function UserForm({ user, onSaved }: { user?: StaffUser; onSaved?
     if (addingTitle) return;
     // PhoneInput keeps its own state: read the composed number from the form
     const phone = String(new FormData(e.currentTarget).get('phone') ?? '');
-    const body = { name: v.name, phone, employee_code: v.employee_code, branch: v.branch, role: v.role, job_title: v.job_title,
-      reporting_to: v.reporting_to ? Number(v.reporting_to) : null };
+    // The admin / employee choice only when making an account: an existing person's role changes with the role picker
+    // (sending it again could be an old value after a role change, which the server refuses)
+    const body = { name: v.name, phone, employee_code: v.employee_code, branch: v.branch, job_title: v.job_title,
+      reporting_to: v.reporting_to ? Number(v.reporting_to) : null, ...(user ? {} : { role: v.role }) };
     setBusy(true);
     setMsg(null);
     try {

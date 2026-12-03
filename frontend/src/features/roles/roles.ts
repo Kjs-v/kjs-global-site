@@ -25,6 +25,28 @@ export function groupPermissions(rows: PermissionRow[] | null | undefined): { ar
   }).map(([area, list]) => ({ area, rows: list }));
 }
 
+// What every account starts with (leads.view): not counted when comparing access (backend role_service.BASELINE)
+const BASELINE = ['leads.view'];
+
+/** The roles this person may give, by the server's own rules (role_service.check_can_give), so the picker never offers
+ *  one the server would refuse: the super admin (roles.manage) gives any; anyone else only roles within their own
+ *  access, never the Super admin role, and their own level only with "May give a role equal to their own". */
+export function givableRoles<R extends { permissions: string[]; is_locked: boolean }>(
+  roles: R[] | null | undefined, me: { permissions?: string[] } | null | undefined,
+): R[] {
+  const mine = new Set(Array.isArray(me?.permissions) ? me.permissions : []);
+  if (!Array.isArray(roles) || mine.size === 0) return [];
+  if (mine.has('roles.manage')) return roles;
+  const myLevel = [...mine].filter((p) => !BASELINE.includes(p));
+  return roles.filter((r) => {
+    if (r.is_locked) return false;
+    const asked = (r.permissions ?? []).filter((p) => !BASELINE.includes(p));
+    if (asked.includes('roles.manage') || !asked.every((p) => mine.has(p))) return false;
+    const equal = asked.length === myLevel.length; // all of theirs within mine, and as many: the same level
+    return !equal || mine.has('roles.give_equal');
+  });
+}
+
 /** Same ticks, whatever the order (an unchanged role isn't saved). */
 export function samePermissions(a: string[] | null | undefined, b: string[] | null | undefined): boolean {
   const x = new Set(a ?? []), y = new Set(b ?? []);
