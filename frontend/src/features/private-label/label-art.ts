@@ -25,11 +25,20 @@ export function characters(s: string): string[] {
 /** What the visitor typed, cleaned: control characters (line breaks, tabs) become spaces; invisible format
  *  characters (zero-width spaces, direction overrides, a byte-order mark) go, except the joiner inside an emoji
  *  (family, profession); then spaces are squeezed and trimmed ("Line\nbreak" stays two words, no double space). */
+const KEEP_OR_DROP = new RegExp([
+  '((?<=\\p{Extended_Pictographic}\\p{M}*)\\u200d(?=\\p{Extended_Pictographic})', // emoji joiner
+  '|(?<=\\p{L}\\p{M}*)[\\u200c\\u200d](?=\\p{L})', // between letters
+  '|(?<=\\u{1F3F4}[\\u{E0020}-\\u{E007F}]*)[\\u{E0020}-\\u{E007F}])', // a subdivision flag's tags
+  '|\\p{Cf}', // any other invisible format character
+].join(''), 'gu');
+
 function cleaned(input: unknown): string {
   if (typeof input !== 'string') return '';
   return input
     .replace(/\p{Cc}/gu, ' ')
-    .replace(/(?<=\p{Extended_Pictographic}\p{M}*)‍(?=\p{Extended_Pictographic})|\p{Cf}/gu, (m) => (m === '‍' ? m : ''))
+    // Kept: a joiner (ZWJ) inside an emoji; ZWJ / ZWNJ between letters (Hindi, Telugu, Malayalam half-forms and
+    // conjuncts depend on them); the tag characters of a subdivision flag (England, Scotland, Wales: 🏴 + tags)
+    .replace(KEEP_OR_DROP, (m, keep) => (keep ? m : ''))
     .replace(/\s+/g, ' ')
     .trim();
 }
@@ -58,7 +67,8 @@ export const IDEA_BRAND_MAX = 100;
 export function ideaMessage(brand: unknown, color: unknown, shape: unknown): string {
   const s = SHAPES.includes(shape as Shape) ? (shape as Shape) : 'jar';
   const typed = characters(cleaned(brand)).slice(0, IDEA_BRAND_MAX).join('').trim();
-  return `Private label idea: ${typed ? `brand "${typed}"` : 'no brand name yet'}, ${colorOf(color).name} label, ${s}.`;
+  // A " in the name becomes ” so the message stays one clear sentence for sales
+  return `Private label idea: ${typed ? `brand "${typed.replaceAll('"', '”')}"` : 'no brand name yet'}, ${colorOf(color).name} label, ${s}.`;
 }
 
 /** `wrap`: the label round a jar or tin (1024 × 512, the name kept to the front); `face`: one face of a pouch
@@ -94,7 +104,8 @@ export function drawLabel(ctx: CanvasRenderingContext2D, brand: string, color: (
   const text = brandText(brand);
   const front = layout === 'wrap' ? w / 4.5 : w * 0.82;
   fittedFont(ctx, text, front);
-  ctx.fillText(text, w / 2, h * 0.45);
+  // maxWidth too: a name still too wide at the smallest font is squeezed into the front, never round the back
+  ctx.fillText(text, w / 2, h * 0.45, front);
   ctx.font = `600 ${layout === 'wrap' ? 34 : 30}px system-ui, sans-serif`;
   ctx.fillText(product, w / 2, h * 0.68, front * (layout === 'wrap' ? 1.6 : 1));
   ctx.font = '500 22px system-ui, sans-serif';

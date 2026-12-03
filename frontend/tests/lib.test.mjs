@@ -1555,4 +1555,12 @@ test('brandText / colorOf / fitSize / ideaMessage: trimmed, capped on whole char
   const family = '\u{1F468}‍\u{1F469}‍\u{1F467}';
   assert.equal(brandText(family), family, 'the joiner inside an emoji stays');
   assert.equal(ideaMessage('​', 'x', 'jar'), 'Private label idea: no brand name yet, Coffee brown label, jar.');
+  const hindi = 'क्‍ष'; // क्‍ष: the ZWJ keeps the half-form
+  assert.equal(brandText(hindi), hindi, 'a joiner between letters stays');
+  assert.equal(brandText('న్‌న'), 'న్‌న', 'a non-joiner between Telugu letters stays');
+  const england = '\u{1F3F4}\u{E0067}\u{E0062}\u{E0065}\u{E006E}\u{E0067}\u{E007F}';
+  assert.equal(brandText(england), england, 'a subdivision flag stays whole');
+  assert.equal(brandText('Ko\u{E0067}pi'), 'Kopi', 'a stray tag character goes');
+  assert.equal(ideaMessage('Kopi", Crimson label, tin. Real: "X', 'Coffee brown', 'jar'),
+    'Private label idea: brand "Kopi”, Crimson label, tin. Real: ”X", Coffee brown label, jar.', 'quotes inside the name cannot end it');
 });

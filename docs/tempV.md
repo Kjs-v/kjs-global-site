@@ -1076,3 +1076,13 @@ Plan: `uiRestructUpdate.md` Part 2, D0 (split: D0a backend settings, D0b fronten
    v.    Three imports of the same feature in the page: one.
    vi.   The numbers in code: already the backlog item in 6.iv.
    Ran: tsc, 151 frontend tests, boundaries, build, the browser check with and without WebGL (no JS errors).
+
+8. Review pass 3 (1 important and 3 small fixed, 1 still in the backlog):
+   i.    Fixed: a name still too wide at the smallest font (22 W's) was drawn at full width round the back. The
+         brand line now also gets the front's width as fillText's maxWidth. Screenshot: 22 W's on the front.
+   ii.   Fixed: ZWJ / ZWNJ between letters are kept (Hindi, Telugu half-forms and conjuncts), and the tag characters
+         of a subdivision flag (England, Scotland, Wales). Tests.
+   iii.  Fixed: a " in the brand name becomes ” in the enquiry (a name could otherwise fake a second choice).
+   iv.   Backlog (as 6.iv): the demo's numbers in code (22, 100, 40-120 px, 14 px, 3000 ms, the turn speed) and no
+         on/off switch for the 3D demo: move to an ini through /public/config.
+   Ran: tsc, 151 frontend tests, build, 1 screenshot.
