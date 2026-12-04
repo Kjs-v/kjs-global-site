@@ -5,7 +5,7 @@
 import type { Me } from './api';
 
 export type Area =
-  | 'batches' | 'order_boards' | 'attendance' | 'website_admin' | 'analytics' | 'alerts' | 'audit' | 'chat' | 'lead_harvester' | 'site_insights' | 'monitoring' | 'breaks'
+  | 'batches' | 'order_boards' | 'attendance' | 'website_admin' | 'analytics' | 'alerts' | 'audit' | 'chat' | 'site_insights' | 'monitoring' | 'breaks'
   | 'website_builder' | 'roles';
 
 // Portal pages of each area (the start of the path). Keep in step with AREA_PAGES in app/core/modules.py.
@@ -18,7 +18,6 @@ const AREA_PAGES: Record<Area, string[]> = {
   alerts: ['/admin/alerts'],
   audit: ['/admin/audit'],
   chat: ['/employee/chat'],
-  lead_harvester: ['/admin/client-schedulers'],
   site_insights: [], // no page of its own: the Website insights tab on Reports (/admin/analytics)
   monitoring: ['/employee/monitoring', '/admin/monitoring'],
   breaks: [], // no page of its own: a button on the attendance page

@@ -915,7 +915,8 @@ Sections:
 ### Savepoint
 
    What   A mark inside a transaction you can roll back to without losing the whole transaction
-          (`async with db.begin_nested()`). Used so one bad harvested record doesn't undo the others.
+          (`async with db.begin_nested()`). Used so one failed step doesn't undo the rest
+          (e.g. `break_service.py`).
 
 
 ===================================================================================================
@@ -1667,15 +1668,17 @@ Sections:
 
    What   Tricking our server into fetching an address it shouldn't, e.g. an internal one
           (localhost, 169.254.169.254 cloud metadata) and showing the answer.
-   Why    The Lead Harvester fetches addresses an admin types in.
-   Where  `safe_get()` in `backend/app/services/harvest_net.py`: https and public addresses only.
+   Why    Any feature that fetches an address someone types in (the Lead Harvester did, until it was removed
+          on 4 Dec 2026).
+   Where  None today. The old guard, `safe_get()` in `backend/app/services/harvest_net.py` (https and public
+          addresses only), is in git history before the harvester's removal.
 
 
 ### DNS rebinding
 
    What   A name that points to a public address when checked and an internal one a moment later. Stopped
           by looking the name up once and connecting to that checked address.
-   Where  `safe_get()` in `harvest_net.py`.
+   Where  The old `safe_get()` in `harvest_net.py` (git history, see SSRF above).
 
 
 ### Clock skew

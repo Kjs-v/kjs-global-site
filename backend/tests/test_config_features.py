@@ -6,7 +6,7 @@ from tests.conftest import HDR, login, make_user
 from tests.test_chat import _channel, _send, _team
 from tests.test_complaints import GOOD
 
-NEW_FILES = ("chat", "leads", "attendance", "notifications", "harvest", "boards", "analytics")
+NEW_FILES = ("chat", "leads", "attendance", "notifications", "boards", "analytics")
 
 
 def _set(monkeypatch, name: str, value) -> ini.Config:
