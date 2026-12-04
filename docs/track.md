@@ -8,7 +8,7 @@ The simple version for KJS is `trackEXP.md`. Keep both in step.
 
 ---------------------------------------------------------------------------------------------------
 
-## 1. Status today (27 Nov 2026)
+## 1. Status today (4 Dec 2026)
 
 1. Phase 1 (all features): DONE
 
@@ -216,6 +216,15 @@ The simple version for KJS is `trackEXP.md`. Keep both in step.
    ii.   Go-live moved to Tue 1 Dec 2026 (decision 63, backlog D8).
    iii.  Every fix reviewed with `/code-review` and CI green before merging. Migrations up to 0036.
    iv.   Still to do on the server before go-live: `backlog.md` section 30 (R121), then R120.
+
+
+4za. Monitoring, breaks, frontend restructure, new website, roles (Vineet, Nishita): merged 28 Nov - 3 Dec (#146-#195)
+
+   i.    Laptop monitoring linked to the CRM with its screens; breaks; bell for requests. Decisions 65-68.
+   ii.   Frontend organised by feature; the new website is live (Website builder, pack fields, 3D label demo);
+         real roles with a super admin. Decisions 69-72. Migrations up to 0044.
+   iii.  Next: P3 (log in as each role on UAT), the admin menu and phone approvals plan, server steps
+         (backups, restore drill, SMTP). Follow-ups: `backlog.md` sections 31-35.
 
 
 5. Waiting on
