@@ -21,3 +21,12 @@ one will only receive its data through an API.
    for the merge.
 6. Ran: 1279 backend tests, 148 frontend tests, tsc (0 source errors; stale .next* folders list the old page
    until the next build), migration down and up on the test DB.
+
+## Chat on for everyone (4 Dec, branch `feat/chat-on-for-all`, stacked on `chore/remove-lead-harvester`)
+
+Vineet: "in the next PR turn on chats for all".
+1. `config/modules.ini`: `chat = off` -> `chat = on` (everyone). Chat needs no other area. Applies about a minute
+   after deploy, no restart.
+2. Stacked on #197 because main still has the `lead_harvester` line right under `chat`: built on main, the two
+   PRs conflicted in modules.ini (checked with a trial merge).
+3. Ran: test_modules, test_config_features, chat tests (82 passed).
