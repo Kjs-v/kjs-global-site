@@ -5,6 +5,9 @@ const withNextIntl = createNextIntlPlugin();
 // Where Next.js reaches FastAPI. Browser calls go to /api/* on our own domain and are
 // proxied here, so the session cookie stays first-party (simpler and safer than CORS).
 const API = process.env.API_INTERNAL_URL || 'http://127.0.0.1:8000';
+// Auto Mailing has its own backend (a separate app). In production the host nginx sends /api/mail/* there;
+// on a PC this rule does the same (it must stay above the /api/* rule). /api/mail/x -> MAIL_API/api/x.
+const MAIL_API = process.env.MAIL_API_URL || 'http://127.0.0.1:8100';
 
 // Site pictures on Cloudflare R2 (see src/shared/lib/assets.ts). next/image only loads outside pictures from
 // addresses listed here, so the bucket's address is allowed, and nothing else.
@@ -28,7 +31,10 @@ const nextConfig = {
     return [{ source: '/capabilities/:path*', destination: '/private-label', permanent: true }];
   },
   async rewrites() {
-    return [{ source: '/api/:path*', destination: `${API}/api/:path*` }];
+    return [
+      { source: '/api/mail/:path*', destination: `${MAIL_API}/api/:path*` },
+      { source: '/api/:path*', destination: `${API}/api/:path*` },
+    ];
   },
 };
 
