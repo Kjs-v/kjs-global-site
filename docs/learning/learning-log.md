@@ -10,6 +10,27 @@ A word you don't know? Look it up in `../kb.md` (Ctrl + F).
 
 ---------------------------------------------------------------------------------------------------
 
+## 28 Nov - 3 Dec 2026 (monitoring, breaks, frontend restructure, new website, roles)
+
+1. (V) A guard test with holes is a bug. Plant one violation per rule on a copy of the code and check each is
+   caught; reading code with regular expressions misses cases, the real parser (TypeScript's) doesn't.
+
+2. (V) A browser check must measure what is visible, not an attribute: "Show more" passed while `hidden` lost to
+   the `flex` class.
+
+3. (V) A state flag doesn't stop a double click (both clicks run before the re-render); a ref does.
+
+4. (V) Tests must never talk to a real server: a filled-in `.env` made tests push fake attendance to the real
+   monitoring server.
+
+5. (V) On a low-memory PC run the backend suite in batches of a few files, one heavy job at a time.
+
+6. (T) After every pull, compare `alembic current` with `alembic heads`: a 500 on a page was the local
+   database behind the code. React dev mode runs effects twice, so a "WebSocket closed before the connection
+   is established" warning there is harmless.
+
+---------------------------------------------------------------------------------------------------
+
 ## 27–28 Nov 2026 (CodeRabbit leftovers, go-live checklist, Vineet)
 
 1. (V) A test can pass for the wrong reason. The import test passed because the WRONG row was skipped. Assert

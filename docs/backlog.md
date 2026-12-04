@@ -548,7 +548,7 @@ A24. Company facts  🟠
    i.    Address, phone +91 97037 35666, contact@kjsindia.com, certifications (FSSC, ISO 9001, ISO 14001),
          clients (Nestlé, Unilever, Mayora), capabilities.
    ii.   Copied from kjsindia.com. Not checked with KJS yet.
-   iii.  Where: `frontend/src/lib/site.ts`, `backend/app/knowledge/kjs_facts.md`
+   iii.  Where: `frontend/src/shared/lib/site.ts`, `backend/app/knowledge/kjs_facts.md`
 
 
 A25. Text, logo and photos  🟢
@@ -610,7 +610,7 @@ A32. Visitor IPs  🟢
 A37. Website cache  🟢
 
    i.    Public pages are cached for 60 seconds. An admin change shows on the site within a minute.
-   ii.   Where: `frontend/src/lib/api.ts`
+   ii.   Where: `frontend/src/shared/lib/api.ts`
 
 
 A38. No `/en` in website addresses  🟢
@@ -870,7 +870,7 @@ A75. New categories added next to the old ones  🟢
 
 A76. Catalogue phone number differs from the site  🔴 before go-live
 
-   i.    The PDF's back page says +91 83416 59999; the site (`lib/site.ts`) says +91 97037 35666.
+   i.    The PDF's back page says +91 83416 59999; the site (`shared/lib/site.ts`) says +91 97037 35666.
          Site unchanged until KJS confirms (I14).
 
 
@@ -1079,6 +1079,22 @@ A111. Pop-up activity lines are true  🟠 KJS
 
 
 ---------------------------------------------------------------------------------------------------
+
+### Monitoring and breaks (30 Nov - 2 Dec)
+
+A112. A break is shown, not taken off work hours  🟠 Vineet to confirm with KJS
+
+   i.    Break minutes show in the week, month and export (last column); hours are unchanged.
+
+
+A113. Open apps and tabs follow the screenshot rules  🟠 KJS
+
+   i.    Window titles can be private, so only admins see them (owner, HR and IT on the monitoring server),
+         loaded on demand, every look in the activity log. No permission or module switch of their own.
+
+
+
+
 
 ## 4. Inputs needed from KJS
 
@@ -1344,7 +1360,7 @@ R16. Background jobs run one after another  🟢
 R17. Carousel pauses only on mouse hover  🟢
 
    i.    Also pause on keyboard focus and for "reduce motion" users; a slide change can take focus away
-         from "Explore the range". Where: `components/public/home/HeroCarousel.tsx`
+         from "Explore the range". Where: `components/public/home/HeroCarousel.tsx` (removed at the 3 Dec go-live, #192)
 
 
 R18. Quick view copies the enquiry modal's overlay  🟢
@@ -1358,7 +1374,7 @@ R19. Product items stored as text in the description  🟠
 
    i.    Item numbers and pack sizes are read with a strict pattern ("• Item 801: 25 g, 24 pieces per box,
          6 per case"). If an admin writes it differently, the items silently disappear from the site.
-   ii.   Plan a proper items column or table (migration, admin form, API). Where: `lib/catalogue.ts`,
+   ii.   Plan a proper items column or table (migration, admin form, API). Where: `features/catalogue/catalogue.ts`,
          `app/seed_catalogue.py`
 
 
@@ -1372,13 +1388,13 @@ R20. image_path is only checked in the frontend  ✅ CLOSED 28 Oct (not a proble
 R21. Progress bar keeps running after a failed page change  🟢
 
    i.    It stops only when the URL changes; a navigation that fails or is cancelled leaves it on for up to
-         10 s. Where: `components/public/NavigationProgress.tsx`
+         10 s. Where: `shared/ui/NavigationProgress.tsx`
 
 
 R22. Windows line breaks break the summary  🟢
 
    i.    `summary()` splits on "\n\n" only; a description pasted with "\r\n" keeps the whole item list in
-         the summary. Normalise line breaks first. Where: `frontend/src/lib/catalogue.ts`
+         the summary. Normalise line breaks first. Where: `frontend/src/features/catalogue/catalogue.ts`
 
 
 R23. Enquiry list text has no length limit  🟢
@@ -1533,7 +1549,7 @@ R39. Nishita's UI list (30 Oct): 7 small PRs  🔵 in progress (track 4d)
    ii.   Commission numbers and testimonials on the partner page wait for real ones from KJS (no made-up data).
    iii.  (PR #14 review) The header "Capabilities" link opens only Stick Pack Factory; the other four pages are
          now linked only from the footer, the capability sidebar and private-label. Next small PR after step 4:
-         a "Capabilities" dropdown in the header listing all five. Where: `components/public/SiteHeader.tsx`.
+         a "Capabilities" dropdown in the header listing all five. Where: `components/public/SiteHeader.tsx` (removed at the 3 Dec go-live, #192).
    iv.   (Step 4) If the partners intro text was ever edited in Admin > Website, the saved copy may still say
          "brokers": check it after deploy and reset it there.
    v.    (Step 7) Kept on purpose: the light phone check (decision 5a), not the full `phonenumbers` check per
@@ -1562,7 +1578,7 @@ R40. Staff pages: a failed or silent request means "Loading…" forever  ✅ fix
 R41. Login and portal follow-ups from the PR #12 second review  🟡 next small PR (with the sidebar step)
 
    i.    No error code when the server can't be reached: `api()` rethrows a network error as it is; wrap it as
-         `ApiFailure(0, …)` with the request id (like time-outs). Where: `lib/api.ts`, `PortalShell.tsx`.
+         `ApiFailure(0, …)` with the request id (like time-outs). Where: `shared/lib/api.ts`, `PortalShell.tsx`.
    ii.   Sign-up can lock the form on a silent server: a long limit with "this may have worked, try logging in".
    iii.  Log out can look done when it wasn't (the cookie may remain on a shared PC): warn when it couldn't be
          confirmed, and a busy state on the button.
@@ -2048,7 +2064,7 @@ R90. Next.js 16.4.3 has a known security vulnerability  ✅ 18 Nov (PR #94, 16.4
 
 R77. Firebase web key not restricted  🟢 (Vineet, Firebase console)
 
-   i.    The key is public by design (`frontend/src/lib/firebase.ts:13`). Add API-key restrictions to our
+   i.    The key is public by design (`frontend/src/shared/lib/firebase.ts:13`). Add API-key restrictions to our
          domains, or App Check.
 
 
@@ -2091,13 +2107,13 @@ R83. Test coverage report  🟢 (new dev tool: ask first)
 
 R84. Frontend API types written by hand  🟢
 
-   i.    `frontend/src/lib/api.ts` types can drift from the backend. Later: generate them from OpenAPI.
+   i.    `frontend/src/shared/lib/api.ts` types can drift from the backend. Later: generate them from OpenAPI.
 
 
 R85. Frontend tests only cover `src/lib`  🟢
 
    i.    No component tests; the E2E scripts in `scripts/e2e/` run by hand only.
-   ii.   Also: a test that `frontend/src/lib/modules.ts` matches the backend `AREA_PAGES`.
+   ii.   Also: a test that `frontend/src/shared/lib/modules.ts` matches the backend `AREA_PAGES`.
 
 
 ---------------------------------------------------------------------------------------------------
@@ -2323,7 +2339,7 @@ Reports > Website insights: decision 60 in `memory.md`. Guesses: A104-A107.
 R110. Chart values can only be read with a mouse  🟢 later (CodeRabbit on #100)
 
    i.    The exact number of a bar shows on hover only: keyboard and phone users can't read it. Same for the
-         Business charts, so one small PR for every chart (`components/portal/charts.tsx`), for example a
+         Business charts, so one small PR for every chart (`shared/ui/charts.tsx`), for example a
          hidden table for screen readers and values on tap.
 
 
@@ -2528,6 +2544,148 @@ R131. Employee Monitoring step 1, left for later (30 Nov)  🟢
 
    i.    The employee gets no bell for their unlock answer if that one push is lost (the laptop still tells them).
    ii.   A lock event loads the menu badge twice in each open tab: debounce `monitorCount.load()`.
-   iii.  The live-update retry waits (2 s to 60 s) are constants in `lib/monitoring.ts`, not in an ini.
+   iii.  The live-update retry waits (2 s to 60 s) are constants in `features/monitoring/monitoring.ts`, not in an ini.
    iv.   Monitoring server: revoking a locked laptop leaves its request and alerts open; `status=released` can't be
          listed on its own (API and dashboard tab).
+
+
+
+---------------------------------------------------------------------------------------------------
+
+## 31. Monitoring, breaks and bell follow-ups (28 Nov - 2 Dec, PRs #147-#172)
+
+
+R132. Employee Monitoring screens 2 to 4, left for later (1 Dec)  🟢
+
+   i.    Monitoring server: a laptop that uploads more than a day late is missing from the saved daily numbers,
+         so from Reports, until someone opens that day while it is still "yesterday".
+   ii.   Monitoring server: rebuilding a day older than `screenshots_days` sets its saved `screenshot_count` to 0.
+   iii.  Monitoring server: removing a laptop in its own dashboard (not in the CRM) leaves its unlock request
+         waiting.
+   iv.   Agent: a locked laptop that is OFFLINE while it is removed keeps its lock screen (its token is refused,
+         so it never hears). `SetRevoked` in AgentRuntime.cs should drop the lock. Until then: approve or remove
+         while it is online.
+   v.    Team today counts finished tasks with leads.view_all; One employee lists them only with tasks.assign.
+   vi.   An idle lock (monitoring #8) still reads "closed N min" in the CRM's unlock request.
+
+
+R133. Monitoring link and host nginx, known limits (28-30 Nov)  🟢
+
+   i.    A regularization only sends "close a day still open"; moved times are not sent, so monitoring reports
+         keep the real punch times for that day.
+   ii.   Someone who checks in over 4 h before the shift and stays is not tracked after those 4 h
+         (`overtime_auto_out_hours`).
+   iii.  Host nginx: `proxy_read_timeout 60s`, but the Docker nginx allows imports 120 s: an import the API takes
+         over a minute to answer fails at the host nginx first.
+   iv.   Host nginx: no `Upgrade` / `Connection` headers for WebSockets. Add them before chat is switched on.
+   v.    HSTS, COOP and CORP were missing on live (30 Nov): recreate the Docker nginx container after a deploy
+         and check again. Also check real visitor IPs in the Docker nginx log.
+
+
+R134. Bell and admin copies (1 Dec, #171)  🟢
+
+   i.    The Approvals red number doesn't count leave requests.
+   ii.   Laptop offline is not in the bell: the monitoring server leaves that alert open when the person checks
+         out while offline. Fix it there first.
+   iii.  Admin copies are one row per admin. With 20+ admins, one shared row per event would be better.
+   iv.   A file delete request stays in the other approvers' bells after it is decided: put the file's id in its
+         link and settle it in `decide_delete`.
+   v.    `DELETE_BATCH` and the reading speed in `shared/lib/brief.ts` are constants, not in an ini.
+
+
+R135. Config loader can freeze the API  🟠 (old)
+
+   i.    `core/config/ini.py` `_Store.load`: a wrong value logs `config.invalid` while the lock is held; the log
+         line calls `cfg()` (`core/logs.py` `mask`), and when the files were last checked over
+         CHECK_EVERY_SECONDS ago that waits for the same lock for ever. Needs a wrong value AND a forced reload
+         (Settings > Reload): rare, but the whole API stops until a restart. Also hangs `test_config.py` runs.
+   ii.   Fix: an RLock, and set `checked_at` when a load starts; a test that freezes on the old code first.
+
+
+
+---------------------------------------------------------------------------------------------------
+
+## 32. Frontend restructure follow-ups (2-3 Dec, PRs #173-#179)
+
+
+R136. Older code found while moving it  🟢
+
+   i.    Two different `StaffUser` types: `features/approvals/ApproveCard.tsx` (`role: string`, optional fields)
+         and `features/users/api.ts`. Rename ApproveCard's to `PendingUser` or use the users one.
+   ii.   `leadPages()` in `features/leads/api.ts` crashes when asked for 0 pages (`all[all.length - 1]`). Guard
+         `pages >= 1` or `all.at(-1)?.length ?? 0`, with a test that fails first.
+   iii.  `features/monitoring/open-items.ts` has no 'use client' but calls `minutes` from the browser file
+         `monitoring.ts`, so `groupItems` would fail on the server (nothing server-side uses it today). Mark it
+         'use client', or move `minutes` into a file without 'use client'.
+   iv.   The boundaries test decides browser vs server by a file's own 'use client' line, and looks one step deep.
+         A later review's new edge case goes here with a planted case, not into more review rounds.
+
+
+
+---------------------------------------------------------------------------------------------------
+
+## 33. New website follow-ups (3 Dec, PRs #180-#192, #195)
+
+
+R137. Website builder, product page, private label  🟢
+
+   i.    Unused pictures stay public: a deleted client pack's photo, a replaced one, one from a failed save; same
+         for hero pictures and partner logos (`_always_public` is per folder). Public only when used, or
+         unpublish on delete, or a clean-up job for the website folders.
+   ii.   Packs switched on but without a photo count towards the `client_packs_max` limit (decided: counting only
+         packs with a photo would let the limit be passed when a photo is added later).
+   iii.  The pack order range (0-10000) and name minimum (2) are copied in the screen: send them from
+         `packs_for_admin` like `client_max`.
+   iv.   /admin/website-builder without `website.layout` shows the tabs then a load error, not "no access".
+   v.    `siteLayout()` spreads any object answer (even an array) over the defaults: keep only keys whose value is
+         a list of strings.
+   vi.   `fieldProblems` (Admin > Products): ": ..." for a model-level error, drops the column of a nested item
+         error, and is used for any error with details. Use it only for `validation_error` and known fields.
+   vii.  Pack word lists: a huge list is checked entry by entry before the count limit; check the length first.
+         `FIELD_LABELS` sits between the imports in `admin/products/page.tsx`.
+   viii. `site_ui.ini enabled = false` also removes the header's ☀/☾ button and glow; decide if they get their
+         own switches. The ☀/☾ button is 36 px (neighbours 44 px).
+   ix.   Floating WhatsApp: never shows with no JS (the footer link remains); each scroll reads the page height
+         (keep it from the resize callbacks).
+   x.    TypeNav's 12-link cap, and the label demo's numbers (22 characters, 100, 40-120 px, 14 px, 3000 ms, turn
+         speed), are in code: move them to `site_ui.ini` (or a `private_label.ini`) through /public/config, with
+         an on/off switch for the 3D demo.
+   xi.   Koko's `_in_category` reads the category groups again per call: pass the one read down.
+
+
+R138. Clean-ups after the go-live of the new look (#192)  🟢 after a backup
+
+   i.    Drop the `hero_slides` and `offers` tables (only their code went) in a migration, after a backup.
+   ii.   Pictures can still be uploaded to the old "hero" folder (nothing shows them): refuse new uploads there,
+         keep serving the old ones.
+   iii.  Website insights only reports buttons in its list, so past add_to_enquiry / configurator clicks no
+         longer show (also for dates before go-live): add the names found in the period's clicks to the report.
+
+
+
+---------------------------------------------------------------------------------------------------
+
+## 34. Roles follow-ups (3 Dec, PRs #191, #193)
+
+
+R139. Roles screens, small  🟢
+
+   i.    A second Save clicked during the reload after a save sends the old version (refused, then the reload
+         fixes it). Keep Save off until the reload ends.
+   ii.   A full-access admin sees the role picker on another admin, and the server refuses (`not_below_you`).
+         Hide it with the same "below me" rule as the server.
+   iii.  If /admin/roles fails, the picker just disappears: show an error with Try again.
+   iv.   Fallback words differ: the users list says "Employee", the account badge "Staff" (only when no role name).
+   v.    P3, no code: log in as Super admin, Admin, HR, Manager and Staff on UAT and check what each can and
+         can't open.
+
+
+
+---------------------------------------------------------------------------------------------------
+
+## 35. Portal look (Nishita)
+
+
+R140. Sidebar group and link colours  🟢 decide
+
+   i.    Try-out page: https://claude.ai/artifact/XiZauuFM7jZ1EZw3EAKbWZ (style not chosen yet).

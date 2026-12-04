@@ -35,7 +35,7 @@ Sections:
 
    What   The AI chat assistant on the public website.
    Why    Answers visitor questions 24/7 from KJS facts and turns interested visitors into leads.
-   Where  `backend/app/services/koko_service.py`, `frontend/src/components/public/KokoChatWidget.tsx`.
+   Where  `backend/app/services/koko_service.py`, `frontend/src/features/koko/KokoChatWidget.tsx`.
           Facts are edited in Admin > Koko.
 
 
@@ -260,7 +260,7 @@ Sections:
 
    What   One small request every 30 s per open tab that returns only counters (bell, approvals, chat, new
           leads). A part of the page reloads only when its number changed.
-   Where  `frontend/src/lib/updates.ts`, `GET /employee/updates`.
+   Where  `frontend/src/shared/lib/updates.ts`, `GET /employee/updates`.
 
 
 ### IST / UTC
@@ -281,7 +281,8 @@ Sections:
 
    What   When Coffee is the only top-level category shown, the home page, Google texts, footer and Koko
           talk only about coffee. Show the other categories again and the full site comes back.
-   Where  `coffeeOnly` in `frontend/src/lib/catalogue.ts`; texts `coffee.*` in Admin > Website.
+   Note   Removed with the old site at the 3 Dec go-live (#192): the new look has no coffee special cases
+          (memory decision 71).
 
 
 ### Retired account
@@ -297,6 +298,41 @@ Sections:
 
    What   A word in Koko's facts that is filled in with the categories shown right now.
    Where  `app/knowledge/kjs_facts.md` or Admin > Koko; `koko_service.build_prompt`.
+
+
+
+### Attendance feed / push
+
+   What   How the laptop-monitoring server learns who is at work: it polls our feed every 30 s, and we push to it
+          the moment attendance or a person changes.
+   Why    Monitoring runs only during working time, so it must know about a check-in at once.
+   Where  `services/monitoring_link_service.py`, table `attendance_events` (memory decision 65).
+
+
+### Auto-out
+
+   What   A forgotten check-out closed for monitoring at shift end + grace, so a laptop isn't tracked all night.
+          CRM attendance is not changed.
+   Where  Job `monitoring_auto_out`, `config/monitoring_link.ini`.
+
+
+### Service key
+
+   What   A secret one server sends another (`X-Api-Key`) instead of a person's login.
+   Where  `core/service_key.py` (the monitoring feed). Never sent to a browser.
+
+
+### Open item
+
+   What   Something open on a laptop (an app window or a browser tab), used or not. Shown to admins only.
+   Where  Employee Monitoring > One employee > Open apps and tabs.
+
+
+### Super admin / effective permissions
+
+   What   Super admin: the locked role that always has every permission, the only one with `roles.manage`
+          (tech@kjsindia.com). Effective permissions: a person's role's permissions plus their own extras.
+   Where  `services/role_service.py`, `effective_permissions()` (memory decision 72).
 
 
 
@@ -689,7 +725,7 @@ Sections:
           sent by the server in `/auth/me` from `config/*.ini`. The frontend keeps only a fallback number,
           so there is one source of truth. An open tab sees a change after a reload; the server checks
           every request anyway.
-   Where  `portal_limits()` in `backend/app/api/v1/endpoints/auth.py`; `PortalLimits` in `frontend/src/lib/api.ts`.
+   Where  `portal_limits()` in `backend/app/api/v1/endpoints/auth.py`; `PortalLimits` in `frontend/src/shared/lib/api.ts`.
 
 
 ### Feature flag
@@ -825,7 +861,7 @@ Sections:
    What   A connection that stays open between the browser and the API, so the server can push news at
           once (a new chat message) instead of the browser asking again and again.
    Why    Live chat. Sending still uses normal requests; the socket only pushes events.
-   Where  `WS /api/v1/chat/ws`, `useChatSocket` in `frontend/src/lib/chat.ts`, nginx chat block.
+   Where  `WS /api/v1/chat/ws`, `useChatSocket` in `frontend/src/features/chat/chat.ts`, nginx chat block.
 
 
 ### Hub (chat)
@@ -942,7 +978,7 @@ Sections:
    What   Spinner: a small spinning ring. Loading: the spinner with the word "Loading…", what a staff page shows
           while its data comes. Both still for visitors who ask their system for reduced motion.
    Why    One look everywhere, and a loading state is never silent text that looks stuck.
-   Where  `frontend/src/components/ui/Spinner.tsx`, `frontend/src/components/ui/Loading.tsx`.
+   Where  `frontend/src/shared/ui/Spinner.tsx`, `frontend/src/shared/ui/Loading.tsx`.
 
 
 ### Unit test / `npm test` (frontend)
@@ -957,7 +993,7 @@ Sections:
 
    What   A link on our site that sends people on to ANOTHER website chosen by whoever made the link. Used for
           phishing: after a real login, staff land on a fake "log in again" page.
-   Where  `safeNext` in `frontend/src/lib/safe-url.ts` only allows paths on our own site.
+   Where  `safeNext` in `frontend/src/shared/lib/safe-url.ts` only allows paths on our own site.
 
 
 ### Time limit (timeout) / AbortController
@@ -965,7 +1001,7 @@ Sections:
    What   Giving up on a request after a set time. AbortController is the browser's way to cancel a fetch.
    Why    A server can take a request and never answer: without a limit, the screen waits forever. `api()` takes
           an optional `timeoutMs` and then fails like any other error (code "timeout").
-   Where  `frontend/src/lib/api.ts`; used by the login page and the portal frame (`PortalShell.tsx`).
+   Where  `frontend/src/shared/lib/api.ts`; used by the login page and the portal frame (`PortalShell.tsx`).
 
 
 ### TypeScript
@@ -1118,7 +1154,7 @@ Sections:
    What   A browser feature that tells our code when an element comes into view (or leaves it), without
           checking on every scroll.
    Why    `Reveal.tsx` uses it to fade sections in as you scroll.
-   Where  `frontend/src/components/public/Reveal.tsx`.
+   Where  `frontend/src/shared/ui/Reveal.tsx`.
 
 
 ### getBoundingClientRect
@@ -1178,14 +1214,14 @@ Sections:
    What   A search box with a list under it that you move through with the arrow keys. The roles `combobox`
           and `listbox` tell screen readers what it is.
    Why    The phone code and country pickers (search 245 countries by name or code).
-   Where  `frontend/src/components/public/CountryPicker.tsx`.
+   Where  `frontend/src/shared/ui/CountryPicker.tsx`.
 
 
 ### Saved value vs label
 
    What   The value the database keeps (`broker`) vs the words people see ("Referral partner").
    Why    Changing only the label needs no migration and old rows still match.
-   Where  `frontend/src/lib/partners.ts`, `content_service.PARTNER_LABELS`.
+   Where  `frontend/src/features/partners/partners.ts`, `content_service.PARTNER_LABELS`.
 
 
 ### Partial update (PATCH)
@@ -1213,7 +1249,7 @@ Sections:
    What   A small script on the website that notes what visitors do (pages, searches, button clicks) and sends
           it to our API every few seconds. Ours keeps no cookie, no IP and no name.
    Why    To see which products and searches matter to buyers (Reports > Website insights).
-   Where  `frontend/src/lib/insights.ts`, `SiteTracker.tsx`; backend `site_insights_service.py`.
+   Where  `frontend/src/shared/lib/insights.ts`, `SiteTracker.tsx`; backend `site_insights_service.py`.
 
 
 ### Visit id
@@ -1271,7 +1307,7 @@ Sections:
    What   SheetJS reads Excel and CSV files in the browser; mammoth turns a Word .docx into HTML.
    Why    File preview on order boards. Both load only when such a file is opened (dynamic import).
    Note   SheetJS from cdn.sheetjs.com 0.20.3: the npm copy (0.18.5) is old and has known security bugs.
-   Where  `components/portal/FilePreview.tsx`.
+   Where  `shared/ui/FilePreview.tsx`.
 
 
 ### Text encoding (UTF-8)
@@ -1290,6 +1326,36 @@ Sections:
 
    What   The JavaScript version of a traceback: the list of functions that were running when the error happened.
    Where  The browser Console tab and the `npm run dev` terminal. See `debugging.md`.
+
+
+### Feature folder / front door
+
+   What   Each feature's frontend code lives in `frontend/src/features/<name>/`; its `index.ts` (the front door)
+          lists what other code may use. Layers go one way: app → shells → features → shared.
+   Why    A new feature is a new folder, and one feature can't reach into another's private files.
+   Where  `frontend/CLAUDE.md` item 6; checked by `frontend/tests/boundaries.test.mjs`.
+
+
+### Design tokens
+
+   What   The site's colours, fonts and shapes as CSS variables in one file. A restyle changes the values, not
+          the pages.
+   Where  `frontend/src/shells/site/tokens.css` (scoped to `.site-new`).
+
+
+### PageBlocks / Website builder
+
+   What   The website draws a page from the saved list of sections (order, on / off) in Admin > Website builder.
+          An unknown or empty list falls back to a default, never a blank page.
+   Where  `features/website-builder/`, `services/site_builder_service.py`.
+
+
+### Server-Sent Events (SSE)
+
+   What   A long-open request on which the server keeps sending small messages to the browser (one way, unlike a
+          WebSocket).
+   Where  `GET /api/v1/monitoring/stream`: open tabs hear about monitoring alerts at once.
+
 
 
 ===================================================================================================
@@ -1407,14 +1473,14 @@ Sections:
 
    What   `<a href="javascript:...">` runs JavaScript as our site when clicked. Links from data (offers) must be
           `/our-page` or `https://...`.
-   Where  `SafeLink` in `schemas/common.py`, `safeLink()` in `frontend/src/lib/safe-url.ts`.
+   Where  `SafeLink` in `schemas/common.py`, `safeLink()` in `frontend/src/shared/lib/safe-url.ts`.
 
 
 ### Open redirect
 
    What   A link like `/employee/login?next=//evil.com` that sends a person to another site after login
           (a fake "log in again" page). We only follow `next` to a page on our own site.
-   Where  `safeNext()` in `frontend/src/lib/safe-url.ts`.
+   Where  `safeNext()` in `frontend/src/shared/lib/safe-url.ts`.
 
 
 ### Header injection
@@ -1809,6 +1875,13 @@ Sections:
           Ours: fine at 300 users, slow at 600, failing at 1000 before the page cache.
 
 
+### Mutation check
+
+   What   Break the code on purpose (remove the fix) and run the test: it must fail. Proves the test really
+          tests the fix and doesn't pass for the wrong reason.
+
+
+
 ===================================================================================================
 
 ## 9. Production and deployment
@@ -2089,7 +2162,7 @@ Sections:
    What   A public bucket is an R2 bucket anyone can read by its link (our website pictures, `kjs-site-assets`).
           r2.dev is Cloudflare's free test address for it (slowed down; not for real traffic). The asset base
           address is the bucket's address the site puts in front of `/images/...` and `/flags/...`.
-   Where  `NEXT_PUBLIC_ASSET_BASE` (frontend build) = `ASSET_BASE_URL` (`deploy/.env`); `lib/assets.ts`.
+   Where  `NEXT_PUBLIC_ASSET_BASE` (frontend build) = `ASSET_BASE_URL` (`deploy/.env`); `shared/lib/assets.ts`.
 
 
 ### remotePatterns (Next.js images)
