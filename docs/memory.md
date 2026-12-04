@@ -192,7 +192,7 @@ Don't know a word in here? Search for it in `kb.md` (Ctrl + F).
     KJS branding).
 
 20. 2 Nov. "Broker" is shown as "Referral partner"; the saved value stays `broker` (no migration). Labels in
-    `frontend/src/lib/partners.ts` and `content_service.PARTNER_LABELS`, kept equal by a test.
+    `frontend/src/features/partners/partners.ts` and `content_service.PARTNER_LABELS`, kept equal by a test.
 
 21. 2 Nov. Best seller stays a tick box per product. Offer % is optional per product, 1 to 90, shown as
     "Up to X% OFF" (migration 0012). Both show nothing until staff set them (KJS approval: backlog R31, R32).
@@ -210,7 +210,7 @@ Don't know a word in here? Search for it in `kb.md` (Ctrl + F).
 25. 5 Nov. Public site: headings in Plus Jakarta Sans (`next/font/google`, no new package), only inside the
     `site-public` class, so the staff portal is unchanged. Gold / charcoal replace forest green on the home page,
     the bottom enquiry box and Koko. Tea is hidden on the home and products pages (`HIDDEN_CATEGORIES` in
-    `lib/catalogue.ts`); it stays in the database and `/categories/tea` still opens. Tea part replaced by
+    `features/catalogue/catalogue.ts`); it stays in the database and `/categories/tea` still opens. Tea part replaced by
     decision 58 (18 Nov).
 
 26. 5 Nov. "Let's connect" WhatsApp popup on public pages only: up to 3 per visit, 8 s, 30 s and 60 s apart (fixed,
@@ -237,7 +237,7 @@ Don't know a word in here? Search for it in `kb.md` (Ctrl + F).
 
 32. 6 Nov. Website pictures (`images/`, `flags/`) are served from the PUBLIC R2 bucket `kjs-site-assets`, set by
     `NEXT_PUBLIC_ASSET_BASE` (frontend build) = `ASSET_BASE_URL` (`deploy/.env`); empty = `public/` as before.
-    `asset(path)` in `lib/assets.ts` adds the address. Staff and order board files stay in the PRIVATE
+    `asset(path)` in `shared/lib/assets.ts` adds the address. Staff and order board files stay in the PRIVATE
     `kjs-prod-files` and open through the app with 5-minute signed links. Replaces backlog R44 iv.
 
 33. 7 Nov. Order board people: the owner is whoever created the board. The owner or `boards.manage` adds and
@@ -309,7 +309,7 @@ Don't know a word in here? Search for it in `kb.md` (Ctrl + F).
     batches, order_boards, attendance, website_admin, analytics, alerts, audit, chat, lead_harvester. Always on:
     Leads (website enquiries must never pile up unseen), Tasks, My day, Profile, Approvals, Manage users,
     Overview, Settings. Rule: batches needs attendance. A new API route must get an area or be listed as always
-    on (a test fails otherwise). Code: `backend/app/core/modules.py`, `frontend/src/lib/modules.ts` (keep
+    on (a test fails otherwise). Code: `backend/app/core/modules.py`, `frontend/src/shared/lib/modules.ts` (keep
     their page lists in step). For now only `on` and `off` are used: `admin` has an open issue (backlog R55).
 
 48. 10 Nov. KJS Chat (PR #55): every logged-in staff member can chat with anyone; no new permission and no
@@ -387,13 +387,13 @@ Don't know a word in here? Search for it in `kb.md` (Ctrl + F).
     the new code); `HIDDEN_CATEGORIES` is gone. Replaces the Tea part of decision 25.
 
 59. 18 Nov. Coffee-only mode (Nishita, PR #99): when Coffee is the only top-level category shown, the site
-    follows by itself (`coffeeOnly` in `lib/catalogue.ts`): coffee banners, pictures, "Popular", search hint,
+    follows by itself (`coffeeOnly` in `features/catalogue/catalogue.ts`): coffee banners, pictures, "Popular", search hint,
     and the `coffee.*` texts from Admin > Website (hero text, Google title and description). Footer, Google
     company description and Koko name only the categories shown; Koko's facts say `{product_areas}` (the old
     full list in facts saved in Admin is swapped too). Showing the categories again brings the full site back.
 
 60. 18 Nov. Website insights (Vineet, PR #100, migration 0031): Reports has two tabs, Website insights (opens
-    first) and Business. The website's tracker (`lib/insights.ts`, `SiteTracker`) sends page views, searches
+    first) and Business. The website's tracker (`shared/lib/insights.ts`, `SiteTracker`) sends page views, searches
     (after a typing pause) and 8 buttons (add to enquiry, spec sheet, price sheet, WhatsApp, call, enquiry
     sent, configurator, sample / quote) to `POST /public/insights/events`; table `site_events`; report `GET
     /admin/site-insights` (permission `insights.view`, area `site_insights`, which needs `analytics`). No
@@ -449,6 +449,67 @@ Don't know a word in here? Search for it in `kb.md` (Ctrl + F).
     that matches no employee stops it; a failed person is listed, the rest carry on, exit code 1.
     Run on Mon 30 after the re-test and a backup. Leftovers: backlog R127.
 
+65. 28-30 Nov. Laptop monitoring link (Vineet, #147, #148, migrations 0037, 0038). The monitoring server (repo
+    kjs-monitoring-ext) reads attendance from a feed (`/api/v1/integrations/monitoring/api/...`, `X-Api-Key` =
+    `MONITORING_FEED_KEY`), and we push to it after every commit that changes attendance or a person (an
+    `after_commit` listener; a failed push never fails the punch, the 30 s poll catches up). Its own table
+    `attendance_events` (never edited, so a regularization can't fake a past check-in). A forgotten check-out is
+    closed by job `monitoring_auto_out` for monitoring only (CRM attendance unchanged). nginx refuses
+    `/api/v1/integrations/` from outside; both servers share the Docker network `kjs_mon`. Pages: Admin >
+    Employee Monitoring (unlock requests, live status, alerts) and My activity; managers see only people with
+    `reporting_to` = them, admins everyone. Alerts reach open tabs at once over a live stream (Server-Sent Events).
+    Monitoring is module `monitoring` (needs attendance at least as far). Backlog R129, R131, R132, R133.
+
+66. 30 Nov. Breaks (Vineet, #156-#160, #163, #164, migrations 0039, 0040). Table `breaks`; Break / End break on
+    Today; check-out ends a break; a break pauses laptop monitoring (feed events `break_start` / `break_end`);
+    reminders to the person at 60 min and the manager at 90. Work hours don't change (guess A112). The switch
+    `breaks` in modules.ini is on; off stops starting a break only. Before deploying code older than the breaks
+    PRs: `python -m app.rollback_breaks`. Reminders and auto check-out need `KJS__APP__JOBS_ENABLED=true`.
+
+67. 1 Dec. Bell for requests, copies for admins (Vineet, #171, migration 0041). Requests (sign-up, leave, missed
+    punch, problem report) ring whoever may decide them, and `notification_service.settle` clears them when
+    decided. A new request kind puts its id in the link, so settling one never clears another. Admins get a copy
+    of notices about an employee's work (`copy_to_admins`, column `team_copy`), never of chats. Confirmations go
+    away after `confirm_seconds`; errors stay. Backlog R134.
+
+68. 30 Nov - 3 Dec. Employee Monitoring screens (Vineet #161, #167-#170, #172; Nishita #194): Team today, One
+    employee, Reports, Laptops and alerts; open apps and tabs (admins only, loaded on demand, each look logged:
+    guess A113); screenshots per monitor; One employee's timeline in pages of `timeline_page_size`
+    (`monitoring_link.ini`, default 10), screenshots above it, the day bar shows only Productive, Unproductive
+    and Break. Backlog R132.
+
+69. 2-3 Dec. The frontend is organised by feature (Vineet, #173-#179, move-only). Layers one way:
+    `app` → `shells` → `features` → `shared`. Each `features/<name>/` has an `index.ts` (its front door); other
+    code imports a feature through it. `frontend/tests/boundaries.test.mjs` (in `npm test`) checks the rules;
+    they are written in `frontend/CLAUDE.md` item 6. `"sideEffects": ["*.css"]` in package.json keeps page sizes
+    the same. Backlog R136.
+
+70. 3 Dec. Category groups come from `config/catalogue.ini` (Vineet, #180): `[catalogue.groups]` says which
+    categories sit inside another (`confectionery = chocolate-bars, wafers, ...`). A new group (tea) needs no
+    code. `/public/categories` sends each category's `parent`. The file is strict: a bad file is refused and
+    the last good groups kept.
+
+71. 3 Dec. The new website (Vineet, #181-#190, #192, #195; migrations 0042, 0043). One look: colours and fonts
+    in `shells/site/tokens.css` (a restyle = new values there), parts in `shared/ui/site/`, every style scoped to
+    `.site-new`. Admin > Website builder (permission `website.layout`, module `website_builder`): each page's
+    sections in order, on / off, and client packs (`site_sections`, `client_packs`); the site draws pages with
+    `PageBlocks` and always falls back to a default, never a blank page. Products have pack kinds, blends and
+    bulk sizes (lists, `catalogue.ini` limits). Private label has a 3D label demo (three.js 0.187.0 pinned,
+    loaded only on that page and only with WebGL2). The old site went at go-live (#192): hero slides, search,
+    configurator, offers ticker, offer box, top strip, talk bubbles, Connect pop-up and their settings. The
+    `hero_slides` and `offers` tables stay until a backup-first clean-up (R138). Footer LinkedIn:
+    https://www.linkedin.com/company/kjs-india-pvt-ltd/. Backlog R137, R138.
+
+72. 3 Dec. Real roles with a super admin (Vineet, #191, #193, migration 0044). Table `roles`; 5 starting roles:
+    Super admin, Admin, HR, Manager, Staff. tech@kjsindia.com is Super admin (the migration stops if it is
+    missing or not active). A person's access = their role's permissions + their own extras
+    (`effective_permissions`). The server enforces: you only change people below you (their permissions a
+    strict subset of yours; `leads.view` not counted); nobody gives what they don't have; `roles.manage` only
+    with the locked Super admin role, which always has every permission; the last super admin can't go; a
+    stale save is refused. Giving a role equal to your own needs the tick `roles.give_equal` (the Admin role
+    has it). `users.role` stays and follows the role ("admin" = full access), so old checks keep working; the
+    frontend uses `can(me, ...)` and `fullAccess(me)`. Screens: Settings > Roles, the role picker on a
+    person's page. Rollback: revert the release; `users.role` is still there. Backlog R139.
 
 
 ---------------------------------------------------------------------------------------------------
@@ -464,17 +525,19 @@ Don't know a word in here? Search for it in `kb.md` (Ctrl + F).
    v.    `api/v1/endpoints/`: thin routes. Read the request, call a service, return the result.
    vi.   `jobs/`: the background loop.
    vii.  `knowledge/kjs_facts.md`: Koko's facts (now also editable in Admin > Koko).
-   viii. `alembic/versions/`: migrations 0001 to 0026 on `main`. 0027-0029 are taken by the open monitoring
-         PRs (#83-#85): the next new migration is 0030.
+   viii. `alembic/versions/`: migrations 0001 to 0044 on `main` (4 Dec). 0045 is planned by the Lead Harvester
+         removal (`chore/remove-lead-harvester`, not pushed yet): check open PRs before taking a number.
    ix.   `backend/CLAUDE.md` and `frontend/CLAUDE.md`: how to run, test and typecheck each part.
 
 
 2. Frontend: `frontend/src/`
 
-   i.    `app/[locale]/(public)`: website pages.
-   ii.   `app/[locale]/(employee)` and `(admin)`: portal pages.
-   iii.  `components/public` and `components/portal`: building blocks.
-   iv.   `lib/api.ts`: types and helpers for calling the API.
+   i.    `app/[locale]/(public)`: website pages. `app/[locale]/(employee)` and `(admin)`: portal pages.
+   ii.   `shells/site` and `shells/portal`: the frames (header, footer, sidebar, bell, tokens.css).
+   iii.  `features/<name>/`: one folder per feature, with `index.ts` as its front door (decision 69).
+   iv.   `shared/ui` and `shared/lib`: parts and helpers used by many features; `shared/lib/api.ts` is the API
+         client and the shared types (each feature has its own `api.ts` for its types and calls).
+   v.    Rules: `frontend/CLAUDE.md` item 6, checked by `frontend/tests/boundaries.test.mjs`.
 
 
 3. Other folders
@@ -545,6 +608,22 @@ Don't know a word in here? Search for it in `kb.md` (Ctrl + F).
 ---------------------------------------------------------------------------------------------------
 
 ## 9. Session log (newest first)
+
+1. 28 Nov - 3 Dec 2026 (monitoring, breaks, bell, frontend restructure, new website, roles; Vineet, Nishita)
+
+   i.    PRs #146-#195 merged. Decisions 65-72; backlog A112, A113, R132-R139.
+   ii.   Laptop monitoring linked to the CRM (#147, #148) and its screens (#161, #167-#172, #194). Breaks (#156-#164).
+   iii.  The host nginx config is in the repo (`deploy/host-nginx/`, #153); `server_tokens off` on the server.
+         `X-Forwarded-For $remote_addr` was already set, so R121.i needed no server change. Cloudflare steps for
+         the host nginx in `deploy/README.md` 1.v (#154).
+   iv.   Frontend restructure R1-R4 (#173-#179) and the new website D0-D10 (#180-#190, #192, #195), roles P1-P2
+         (#191, #193), all as stacked PRs, each with 3 review passes. Plan: `uiRestructUpdate.md` (local, not in
+         git). Still to do: P3, log in as each role on UAT and check what it can and can't open.
+   v.    Backend suite: 1,380 pass (run in batches of 8 files: this PC has about 4 GB free).
+   vi.   Neon was at 0036 on 3 Dec while the code needs 0044 (pages give a 500 on `client_packs`): back up, then
+         `alembic upgrade head`, before testing locally against Neon.
+   vii.  `conftest.py` blanks the MONITORING settings: with a filled-in `.env`, tests had pushed fake attendance
+         to the real monitoring server (#165).
 
 1. 28 Nov 2026 (config comments, Firebase clean-up, staff reset, Vineet)
 
