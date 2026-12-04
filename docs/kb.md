@@ -2335,7 +2335,7 @@ Sections:
           order. A fix on an early one is merged down into the later branches.
    Watch  GitHub's "conflicting" flag can be out of date: merge `main` into the first branch locally to check.
    Watch  Before merging the next PR, change its base to `main` (Edit next to the title). Merged into its old
-          base, it never reaches `main` (19 Nov: #104, fixed by #107).
+          base, it never reaches `main` (19 Nov: #104, fixed by #107; again 4 Dec: #198, fixed by a new PR).
    Watch  Change the later PRs' base to `main` BEFORE merging the first one, and don't delete its branch on
           merge: deleting it made GitHub close #116 and #118 (27 Nov, re-raised as #139, #140).
 
