@@ -1,6 +1,6 @@
 from fastapi import APIRouter
 
-from app.api.v1.endpoints import admin, assign, attendance, auth, boards, chat, complaints, content, employee, files, harvest, hero, koko, monitoring, monitoring_link, public, roles, showcase, site_builder, site_insights, tasks
+from app.api.v1.endpoints import admin, assign, attendance, auth, boards, chat, complaints, content, employee, files, hero, koko, monitoring, monitoring_link, public, roles, showcase, site_builder, site_insights, tasks
 from app.core.modules import area
 
 api_router = APIRouter()
@@ -14,8 +14,6 @@ api_router.include_router(site_insights.router, prefix="/admin/site-insights", t
 api_router.include_router(koko.router, prefix="/koko", tags=["Koko AI"])
 api_router.include_router(employee.router, prefix="/employee", tags=["Employee"])
 api_router.include_router(admin.router, prefix="/admin", tags=["Admin"])  # areas set per route
-api_router.include_router(harvest.router, prefix="/admin/harvest", tags=["Lead Harvester"],
-                          dependencies=area("lead_harvester"))
 api_router.include_router(attendance.router, prefix="/attendance", tags=["Attendance"], dependencies=area("attendance"))
 api_router.include_router(tasks.router, prefix="/tasks", tags=["Tasks"])
 api_router.include_router(complaints.router, prefix="/complaints", tags=["Complaints"])  # always on, no area

@@ -67,7 +67,6 @@ const NAV: NavGroup[] = [
     items: [
       { href: '/admin/order-boards', label: 'All order boards', icon: 'board', perm: 'boards.manage' },
       { href: '/admin/auto-assign', label: 'Lead auto-assign', icon: 'shuffle', perm: 'assign.manage' },
-      { href: '/admin/client-schedulers', label: 'Client Schedulers', icon: 'layers', perm: 'assign.manage' },
     ],
   },
   {

@@ -14,7 +14,7 @@ The website and staff portal of **KJS India** in one repo:
    - Leads with SLA timers, internal leads with files and Excel import, Koko leads, contacts, tasks.
    - Auto-assigned batches, order boards (members, files, history), team chat, notifications.
 3. **Admin console**
-   - Staff approval and per-person permissions, auto-assign with Excel import, client schedulers.
+   - Staff approval and per-person permissions, auto-assign with Excel import.
    - Order boards (`ABC117-3`) with 50/85/100% alerts, complaints, file delete approvals.
    - Team attendance, holidays, append-only audit log.
    - Website editor (texts, home banner, partner logos, pop-up activity, offers) and Koko editor.
@@ -131,7 +131,7 @@ After pulling new code, run `alembic upgrade head` again (new tables). The hoste
    seconds, without a restart. A typo is refused and the last good settings stay.
    - `modules.ini`: which areas are on, off or admin-only.
    - `site_ui.ini`, `site_insights.ini`: Home page look and motion, website visit reports.
-   - `leads.ini`, `sla.ini`, `assign.ini`, `harvest.ini`: leads, SLA timers, auto-assign, Lead Harvester.
+   - `leads.ini`, `sla.ini`, `assign.ini`: leads, SLA timers, auto-assign.
    - `attendance.ini`, `boards.ini`, `chat.ini`, `complaints.ini`: the matching portal areas.
    - `features.ini`: website switches (Koko, partners page, product page buttons, WhatsApp button).
    - `alerts.ini`, `notifications.ini`, `analytics.ini`, `koko.ini`, `storage.ini`, `app.ini`, `logging.ini`:

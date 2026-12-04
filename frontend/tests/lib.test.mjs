@@ -458,7 +458,6 @@ test('areaOfPath finds the area of a portal page, with or without a language pre
   assert.equal(areaOfPath('/employee/dashboard'), null); // My day: always on
   assert.equal(areaOfPath('/admin/leads'), null); // leads: always on
   assert.equal(areaOfPath('/employee/chat?c=4'), 'chat');
-  assert.equal(areaOfPath('/admin/client-schedulers'), 'lead_harvester');
 });
 
 test('canSee: only an area the server says false is hidden', () => {

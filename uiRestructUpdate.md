@@ -68,7 +68,7 @@ rules 1 to 3. No new package (the frontend has no ESLint today).
 | koko | KokoChatWidget | | public layout, admin/koko, employee/koko-leads |
 | contact | WhatsAppButton | | public layout, contact |
 | leads | LeadsTable, ImportLeads, LeadSourceList, ExtraColumns | people ? | admin/leads, employee/contacts, employee/internal-leads |
-| assign | PlanEditor ? | | admin/auto-assign, admin/client-schedulers |
+| assign | PlanEditor ? | | admin/auto-assign (client-schedulers removed 4 Dec: the Lead Harvester moves to a separate system) |
 | attendance | TodayCard ? | | employee/attendance, admin/team-attendance, admin/holidays |
 | breaks | | breaks | employee/dashboard ? |
 | boards | BoardDetail, BoardHistory | | admin + employee order-boards, employee/batches ? |

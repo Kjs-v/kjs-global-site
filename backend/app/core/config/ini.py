@@ -239,11 +239,6 @@ class NotificationsIni(BaseModel):
     stuck_retry_minutes: int = Field(15, ge=5, le=1440)  # an email left "sending" by a crash is retried after
 
 
-class HarvestIni(BaseModel):
-    http_timeout_seconds: int = Field(30, ge=5, le=120)  # one request to a lead source
-    default_country_code: str = Field("91", pattern=r"^[1-9]\d{0,2}$")  # for local numbers found without one
-
-
 class BoardsIni(BaseModel):
     max_days: int = Field(730, ge=30, le=1830)  # longest order (start to deadline); longer = slow day plan
 
@@ -425,7 +420,6 @@ class ModulesIni(BaseModel):
     alerts: ModuleLevel = "on"
     audit: ModuleLevel = "on"
     chat: ModuleLevel = "on"  # Chat: channels, groups, direct messages (API and live connection)
-    lead_harvester: ModuleLevel = "on"  # Client Schedulers (Lead Harvester) page, API and job
     # Website insights tab on Reports; off = visitors are not recorded. Off when the line is missing, so a
     # modules.ini with analytics = off and no site_insights line stays valid (it needs analytics).
     site_insights: ModuleLevel = "off"
@@ -468,7 +462,6 @@ class Config(BaseModel):
     leads: LeadsIni = LeadsIni()
     attendance: AttendanceIni = AttendanceIni()
     notifications: NotificationsIni = NotificationsIni()
-    harvest: HarvestIni = HarvestIni()
     boards: BoardsIni = BoardsIni()
     analytics: AnalyticsIni = AnalyticsIni()
     site_insights: SiteInsightsIni = SiteInsightsIni()

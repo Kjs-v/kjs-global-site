@@ -283,15 +283,23 @@ def test_repo_config_files_are_valid(monkeypatch):
     ini._validate(ini._read_raw(), strict=True)  # raises with the file and key on a typo or a bad value
 
 
-# ---------- Chat and Lead Harvester (added after Vineet's PRs #53 and #55) ----------
-async def test_chat_and_harvester_routes_follow_their_areas(client, modules):
+# ---------- Chat (added after Vineet's PR #55) ----------
+async def test_chat_routes_follow_their_area(client, modules):
     await make_user("admin@kjsindia.com", role="admin")
     await login(client, "admin@kjsindia.com")
     assert (await client.get("/api/v1/chat/unread")).status_code == 200
-    modules(chat="off", lead_harvester="off")
+    modules(chat="off")
     assert (await client.get("/api/v1/chat/unread")).json()["code"] == "module_off"
-    assert (await client.get("/api/v1/admin/harvest/sources")).json()["code"] == "module_off"
-    assert not should_run("lead_harvester", working=True)
+
+
+async def test_lead_harvester_is_gone(client, modules):
+    """Removed on 4 Dec 2026 (it moves to a separate system): its area name is now a typo, its API is gone."""
+    from pydantic import ValidationError
+    with pytest.raises(ValidationError):  # modules.ini refuses unknown area names (extra="forbid")
+        ini.ModulesIni(lead_harvester="off")
+    await make_user("admin@kjsindia.com", role="admin")
+    await login(client, "admin@kjsindia.com")
+    assert (await client.get("/api/v1/admin/harvest/sources")).status_code == 404
 
 
 async def test_chat_live_connection_closes_when_chat_is_hidden(modules):
