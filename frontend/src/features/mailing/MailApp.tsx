@@ -1,10 +1,11 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState } from "react";
-import { api, connectUrl, SIGNED_OUT_EVENT, type Me, type Selection } from "./api";
+import { api, connectUrl, LOCKED_EVENT, SIGNED_OUT_EVENT, type Access, type Me, type Selection } from "./api";
 import { bodyFont, headFont } from "./fonts";
 import { cx, Icon, useMode } from "./ui";
 import ConnectBox from "./ConnectBox";
+import PinBox from "./PinBox";
 import WriteTab from "./WriteTab";
 import CustomersTab from "./CustomersTab";
 import SentTab from "./SentTab";
@@ -17,11 +18,14 @@ type TabKey = "write" | "cust" | "sent" | "replies" | "team";
 /**
  * The whole Mailing app. `fullPage` fills the browser window (this app on its own, port 3100);
  * leave it off inside the portal, where the portal's page gives the space.
+ * `portalEmail`: who is signed in to the portal. If Mailing is signed in as somebody else (a shared PC),
+ * Mailing signs out at once. Leave it out when running alone.
  */
-export default function MailApp({ fullPage = false }: { fullPage?: boolean }) {
+export default function MailApp({ fullPage = false, portalEmail }: { fullPage?: boolean; portalEmail?: string | null }) {
   const [mode, setMode] = useMode();
-  const [me, setMe] = useState<Me | null>(null);
+  const [me, setMe] = useState<Me | Access | null>(null);
   const [signedOut, setSignedOut] = useState(false);
+  const [switched, setSwitched] = useState(false); // signed out because the portal user is somebody else
   const [tab, setTab] = useState<TabKey>("write");
   const [toast, setToastState] = useState<{ kind: string; msg: string } | null>(null);
   const [selection, setSelection] = useState<Selection>({ excludeCompanies: [], excludeIds: [] });
@@ -36,7 +40,7 @@ export default function MailApp({ fullPage = false }: { fullPage?: boolean }) {
 
   const loadMe = useCallback(async () => {
     try {
-      setMe(await api.get<Me>("/me"));
+      setMe(await api.get<Me | Access>("/me"));
     } catch {
       /* 401 shows the Connect box */
     }
@@ -45,12 +49,20 @@ export default function MailApp({ fullPage = false }: { fullPage?: boolean }) {
   useEffect(() => {
     const out = () => { setSignedOut(true); setMe(null); };
     window.addEventListener(SIGNED_OUT_EVENT, out);
-    return () => window.removeEventListener(SIGNED_OUT_EVENT, out);
-  }, []);
+    window.addEventListener(LOCKED_EVENT, loadMe);
+    return () => { window.removeEventListener(SIGNED_OUT_EVENT, out); window.removeEventListener(LOCKED_EVENT, loadMe); };
+  }, [loadMe]);
+
+  // Shared PC: the portal user changed, so the old person's Gmail must not stay open here.
+  const wrongPerson = !!(portalEmail && me && me.email.toLowerCase() !== portalEmail.trim().toLowerCase());
+  useEffect(() => {
+    if (!wrongPerson) return;
+    api.post("/auth/logout").catch(() => null).finally(() => { setSwitched(true); setSignedOut(true); setMe(null); });
+  }, [wrongPerson]);
 
   useEffect(() => {
     if (signedOut) return;
-    const tick = () => { api.get<Me>("/me").then(setMe).catch(() => null); };
+    const tick = () => { api.get<Me | Access>("/me").then(setMe).catch(() => null); };
     tick();
     const t = setInterval(tick, 20000);
     return () => clearInterval(t);
@@ -70,13 +82,44 @@ export default function MailApp({ fullPage = false }: { fullPage?: boolean }) {
     </button>
   );
 
-  if (signedOut) {
-    return <div className={rootClass} data-mode={mode}><ConnectBox themeButton={themeButton} /></div>;
+  async function logout() {
+    await api.post("/auth/logout").catch(() => null);
+    setSignedOut(true);
+    setMe(null);
   }
-  if (!me) {
+
+  if (signedOut) {
+    return (
+      <div className={rootClass} data-mode={mode}>
+        <ConnectBox themeButton={themeButton} hint={portalEmail ?? ""}
+                    notice={switched ? "You were signed out of Mailing because somebody else is signed in to the portal." : ""} />
+      </div>
+    );
+  }
+  if (!me || wrongPerson) {
     return (
       <div className={rootClass} data-mode={mode}>
         <div className={cx("win")}><div className={cx("pane")}><p className={cx("small")}>Loading…</p></div></div>
+      </div>
+    );
+  }
+
+  if (!me.allowed) {
+    return (
+      <div className={rootClass} data-mode={mode}>
+        <main className={cx("connect")}>
+          <span className={cx("appic")}><Icon name="lock" /></span>
+          <h1>Mailing is turned off for you</h1>
+          <p className={cx("small")}>Ask your admin to turn it on for {me.email}.</p>
+          <div className={cx("flex")}><button className={cx("btn link")} type="button" onClick={logout}>Sign out</button>{themeButton}</div>
+        </main>
+      </div>
+    );
+  }
+  if (me.locked || !("sent_today" in me)) {
+    return (
+      <div className={rootClass} data-mode={mode}>
+        <PinBox access={me} onDone={loadMe} onSignOut={logout} themeButton={themeButton} />
       </div>
     );
   }
@@ -89,12 +132,6 @@ export default function MailApp({ fullPage = false }: { fullPage?: boolean }) {
     ["replies", "Replies", me.unread_replies],
   ];
   if (me.admin) tabs.push(["team", "Team"]);
-
-  async function logout() {
-    await api.post("/auth/logout").catch(() => null);
-    setSignedOut(true);
-    setMe(null);
-  }
 
   return (
     <div className={rootClass} data-mode={mode}>
@@ -153,7 +190,7 @@ export default function MailApp({ fullPage = false }: { fullPage?: boolean }) {
                                          toast={showToast} onChange={customersChanged} custVersion={custVersion} />}
         {tab === "sent" && <SentTab toast={showToast} onChange={loadMe} />}
         {tab === "replies" && <RepliesTab toast={showToast} onChange={loadMe} />}
-        {tab === "team" && me.admin && <TeamTab />}
+        {tab === "team" && me.admin && <TeamTab toast={showToast} />}
 
         <div className={cx("sbar")}>
           <span>{me.connected ? `Connected as ${me.email} · emails go from your own address` : "Mailbox not connected"}</span>

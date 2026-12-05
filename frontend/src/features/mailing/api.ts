@@ -4,6 +4,7 @@
 
 export const API_BASE = "/api/mail";
 export const SIGNED_OUT_EVENT = "kjs-mail-signed-out";
+export const LOCKED_EVENT = "kjs-mail-locked"; // PIN needed again, or Mailing was turned off
 
 export class ApiError extends Error {
   constructor(public status: number, message: string) {
@@ -28,6 +29,10 @@ async function call<T>(method: string, path: string, body?: unknown): Promise<T>
   // Not signed in to Mailing: the app shows its "Connect with mail" box (no jump to another page,
   // because inside the portal /login is the portal's own page).
   if (res.status === 401 && typeof window !== "undefined") window.dispatchEvent(new Event(SIGNED_OUT_EVENT));
+  // 423 = enter the Mailing PIN, 403 on a normal call = Mailing turned off: the app reloads /me and shows the box
+  if ((res.status === 423 || res.status === 403) && !path.startsWith("/auth/") && typeof window !== "undefined") {
+    window.dispatchEvent(new Event(LOCKED_EVENT));
+  }
   const data = await res.json().catch(() => null);
   if (!res.ok) {
     let msg = `Something went wrong (${res.status}).`;
@@ -49,8 +54,17 @@ export function connectUrl(hint = ""): string {
   return `${API_BASE}/auth/google/login${hint ? `?hint=${encodeURIComponent(hint)}` : ""}`;
 }
 
-export type Me = {
-  email: string; name: string; picture: string; admin: boolean; connected: boolean; notice: string;
+/** What /me says before the PIN is entered. */
+export type Access = {
+  email: string; name: string; picture: string;
+  allowed: boolean;        // false = an admin turned Mailing off for this person
+  pin_set: boolean; locked: boolean;
+  can_reset_pin: boolean;  // just signed in with Google, so a new PIN may be set
+  pin_blocked: boolean;    // too many wrong PINs: sign in with Google again
+};
+
+export type Me = Access & {
+  admin: boolean; connected: boolean; notice: string;
   sent_today: number; daily_limit: number; queued: number; unread_replies: number; customers: number;
   limits: { max_attach_mb: number; max_upload_mb: number; blocked_extensions: string[]; max_paste_lines: number };
   translate: boolean;

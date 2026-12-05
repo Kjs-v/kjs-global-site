@@ -35,7 +35,13 @@ export default function CustomersTab({ me, selection, setSelection, toast, onCha
   useEffect(() => {
     const t = setTimeout(() => {
       api.get<{ total: number; items: Customer[] }>(`/customers?q=${encodeURIComponent(q)}&offset=${page * PAGE}&limit=${PAGE}`)
-        .then((r) => { setItems(r.items); setTotal(r.total); }).catch((e) => toast("bad", e.message));
+        .then((r) => {
+          setItems(r.items);
+          setTotal(r.total);
+          // fewer customers now (removed): go back to the last page that still has some
+          const last = Math.max(0, Math.ceil(r.total / PAGE) - 1);
+          if (page > last) setPage(last);
+        }).catch((e) => toast("bad", e.message));
     }, 250);
     return () => clearTimeout(t);
   }, [q, page, custVersion, toast]);
@@ -78,13 +84,26 @@ export default function CustomersTab({ me, selection, setSelection, toast, onCha
     await run(() => api.post<ImportResult>("/customers/upload", fd));
   }
   async function remove(id: number) {
-    await api.del(`/customers/${id}`).catch((e) => toast("bad", e.message));
+    try {
+      await api.del(`/customers/${id}`);
+      // a removed customer must not stay on the "left out" list, or the Write tab counts them twice
+      if (exIds.has(id)) setSelection({ ...selection, excludeIds: selection.excludeIds.filter((x) => x.id !== id) });
+    } catch (e) {
+      toast("bad", (e as Error).message);
+    }
     onChange();
   }
   async function removeAll() {
     setConfirmClear(false);
-    await api.del("/customers").catch((e) => toast("bad", e.message));
+    try {
+      await api.del("/customers");
+    } catch (e) {
+      toast("bad", (e as Error).message); // nothing was removed: keep everyone's ticks as they were
+      onChange();
+      return;
+    }
     setSelection({ excludeCompanies: [], excludeIds: [] });
+    setPage(0);
     toast("ok", "All your customers were removed.");
     onChange();
   }
