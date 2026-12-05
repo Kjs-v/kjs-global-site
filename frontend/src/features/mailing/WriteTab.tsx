@@ -2,13 +2,12 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import {
-  api, size, type Attachment, type CompanyCount, type Customer, type Me, type Selection,
+  api, draftKey, size, type Attachment, type CompanyCount, type Customer, type Me, type Selection,
 } from "./api";
 import { cx, Icon } from "./ui";
 import { browserCanTranslate, chromeLanguages, translateEmail } from "./browserTranslate";
 import type { Toast } from "./MailApp";
 
-const DRAFT_KEY = "kjs-mailing-draft";
 const TEMPLATE =
   "Dear {{name}},<br><br>Our new catalogue is ready. Please see the attached PDF and reply to this email " +
   'if you would like prices.<br><br><a class="mbtn" href="https://kjsindia.com">View catalogue</a>';
@@ -66,19 +65,19 @@ export default function WriteTab({ me, selection, setSelection, custVersion, toa
   // draft: keep what was written if the page is closed by accident
   useEffect(() => {
     try {
-      const d = JSON.parse(localStorage.getItem(DRAFT_KEY) || "null");
+      const d = JSON.parse(localStorage.getItem(draftKey(me.email)) || "null");
       // localStorage exists only in the browser, so the draft can only be read after the first render
       // eslint-disable-next-line react-hooks/set-state-in-effect
       if (d?.body) { setSubject(d.subject ?? ""); setBody(d.body); }
     } catch { /* ignore a broken draft */ }
-  }, []);
+  }, [me.email]);
   useEffect(() => {
     if (editor.current && editor.current.innerHTML !== body) editor.current.innerHTML = body;
   }, [body]);
   useEffect(() => {
-    const t = setTimeout(() => localStorage.setItem(DRAFT_KEY, JSON.stringify({ subject, body })), 500);
+    const t = setTimeout(() => localStorage.setItem(draftKey(me.email), JSON.stringify({ subject, body })), 500);
     return () => clearTimeout(t);
-  }, [subject, body]);
+  }, [subject, body, me.email]);
 
   useEffect(() => {
     api.get<CompanyCount[]>("/customers/companies").then(setCompanies).catch(() => null);
@@ -240,7 +239,7 @@ export default function WriteTab({ me, selection, setSelection, custVersion, toa
         (r.later ? ` ${r.later} will go tomorrow (daily limit).` : "") +
         (r.skipped ? ` ${r.skipped} skipped (unsubscribed).` : "") + " Follow them in the Sent tab.");
       setFiles([]);
-      localStorage.removeItem(DRAFT_KEY);
+      localStorage.removeItem(draftKey(me.email));
       onSent();
     } catch (e) {
       toast("bad", (e as Error).message);

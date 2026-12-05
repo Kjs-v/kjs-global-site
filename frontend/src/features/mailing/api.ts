@@ -5,6 +5,17 @@
 export const API_BASE = "/api/mail";
 export const SIGNED_OUT_EVENT = "kjs-mail-signed-out";
 export const LOCKED_EVENT = "kjs-mail-locked"; // PIN needed again, or Mailing was turned off
+let lastLocked = 0;
+
+// Unsent drafts are kept per person, so the next person on a shared PC never sees them.
+const DRAFT_PREFIX = "kjs-mailing-draft";
+export const draftKey = (email: string) => `${DRAFT_PREFIX}:${email.toLowerCase()}`;
+/** Remove every saved draft in this browser (on sign-out). Also the old shared one. */
+export function clearDrafts() {
+  try {
+    Object.keys(localStorage).filter((k) => k.startsWith(DRAFT_PREFIX)).forEach((k) => localStorage.removeItem(k));
+  } catch { /* private mode */ }
+}
 
 export class ApiError extends Error {
   constructor(public status: number, message: string) {
@@ -30,7 +41,10 @@ async function call<T>(method: string, path: string, body?: unknown): Promise<T>
   // because inside the portal /login is the portal's own page).
   if (res.status === 401 && typeof window !== "undefined") window.dispatchEvent(new Event(SIGNED_OUT_EVENT));
   // 423 = enter the Mailing PIN, 403 on a normal call = Mailing turned off: the app reloads /me and shows the box
-  if ((res.status === 423 || res.status === 403) && !path.startsWith("/auth/") && typeof window !== "undefined") {
+  // Safety: never for /me itself (that would ask /me again and again), and at most once every 5 seconds.
+  if ((res.status === 423 || res.status === 403) && !path.startsWith("/auth/") && !path.startsWith("/me")
+      && typeof window !== "undefined" && Date.now() - lastLocked > 5000) {
+    lastLocked = Date.now();
     window.dispatchEvent(new Event(LOCKED_EVENT));
   }
   const data = await res.json().catch(() => null);

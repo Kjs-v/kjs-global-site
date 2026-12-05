@@ -1,7 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState } from "react";
-import { api, connectUrl, LOCKED_EVENT, SIGNED_OUT_EVENT, type Access, type Me, type Selection } from "./api";
+import { api, clearDrafts, connectUrl, LOCKED_EVENT, SIGNED_OUT_EVENT, type Access, type Me, type Selection } from "./api";
 import { bodyFont, headFont } from "./fonts";
 import { cx, Icon, useMode } from "./ui";
 import ConnectBox from "./ConnectBox";
@@ -57,6 +57,7 @@ export default function MailApp({ fullPage = false, portalEmail }: { fullPage?: 
   const wrongPerson = !!(portalEmail && me && me.email.toLowerCase() !== portalEmail.trim().toLowerCase());
   useEffect(() => {
     if (!wrongPerson) return;
+    clearDrafts();
     api.post("/auth/logout").catch(() => null).finally(() => { setSwitched(true); setSignedOut(true); setMe(null); });
   }, [wrongPerson]);
 
@@ -83,6 +84,7 @@ export default function MailApp({ fullPage = false, portalEmail }: { fullPage?: 
   );
 
   async function logout() {
+    clearDrafts();
     await api.post("/auth/logout").catch(() => null);
     setSignedOut(true);
     setMe(null);
