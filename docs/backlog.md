@@ -1877,12 +1877,14 @@ R59. Oracle free VM for hosting  ✅ CLOSED 23 Nov: we went with Hostinger (`mem
          backup token before starting. About 3 to 4 hours.
 
 
-R60. Chat before going live  🟠
+R60. Chat before going live  ✅ 6 Dec (chat live, #199)
 
    i.    10 minutes by hand in two browsers.
    ii.   On deploy to our own server: reload nginx (the chat WebSocket block).
    iii.  Accepted: edits to older messages show after a reload. Phase 3 "typing…": raise the 20-frames limit
          between session checks, or the page's own typing events will close the socket.
+   iv.   Done 6 Dec: deployed f392a1c with chat on; two-browser test passed (DM live, unread count, @mention
+         bell, edit/delete, still live after 2+ min idle).
 
 
 
@@ -2578,7 +2580,8 @@ R133. Monitoring link and host nginx, known limits (28-30 Nov)  🟢
          (`overtime_auto_out_hours`).
    iii.  Host nginx: `proxy_read_timeout 60s`, but the Docker nginx allows imports 120 s: an import the API takes
          over a minute to answer fails at the host nginx first.
-   iv.   Host nginx: no `Upgrade` / `Connection` headers for WebSockets. Add them before chat is switched on.
+   iv.   Host nginx: no `Upgrade` / `Connection` headers for WebSockets. ✅ 6 Dec: chat WebSocket block added on
+         the VPS and in `deploy/host-nginx/conf.d/kjs.conf` (#199).
    v.    HSTS, COOP and CORP were missing on live (30 Nov): recreate the Docker nginx container after a deploy
          and check again. Also check real visitor IPs in the Docker nginx log.
 
