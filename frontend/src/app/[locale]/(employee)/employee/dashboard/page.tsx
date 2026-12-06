@@ -26,9 +26,13 @@ export default function EmployeeDashboard() {
 
   return (
     <div className="space-y-6">
-      <div>
-        <h1 className="text-2xl font-bold">{greet}, {me.name.split(' ')[0]}</h1>
-        <p className="text-sm text-slate-500">Your attendance, tasks and leads for today.</p>
+      <div className="flex flex-wrap items-start justify-between gap-3">
+        <div>
+          <h1 className="text-2xl font-bold">{greet}, {me.name.split(' ')[0]}</h1>
+          <p className="text-sm text-slate-500">Your attendance, tasks and leads for today.</p>
+        </div>
+        {/* Auto Mailing opens inside the portal (separate mail backend, docs/tempS.md "Auto Mailing") */}
+        <Link href="/employee/mailing" className="btn-dark">Auto Mailing</Link>
       </div>
       {canSee(me, 'attendance') && <TodayCard />}
       {stats && (
