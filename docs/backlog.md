@@ -1140,9 +1140,10 @@ I15. Real branch list for the User Creation Form  🟢
    i.    Branch is free text for now, with "Main Branch" suggested.
 
 
-I16. Can admins read private chats (DMs)?  🔴 before chat goes live
+I16. Can admins read private chats (DMs)?  ✅ 6 Dec (KJS: no)
 
    i.    A privacy question: get the answer in writing. Built as "no".
+   ii.   KJS answered "no" on 6 Dec: admins cannot read DMs. Matches what is built; nothing to change.
 
 
 I17. Web scraping: government site list and Stage 1 or Stage 2 (D18)  🟠
