@@ -73,7 +73,8 @@ async def test_a_viewer_gets_no_manage_lists_and_no_ticks(client):
     await emp("viewer@kjsindia.com", extras=["people.view"])
     a = await seen_by("viewer@kjsindia.com")
     assert a["waiting"] == [] and a["removed"] == []
-    assert all("can_open" not in p for p in a["people"])
+    assert all("can_open" not in p and "access_from_role" not in p for p in a["people"])
+    assert a["can_remove"] is False and a["can_restore"] is False
     assert ids["ravi"] not in by_id(a)  # waiting to be placed: not in the trees
 
 
@@ -85,6 +86,18 @@ async def test_a_manager_gets_waiting_removed_and_ticks(client):
     assert [p["id"] for p in a["waiting"]] == [ids["ravi"]]
     assert gone in by_id(a, "removed")
     assert by_id(a)[ids["pm"]]["can_open"] is True and by_id(a)[ids["divya"]]["can_open"] is False
+
+
+async def test_the_screen_is_told_what_the_routes_will_refuse(client):
+    ids = await team()
+    pm = await seen_by(POOJA)  # people.manage only: remove needs staff.approve too, restore is admin-only
+    assert pm["can_remove"] is False and pm["can_restore"] is False
+    admin = await seen_by(ADMIN)
+    assert admin["can_remove"] is True and admin["can_restore"] is True
+    hr_role = await emp("hrhead@kjsindia.com", "Admin", "HR", ids["top"])  # the Admin role gives people.view
+    a = by_id(await seen_by(ADMIN))
+    assert a[hr_role]["access_from_role"] is True and a[hr_role]["can_open"] is True
+    assert a[ids["pm"]]["access_from_role"] is False  # her tick is her own: it can be taken away
 
 
 # ---------- Who is in the trees ----------

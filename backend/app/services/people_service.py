@@ -235,7 +235,8 @@ async def overview(db: AsyncSession, viewer: User, now: datetime | None = None) 
     now = now or datetime.now(timezone.utc)
     local = now.astimezone(attendance_service.tz())
     today = local.date()
-    manage = MANAGE in effective_permissions(viewer)
+    mine = effective_permissions(viewer)
+    manage = MANAGE in mine
     users = list(await db.scalars(select(User).where(User.status.in_(("active", "disabled"))).order_by(User.name)))
     rows = {a.user_id: a for a in await db.scalars(select(Attendance).where(Attendance.day == today))}
     starts = {s.id: s.start_time for s in await db.scalars(select(Shift))}
@@ -255,6 +256,7 @@ async def overview(db: AsyncSession, viewer: User, now: datetime | None = None) 
                "birthday_in_days": soon if soon is not None and soon <= days else None}
         if manage:
             out["can_open"] = can_open(u)
+            out["access_from_role"] = VIEW in _from_role(u)  # the tick can't take it away: change their role
         return out
 
     def brief(u: User) -> dict:
@@ -264,6 +266,9 @@ async def overview(db: AsyncSession, viewer: User, now: datetime | None = None) 
     return {
         "today": today.isoformat(), "departments": cfg().people.departments, "birthday_days": days,
         "can_manage": manage,
+        # The same checks as the routes: remove also needs staff.approve, and only an admin turns an account back on
+        "can_remove": manage and "staff.approve" in mine,
+        "can_restore": manage and "staff.approve" in mine and viewer.role == "admin",
         "people": [row_of(u) for u in users if u.id in placed],
         "waiting": [brief(u) for u in users if manage and u.status == "active" and u.id not in placed],
         "removed": [brief(u) for u in users if manage and u.status == "disabled"],

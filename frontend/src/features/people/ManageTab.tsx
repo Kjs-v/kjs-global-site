@@ -101,7 +101,7 @@ export default function ManageTab({ data, query, myId, onChanged }: {
                 <th className="border-b border-slate-200 px-4 py-2.5">Department</th>
                 <th className="border-b border-slate-200 px-4 py-2.5">Reports to</th>
                 <th className="border-b border-slate-200 px-4 py-2.5">Can open Employees</th>
-                <th className="border-b border-slate-200 px-4 py-2.5 text-right">Remove</th>
+                <th className="border-b border-slate-200 px-4 py-2.5 text-right">{data.can_remove ? 'Remove' : ''}</th>
               </tr>
             </thead>
             <tbody>
@@ -127,13 +127,13 @@ export default function ManageTab({ data, query, myId, onChanged }: {
                     </td>
                     <td className="border-b border-slate-100 px-4 py-2">
                       <label className="inline-flex min-h-8 cursor-pointer items-center gap-2 text-xs">
-                        <input type="checkbox" checked={!!p.can_open} disabled={locked || busy !== null} className="h-4 w-4 accent-blue-600"
+                        <input type="checkbox" checked={!!p.can_open} disabled={locked || p.access_from_role || busy !== null} className="h-4 w-4 accent-blue-600"
                           onChange={() => save(p.id, () => setAccess(p.id, !p.can_open), p.can_open ? `${p.name} can no longer open Employees.` : `${p.name} can open Employees.`)} />
-                        <span className={`font-semibold ${p.can_open ? 'text-emerald-700' : 'text-slate-500'}`}>{p.can_open ? 'Allowed' : 'No access'}</span>
+                        <span className={`font-semibold ${p.can_open ? 'text-emerald-700' : 'text-slate-500'}`}>{p.access_from_role ? 'Allowed by their role' : p.can_open ? 'Allowed' : 'No access'}</span>
                       </label>
                     </td>
                     <td className="border-b border-slate-100 px-4 py-2 text-right">
-                      {locked ? null : asking === p.id ? (
+                      {locked || !data.can_remove ? null : asking === p.id ? (
                         <span className="inline-flex flex-wrap items-center justify-end gap-1.5 text-xs text-slate-600">
                           Remove {p.name}? Their account is switched off; the people under them move up.
                           <button type="button" disabled={busy !== null} className="rounded-md bg-rose-600 px-2.5 py-1.5 font-semibold text-white"
@@ -160,8 +160,10 @@ export default function ManageTab({ data, query, myId, onChanged }: {
             <div key={x.id} className="flex flex-wrap items-center gap-3 rounded-xl border border-dashed border-slate-300 bg-white px-3.5 py-2">
               <Avatar name={x.name} toneClass={tone(x.department, data.departments)} />
               <div className="mr-auto flex flex-col"><span className="text-[13px] font-semibold text-slate-500 line-through">{x.name}</span><span className="text-[11px] text-slate-500">{x.job_title}</span></div>
-              <button type="button" disabled={busy !== null} onClick={() => save(x.id, () => restorePerson(x.id), `${x.name} is back.`)}
-                className="btn-ghost py-1.5 text-xs">{busy === x.id && <Spinner />}Restore</button>
+              {data.can_restore ? (
+                <button type="button" disabled={busy !== null} onClick={() => save(x.id, () => restorePerson(x.id), `${x.name} is back.`)}
+                  className="btn-ghost py-1.5 text-xs">{busy === x.id && <Spinner />}Restore</button>
+              ) : <span className="text-[11px] text-slate-500">Only an admin can restore</span>}
             </div>
           ))}
         </section>
