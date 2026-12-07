@@ -58,12 +58,13 @@ def test_the_repo_file_gives_the_defaults(monkeypatch):
 
 
 def test_departments_are_trimmed(config_dir):
-    write(config_dir / "people.ini", "[people]\ndepartments = Sales ,  Quality Control,IT, \n")
-    assert ini.reload_now().people.departments == ["Sales", "Quality Control", "IT"]
+    write(config_dir / "people.ini", "[people]\ndepartments = Sales ,  Quality   Control,IT, \n")
+    assert ini.reload_now().people.departments == ["Sales", "Quality Control", "IT"]  # inner spaces squeezed too
 
 
 @pytest.mark.parametrize("text", [
     "departments = Sales, sales",  # the same name twice (letter case doesn't count)
+    "departments = Quality Control, Quality  Control",  # the same name twice (an extra space doesn't count)
     "departments = ,",  # none at all
     "departments = " + "x" * 41,  # longer than name_max (40)
     "birthday_days = 6",  # below 7

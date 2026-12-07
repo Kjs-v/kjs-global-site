@@ -26,9 +26,9 @@ const AREA_PAGES: Record<Area, string[]> = {
   people: [], // no page of its own: the Employees window on the attendance page
 };
 
-/** Can this person use the area? Not in the answer (an older server) = yes. */
+/** Can this person use the area? Not in the answer (an older server) = yes, except people (its API may not be there). */
 export function canSee(me: Pick<Me, 'modules'>, area: Area | null | undefined): boolean {
-  return !area || me.modules?.[area] !== false;
+  return !area || (me.modules?.[area] ?? area !== 'people') !== false;
 }
 
 /** The area a portal path belongs to ("/en/employee/order-boards/X" -> "order_boards"), or null. */

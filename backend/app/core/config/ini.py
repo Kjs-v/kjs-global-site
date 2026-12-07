@@ -217,8 +217,8 @@ class PeopleIni(BaseModel):
     @field_validator("departments")
     @classmethod
     def departments_ok(cls, v: list[str]) -> list[str]:
-        # Trimmed; the same name twice (letter case doesn't count) is refused, never silently merged
-        v = [d.strip() for d in v if d.strip()]
+        # Trimmed, inner spaces squeezed; the same name twice (letter case, spaces don't count) is refused, never merged
+        v = [" ".join(d.split()) for d in v if d.strip()]  # "Quality  Control" = "Quality Control", never a second one
         if not v:
             raise ValueError("departments: give at least one department")
         lower = [d.lower() for d in v]
