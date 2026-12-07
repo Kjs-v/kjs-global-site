@@ -8,10 +8,10 @@ import type { IconName } from '@/shared/ui/icons';
 
 /** null = every staff member; a list = any one of them. */
 export type Perm = string | string[] | null;
-// `badge` = the link shows a count from the portal's 30-second check (shared/lib/updates.ts): things waiting for
-// approval, unread chat messages, or new (not yet contacted) leads: all, Koko's, internal. `monitoring` = unlock
-// requests waiting and open alerts (features/monitoring/monitoring.ts).
-export type Badge = 'approvals' | 'chat' | 'leads' | 'koko' | 'internal' | 'monitoring';
+// `badge` = the link shows a count from the portal's 30-second check (shared/lib/updates.ts): unread chat messages,
+// or new (not yet contacted) leads: all, Koko's, internal. `monitoring` = unlock requests waiting and open alerts
+// (features/monitoring/monitoring.ts). (Approvals has no menu link: its count is on the dashboard and Today.)
+export type Badge = 'chat' | 'leads' | 'koko' | 'internal' | 'monitoring';
 export type NavItem = { href: string; label: string; icon: IconName; perm: Perm; badge?: Badge };
 export type NavGroup = { group: string; items: NavItem[] };
 

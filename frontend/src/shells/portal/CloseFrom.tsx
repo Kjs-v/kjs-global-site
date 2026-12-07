@@ -22,7 +22,7 @@ function Close() {
   const home = mayOpen('/admin/dashboard', me.permissions) ? '/admin/dashboard' : '/employee/dashboard';
   const back = (from !== null && safeNext(from)) || home;
   return (
-    <button type="button" onClick={() => router.push(back)} aria-label="Close and go back"
+    <button type="button" onClick={() => router.replace(back)} aria-label="Close and go back"
       className="absolute right-4 top-4 z-10 hidden h-9 w-9 items-center justify-center rounded-full text-xl text-slate-600 ring-1 ring-slate-200 hover:bg-stone-100 hover:text-slate-900 lg:flex print:hidden">
       <span aria-hidden>×</span>
     </button>

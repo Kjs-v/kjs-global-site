@@ -6,12 +6,13 @@
 // (?open=approvals / ?open=staff), so a reload and the back button work; its × goes back to the dashboard.
 import Link from 'next/link';
 import { useRouter, useSearchParams } from 'next/navigation';
-import { Suspense, useCallback, useEffect, useState } from 'react';
+import { Suspense, useCallback, useEffect, useRef, useState } from 'react';
 import ApproveCard, { type Perm, type StaffUser as User } from '@/features/approvals/ApproveCard';
 import ApprovalsInbox from '@/features/approvals/ApprovalsInbox';
 import { useOnUpdate, useUpdates } from '@/shared/lib/updates';
 import { withFrom } from '@/shared/lib/safe-url';
 import { useMe } from '@/shared/lib/me';
+import { useToast } from '@/shared/ui/Toast';
 import StatTile from '@/shared/ui/StatTile';
 import { EmptyState } from '@/shared/ui/ui';
 import { Icon, type IconName } from '@/shared/ui/icons';
@@ -43,9 +44,6 @@ function todayLong() {
 const plural = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`;
 
 const HERE = '/admin/dashboard';
-// Set when a panel is opened from the dashboard's own buttons (a step in history to go back over)
-let openedHere = false;
-const opened = () => { openedHere = true; };
 
 // useSearchParams needs a Suspense boundary
 export default function AdminDashboardPage() {
@@ -70,31 +68,40 @@ function AdminDashboard() {
   const [perms, setPerms] = useState<Perm[]>([]);
   const [error, setError] = useState<unknown>(null);
 
+  const toastFn = useToast();
+  const toast = useRef(toastFn); // a ref: `load` never changes because of it (it runs from effects)
+  toast.current = toastFn;
+  const latest = useRef(0); // only the newest answer counts: an older one can't bring back a decided sign-up
+  const shown = useRef(false); // numbers are on screen: a failed refresh keeps them (a short note, not an error page)
   const load = useCallback(async () => {
-    setError(null);
+    const mine = ++latest.current;
+    if (!shown.current) setError(null);
     try {
       const [s, u, p] = await Promise.all([api<Stats>('/admin/stats'), api<User[]>('/admin/users'), api<Perm[]>('/admin/permissions')]);
+      if (mine !== latest.current) return;
       setStats(s);
       setUsers(u);
       setPerms(p);
+      shown.current = true;
     } catch (e) {
-      setError(e);
+      if (mine !== latest.current) return;
+      if (shown.current) toast.current('Could not refresh the numbers. Showing the last ones.');
+      else setError(e);
     }
   }, []);
-  useEffect(() => { load(); }, [load]);
+  // Loaded when the dashboard (or the Staff panel) is on screen, and again on coming back from the approvals panel.
+  // Not behind the approvals panel: it loads its own lists.
+  const behindPanel = open === 'approvals';
+  useEffect(() => {
+    if (!behindPanel) load();
+  }, [load, behindPanel]);
   // Something new is waiting, or someone else decided: the sign-up cards and numbers follow (as the inbox does)
-  useOnUpdate(me.id, (u) => u.approvals, load);
+  useOnUpdate(me.id, (u) => u.approvals, () => {
+    if (!behindPanel) load();
+  });
 
-  // Back to the dashboard, with fresh numbers and lists (something may have been approved in the panel). Opened from
-  // the dashboard's own button: one step back in the browser's history (so Back after × isn't the same page twice);
-  // opened any other way (a reload, a shared link): replaced.
-  const close = () => {
-    if (openedHere) {
-      openedHere = false;
-      router.back();
-    } else router.replace(HERE);
-    load();
-  };
+  // Back to the dashboard (always the dashboard, however the panel was opened); it reloads as it comes back
+  const close = () => router.replace(HERE);
   // The approvals panel loads its own lists: it doesn't wait for (or fail with) the dashboard's numbers
   if (open === 'approvals') return <Panel label="All approvals" onClose={close}><ApprovalsInbox /></Panel>;
 
@@ -156,10 +163,10 @@ function AdminDashboard() {
 
       {/* Phone and tablet: the two ways in, then the numbers (the lists below are in these panels) */}
       <div className="grid grid-cols-2 gap-3 lg:hidden">
-        <Link href={`${HERE}?open=approvals`} onClick={opened} className="btn-dark justify-center py-3">
+        <Link href={`${HERE}?open=approvals`} className="btn-dark justify-center py-3">
           Approvals{waiting > 0 ? ` (${waiting})` : ''}
         </Link>
-        <Link href={`${HERE}?open=staff`} onClick={opened} className="btn-dark justify-center py-3">Staff</Link>
+        <Link href={`${HERE}?open=staff`} className="btn-dark justify-center py-3">Staff</Link>
       </div>
 
       {/* Quick actions (computer): the things an admin does most, one click away */}
@@ -182,7 +189,7 @@ function AdminDashboard() {
           </>
         )}
         <StatTile label="Waiting for approval" value={waiting} icon="clock" tone="gold" href={`${HERE}?open=approvals`}
-          alert={waiting > 0} hint={waiting ? 'Sign-ups, missed punches, file deletes' : 'Nothing waiting'} />
+          alert={waiting > 0} hint={waiting ? 'Things waiting for you' : 'Nothing waiting'} />
         <StatTile label="Active staff" value={stats.staff_active} icon="users" tone="green" href={`${HERE}?open=staff`} hint="Approved accounts" />
         {stats.products !== null && (
           <StatTile label="Products" value={stats.products} icon="box" tone="gold" href="/admin/products"
@@ -193,7 +200,7 @@ function AdminDashboard() {
       <section id="approvals" className="hidden scroll-mt-6 space-y-3 lg:block">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <h2 className="text-lg font-bold">Waiting for approval ({pending.length})</h2>
-          <Link href={`${HERE}?open=approvals`} onClick={opened} className="btn-dark">All approvals</Link>
+          <Link href={`${HERE}?open=approvals`} className="btn-dark">All approvals</Link>
         </div>
         {pending.length === 0 && <EmptyState tone="done" title="All caught up!" text="No one is waiting for approval. New sign-ups will show here." />}
         {pending.map((u) => <ApproveCard key={u.id} user={u} perms={perms} onDone={load} />)}
