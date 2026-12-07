@@ -9,11 +9,12 @@ Client packs: the packs we make for clients (home carousel, "Packs we make" grid
 owner "website", folder "client-packs" (hero_service.FOLDER_PERMISSION). A pack without a live photo isn't shown.
 Limits in config/website_builder.ini.
 """
-from sqlalchemy import func, select, text
+from sqlalchemy import func, or_, select, text
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.config.ini import cfg
 from app.core.errors import AppError
+from app.models.catalog import Category
 from app.models.file import StoredFile
 from app.models.site_builder import ClientPack, SiteSection
 from app.models.user import User
@@ -143,34 +144,40 @@ async def _live_photos(db: AsyncSession, rows) -> set[int]:
 def pack_out(p: ClientPack, live: set[int] | None = None) -> dict:
     photo = p.photo_file_id if p.photo_file_id and (live is None or p.photo_file_id in live) else None
     return {"id": p.id, "name": p.name, "client": p.client, "photo_file_id": photo,
-            "photo": image_url(photo) if photo else None, "is_active": p.is_active, "sort_order": p.sort_order}
+            "photo": image_url(photo) if photo else None, "category_id": p.category_id, "is_active": p.is_active,
+            "sort_order": p.sort_order}
 
 
 async def packs_for_admin(db: AsyncSession) -> dict:
     rows = (await db.scalars(select(ClientPack).order_by(ClientPack.sort_order, ClientPack.id))).all()
     live = await _live_photos(db, rows)
     s = cfg().website_builder
+    cats = (await db.execute(select(Category.id, Category.name, Category.is_active).order_by(Category.sort_order, Category.name))).all()
     return {"packs": [pack_out(p, live) for p in rows], "max_packs": s.client_packs_max, "name_max": s.pack_name_max,
-            "client_max": CLIENT_MAX}  # the screen uses these (frontend keeps no second copy)
+            "client_max": CLIENT_MAX,  # the screen uses these (frontend keeps no second copy)
+            "categories": [{"id": i, "name": n, "is_active": a} for i, n, a in cats]}
 
 
 async def public_packs(db: AsyncSession) -> list[dict]:
-    """The packs on, with a live photo, in order (at most client_packs_max). The area not on: none."""
+    """The packs on, with a live photo, in order (at most client_packs_max). The area not on: none. A pack of a category
+    that is switched off is left out; `category` is its category's slug (None = general)."""
     if not _published():
         return []
-    rows = (await db.scalars(select(ClientPack).where(ClientPack.is_active)
+    rows = (await db.execute(select(ClientPack, Category.slug)
+                             .outerjoin(Category, Category.id == ClientPack.category_id)
+                             .where(ClientPack.is_active, or_(ClientPack.category_id.is_(None), Category.is_active))
                              .order_by(ClientPack.sort_order, ClientPack.id))).all()
-    live = await _live_photos(db, rows)
-    shown = [pack_out(p, live) for p in rows if p.photo_file_id in live]
-    return [{"name": p["name"], "client": p["client"], "photo": p["photo"]}
-            for p in shown[:cfg().website_builder.client_packs_max]]
+    live = await _live_photos(db, [p for p, _ in rows])
+    shown = [(p, slug) for p, slug in rows if p.photo_file_id in live]
+    return [{"name": p.name, "client": p.client, "photo": image_url(p.photo_file_id), "category": slug}
+            for p, slug in shown[:cfg().website_builder.client_packs_max]]
 
 
 async def save_pack(db: AsyncSession, user: User, pack_id: int | None, data: dict) -> dict:
     """New pack: every field. Edit: only the fields in `data` change (none: nothing changes, no audit row). A field
     can be changed, never set to nothing, except the photo (no photo = the pack isn't shown)."""
     for k, v in data.items():
-        if v is None and k != "photo_file_id":
+        if v is None and k not in ("photo_file_id", "category_id"):
             raise AppError(422, "bad_value", f"{k} can't be empty.")
     new = pack_id is None  # an id of 0 is a (missing) pack, never "new"
     p = ClientPack() if new else await db.get(ClientPack, pack_id, with_for_update=True)
@@ -189,6 +196,8 @@ async def save_pack(db: AsyncSession, user: User, pack_id: int | None, data: dic
         raise AppError(422, "too_long", f"The client name can have at most {CLIENT_MAX} characters.")
     if "photo_file_id" in data:
         data["photo_file_id"] = await _check_photo(db, data["photo_file_id"])
+    if data.get("category_id") is not None and await db.get(Category, data["category_id"]) is None:
+        raise AppError(422, "bad_category", "That category doesn't exist.")
     switching_on = data.get("is_active", True) if new else bool(data.get("is_active")) and not p.is_active
     if switching_on:
         # Two packs switched on at once: the second waits, then counts the first (never past the limit)

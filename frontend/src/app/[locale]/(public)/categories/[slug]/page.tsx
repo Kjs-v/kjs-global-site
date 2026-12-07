@@ -7,7 +7,7 @@ import type { Category, Product } from '@/features/catalogue';
 import { serverGetFresh, siteUi } from '@/shared/lib/api';
 import { ProductList, ProductTabs, pageSize } from '@/features/catalogue';
 import { ClientPacksGrid } from '@/features/showcase';
-import { PageBlocks, clientPacks, orderBlocks, siteLayout } from '@/features/website-builder';
+import { PageBlocks, clientPacks, orderBlocks, packsOf, siteLayout } from '@/features/website-builder';
 import Container from '@/shared/ui/site/Container';
 
 // Next 15+: params arrive as a Promise.
@@ -23,12 +23,14 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
 /** The page (the new look, D6): the "category" sections in the Website builder's order. A category the
  *  API says doesn't exist is a 404; the API not answering is a short notice (never a false "not found", never a 500). */
 async function NewCategory({ slug, size }: { slug: string; size: number }) {
-  const [category, products, packs, layout] = await Promise.all([
+  const [category, products, allPacks, layout] = await Promise.all([
     serverGetFresh<Category>(`/public/categories/${encodeURIComponent(slug)}`).catch(() => undefined),
     serverGetFresh<Product[]>(`/public/products?category=${encodeURIComponent(slug)}`).catch(() => undefined),
     clientPacks(),
     siteLayout(),
   ]);
+  // Only this category's packs (0046): a coffee page never shows a Horlicks jar
+  const packs = packsOf(allPacks, slug);
   if (category === null) notFound();
   if (category === undefined) {
     return (
