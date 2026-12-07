@@ -4,6 +4,7 @@
 // their session has ended.
 import Image from 'next/image';
 import Link from 'next/link';
+import { profileHref } from '@/shared/lib/safe-url';
 import { usePathname, useRouter } from 'next/navigation';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { api, ApiFailure, type Me } from '@/shared/lib/api';
@@ -235,13 +236,13 @@ export default function PortalShell({ children, requirePerm }: { children: React
           {/* Profile card: who is logged in (opens your Profile: it has no menu link), and Log out (asks first, like
               the top-right menu) */}
           <div className="border-t border-white/10 p-3">
-            <Link href="/employee/me" onClick={() => isPhone && setMenu(false, { focusButton: true })}
-              aria-label={`${me.name}: open your profile`}
+            <Link href={profileHref(pathname)} onClick={() => isPhone && setMenu(false, { focusButton: true })}
               className="flex items-center gap-3 rounded-lg bg-white/5 p-2 transition-colors hover:bg-white/10 focus-visible:outline focus-visible:outline-2 focus-visible:outline-gold">
               <Avatar name={me.name} className="h-9 w-9 text-sm ring-offset-ink" />
               <div className="min-w-0 flex-1">
                 <p className="truncate text-sm font-semibold text-white">{me.name}</p>
                 <RoleBadge me={me} dark />
+                <span className="sr-only">: open your profile</span>
               </div>
             </Link>
             <button

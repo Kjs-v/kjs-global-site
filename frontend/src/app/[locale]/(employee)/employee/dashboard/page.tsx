@@ -5,7 +5,7 @@ import Link from 'next/link';
 import { useRouter, useSearchParams } from 'next/navigation';
 import { Suspense, useEffect, useState } from 'react';
 import MyActivity from '@/features/monitoring/MyActivity';
-import Panel from '@/shared/ui/Panel';
+import Panel from '@/shared/ui/ClosablePanel';
 import Loading from '@/shared/ui/Loading';
 import LeadsTable from '@/features/leads/LeadsTable';
 import { useMe } from '@/shared/lib/me';
@@ -35,11 +35,12 @@ function EmployeeDashboard() {
   const approver = approvalsOnToday(me.permissions);
   const waiting = updates?.approvals ?? 0;
   const [stats, setStats] = useState<TaskStats | null>(null);
+  const behindPanel = open === 'activity';
   useEffect(() => {
-    api<TaskStats>('/tasks/stats').then(setStats).catch(() => undefined);
-  }, []);
-  if (open === 'activity' && activityOn)
-    return <Panel label="My activity" onClose={() => router.replace(HERE)}><MyActivity /></Panel>;
+    if (!behindPanel) api<TaskStats>('/tasks/stats').then(setStats).catch(() => undefined);
+  }, [behindPanel]);
+  // Shown whatever monitoring says: when it's off for this person, My activity says so (no silent plain Today)
+  if (behindPanel) return <Panel label="My activity" onClose={() => router.replace(HERE)}><MyActivity /></Panel>;
 
   const hour = Number(new Date().toLocaleString('en-IN', { hour: 'numeric', hour12: false, timeZone: 'Asia/Kolkata' }));
   const greet = hour < 12 ? 'Good morning' : hour < 17 ? 'Good afternoon' : 'Good evening';

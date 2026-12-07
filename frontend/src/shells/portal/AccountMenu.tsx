@@ -2,6 +2,8 @@
 // The account corner of the staff portal (UI updates part 2, step 1): a round avatar with initials, a small
 // menu under it (who you are, My profile, Log out), and the "are you sure?" popup before logging out.
 import Link from 'next/link';
+import { usePathname } from 'next/navigation';
+import { profileHref } from '@/shared/lib/safe-url';
 import { roleLabel } from '@/shared/lib/can';
 import { useEffect, useRef, useState } from 'react';
 import type { Me } from '@/shared/lib/api';
@@ -47,6 +49,7 @@ export function LogoutIcon({ className = 'h-4 w-4' }: { className?: string }) {
 /** Top-right avatar button and its menu. `onLogout` opens the confirm popup (it lives in PortalShell). */
 export default function AccountMenu({ me, onLogout }: { me: Me; onLogout: () => void }) {
   const [open, setOpen] = useState(false);
+  const pathname = usePathname();
   const box = useRef<HTMLDivElement>(null);
   const button = useRef<HTMLButtonElement>(null);
 
@@ -101,7 +104,7 @@ export default function AccountMenu({ me, onLogout }: { me: Me; onLogout: () => 
             </div>
           </div>
           <div className="p-2">
-            <Link href="/employee/me" onClick={() => setOpen(false)} className="flex items-center gap-3 rounded-lg px-3 py-2 text-sm hover:bg-slate-100">
+            <Link href={profileHref(pathname)} onClick={() => setOpen(false)} className="flex items-center gap-3 rounded-lg px-3 py-2 text-sm hover:bg-slate-100">
               <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" aria-hidden className="h-4 w-4 text-slate-500">
                 <circle cx="12" cy="8" r="4" /><path d="M4 21a8 8 0 0 1 16 0" />
               </svg>

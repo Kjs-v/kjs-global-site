@@ -41,7 +41,7 @@ async function load(name, stubs = '', before = '') {
 
 // ---------- safeNext: where to go after login ----------
 globalThis.window = { location: { origin: ORIGIN } };
-const { safeNext, withFrom } = await load('safe-url');
+const { safeNext, withFrom, profileHref } = await load('safe-url');
 
 test('safeNext keeps a normal page on our site', () => {
   assert.equal(safeNext('/admin/leads?status=new#top'), '/admin/leads?status=new#top');
@@ -92,6 +92,16 @@ test('withFrom: a #part stays at the end, so from= is still read', () => {
   assert.equal(fromOf(withFrom('/admin/leads#', '/b')), '/b');
   // A from= that itself has a #part comes back whole
   assert.equal(fromOf(withFrom('/admin/approvals', '/admin/users#row-5')), '/admin/users#row-5');
+});
+
+test('profileHref: Profile opens with a way back to the page you were on; on Profile itself, plain', () => {
+  assert.equal(fromOf(profileHref('/admin/leads')), '/admin/leads');
+  assert.equal(new URL(profileHref('/admin/leads'), ORIGIN).pathname, '/employee/me');
+  assert.equal(profileHref('/employee/me'), '/employee/me');
+  assert.equal(profileHref('/en/employee/me'), '/employee/me');
+  assert.equal(profileHref('/employee/me/x'), '/employee/me');
+  assert.equal(fromOf(profileHref('/employee/messages')), '/employee/messages'); // not mistaken for /employee/me
+  assert.equal(fromOf(profileHref('/employee/meetings')), '/employee/meetings');
 });
 
 test('the × never leaves the site: a from= that is not our own page goes to the start page', () => {

@@ -13,7 +13,7 @@ import { useOnUpdate, useUpdates } from '@/shared/lib/updates';
 import { withFrom } from '@/shared/lib/safe-url';
 import { useMe } from '@/shared/lib/me';
 import { useToast } from '@/shared/ui/Toast';
-import Panel from '@/shared/ui/Panel';
+import Panel from '@/shared/ui/ClosablePanel';
 import StatTile from '@/shared/ui/StatTile';
 import { EmptyState } from '@/shared/ui/ui';
 import { Icon, type IconName } from '@/shared/ui/icons';
