@@ -129,7 +129,8 @@ const under = (path: string, start: string) => path === start || path.startsWith
 /** May this person open this page? /employee and other non-admin pages: yes (the API still checks every request).
  *  An admin page: its PAGES rule (the longest one the path starts with); no rule = no. */
 export function mayOpen(path: string, mine: readonly string[]): boolean {
-  const p = path.replace(/^\/[a-z]{2}(?=\/admin(\/|$))/, ''); // a locale prefix (/en/admin/...)
+  // A locale prefix (/en/admin, /EN/admin, /en-in/admin): taken off, so a locale can never skip the check.
+  const p = path.replace(/^\/[a-z]{2}(-[a-z]{2})?(?=\/admin(\/|$))/i, '');
   if (!/^\/admin(\/|$)/.test(p)) return true;
   const rule = PAGES.filter((r) => under(p, r.path)).sort((a, b) => b.path.length - a.path.length)[0];
   return !!rule && allowed(rule.perm, mine);

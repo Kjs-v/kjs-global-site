@@ -364,7 +364,9 @@ test('moving a group puts it at the chosen place, and keeps the places of groups
 
 // ---------- Who may open which admin page (shells/portal/nav.ts): rules apart from the menu ----------
 // Stubs: every area on, so these tests are about permissions only (areas have their own tests).
-const nav = await load('nav', 'function canSee() { return true; } function areaOfPath() { return null; }');
+// Loaded inside the tests, so on older code (SRC_DIR) only these tests fail, not the whole file.
+let navMod;
+const navLib = async () => (navMod ??= await load('nav', 'function canSee() { return true; } function areaOfPath() { return null; }'));
 
 // What each admin page needed on main before this change (7 Dec, from the menu links), written out by hand so a
 // changed rule is noticed here, not copied from the code under test.
@@ -381,7 +383,8 @@ const BEFORE = {
 };
 const EVERY_PERM = [...new Set(Object.values(BEFORE).flat())];
 
-test('page rules: every admin page opens for exactly the same permissions as before', () => {
+test('page rules: every admin page opens for exactly the same permissions as before', async () => {
+  const nav = await navLib();
   for (const [path, perms] of Object.entries(BEFORE)) {
     assert.equal(nav.mayOpen(path, []), false, `${path} with no permission`);
     for (const p of perms) assert.equal(nav.mayOpen(path, [p]), true, `${path} with ${p}`);
@@ -389,49 +392,68 @@ test('page rules: every admin page opens for exactly the same permissions as bef
   }
 });
 
-test('page rules: every admin page in the app has a rule (a new page without one would be closed to everyone)', () => {
-  const app = fileURLToPath(new URL('../src/app/', import.meta.url));
-  const pages = readdirSync(app, { recursive: true }).map((p) => String(p).split('\\').join('/'))
-    .filter((p) => p.endsWith('/page.tsx') && p.includes('/admin'))
-    .map((p) => p.replace(/^.*?(\/admin(\/|$))/, '/admin/').replace(/\/page\.tsx$/, '').replace(/\/$/, '')
+test('page rules: every admin page in the app has a rule (a new page without one would be closed to everyone)', async () => {
+  const nav = await navLib();
+  // Any page file (page.tsx / .ts / .jsx / .js) with an /admin segment, in any route group or none
+  const pages = readdirSync(join(SRC, 'app'), { recursive: true }).map((p) => '/' + String(p).split('\\').join('/'))
+    .filter((p) => /\/page\.[jt]sx?$/.test(p) && /\/admin\//.test(p))
+    .map((p) => p.replace(/^.*?\/admin\//, '/admin/').replace(/\/?page\.[jt]sx?$/, '')
       .replace(/\[[^\]]+\]/g, 'x')); // /admin/users/[id] -> /admin/users/x
   assert.ok(pages.length >= 19, `found only ${pages.length} admin pages`);
-  const all = (path) => nav.mayOpen(path, EVERY_PERM);
-  for (const p of pages) assert.ok(all(p), `${p} has no rule in PAGES (nav.ts)`);
+  for (const p of pages) assert.ok(nav.mayOpen(p, EVERY_PERM), `${p} has no rule in PAGES (nav.ts)`);
 });
 
-test('page rules: a page that leaves the menu keeps its lock; an admin path with no rule is refused', () => {
-  const inMenu = new Set(nav.NAV.flatMap((g) => g.items.map((i) => i.href)));
-  // Every rule stands on its own: true for each page whether or not the menu still links it
-  for (const r of nav.PAGES) assert.equal(nav.mayOpen(r.path, []), false, r.path);
+test('page rules: a page that leaves the menu keeps its lock; an admin path with no rule is refused', async () => {
+  const nav = await navLib();
+  // Take links out of the menu for real (as the later steps will), then put them back
+  const group = nav.NAV.find((g) => g.group === 'Employees');
+  const saved = [...group.items];
+  group.items.splice(0, group.items.length, ...saved.filter((i) => !['/admin/approvals', '/admin/monitoring'].includes(i.href)));
+  try {
+    assert.ok(!nav.navFor({ permissions: EVERY_PERM, modules: {} }).flatMap((g) => g.items).some((i) => i.href === '/admin/approvals'));
+    for (const p of ['/admin/approvals', '/admin/monitoring']) {
+      assert.equal(nav.mayOpen(p, []), false, `${p} without its link, no permission`);
+      assert.equal(nav.mayOpen(p, ['leads.view']), false, `${p} without its link, an unrelated permission`);
+      assert.equal(nav.mayOpen(p, ['staff.approve']), p === '/admin/approvals', `${p} without its link, staff.approve`);
+    }
+  } finally {
+    group.items.splice(0, group.items.length, ...saved);
+  }
   // No rule: refused even with every permission (before: let through)
   for (const p of ['/admin/new-page', '/admin/usersX', '/admin', '/admin/'])
     assert.equal(nav.mayOpen(p, EVERY_PERM), false, p);
   // Every menu link to an admin page needs exactly what its page needs
   for (const i of nav.NAV.flatMap((g) => g.items).filter((i) => i.href.startsWith('/admin')))
     assert.deepEqual(i.perm, nav.PAGES.find((r) => r.path === i.href)?.perm, i.href);
-  assert.ok(inMenu.size > 0);
 });
 
-test('page rules: sub-pages, the longest match, a locale, a trailing slash; non-admin pages are open', () => {
+test('page rules: sub-pages, the longest match, a locale, a trailing slash; non-admin pages are open', async () => {
+  const nav = await navLib();
   assert.equal(nav.mayOpen('/admin/users/12', ['staff.approve']), true);
-  assert.equal(nav.mayOpen('/admin/users/new', []), false);
+  // A sub-page follows ITS page's rule: every other permission together doesn't open it
+  for (const p of ['/admin/users/new', '/admin/users/12'])
+    assert.equal(nav.mayOpen(p, EVERY_PERM.filter((x) => x !== 'staff.approve')), false, p);
   assert.equal(nav.mayOpen('/admin/order-boards/ABC117-3', ['boards.manage']), true);
-  // Roles needs roles.manage, not the staff.approve of /admin/settings (both ways)
+  assert.equal(nav.mayOpen('/admin/order-boards/ABC117-3', ['assign.manage', 'leads.view_all']), false);
+  // Roles needs roles.manage, not the staff.approve of /admin/settings (both ways, and below it)
   assert.equal(nav.mayOpen('/admin/settings/roles', ['staff.approve']), false);
+  assert.equal(nav.mayOpen('/admin/settings/roles/x', ['staff.approve']), false);
   assert.equal(nav.mayOpen('/admin/settings/roles', ['roles.manage']), true);
   assert.equal(nav.mayOpen('/admin/settings', ['roles.manage']), false);
   // /admin/website-builder is not under /admin/website
   assert.equal(nav.mayOpen('/admin/website-builder', ['content.edit']), false);
-  assert.equal(nav.mayOpen('/en/admin/users', []), false);
+  // A locale prefix never skips the check: lower or upper case, with a region
   assert.equal(nav.mayOpen('/en/admin/users', ['staff.approve']), true);
+  for (const p of ['/en/admin/users', '/EN/admin/users', '/en-in/admin/users', '/En-IN/admin/users/12', '/en/admin'])
+    assert.equal(nav.mayOpen(p, []), false, p);
   assert.equal(nav.mayOpen('/admin/users/', ['staff.approve']), true);
-  assert.equal(nav.mayOpen('/admin/users//', []), false);
+  assert.equal(nav.mayOpen('/admin/users/', []), false);
   for (const p of ['/employee/dashboard', '/en/employee/me', '/', '/administrator', '/products'])
     assert.equal(nav.mayOpen(p, []), true, p);
 });
 
-test('menu: each person sees only links they may open; empty groups are left out', () => {
+test('menu: each person sees only links they may open; empty groups are left out', async () => {
+  const nav = await navLib();
   const staff = nav.navFor({ permissions: ['leads.view'], modules: {} });
   assert.deepEqual(staff.map((g) => g.group), ['My work', 'Lead Management']);
   assert.ok(!staff.flatMap((g) => g.items).some((i) => i.href === '/admin/leads'));
