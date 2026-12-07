@@ -12,7 +12,8 @@ export const SITE = {
   email: 'contact@kjsindia.com',
   careers: 'hr@kjsindia.com',
   linkedin: 'https://www.linkedin.com/company/kjs-india-pvt-ltd/', // the footer's LinkedIn link (decision 19)
-  address: 'Plot No. 1 & 2, Phase-III, IDA Pashamylaram, Patancheru, Sangareddy, Hyderabad, Telangana 502307',
+  // The office (Vineet, 7 Dec 2026: the website shows the office, not the factory at Pashamylaram)
+  address: '13th Floor, Flat No. 1305, Gowra Fountainhead, H No 1-90/C/1, Sy No 83 & 84, Madhapur, Hyderabad, Rangareddy, Telangana 500081',
   trustedBy: ['Nestlé', 'Unilever', 'Mayora', "Dr. Reddy's"], // Dr. Reddy's confirmed by Vineet, 19 Nov 2026
   certifications: [
     { name: 'ISO 9001', img: asset('/images/kjs/brand/iso-9001.jpg') },

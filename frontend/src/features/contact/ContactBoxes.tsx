@@ -1,18 +1,17 @@
-// Contact: the address, phone and email boxes of the new website look, each with a copy button (the new footer and
-// the contact page). `wide`: the address box spans both columns (the footer); the contact page stacks them.
+// Contact: the office address, phone and email boxes of the contact page, each with a copy button. (The footer has its
+// own four boxes, shells/site/NewFooter.)
 import { SITE } from '@/shared/lib/site';
 import CopyButton from '@/shared/ui/site/CopyButton';
 
 const BOX = 'rounded-site border border-site-line bg-site-card p-4';
 const LABEL = 'text-xs font-bold uppercase tracking-wide text-site-muted';
 
-/** wide: the address spans both columns (the footer). whatsapp: a WhatsApp link in the phone box (the contact page;
- *  the footer has its own WhatsApp quick link). */
-export default function ContactBoxes({ wide = true, whatsapp = false }: { wide?: boolean; whatsapp?: boolean }) {
+/** whatsapp: a WhatsApp link in the phone box */
+export default function ContactBoxes({ whatsapp = false }: { whatsapp?: boolean }) {
   return (
-    <div className={`grid gap-3 ${wide ? 'sm:grid-cols-2' : ''}`}>
-      <div className={`${BOX} ${wide ? 'sm:col-span-2' : ''}`}>
-        <p className={LABEL}>Address</p>
+    <div className="grid gap-3">
+      <div className={BOX}>
+        <p className={LABEL}>Office address</p>
         <p className="mt-1 text-sm">{SITE.address}</p>
         <div className="mt-2"><CopyButton text={SITE.address} label="Copy address" /></div>
       </div>

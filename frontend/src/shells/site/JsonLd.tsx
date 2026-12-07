@@ -17,10 +17,10 @@ export const organizationLd = (range: string) => ({
   telephone: SITE.phone,
   address: {
     '@type': 'PostalAddress',
-    streetAddress: 'Plot No. 1 & 2, Phase-III, IDA Pashamylaram, Patancheru',
+    streetAddress: '13th Floor, Flat No. 1305, Gowra Fountainhead, H No 1-90/C/1, Sy No 83 & 84, Madhapur',
     addressLocality: 'Hyderabad',
     addressRegion: 'Telangana',
-    postalCode: '502307',
+    postalCode: '500081',
     addressCountry: 'IN',
   },
 });

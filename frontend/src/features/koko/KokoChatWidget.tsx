@@ -10,6 +10,7 @@ import { useEffect, useRef, useState } from 'react';
 import { PhoneInput } from '@/shared/ui/CountryPicker';
 import { api, ApiFailure } from '@/shared/lib/api';
 import { type KokoCatalogue, type KokoReply } from './api';
+import KokoBot from './KokoBot';
 import { imageOf } from '@/features/catalogue/catalogue';
 import { SITE } from '@/shared/lib/site';
 
@@ -170,10 +171,12 @@ export default function KokoChatWidget({ glowSeconds = null }: { glowSeconds?: n
         <button
           onClick={() => setOpen(true)}
           data-say="koko"
-          className={`btn-gold rounded-full px-5 py-3 shadow-lg ${glowSeconds ? 'glow-ring relative' : ''}`}
+          // Navy pill with Koko's face (the catalogue design); dark theme: card colour with a gold edge
+          className={`flex items-center gap-2.5 rounded-full bg-slate-900 py-[5px] pl-1.5 pr-5 font-extrabold text-white shadow-[0_12px_24px_#0f172a45] dark:border dark:border-gold dark:bg-[#131c2e] ${glowSeconds ? 'glow-ring relative' : ''}`}
           style={glowSeconds ? ({ '--glow-s': `${glowSeconds}s` } as React.CSSProperties) : undefined}
         >
-          💬 Ask Koko
+          <KokoBot />
+          Ask Koko
         </button>
       )}
     </div>

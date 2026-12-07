@@ -59,6 +59,11 @@ html.dark body:has(.site-shell.site-new) {
   background-color: rgb(var(--site-bg));
 }
 
+/* The footer's wash over the factory photo (shells/site/NewFooter): light enough to read the boxes, the photo
+   still shows through on the right */
+.site-new .site-footer-scrim { background: linear-gradient(115deg, #eef3f8f2 8%, #e3ebf4e0 50%, #cfdbe8c4); }
+html.dark .site-new .site-footer-scrim { background: linear-gradient(115deg, #0a101cf2 8%, #0a101cd9 50%, #0a101cb8); }
+
 /* Defaults only: :where() has no weight, so a class on a heading (tracking-wide) always wins. No colour here:
    headings inherit their box's colour (a navy card with text-white keeps white headings); the parts that want navy
    titles say so with text-site-navy (Section does). */
