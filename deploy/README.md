@@ -80,10 +80,14 @@ No port on the server is open to the internet. cloudflared connects out to Cloud
 2. Get the code
 
    ```bash
-   sudo mkdir -p /srv/kjs && sudo chown $USER /srv/kjs
-   git clone https://github.com/vineet110/kjs_m.git /srv/kjs/app
-   cd /srv/kjs/app/deploy
+   sudo mkdir -p /var/www /srv/kjs/backups
+   git clone https://github.com/vineet110/kjs_m.git /var/www/kjs
+   cd /var/www/kjs/deploy
    ```
+
+   Our server: the code is in `/var/www/kjs` (every command below runs from `/var/www/kjs/deploy`), the
+   backups are in `/srv/kjs/backups`. Not sure? `docker inspect` on the backend container shows the folder:
+   `docker inspect $(docker ps -q --filter name=backend | head -1) --format '{{ index .Config.Labels "com.docker.compose.project.working_dir" }}'`
 
 
 3. Website videos (they are not in git, too big)
@@ -146,8 +150,11 @@ No port on the server is open to the internet. cloudflared connects out to Cloud
    ```bash
    crontab -e
    # add this line: every night at 02:30
-   30 2 * * * /srv/kjs/app/deploy/backup.sh >> /srv/kjs/backups/backup.log 2>&1
+   30 2 * * * /var/www/kjs/deploy/backup.sh >> /srv/kjs/backups/backup.log 2>&1
    ```
+
+   Check it is there: `crontab -l | grep kjs/deploy/backup.sh`. (On 7 Dec it was missing: only `deploy.sh`
+   made backups.)
 
 
 
