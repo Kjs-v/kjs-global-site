@@ -17,7 +17,7 @@ export default async function ContactPage() {
         <Eyebrow>Contact</Eyebrow>
         <h1 className="text-3xl font-extrabold text-site-navy md:text-4xl">Talk to our sales team</h1>
         <p className="text-site-ink">{intro}</p>
-        <ContactBoxes wide={false} whatsapp />
+        <ContactBoxes whatsapp />
         <p className="text-sm text-site-muted">Working days: Monday to Saturday.</p>
       </div>
       <div className="rounded-site border border-site-line bg-site-card p-6 shadow-site md:col-span-3">

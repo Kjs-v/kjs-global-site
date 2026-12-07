@@ -30,7 +30,7 @@ export default async function PublicLayout({ children }: { children: React.React
       <JsonLd data={organizationLd(range)} />
       <NewHeader theme={themed ? { followSystem: ui.dark_follows_system } : null} />
       <main className="site-public min-h-[60vh]">{children}</main>
-      <NewFooter range={range} showPartners={f.partners !== false} />
+      <NewFooter showPartners={f.partners !== false} />
       <FloatingButtons whatsapp={!!f.whatsapp_button} afterPx={ui.whatsapp_after_px ?? SITE_UI_FALLBACK.whatsapp_after_px ?? 0} glowSeconds={glow} />
       {f.koko && <KokoChatWidget glowSeconds={glow} />}
       <SiteTracker config={insights} />

@@ -1,4 +1,5 @@
-// The website's header (the new look, D4): logo, Explore Products, the ☀/☾ button, the staff login
+// The website's header (the new look, D4; sizes from the catalogue design, 7 Dec 2026): logo, Explore Products, the
+// ☀/☾ button, the staff login
 // icon. No search box and no other links: Partners and Contact are in the footer only (uiRestructUpdate.md 6.4).
 // It fits a phone as it is, so there is no separate phone menu.
 import Image from 'next/image';
@@ -14,15 +15,15 @@ import ThemeToggle from './ThemeToggle';
 export default function NewHeader({ theme = null }: { theme?: { followSystem: boolean } | null }) {
   return (
     <header className="sticky top-0 z-40 border-b border-site-line bg-site-bg/90 backdrop-blur">
-      <div className="mx-auto flex h-16 w-full max-w-site items-center justify-between gap-3 px-4 sm:px-[4vw]">
+      <div className="mx-auto flex h-16 w-full max-w-site sm:h-20 items-center justify-between gap-2 px-3 min-[380px]:px-4 sm:px-[4vw]">
         <Link href="/" className="flex shrink-0 items-center" aria-label="KJS India home">
           {/* Kjs-dark.png has dark letters (light theme); Kjs.png white letters (dark theme): only one is shown;
               both load early (small files), so the logo never appears late in either theme */}
-          <Image src={asset('/images/kjs/logo/Kjs-dark.png')} alt="KJS India" width={140} height={36} priority className="h-8 w-auto dark:hidden" />
-          <Image src={asset('/images/kjs/logo/Kjs.png')} alt="KJS India" width={140} height={36} priority className="hidden h-8 w-auto dark:block" />
+          <Image src={asset('/images/kjs/logo/Kjs-dark.png')} alt="KJS India" width={140} height={36} priority className="h-7 w-auto min-[380px]:h-8 sm:h-10 dark:hidden" />
+          <Image src={asset('/images/kjs/logo/Kjs.png')} alt="KJS India" width={140} height={36} priority className="hidden h-7 w-auto min-[380px]:h-8 sm:h-10 dark:block" />
         </Link>
-        <div className="flex items-center gap-2">
-          <Link href="/products" className={buttonClass('accent', 'md', 'max-sm:!px-4')}>
+        <div className="flex items-center gap-1 min-[380px]:gap-2">
+          <Link href="/products" className={buttonClass('accent', 'md', 'sm:min-h-14 sm:px-8 sm:text-lg max-sm:!px-4')}>
             <span className="sm:hidden">Products</span>
             <span className="hidden sm:inline">Explore Products</span>
           </Link>

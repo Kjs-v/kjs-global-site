@@ -203,7 +203,7 @@ await evaluate(`localStorage.removeItem('kjs_visitor')`);
 
 // Koko opens and answers
 await open('/');
-await click('💬 Ask Koko');
+await click('Ask Koko');
 const kokoOpen = await waitFor('Koko · KJS assistant');
 await evaluate(`(() => { const i = document.querySelector('input[placeholder^="Ask about"]'); const set = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set; set.call(i, 'What certifications do you have?'); i.dispatchEvent(new Event('input', { bubbles: true })); i.form.requestSubmit(); return true; })()`);
 const kokoAnswered = await waitFor('ISO', 25000);
@@ -211,7 +211,7 @@ check('Koko chat opens and answers in the browser', kokoOpen && kokoAnswered && 
 
 // Koko on a category page: "hi" gets the reply plus that category's products as cards (from our database)
 await open('/categories/coffee');
-await click('💬 Ask Koko');
+await click('Ask Koko');
 await waitFor('Koko · KJS assistant');
 await evaluate(`(() => { const i = document.querySelector('input[placeholder^="Ask about"]'); const set = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set; set.call(i, 'hi'); i.dispatchEvent(new Event('input', { bubbles: true })); i.form.requestSubmit(); return true; })()`);
 const cardShown = await waitFor('See all Coffee products', 25000);

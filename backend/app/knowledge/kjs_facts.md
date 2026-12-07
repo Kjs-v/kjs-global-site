@@ -7,7 +7,10 @@ Never add prices here until KJS approves them (backlog I3).
 ## Company
 - KJS India Pvt. Ltd.: contract manufacturing / co-manufacturing (private label) partner, since 2020.
 - Trusted by global leaders like Nestlé, Unilever and Mayora.
-- Address: Plot No. 1 & 2, Phase-III, IDA Pashamylaram, Patancheru (M), Sangareddy (D), Hyderabad, Telangana 502307, India.
+- Office address (shown on the website): 13th Floor, Flat No. 1305, Gowra Fountainhead, H No 1-90/C/1, Sy No 83 & 84,
+  Madhapur, Hyderabad, Rangareddy, Telangana 500081, India.
+- Factory (where products are made and packed): Plot No. 1 & 2, Phase-III, IDA Pashamylaram, Patancheru (M),
+  Sangareddy (D), Hyderabad, Telangana 502307, India.
 - Phone / WhatsApp: +91 97037 35666. Email: contact@kjsindia.com. Careers: hr@kjsindia.com.
 - Certifications shown on the site: ISO 9001, ISO 14001, FSSC 22000. Sodexo is shown among brand partners.
 - Product areas: {product_areas}. We sell B2B only: brands, distributors, retailers, importers, private label. Bulk and export orders.
