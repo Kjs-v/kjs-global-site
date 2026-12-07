@@ -579,9 +579,11 @@ test('Lead & Task: Leads holds the four lead lists as tabs; Tasks & Track stays;
   assert.deepEqual(labels(['leads.view', 'leads.view_all']), ['Leads', 'All Enquiries', 'Koko', 'Internal']);
   assert.deepEqual(labels(['leads.view_all']), ['All Enquiries']);
   assert.deepEqual(labels([]), []);
-  const leadsLink = (perms) => nav.navFor({ permissions: perms, modules: {} }).flatMap((g) => g.items).find((i) => i.label === 'Leads');
+  const leadsLink = (perms) => nav.navFor({ permissions: perms, modules: {} }).flatMap((g) => g.items).find((i) => i.tabs); // the lead link (named after its one tab when only one)
   assert.equal(leadsLink(['leads.view']).href, '/employee/contacts');
   assert.equal(leadsLink(['leads.view_all']).href, '/admin/leads'); // only All Enquiries: the link opens it, not a refused page
+  assert.equal(leadsLink(['leads.view_all']).label, 'All Enquiries'); // named after its one page
+  assert.equal(leadsLink(['leads.view']).label, 'Leads');
   assert.equal(leadsLink([]), undefined);
   assert.equal(leadsLink(['monitoring.view']), undefined);
   // The link stands for all four pages (it stays lit on each); each tab opens for whoever sees it
@@ -590,6 +592,17 @@ test('Lead & Task: Leads holds the four lead lists as tabs; Tasks & Track stays;
     for (const t of nav.tabsFor(nav.LEAD_TABS, { permissions: perms, modules: {} })) assert.ok(nav.mayOpen(t.href, perms), `${t.href} ${perms}`);
   // Counts: Leads = all new, Koko and Internal their own, All Enquiries none
   assert.deepEqual(nav.LEAD_TABS.map((t) => t.badge ?? null), ['leads', null, 'koko', 'internal']);
+});
+
+test('renamed groups keep their saved place and open / closed state', async () => {
+  const nav = await navLib();
+  assert.deepEqual(nav.renamedOrder(['Lead Management', 'My work', 'Employees']), ['Lead & Task', 'My work', 'Employees']);
+  assert.deepEqual(nav.renamedOrder(['Lead & Task', 'Lead Management', 'My work']), ['Lead & Task', 'My work']); // once
+  assert.deepEqual(nav.renamedOrder([]), []);
+  assert.deepEqual(nav.renamedOpen({ 'Lead Management': true, 'My work': false }), { 'Lead & Task': true, 'My work': false });
+  assert.deepEqual(nav.renamedOpen({ 'Lead Management': true, 'Lead & Task': false }), { 'Lead & Task': false }); // new wins
+  // Every new name is a real group (a typo would silently lose people's order)
+  for (const name of Object.values(nav.RENAMED_GROUPS)) assert.ok(nav.NAV.some((g) => g.group === name), name);
 });
 
 test('menu: each person sees only links they may open; empty groups are left out', async () => {

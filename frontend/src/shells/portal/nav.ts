@@ -151,6 +151,27 @@ export function mayOpen(path: string, mine: readonly string[]): boolean {
   return !!rule && allowed(rule.perm, mine);
 }
 
+/** Groups that were renamed: a browser's saved order and open / closed state keep their place under the new name. */
+export const RENAMED_GROUPS: Record<string, string> = { 'Lead Management': 'Lead & Task' };
+
+/** A saved group order with old names put under their new ones (a name saved twice is kept once, first place wins). */
+export function renamedOrder(saved: string[]): string[] {
+  const out: string[] = [];
+  for (const g of saved) {
+    const name = RENAMED_GROUPS[g] ?? g;
+    if (!out.includes(name)) out.push(name);
+  }
+  return out;
+}
+
+/** Saved open / closed state with old group names put under their new ones (the new name's own value wins). */
+export function renamedOpen(saved: Record<string, boolean>): Record<string, boolean> {
+  const out: Record<string, boolean> = {};
+  for (const [g, v] of Object.entries(saved)) if (RENAMED_GROUPS[g] && !(RENAMED_GROUPS[g] in saved)) out[RENAMED_GROUPS[g]] = v;
+  for (const [g, v] of Object.entries(saved)) if (!RENAMED_GROUPS[g]) out[g] = v;
+  return out;
+}
+
 /** The tabs this person may open (permission, and an area that is on for them). */
 export function tabsFor(tabs: Tab[], me: Pick<Me, 'permissions' | 'modules'>): Tab[] {
   return tabs.filter((t) => allowed(t.perm, me.permissions) && canSee(me, areaOfPath(t.href)));
@@ -167,7 +188,9 @@ export function navFor(me: Pick<Me, 'permissions' | 'modules'>): NavGroup[] {
     items: g.items.flatMap((n) => {
       if (n.tabs) {
         const mine = tabsFor(n.tabs, me);
-        return allowed(n.perm, me.permissions) && mine.length ? [{ ...n, href: mine[0].href }] : [];
+        // One tab only: the link is named after it (the page's own title), e.g. "All Enquiries"
+        return allowed(n.perm, me.permissions) && mine.length
+          ? [{ ...n, href: mine[0].href, label: mine.length === 1 ? mine[0].label : n.label }] : [];
       }
       return allowed(n.perm, me.permissions) && canSee(me, areaOfPath(n.href)) ? [n] : [];
     }),
