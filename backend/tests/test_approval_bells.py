@@ -15,9 +15,10 @@ from app.core.database import AsyncSessionLocal
 from app.models.file import StoredFile
 from app.models.notification import Notification
 from app.models.user import User
-from app.services import attendance_service, auth_service, file_service, leave_service
-from tests.conftest import make_user
+from app.services import attendance_service, auth_service, file_service, leave_service, notification_service
+from tests.conftest import HDR, login, make_user
 from tests.test_admin_bell import MONDAY, _signup
+from tests.test_board_people import _create_as_plain_owner, _team
 
 # nav.ts PAGES (the admin pages a bell can open): path -> any one of these permissions opens it
 PAGES = {
@@ -107,15 +108,16 @@ async def test_a_file_delete_rings_every_file_approver_once(people):
 
 
 async def test_an_approver_asking_for_themselves_is_not_rung(people):
-    """The one who asks is never told about their own request, even when they could approve it."""
+    """The one who asks is never told about their own request, even when they could approve it; every OTHER approver
+    still is (the request isn't lost)."""
     p = people
     await _do(leave_service.request_leave, p["all3"], "sick", MONDAY, MONDAY, "x")
     await _do(attendance_service.request_regularization, p["boss"], attendance_service.today_local() - timedelta(days=1), "09:30", None, "x")
     fid = await _file_of(p["files"])
     await _do(file_service.request_delete, p["files"], fid, "mine")
-    assert p["all3"].id not in [b.user_id for b in await _bells("leave.request")]
-    assert p["boss"].id not in [b.user_id for b in await _bells("attendance.request")]
-    assert p["files"].id not in [b.user_id for b in await _bells("file.delete_request")]
+    _check(await _bells("leave.request"), [p["admin"], p["boss"]], "attendance.manage")
+    _check(await _bells("attendance.request"), [p["admin"], p["all3"]], "attendance.manage")
+    _check(await _bells("file.delete_request"), [p["admin"], p["all3"]], "files.approve")
 
 
 async def test_attendance_switched_off_rings_nobody_for_leaves_or_punches(people, monkeypatch):
@@ -134,4 +136,59 @@ async def test_long_and_odd_names_still_ring_once_with_one_line_titles(people, m
     await _signup(monkeypatch, email="odd@x.test", name=name)
     bells = await _bells("staff.signup")
     assert len(bells) == 3 and len({b.user_id for b in bells}) == 3
-    assert all("\t" not in b.title and "\n" not in b.title and len(b.title) <= 200 for b in bells)
+    assert all("\t" not in b.title and "\n" not in b.title for b in bells)
+    assert bells[0].title == "New sign-up waiting: " + " ".join(name.split())
+
+
+async def test_a_title_is_one_line_of_200_characters_at_most(people):
+    """notify() itself: line breaks and tabs become spaces, and a title is cut at 200 (it becomes an email subject)."""
+    async with AsyncSessionLocal() as db:
+        notification_service.notify(db, [people["hr"].id], "test.kind", "a\nb\tc  " + "😀" * 300)
+        await db.commit()
+    (b,) = await _bells("test.kind")
+    assert b.title.startswith("a b c 😀") and len(b.title) == 200
+
+
+async def test_a_board_file_delete_rings_its_owner_only_while_they_can_act(client, monkeypatch):
+    """An order board's owner may approve deletes of its files and is told about them, but not once their account
+    is switched off or order boards are hidden from them: then only files.approve holders are rung, and the owner
+    can't decide either."""
+    ids = await _team()
+    await _create_as_plain_owner(client, ids)
+
+    async def ask(name):
+        await login(client, "pack@kjsindia.com")
+        fid = (await client.post("/api/v1/files", data={"owner_type": "board", "owner_id": "ABC117-3"},
+                                 files={"file": (name, b"%PDF-1.4 %%EOF", "application/pdf")}, headers=HDR)).json()["id"]
+        r = await client.post(f"/api/v1/files/{fid}/delete-request", json={"reason": "wrong version"}, headers=HDR)
+        assert r.status_code == 200, r.text
+
+    async def owner_bells():
+        async with AsyncSessionLocal() as db:
+            return (await db.scalars(select(Notification).where(Notification.kind == "file.delete_request",
+                                                                Notification.user_id == ids["owner"]))).all()
+
+    async def owner_may_decide():
+        async with AsyncSessionLocal() as db:
+            return await file_service.can_decide(db, await db.get(User, ids["owner"]), "board", "ABC117-3")
+
+    await ask("one.pdf")
+    bells = await owner_bells()
+    assert len(bells) == 1 and bells[0].link == "/employee/order-boards/ABC117-3"  # active owner: once, to the board
+    assert await owner_may_decide()
+
+    async with AsyncSessionLocal() as db:  # the owner's account is switched off
+        (await db.get(User, ids["owner"])).status = "disabled"
+        await db.commit()
+    await ask("two.pdf")
+    assert len(await owner_bells()) == 1  # still only the first bell
+    assert not await owner_may_decide()
+
+    async with AsyncSessionLocal() as db:  # active again, but order boards are for admins only
+        (await db.get(User, ids["owner"])).status = "active"
+        await db.commit()
+    monkeypatch.setenv("KJS__MODULES__ORDER_BOARDS", "admin")
+    ini.reload_now()
+    async with AsyncSessionLocal() as db:
+        assert (await file_service._owner_approvers(db, "board", "ABC117-3"))[0] == set()
+    assert not await owner_may_decide()
