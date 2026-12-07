@@ -35,6 +35,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.config.ini import cfg
 from app.core.errors import AppError
+from app.core.modules import visible
 from app.core.permissions import effective_permissions
 from app.jobs.runner import job
 from app.models.audit import AuditLog
@@ -187,9 +188,13 @@ async def _files_access(db: AsyncSession, user: User, owner_id: str, action: str
 
 
 async def _files_approvers(db: AsyncSession, owner_id: str) -> tuple[set[int], str]:
-    """The board's owner may approve deletes of its files (files.approve holders always can)."""
-    owner = await db.scalar(select(OrderBoard.created_by).where(OrderBoard.code == owner_id.upper()))
-    return ({owner} if owner else set()), f"/employee/order-boards/{owner_id.upper()}"
+    """The board's owner may approve deletes of its files (files.approve holders always can), and is told about them:
+    only while their account is active and order boards are open to them (a switched-off owner, or one the area is
+    hidden from, is neither rung nor asked)."""
+    owner = await db.scalar(select(User).join(OrderBoard, OrderBoard.created_by == User.id)
+                            .where(OrderBoard.code == owner_id.upper()))
+    ok = owner is not None and owner.status == "active" and visible(owner, "order_boards")
+    return ({owner.id} if ok else set()), f"/employee/order-boards/{owner_id.upper()}"
 
 
 file_service.register_owner("board", _files_access, approvers=_files_approvers, clean=str.upper)  # codes are upper case
