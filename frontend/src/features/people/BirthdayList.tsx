@@ -4,7 +4,9 @@ import type { PersonRow } from './api';
 import { monthDay, upcoming, whenText } from './hierarchy';
 import { Avatar, tone } from './parts';
 
-export default function BirthdayList({ people, departments, days }: { people: PersonRow[]; departments: string[]; days: number }) {
+export default function BirthdayList({ people, departments, days, soonDays }: {
+  people: PersonRow[]; departments: string[]; days: number; soonDays: number;
+}) {
   const list = upcoming(people);
   const today = list.filter((p) => p.birthday_in_days === 0);
   const later = list.filter((p) => p.birthday_in_days! > 0);
@@ -25,7 +27,7 @@ export default function BirthdayList({ people, departments, days }: { people: Pe
       <div className="grid grid-cols-[repeat(auto-fill,minmax(250px,1fr))] gap-2.5">
         {later.map((p) => {
           const { mon, day } = monthDay(p.birthday!);
-          const soon = p.birthday_in_days! <= 7;
+          const soon = p.birthday_in_days! <= soonDays; // people.ini birthday_soon_days
           return (
             <div key={p.id} className="flex items-center gap-3 rounded-xl border border-slate-200 bg-white p-3">
               <div className="flex h-12 w-12 shrink-0 flex-col overflow-hidden rounded-lg border border-slate-200 text-center">

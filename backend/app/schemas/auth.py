@@ -1,8 +1,10 @@
 from datetime import date, datetime
+from zoneinfo import ZoneInfo
 from typing import Annotated, Literal
 
 from pydantic import AfterValidator, BaseModel, Field
 
+from app.core.config.ini import cfg
 from app.schemas.common import Email, OneLine, RequiredPhone
 
 
@@ -12,7 +14,8 @@ IdToken = Annotated[str, Field(min_length=20, max_length=4096)]
 
 
 def _real_birthday(d: date | None) -> date | None:
-    if d is not None and not (date(1900, 1, 1) <= d <= date.today()):
+    today = datetime.now(ZoneInfo(cfg().app.timezone)).date()  # today in IST, as the screen shows it
+    if d is not None and not (date(1900, 1, 1) <= d <= today):
         raise ValueError("a date of birth between 1900 and today")
     return d
 

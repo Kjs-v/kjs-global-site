@@ -895,7 +895,7 @@ export default function AttendancePage() {
               </button>
             );
           })}
-          {canSee(me, 'people') && me.permissions.includes('people.view') && (
+          {canSee(me, 'people') && (me.permissions.includes('people.view') || me.permissions.includes('people.manage')) && (
             <button onClick={() => setShowPeople(true)}
               className="flex items-center gap-1.5 whitespace-nowrap rounded px-3 py-1.5 text-xs font-medium text-slate-600 transition-colors hover:bg-slate-100 hover:text-slate-900">
               Employees

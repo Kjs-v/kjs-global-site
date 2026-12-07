@@ -13,7 +13,7 @@ import { type StaffUser } from './api';
 import PersonPicker from '@/shared/ui/PersonPicker';
 import { useMe } from '@/shared/lib/me';
 import UserCard, { uploadPhoto, usePhoto } from './UserCard';
-import { Msg } from '@/shared/ui/ui';
+import { Msg, todayIST } from '@/shared/ui/ui';
 import LoadError from '@/shared/ui/LoadError';
 import Spinner from '@/shared/ui/Spinner';
 import { fullAccess } from '@/shared/lib/can';
@@ -202,7 +202,7 @@ export default function UserForm({ user, onSaved }: { user?: StaffUser; onSaved?
           <div>
             <label className="label" htmlFor="u-dob">Date of Birth</label>
             <input id="u-dob" type="date" value={v.date_of_birth} onChange={set('date_of_birth')} min="1900-01-01"
-              max={new Date().toISOString().slice(0, 10)} className="input" />
+              max={todayIST()} className="input" />
           </div>
           <div>
             <label className="label" htmlFor="u-photo">Profile Image</label>

@@ -44,3 +44,60 @@ One subheading per task. Moved into the shared docs after the PR merges (see `do
    open /employee/mailing. Never send to real customers while testing ("Send test to me").
 
 7. New terms for kb.md: "Auto Mailing", "mail backend (kjs-mail stack)".
+
+## 7 Dec 2026: People & Hierarchy (the "Employees" window), 6 stacked PRs
+
+1. What it is: "Employees" in the attendance page's bottom bar (after Shift Schedule). It opens a window with
+   these tabs:
+   - All employees
+   - Employee tree
+   - Department tree
+   - Absent today
+   - Upcoming birthdays
+   - Manage
+
+   In Manage the admin can:
+   - place new joiners (department + "Reports to")
+   - move people (a new department or a new manager)
+   - tick "Can open Employees"
+   - remove someone (their account is switched off and their team moves up)
+   - restore someone
+
+2. PRs, each stacked on the one before:
+   - #209 keys, ini, switch, date of birth
+   - #210 Manage API
+   - #211 read API
+   - #212 example data script (local only)
+   - #213 frontend
+   - step 6: edge cases (this branch)
+
+   Merge them in that order.
+
+3. Access:
+   - `people.view` opens the window. `people.manage` opens it too and adds the Manage tab.
+   - Both are ticked in the Permissions box at /admin/users/{id}.
+   - Remove also needs `staff.approve`. Only an admin restores.
+
+4. Config:
+   - `config/people.ini`: departments, birthday_days, birthday_soon_days, name_max.
+   - `people` in `modules.ini` is still OFF. Turn it on when Vineet agrees.
+
+5. "Placed": the top is an admin with no manager. Everyone else must reach the top through active, placed
+   managers and have a department from the list. Anyone else is listed under "Waiting to be placed".
+
+6. Example tree on a PC: run `python -m app.seed_people_demo` (18 people), and `--remove` to take them out
+   again. It refuses to run on production or when MONITORING_BASE_URL / MONITORING_API_KEY is set.
+
+7. Step-6 edge cases found and fixed:
+   - Someone with only `people.manage` could not open the window.
+   - The date-of-birth "today" was taken in UTC; it is now IST.
+   - The fixed 7-day "soon" now comes from people.ini.
+   - Escape inside a picker closed the whole window.
+   - Losing Manage access mid-session left an empty tab.
+
+8. Left as known nits:
+   - 29 Feb is shown as "Feb 29" in non-leap years.
+   - The department tree's "Head" is chosen by name order.
+   - The year of birth shows in audit rows and to admins (never in the Employees window).
+
+9. New terms for kb.md: "Employees window", "placed / waiting to be placed", "Can open Employees".

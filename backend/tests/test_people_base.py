@@ -70,6 +70,8 @@ def test_departments_are_trimmed(config_dir):
     "birthday_days = 6",  # below 7
     "birthday_days = 91",  # above 90
     "name_max = 81",  # longer than users.branch holds
+    "birthday_soon_days = 0",  # below 1
+    "birthday_soon_days = 31",  # above 30
 ])
 def test_a_bad_value_is_refused_and_the_last_good_values_stay(config_dir, caplog, text):
     write(config_dir / "people.ini", "[people]\nbirthday_days = 45\n")

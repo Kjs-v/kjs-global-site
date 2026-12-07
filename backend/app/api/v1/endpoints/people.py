@@ -5,7 +5,7 @@ from pydantic import BaseModel, Field
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.database import get_db
-from app.core.deps import require_permission
+from app.core.deps import current_user, require_permission
 from app.core.errors import AppError
 from app.core.permissions import effective_permissions
 from app.models.user import User
@@ -62,6 +62,13 @@ async def restore(user_id: int, user: User = Depends(require_permission("people.
     return await svc.restore(db, _also("staff.approve")(user), user_id)
 
 
+async def _viewer(user: User = Depends(current_user)) -> User:
+    """people.view opens the window; people.manage does too (the Manage tab is inside it)."""
+    if not {svc.VIEW, svc.MANAGE} & set(effective_permissions(user)):
+        raise AppError(403, "forbidden", "You don't have permission to do this.", {"needs": svc.VIEW})
+    return user
+
+
 @router.get("")
-async def overview(user: User = Depends(require_permission("people.view")), db: AsyncSession = Depends(get_db)):
+async def overview(user: User = Depends(_viewer), db: AsyncSession = Depends(get_db)):
     return await svc.overview(db, user)

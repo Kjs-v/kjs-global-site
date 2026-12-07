@@ -38,8 +38,15 @@ export default function PeopleDialog({ onClose, returnTo }: { onClose: () => voi
     }
   }, []);
   useEffect(() => { void load(); }, [load]);
+  // Lost people.manage while the window was open: back to the list, never an empty tab
+  const manageGone = tab === 'manage' && data !== null && !data.can_manage;
+  useEffect(() => { if (manageGone) setTab('all'); }, [manageGone]);
   useEffect(() => { // Escape closes, as the other windows do
-    const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape') onClose(); };
+    // Not while typing in a field or a picker: there Escape closes the picker's list, not the whole window
+    const onKey = (e: KeyboardEvent) => {
+      const inField = e.target instanceof HTMLElement && !!e.target.closest('input, select, textarea, [role=listbox]');
+      if (e.key === 'Escape' && !e.defaultPrevented && !inField) onClose();
+    };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
   }, [onClose]);
@@ -104,7 +111,7 @@ export default function PeopleDialog({ onClose, returnTo }: { onClose: () => voi
               {tab === 'absent' && <PeopleTable rows={data.people.filter((p) => AWAY.includes(p.state) && matches(p, q))} all={data.people} departments={data.departments} absentOnly />}
               {tab === 'emp' && <OrgTree key="emp" roots={employeeRoots(data.people)} departments={data.departments} />}
               {tab === 'dept' && <OrgTree key="dept" roots={departmentRoots(data.people, data.departments)} departments={data.departments} />}
-              {tab === 'bday' && <BirthdayList people={data.people} departments={data.departments} days={data.birthday_days} />}
+              {tab === 'bday' && <BirthdayList people={data.people} departments={data.departments} days={data.birthday_days} soonDays={data.birthday_soon_days} />}
               {tab === 'manage' && data.can_manage && <ManageTab data={data} query={q} myId={me.id} onChanged={load} />}
             </>
           )}

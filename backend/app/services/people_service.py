@@ -265,6 +265,7 @@ async def overview(db: AsyncSession, viewer: User, now: datetime | None = None) 
 
     return {
         "today": today.isoformat(), "departments": cfg().people.departments, "birthday_days": days,
+        "birthday_soon_days": cfg().people.birthday_soon_days,
         "can_manage": manage,
         # The same checks as the routes: remove also needs staff.approve, and only an admin turns an account back on
         "can_remove": manage and "staff.approve" in mine,
