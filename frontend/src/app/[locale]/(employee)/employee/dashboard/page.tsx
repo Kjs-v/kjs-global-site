@@ -1,7 +1,12 @@
 'use client';
-// E1 "My day": attendance + availability, task numbers, then leads to work on (with SLA timers).
+// E1 "My day" (Today): attendance + availability, task numbers, then leads to work on (with SLA timers).
+// My activity (my laptop day) opens right here (?open=activity) with a × back, when monitoring is on for me.
 import Link from 'next/link';
-import { useEffect, useState } from 'react';
+import { useRouter, useSearchParams } from 'next/navigation';
+import { Suspense, useEffect, useState } from 'react';
+import MyActivity from '@/features/monitoring/MyActivity';
+import Panel from '@/shared/ui/Panel';
+import Loading from '@/shared/ui/Loading';
 import LeadsTable from '@/features/leads/LeadsTable';
 import { useMe } from '@/shared/lib/me';
 import TodayCard from '@/features/attendance/TodayCard';
@@ -12,8 +17,18 @@ import { useUpdates } from '@/shared/lib/updates';
 import { withFrom } from '@/shared/lib/safe-url';
 import { approvalsOnToday } from '@/shells/portal/nav';
 
-export default function EmployeeDashboard() {
+const HERE = '/employee/dashboard';
+
+// useSearchParams needs a Suspense boundary
+export default function EmployeeDashboardPage() {
+  return <Suspense fallback={<Loading />}><EmployeeDashboard /></Suspense>;
+}
+
+function EmployeeDashboard() {
   const me = useMe();
+  const open = useSearchParams().get('open');
+  const router = useRouter();
+  const activityOn = canSee(me, 'monitoring');
   const updates = useUpdates(me.id);
   // Someone who approves something (sign-ups, missed punches, file deletes) but can't open the admin dashboard has
   // no menu link to All approvals any more: their way in is here (and the notifications)
@@ -23,6 +38,9 @@ export default function EmployeeDashboard() {
   useEffect(() => {
     api<TaskStats>('/tasks/stats').then(setStats).catch(() => undefined);
   }, []);
+  if (open === 'activity' && activityOn)
+    return <Panel label="My activity" onClose={() => router.replace(HERE)}><MyActivity /></Panel>;
+
   const hour = Number(new Date().toLocaleString('en-IN', { hour: 'numeric', hour12: false, timeZone: 'Asia/Kolkata' }));
   const greet = hour < 12 ? 'Good morning' : hour < 17 ? 'Good afternoon' : 'Good evening';
   const tiles = stats ? [
@@ -40,6 +58,7 @@ export default function EmployeeDashboard() {
           <p className="text-sm text-slate-500">Your attendance, tasks and leads for today.</p>
         </div>
         <div className="flex flex-wrap gap-2">
+          {activityOn && <Link href={`${HERE}?open=activity`} className="btn-dark">My activity</Link>}
           {approver && (
             <Link href={withFrom('/admin/approvals', '/employee/dashboard')} className="btn-dark">
               Approvals{waiting > 0 ? ` (${waiting})` : ''}

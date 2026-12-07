@@ -531,6 +531,25 @@ test('All approvals: out of the menu, still opens for every approver; Today show
     assert.ok(nav.mayOpen('/admin/dashboard', perms) || nav.approvalsOnToday(perms), String(perms));
 });
 
+test('My work: My activity and Profile left the menu; their pages still open and are in OFF_MENU (× way out)', async () => {
+  const nav = await navLib();
+  const links = nav.NAV.flatMap((g) => g.items).map((i) => i.href);
+  for (const p of ['/employee/monitoring', '/employee/me', '/admin/approvals']) {
+    assert.ok(!links.includes(p), `${p} is still in the menu`);
+    assert.ok(nav.OFF_MENU.includes(p), `${p} left the menu but has no × way out`);
+  }
+  // Every OFF_MENU page is really out of the menu, and opens for someone (no dead entries)
+  for (const p of nav.OFF_MENU) {
+    assert.ok(!links.includes(p), `${p} is in OFF_MENU and in the menu`);
+    assert.ok(nav.mayOpen(p, EVERY_PERM), p);
+  }
+  for (const p of ['/employee/monitoring', '/employee/me']) assert.equal(nav.mayOpen(p, []), true, p); // everyone's own
+  // Chat and Today stay (Vineet, 7 Dec: chat as it is)
+  for (const p of ['/employee/dashboard', '/employee/chat']) assert.ok(links.includes(p), p);
+  const staff = nav.navFor({ permissions: [], modules: {} }).flatMap((g) => g.items).map((i) => i.label);
+  assert.deepEqual(staff, ['Today', 'Chat', 'My attendance', 'My batches', 'My order boards', 'Tasks & Track']);
+});
+
 test('menu: each person sees only links they may open; empty groups are left out', async () => {
   const nav = await navLib();
   const staff = nav.navFor({ permissions: ['leads.view'], modules: {} });

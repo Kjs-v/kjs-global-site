@@ -4,6 +4,7 @@
 // the names used outside the feature.
 export { default as Laptops } from './Laptops';
 export { default as MonitorBell } from './MonitorBell';
+export { default as MyActivity } from './MyActivity';
 export { default as OneEmployee } from './OneEmployee';
 export { default as OpenItems } from './OpenItems';
 export { default as Reports } from './Reports';

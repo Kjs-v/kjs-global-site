@@ -13,6 +13,7 @@ import { useOnUpdate, useUpdates } from '@/shared/lib/updates';
 import { withFrom } from '@/shared/lib/safe-url';
 import { useMe } from '@/shared/lib/me';
 import { useToast } from '@/shared/ui/Toast';
+import Panel from '@/shared/ui/Panel';
 import StatTile from '@/shared/ui/StatTile';
 import { EmptyState } from '@/shared/ui/ui';
 import { Icon, type IconName } from '@/shared/ui/icons';
@@ -210,21 +211,6 @@ function AdminDashboard() {
         <h2 className="text-lg font-bold">Staff</h2>
         {staffTable(HERE)}
       </section>
-    </div>
-  );
-}
-
-/** A panel over the dashboard (approvals, staff), with a × back to the dashboard on every screen size. */
-function Panel({ label, onClose, children }: { label: string; onClose: () => void; children: React.ReactNode }) {
-  return (
-    <div className="space-y-4">
-      <div className="flex justify-end">
-        <button type="button" onClick={onClose} aria-label={`Close ${label}`}
-          className="flex h-9 w-9 items-center justify-center rounded-full text-xl text-slate-600 ring-1 ring-slate-200 hover:bg-stone-100 hover:text-slate-900">
-          <span aria-hidden>×</span>
-        </button>
-      </div>
-      {children}
     </div>
   );
 }

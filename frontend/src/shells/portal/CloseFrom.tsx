@@ -8,14 +8,11 @@ import { usePathname, useRouter, useSearchParams } from 'next/navigation';
 import { Suspense } from 'react';
 import { safeNext } from '@/shared/lib/safe-url';
 import { useMe } from '@/shared/lib/me';
-import { mayOpen } from './nav';
-
-/** Opened only from buttons and notifications (not in the menu): × even with no ?from=. */
-export const OFF_MENU = ['/admin/approvals'];
+import { mayOpen, OFF_MENU } from './nav';
 
 function Close() {
   const from = useSearchParams().get('from');
-  const path = usePathname().replace(/^\/[^/]+(?=\/admin(\/|$))/, ''); // a locale prefix
+  const path = usePathname().replace(/^\/[^/]+(?=\/(admin|employee)(\/|$))/, ''); // a locale prefix
   const router = useRouter();
   const me = useMe();
   if (from === null && !OFF_MENU.some((p) => path === p || path.startsWith(p + '/'))) return null;
