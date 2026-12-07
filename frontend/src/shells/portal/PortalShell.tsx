@@ -16,6 +16,7 @@ import NoticePopups from '@/features/notifications/NoticePopups';
 import ReportProblem from '@/features/notifications/ReportProblem';
 import SidebarNav from './SidebarNav';
 import { mayOpen } from './nav';
+import CloseFrom from './CloseFrom';
 import { ToastProvider } from '@/shared/ui/Toast';
 import Loading from '@/shared/ui/Loading';
 import { asset } from '@/shared/lib/assets';
@@ -279,7 +280,8 @@ export default function PortalShell({ children, requirePerm }: { children: React
               {children}
             </div>
           ) : (
-            <div key={pathname} className="mx-auto max-w-6xl p-4 animate-in fade-in slide-in-from-bottom-1 duration-300 motion-reduce:animate-none md:p-8">
+            <div key={pathname} className="relative mx-auto max-w-6xl p-4 animate-in fade-in slide-in-from-bottom-1 duration-300 motion-reduce:animate-none md:p-8">
+              {!hidden && <CloseFrom />}
               {hidden ? <NotAvailable /> : children}
             </div>
           )}

@@ -88,7 +88,8 @@ export const NAV: NavGroup[] = [
   {
     group: 'Employees',
     items: [
-      { href: '/admin/approvals', label: 'All approvals', icon: 'check', perm: page('/admin/approvals'), badge: 'approvals' },
+      // All approvals is not in the menu (admin plan, 7 Dec): it opens from the dashboard's button, the approval
+      // notifications, and Today's Approvals button (for people who approve but can't open the dashboard).
       { href: '/admin/users', label: 'Manage employees', icon: 'users', perm: page('/admin/users') },
       { href: '/admin/team-attendance', label: 'Attendance', icon: 'clock', perm: page('/admin/team-attendance') },
       { href: '/admin/monitoring', label: 'Employee Monitoring', icon: 'history', perm: page('/admin/monitoring'), badge: 'monitoring' },
@@ -142,4 +143,10 @@ export function mayOpen(path: string, mine: readonly string[]): boolean {
 export function navFor(me: Pick<Me, 'permissions' | 'modules'>): NavGroup[] {
   return NAV.map((g) => ({ ...g, items: g.items.filter((n) => allowed(n.perm, me.permissions) && canSee(me, areaOfPath(n.href))) }))
     .filter((g) => g.items.length > 0);
+}
+
+/** Does this person get the Approvals button on Today? Yes if they approve something but can't open the admin
+ *  dashboard (whose "All approvals" button is everyone else's way in, with the notifications). */
+export function approvalsOnToday(mine: readonly string[]): boolean {
+  return APPROVE_PERMS.some((p) => mine.includes(p)) && !mayOpen('/admin/dashboard', mine) && mayOpen('/admin/approvals', mine);
 }

@@ -1,0 +1,29 @@
+'use client';
+// The × at the top right of a page opened from another page (a link with ?from=<the page it came from>), on a
+// computer only: a phone has its own back button. × goes back to that page. Only a path on this site is followed
+// (safeNext: never another website, never the login page); anything else goes to the person's start page.
+import { useRouter, useSearchParams } from 'next/navigation';
+import { Suspense } from 'react';
+import { safeNext } from '@/shared/lib/safe-url';
+import { useMe } from '@/shared/lib/me';
+import { mayOpen } from './nav';
+
+function Close() {
+  const from = useSearchParams().get('from');
+  const router = useRouter();
+  const me = useMe();
+  if (from === null) return null;
+  const home = mayOpen('/admin/dashboard', me.permissions) ? '/admin/dashboard' : '/employee/dashboard';
+  const back = safeNext(from) ?? home;
+  return (
+    <button type="button" onClick={() => router.push(back)} aria-label="Close and go back"
+      className="absolute right-4 top-4 z-10 hidden h-9 w-9 items-center justify-center rounded-full text-xl text-slate-600 ring-1 ring-slate-200 hover:bg-stone-100 hover:text-slate-900 lg:flex print:hidden">
+      <span aria-hidden>×</span>
+    </button>
+  );
+}
+
+// useSearchParams needs a Suspense boundary
+export default function CloseFrom() {
+  return <Suspense fallback={null}><Close /></Suspense>;
+}
