@@ -5,10 +5,10 @@ Step 2: the Manage tab's changes. Everyone here is a User; there is no table of 
 - manager    = users.reporting_to
 - may open the window = people.view (from their role, or their own extra tick)
 
-Placed (in the trees): active, and either under an active manager with a listed department, or an admin with no
-manager (the top of the tree). Anyone else active waits under "Waiting to be placed": a new joiner, someone whose
-department was taken off the list, or someone whose manager was switched off (in Manage employees, or while they
-were away themselves).
+Placed (in the trees): the tops (admins with no manager), then everyone active who reaches a top through placed
+managers, with a listed department (placed_ids: one rule for the window and every change). Anyone else active waits
+under "Waiting to be placed": a new joiner, someone whose department was taken off the list, or anyone under a
+manager who was switched off (in Manage employees) or who waits themselves.
 
 Who may change what (every change is audited, in the same transaction):
 - people.manage: place and move people, tick "Can open Employees" (people.view only, never people.manage).
@@ -46,13 +46,6 @@ def is_top(u: User) -> bool:
     return u.reporting_to is None and u.role == "admin"
 
 
-def is_placed(u: User, manager_active: bool = True) -> bool:
-    """`manager_active`: whether their manager is still active (someone switched off in Manage employees keeps
-    their people, who then wait to be placed until moved)."""
-    return u.status == "active" and (
-        is_top(u) or (u.reporting_to is not None and manager_active and department(u.branch) is not None))
-
-
 def can_open(u: User) -> bool:
     return VIEW in effective_permissions(u)
 
@@ -66,11 +59,10 @@ def _from_role(u: User) -> set[str]:
     return base & set(PERMISSIONS)
 
 
-async def manager_active(db: AsyncSession, u: User) -> bool:
-    """No manager, or an active one (see is_placed)."""
-    if u.reporting_to is None:
-        return True
-    return await db.scalar(select(User.status).where(User.id == u.reporting_to)) == "active"
+async def placed_now(db: AsyncSession) -> set[int]:
+    """Who is in the trees right now (placed_ids: the one rule, for the window and every change alike).
+    Pending changes in this session are included (the query flushes them first)."""
+    return placed_ids(list(await db.scalars(select(User).where(User.status == "active"))))
 
 
 async def _nearest_active_manager(db: AsyncSession, start: int | None) -> int | None:
@@ -85,10 +77,10 @@ async def _nearest_active_manager(db: AsyncSession, start: int | None) -> int | 
     return None
 
 
-def person_out(u: User, manager_ok: bool = True) -> dict:
+def person_out(u: User, placed: set[int]) -> dict:
     return {"id": u.id, "name": u.name, "job_title": u.job_title, "status": u.status,
             "department": department(u.branch), "manager_id": u.reporting_to,
-            "placed": is_placed(u, manager_ok), "top": is_top(u), "can_open": can_open(u)}
+            "placed": u.id in placed, "top": is_top(u), "can_open": can_open(u)}
 
 
 async def _target(db: AsyncSession, actor: User, user_id: int, status: str = "active") -> User:
@@ -120,7 +112,7 @@ async def place(db: AsyncSession, actor: User, user_id: int, dept=UNSET, manager
                 raise AppError(422, "needs_manager", "Pick who this person reports to.")
         else:
             boss = await auth_service.check_manager(db, u.id, manager_id)
-            if not is_placed(boss, await manager_active(db, boss)):
+            if boss.id not in await placed_now(db):
                 raise AppError(422, "manager_not_placed", f"Place {boss.name} in the hierarchy first.")
         u.reporting_to = manager_id
     after = {"department": u.branch, "manager_id": u.reporting_to}
@@ -128,7 +120,7 @@ async def place(db: AsyncSession, actor: User, user_id: int, dept=UNSET, manager
         audit_service.record(db, actor=actor, action="people.placed", entity_type="user", entity_id=u.id,
                              before=before, after=after)
         await db.commit()
-    return person_out(u, await manager_active(db, u))
+    return person_out(u, await placed_now(db))
 
 
 async def set_access(db: AsyncSession, actor: User, user_id: int, allowed: bool) -> dict:
@@ -144,7 +136,7 @@ async def set_access(db: AsyncSession, actor: User, user_id: int, allowed: bool)
         audit_service.record(db, actor=actor, action="user.permissions_changed", entity_type="user",
                              entity_id=u.id, before={"permissions": before}, after={"permissions": after})
         await db.commit()
-    return person_out(u, await manager_active(db, u))
+    return person_out(u, await placed_now(db))
 
 
 async def remove(db: AsyncSession, actor: User, user_id: int) -> dict:
@@ -171,7 +163,7 @@ async def remove(db: AsyncSession, actor: User, user_id: int) -> dict:
     if reports:
         await db.flush()  # before set_status reloads rows (populate_existing)
     await auth_service.set_status(db, actor, u.id, "disabled")  # its own checks and audit row; commits all
-    return person_out(u) | {"moved": [r.id for r in reports]}
+    return person_out(u, set()) | {"moved": [r.id for r in reports]}  # switched off: not placed
 
 
 async def restore(db: AsyncSession, actor: User, user_id: int) -> dict:
@@ -186,7 +178,7 @@ async def restore(db: AsyncSession, actor: User, user_id: int) -> dict:
             u.reporting_to = None
             await db.flush()  # before set_status reloads the row (populate_existing)
     await auth_service.set_status(db, actor, u.id, "active")  # admins only; its own audit row; commits all
-    return person_out(u)
+    return person_out(u, await placed_now(db))
 
 
 # ---------- Step 3: what the window shows ----------
@@ -221,12 +213,14 @@ def birthday_in_days(dob: date | None, today: date) -> int | None:
 
 
 def _state(u: User, row: Attendance | None, today: date, holiday: bool, now_local: time, shift_start: time) -> str:
-    """Today for one person: present | leave | half_day | holiday | off | not_in_yet | absent. A reason for leave is
-    never given (others don't need it); someone not in before their shift starts is not absent yet."""
+    """Today for one person: present | leave | half_day | not_joined | holiday | off | not_in_yet | absent. A reason
+    for leave is never given (others don't need it); someone not in before their shift starts is not absent yet."""
     if row is not None and row.check_in_at is not None:
         return "present"
     if row is not None and row.status in ("leave", "half_day"):
         return row.status
+    if u.joined_on and today < u.joined_on:  # as their own week view (attendance_service._day_state)
+        return "not_joined"
     if holiday:
         return "holiday"
     if today.weekday() == 6:

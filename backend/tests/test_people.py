@@ -196,3 +196,25 @@ async def test_the_window_follows_people_ini(client, monkeypatch):
     ini.reload_now()
     a = await seen_by(ADMIN)
     assert by_id(a)[ids["sales"]]["birthday_in_days"] == 44 and a["birthday_days"] == 60
+
+
+# ---------- Review of #211 ----------
+
+async def test_the_window_and_the_manage_tab_agree_on_who_is_placed(client, monkeypatch):
+    from app.core.config import ini
+    ids = await team()
+    monkeypatch.setenv("KJS__PEOPLE__DEPARTMENTS", "HR, Operations, Accounts, IT")  # Sales off: Arjun waits
+    ini.reload_now()
+    await login(client, ADMIN)
+    await edit(ids["divya"], branch="HR")  # Divya (HR) still reports to Arjun (now waiting)
+    r = await client.patch(f"{URL}/{ids['ravi']}", headers=HDR, json={"department": "HR", "manager_id": ids["divya"]})
+    assert r.status_code == 422 and r.json()["code"] == "manager_not_placed", r.text  # Divya is not in the trees
+    r = await client.patch(f"{URL}/{ids['divya']}", headers=HDR, json={"department": "IT"})
+    assert r.status_code == 200 and r.json()["placed"] is False  # what the window says too
+    assert ids["divya"] in by_id(await seen_by(ADMIN), "waiting")
+
+
+async def test_someone_who_joins_later_is_not_absent(client):
+    ids = await team()
+    await edit(ids["sales"], joined_on=date(2026, 12, 14))
+    assert by_id(await seen_by(ADMIN))[ids["sales"]]["state"] == "not_joined"
