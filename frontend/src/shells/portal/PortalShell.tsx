@@ -14,7 +14,8 @@ import Bell from './Bell';
 import MonitorBell from '@/features/monitoring/MonitorBell';
 import NoticePopups from '@/features/notifications/NoticePopups';
 import ReportProblem from '@/features/notifications/ReportProblem';
-import SidebarNav, { mayOpen } from './SidebarNav';
+import SidebarNav from './SidebarNav';
+import { mayOpen } from './nav';
 import { ToastProvider } from '@/shared/ui/Toast';
 import Loading from '@/shared/ui/Loading';
 import { asset } from '@/shared/lib/assets';
@@ -50,7 +51,7 @@ function useIsPhone() {
 
 export default function PortalShell({ children, requirePerm }: { children: React.ReactNode; requirePerm?: string }) {
   const pathname = usePathname();
-  // requirePerm, and the permission of this page's sidebar link (admin pages)
+  // requirePerm, and this page's rule in PAGES (shells/portal/nav.ts; admin pages), not its menu link
   const may = useCallback((m: Me) => (!requirePerm || m.permissions.includes(requirePerm)) && mayOpen(pathname, m.permissions), [requirePerm, pathname]);
   const [status, setStatus] = useState<Status>(() => {
     const known = rememberedAccount();
