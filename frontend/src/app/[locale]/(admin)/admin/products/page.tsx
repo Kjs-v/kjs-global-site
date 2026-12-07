@@ -140,8 +140,10 @@ export default function AdminProducts() {
       toast(err instanceof ApiFailure ? err.message : 'Could not change it. Please try again.', 'error');
       if (done) toast(`${done} of ${list.length} were changed before that.`, 'error');
     } finally {
-      // Always reload: the ticks then show what is really saved (also after a dropped connection)
-      reloadCategories();
+      // Always reload, and only then unlock: until the fresh list is back the ticks show the old state, and a quick
+      // second click would send the same change again (or "All categories" the wrong set). reloadCategories never
+      // throws (a failed reload is a message), so the list always unlocks.
+      await reloadCategories();
       setCatBusy(false);
     }
   }

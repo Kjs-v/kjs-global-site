@@ -1,7 +1,8 @@
 'use client';
 // Admin > All Products: "Categories on the website", as in the catalogue design (7 Dec 2026). A tick per category
 // (ticked = shown on the website; subcategories indented, with their own tick), "All categories" at the top, and beside
-// it "Visitors now see": a tile per category the website really shows (its first product photo, the count). Each tick
+// it "Visitors now see": a tile per top-level category the website really shows, counted like the website (shown
+// products only, its shown subcategories included) with the first such product's photo. Each tick
 // is saved at once (the page's onSet); a subcategory ticked inside a hidden parent stays hidden, and says so.
 import Image from 'next/image';
 import Link from 'next/link';
@@ -25,7 +26,13 @@ export default function CategoryPicker({ cats, products, busy, onSet }: Props) {
   const all = useRef<HTMLInputElement>(null);
   // "All categories" half-ticked when some are on (a checkbox can only show that through code)
   useEffect(() => { if (all.current) all.current.indeterminate = someOn && !allOn; }, [someOn, allOn]);
-  const visible = cats.filter((c) => c.visible);
+  // What the website shows: top-level categories (a shown subcategory is inside its parent's tile, as on the site)
+  const visible = cats.filter((c) => c.visible && !c.parent);
+  /** The products a visitor sees in this tile: shown products of the category and of its shown subcategories */
+  const shownIn = (c: AdminCategory) => {
+    const slugs = new Set([c.slug, ...cats.filter((x) => x.parent === c.slug && x.visible).map((x) => x.slug)]);
+    return products.filter((p) => p.is_active && slugs.has(p.category_slug));
+  };
   const row = 'flex min-h-[54px] cursor-pointer items-center gap-3.5 px-5 py-1.5 hover:bg-[#1d2a44] focus-within:outline focus-within:outline-[3px] focus-within:-outline-offset-[3px] focus-within:outline-amber-500';
   const box = 'h-[22px] w-[22px] flex-none accent-[#f4b952] disabled:cursor-not-allowed';
   return (
@@ -60,15 +67,15 @@ export default function CategoryPicker({ cats, products, busy, onSet }: Props) {
           {visible.length > 0 && (
             <ul className="mb-4 grid list-none grid-cols-[repeat(auto-fill,minmax(min(100%,200px),1fr))] gap-3 p-0">
               {visible.map((c) => {
-                const first = products.find((p) => p.is_active && p.category_slug === c.slug);
-                const img = first ? imageOf(first) : null;
+                const seen = shownIn(c);
+                const img = seen.map(imageOf).find((x): x is string => !!x) ?? null;
                 return (
                   <li key={c.id} className="overflow-hidden rounded-xl border border-slate-200 bg-white">
                     {img
                       ? <Image src={img} unoptimized={isUploaded(img)} alt="" width={200} height={113} className="aspect-video w-full object-cover" />
                       : <span className="grid aspect-video place-items-center bg-slate-100 text-sm text-slate-500">No photo yet</span>}
                     <b className="block px-3.5 pt-2.5">{c.name}</b>
-                    <span className="block px-3.5 pb-3 text-sm text-slate-500">{plural(c.product_count)}</span>
+                    <span className="block px-3.5 pb-3 text-sm text-slate-500">{seen.length} shown</span>
                   </li>
                 );
               })}
