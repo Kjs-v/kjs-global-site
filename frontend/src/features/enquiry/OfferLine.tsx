@@ -7,7 +7,8 @@ export default function OfferLine() {
   return (
     <section className="py-12" aria-labelledby="offer-line">
       <Container>
-        <div className="flex flex-col items-start justify-between gap-4 rounded-site bg-site-navy p-6 text-site-bg shadow-site md:flex-row md:items-center md:p-8">
+        {/* Its own fixed colours: the theme's "navy" turns near-white in dark mode, which made this box white there */}
+        <div className="flex flex-col items-start justify-between gap-4 rounded-site bg-[#0f172a] p-6 text-white shadow-site dark:border dark:border-site-line dark:bg-site-card md:flex-row md:items-center md:p-8">
           <div>
             <h2 id="offer-line" className="text-2xl font-bold">Planning a bulk order?</h2>
             <p className="mt-1 opacity-80">Tell us the product, pack and volume. Our sales team replies within one working day.</p>

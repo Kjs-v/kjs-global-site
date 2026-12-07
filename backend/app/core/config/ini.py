@@ -394,7 +394,7 @@ class SiteUiIni(BaseModel):
     activity_public_max: int = Field(100, ge=5, le=500)  # lines the website loads at most
     # The pages (Dec 2026 redesign)
     products_page_size: int = Field(8, ge=4, le=48)  # products shown before "Show more"
-    pack_carousel_seconds: int = Field(30, ge=5, le=120)  # home pack carousel: seconds per turn
+    pack_carousel_seconds: int = Field(30, ge=5, le=120)  # home pack ring: seconds for RING_SLOTS (10) packs to pass
     featured_ring_seconds: int = Field(40, ge=5, le=120)  # products page featured ring: seconds per turn
     whatsapp_after_px: int = Field(300, ge=0, le=2000)  # the WhatsApp button shows after scrolling this far
 
