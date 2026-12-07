@@ -197,7 +197,8 @@ async def test_remove_moves_their_people_up_and_switches_the_account_off(client)
     assert r.json()["moved"] == [ids["divya"]] and r.json()["status"] == "disabled"
     assert (await get(ids["divya"])).reporting_to == ids["top"]  # up to Arjun's own manager
     assert (await get(ids["sales"])).status == "disabled"
-    assert {"people.reports_moved", "user.disabled"} <= set(await actions(ids["sales"]))
+    assert "user.disabled" in await actions(ids["sales"])
+    assert "people.manager_moved" in await actions(ids["divya"])  # in the moved person's own history
     async with AsyncSessionLocal() as db:
         assert await db.scalar(select(UserSession).where(UserSession.user_id == ids["sales"])) is None
 
@@ -269,3 +270,64 @@ async def test_a_removed_person_cannot_be_moved_until_restored(client):
     assert r.status_code == 409 and r.json()["code"] == "wrong_status", r.text
     r = await client.post(f"{URL}/{ids['hr']}/restore", headers=HDR)  # never removed
     assert r.status_code == 409 and r.json()["code"] == "wrong_status"
+
+
+# ---------- Review of #210 ----------
+
+async def _switch_off(uid: int):
+    """As Manage employees does: the account off, the people under them NOT moved."""
+    async with AsyncSessionLocal() as db:
+        (await db.get(User, uid)).status = "disabled"
+        await db.commit()
+
+
+async def test_remove_refuses_when_a_report_is_not_yours_to_move(client):
+    ids = await team()
+    me = await emp("boss2@kjsindia.com", "Staff", "Sales", ids["sales"],
+                   extras=["people.view", "people.manage", "staff.approve"])  # reports to Arjun, who is below them
+    await login(client, "boss2@kjsindia.com")
+    r = await client.post(f"{URL}/{ids['sales']}/remove", headers=HDR)
+    assert r.status_code == 403 and r.json()["code"] == "report_not_yours", r.text
+    assert (await get(me)).reporting_to == ids["sales"] and (await get(ids["sales"])).status == "active"
+
+
+async def test_remove_moves_people_to_the_nearest_active_manager(client):
+    ids = await team()
+    kid = await emp("kid@kjsindia.com", "Staff", "Sales", ids["divya"])  # top > Arjun > Divya > kid
+    await _switch_off(ids["sales"])  # Arjun switched off in Manage employees: Divya still points at him
+    await login(client, ADMIN)
+    r = await client.post(f"{URL}/{ids['divya']}/remove", headers=HDR)
+    assert r.status_code == 200, r.text
+    assert (await get(kid)).reporting_to == ids["top"]  # past Arjun, to the first active person
+
+
+async def test_someone_under_a_switched_off_manager_is_not_placed(client):
+    ids = await team()
+    await _switch_off(ids["sales"])
+    await login(client, ADMIN)
+    r = await client.patch(f"{URL}/{ids['divya']}", headers=HDR, json={"department": "Sales"})
+    assert r.status_code == 200 and r.json()["placed"] is False, r.text  # waits to be placed
+    r = await client.patch(f"{URL}/{ids['ravi']}", headers=HDR, json={"manager_id": ids["divya"]})
+    assert r.status_code == 422 and r.json()["code"] == "manager_not_placed"
+
+
+@pytest.mark.parametrize("allowed", [False, True])
+async def test_the_tick_never_touches_what_the_role_gives(client, allowed):
+    ids = await team()
+    async with AsyncSessionLocal() as db:
+        (await db.get(User, ids["admin"])).permissions = ["people.view"]  # an own tick on top of the role's
+        await db.commit()
+    await login(client, TOP)
+    r = await client.put(f"{URL}/{ids['admin']}/access", headers=HDR, json={"allowed": allowed})
+    assert r.status_code == 409 and r.json()["code"] == "from_role", r.text
+    assert (await get(ids["admin"])).permissions == ["people.view"]  # unchanged
+
+
+async def test_the_top_with_people_under_them_cannot_be_removed(client):
+    ids = await team()
+    await login(client, TOP)
+    assert (await client.patch(f"{URL}/{ids['admin']}", headers=HDR, json={"manager_id": None})).status_code == 200
+    assert (await client.patch(f"{URL}/{ids['hr']}", headers=HDR, json={"manager_id": ids["admin"]})).status_code == 200
+    r = await client.post(f"{URL}/{ids['admin']}/remove", headers=HDR)
+    assert r.status_code == 409 and r.json()["code"] == "top_has_people", r.text
+    assert (await get(ids["hr"])).reporting_to == ids["admin"] and (await get(ids["admin"])).status == "active"
