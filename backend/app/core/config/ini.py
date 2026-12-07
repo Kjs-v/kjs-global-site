@@ -207,6 +207,34 @@ class BreaksIni(BaseModel):
     manager_minutes: int = Field(90, ge=10, le=240)  # a break this long: tell the manager (admins if there is none)
 
 
+class PeopleIni(BaseModel):
+    """The Employees window on the attendance page (people.ini): the departments people are placed in, and how far
+    ahead Upcoming birthdays looks. The top person (no manager) is in no department."""
+    departments: list[str] = Field(default_factory=lambda: ["HR", "Sales", "Operations", "Accounts", "IT"])
+    birthday_days: int = Field(30, ge=7, le=90)  # Upcoming birthdays: today and this many days ahead
+    name_max: int = Field(40, ge=10, le=80)  # characters in a department name (users.branch holds 80)
+
+    @field_validator("departments")
+    @classmethod
+    def departments_ok(cls, v: list[str]) -> list[str]:
+        # Trimmed; the same name twice (letter case doesn't count) is refused, never silently merged
+        v = [d.strip() for d in v if d.strip()]
+        if not v:
+            raise ValueError("departments: give at least one department")
+        lower = [d.lower() for d in v]
+        twice = sorted({d for d in lower if lower.count(d) > 1})
+        if twice:
+            raise ValueError(f"departments: written twice (letter case doesn't count): {', '.join(twice)}")
+        return v
+
+    @model_validator(mode="after")
+    def names_fit(self):
+        long = [d for d in self.departments if len(d) > self.name_max]
+        if long:
+            raise ValueError(f"departments: longer than name_max ({self.name_max}): {', '.join(long)}")
+        return self
+
+
 class MonitoringLinkIni(BaseModel):
     """The link to the laptop-monitoring server (services/monitoring_link_service.py)."""
     feed_overlap_seconds: int = Field(60, ge=10, le=600)  # each poll reads this far back (repeats are fine)
@@ -404,7 +432,7 @@ ModuleLevel = Literal["on", "admin", "off"]
 # area -> areas it needs, switched on at least as far (batches go only to staff who checked in)
 # monitoring: the laptop agent runs only while someone is checked in, so it needs attendance
 MODULE_NEEDS = {"batches": ("attendance",), "site_insights": ("analytics",), "monitoring": ("attendance",),  # insights: a tab on Reports
-                "breaks": ("attendance",)}
+                "breaks": ("attendance",), "people": ("attendance",)}  # people: in the attendance page's bar
 
 
 class ModulesIni(BaseModel):
@@ -430,6 +458,7 @@ class ModulesIni(BaseModel):
     # reads its layout when off: it then gets the default order.
     website_builder: ModuleLevel = "off"
     roles: ModuleLevel = "on"  # Settings > Roles; on by default: people's access depends on roles
+    people: ModuleLevel = "off"  # the Employees window on the attendance page. Off when the line is missing.
 
     @field_validator("*", mode="before")
     @classmethod
@@ -471,6 +500,7 @@ class Config(BaseModel):
     roles: RolesIni = RolesIni()
     monitoring_link: MonitoringLinkIni = MonitoringLinkIni()
     breaks: BreaksIni = BreaksIni()
+    people: PeopleIni = PeopleIni()
 
     # The values the rules below read, per file (_validate puts these back to their last good values when a
     # rule fails because one of these files is bad; a rule is never waived)

@@ -111,7 +111,7 @@ async def test_an_admin_deciding_their_own_request_is_not_told(team):
 
 
 async def test_attendance_hidden_from_staff_rings_only_admins(team, monkeypatch):
-    for area in ("ATTENDANCE", "BREAKS", "MONITORING", "BATCHES"):  # the others need the first
+    for area in ("ATTENDANCE", "BREAKS", "MONITORING", "BATCHES", "PEOPLE"):  # the others need the first
         monkeypatch.setenv(f"KJS__MODULES__{area}", "admin")
     ini.reload_now()
     await _do(leave_service.request_leave, team["me"], "sick", MONDAY, MONDAY, "x")

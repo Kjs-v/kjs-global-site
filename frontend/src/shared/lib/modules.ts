@@ -6,7 +6,7 @@ import type { Me } from './api';
 
 export type Area =
   | 'batches' | 'order_boards' | 'attendance' | 'website_admin' | 'analytics' | 'alerts' | 'audit' | 'chat' | 'site_insights' | 'monitoring' | 'breaks'
-  | 'website_builder' | 'roles';
+  | 'website_builder' | 'roles' | 'people';
 
 // Portal pages of each area (the start of the path). Keep in step with AREA_PAGES in app/core/modules.py.
 const AREA_PAGES: Record<Area, string[]> = {
@@ -23,6 +23,7 @@ const AREA_PAGES: Record<Area, string[]> = {
   breaks: [], // no page of its own: a button on the attendance page
   website_builder: ['/admin/website-builder'],
   roles: ['/admin/settings/roles'],
+  people: [], // no page of its own: the Employees window on the attendance page
 };
 
 /** Can this person use the area? Not in the answer (an older server) = yes. */
