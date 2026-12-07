@@ -123,3 +123,10 @@ export function cardPlace(i: number, angle: number, n: number) {
     filter: `brightness(${(0.8 + (d + 1) * 0.1).toFixed(3)})`,
   };
 }
+
+/** A list as words: ["20 kg", "50 kg", "250 kg"] → "20 kg, 50 kg and 250 kg" (the catalogue design's facts). Empty
+ *  entries are skipped; nothing (or not a list) → "". Pure, so tests/lib.test.mjs checks it. */
+export function listText(list: unknown): string {
+  const l = Array.isArray(list) ? list.filter((x): x is string => typeof x === 'string' && !!x.trim()).map((x) => x.trim()) : [];
+  return l.length < 2 ? (l[0] ?? '') : `${l.slice(0, -1).join(', ')} and ${l[l.length - 1]}`;
+}
