@@ -1,5 +1,7 @@
 'use client';
 // Team attendance: who is in today, missed-punch approvals, leave approvals, and Excel export.
+import PageTabs from '@/shells/portal/PageTabs';
+import { ATTENDANCE_TABS } from '@/shells/portal/nav';
 import { useCallback, useEffect, useState } from 'react';
 import { addDays, EmptyState, fmtDay, PageTitle, Pill, todayIST } from '@/shared/ui/ui';
 import { useToast } from '@/shared/ui/Toast';
@@ -115,6 +117,7 @@ export default function TeamAttendance() {
 
   return (
     <div className="space-y-6">
+      <PageTabs tabs={ATTENDANCE_TABS} label="Attendance" />
       <PageTitle title="Attendance" sub="Monitor daily roster, approve leaves & missed punches, export reports.">
         <div className="flex items-center gap-2">
           <button

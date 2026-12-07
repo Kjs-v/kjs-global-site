@@ -2,6 +2,8 @@
 // Employee Monitoring, one page with a tab per screen (features/monitoring). The tab and the person are in
 // the address (?tab=person&person=12&date=...), so Back, a reload and a shared link work. A bell opens Team today with
 // ?employee=12. Admins see everyone; others the people who report to them.
+import PageTabs from '@/shells/portal/PageTabs';
+import { EMPLOYEE_TABS } from '@/shells/portal/nav';
 import Link from 'next/link';
 import { useSearchParams } from 'next/navigation';
 import { Suspense } from 'react';
@@ -37,6 +39,7 @@ function Monitoring() {
   const tab = tabs.find((t) => t.key === at.get('tab'))?.key ?? 'team';
   return (
     <div className="space-y-5">
+      <PageTabs tabs={EMPLOYEE_TABS} label="Employees" />
       <PageTitle title="Employee Monitoring" sub={`${fullAccess(me) ? 'Everyone' : 'The people who report to you'}. Updates the moment something changes.`} />
       {tabs.length > 1 && (
         <nav aria-label="Employee Monitoring" className="flex flex-wrap gap-1 border-b print:hidden">

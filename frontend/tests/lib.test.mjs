@@ -452,6 +452,7 @@ const BEFORE = {
   '/admin/analytics': ['staff.approve', 'insights.view'], '/admin/alerts': ['staff.approve'],
   '/admin/complaints': ['staff.approve'], '/admin/audit': ['audit.view'], '/admin/settings': ['staff.approve'],
   '/admin/settings/roles': ['roles.manage'],
+  '/admin/people': ['people.view', 'people.manage'], // new 7 Dec (step 6): Employees › Team
 };
 const EVERY_PERM = [...new Set(Object.values(BEFORE).flat())];
 
@@ -500,7 +501,8 @@ test('page rules: a page that leaves the menu keeps its lock; an admin path with
     assert.equal(nav.mayOpen(p, EVERY_PERM), false, p);
   // Every menu link to an admin page needs exactly what its page needs
   // ...and so does every tab to an admin page (All Enquiries is a tab of Leads, not a menu link)
-  const linksAndTabs = nav.NAV.flatMap((g) => g.items).flatMap((i) => (i.tabs ? [i, ...i.tabs] : [i]));
+  // (a link with tabs needs any of its tabs': checked per tab)
+  const linksAndTabs = nav.NAV.flatMap((g) => g.items).flatMap((i) => (i.tabs ? i.tabs : [i]));
   for (const i of linksAndTabs.filter((i) => i.href.startsWith('/admin')))
     assert.deepEqual(i.perm, nav.PAGES.find((r) => r.path === i.href)?.perm, i.href);
 });
@@ -564,7 +566,7 @@ test('My work: My activity and Profile left the menu; their pages still open and
   // Chat and Today stay (Vineet, 7 Dec: chat as it is)
   for (const p of ['/employee/dashboard', '/employee/chat']) assert.ok(links.includes(p), p);
   const staff = nav.navFor({ permissions: [], modules: {} }).flatMap((g) => g.items).map((i) => i.label);
-  assert.deepEqual(staff, ['Today', 'Chat', 'My attendance', 'My batches', 'My order boards', 'Tasks & Track']);
+  assert.deepEqual(staff, ['Today', 'Chat', 'Attendance', 'My batches', 'My order boards', 'Tasks & Track']);
 });
 
 test('Lead & Task: Leads holds the four lead lists as tabs; Tasks & Track stays; each opens for the right people', async () => {
@@ -581,16 +583,20 @@ test('Lead & Task: Leads holds the four lead lists as tabs; Tasks & Track stays;
   assert.deepEqual(labels(['leads.view', 'leads.view_all']), ['Leads', 'All Enquiries', 'Koko', 'Internal']);
   assert.deepEqual(labels(['leads.view_all']), ['All Enquiries']);
   assert.deepEqual(labels([]), []);
-  const leadsLink = (perms) => nav.navFor({ permissions: perms, modules: {} }).flatMap((g) => g.items).find((i) => i.tabs); // the lead link (named after its one tab when only one)
+  const leadsLink = (perms) => nav.navFor({ permissions: perms, modules: {} }).flatMap((g) => g.items)
+    .find((i) => i.tabs?.some((t) => nav.LEAD_TABS.some((l) => l.href === t.href))); // the lead link (named after its one tab when alone)
   assert.equal(leadsLink(['leads.view']).href, '/employee/contacts');
   assert.equal(leadsLink(['leads.view_all']).href, '/admin/leads'); // only All Enquiries: the link opens it, not a refused page
   assert.equal(leadsLink(['leads.view_all']).label, 'All Enquiries'); // named after its one page
   assert.equal(leadsLink(['leads.view']).label, 'Leads');
   assert.equal(leadsLink([]), undefined);
-  assert.deepEqual([...nav.NAV.flatMap((g) => g.items).find((i) => i.tabs).perm].sort(), ['leads.view', 'leads.view_all']);
+  assert.deepEqual([...nav.NAV.flatMap((g) => g.items).find((i) => i.tabs === nav.LEAD_TABS).perm].sort(), ['leads.view', 'leads.view_all']);
   assert.equal(leadsLink(['monitoring.view']), undefined);
   // The link stands for all four pages (it stays lit on each); each tab opens for whoever sees it
-  assert.deepEqual(nav.pagesOf(leadsLink(['leads.view'])).sort(), nav.LEAD_TABS.map((t) => t.href).sort());
+  // It stands for the person's OWN tabs only (lit on those pages, never on one they have no tab for)
+  assert.deepEqual(nav.pagesOf(leadsLink(['leads.view'])).sort(), ['/employee/contacts', '/employee/internal-leads', '/employee/koko-leads']);
+  assert.deepEqual(nav.pagesOf(leadsLink(['leads.view', 'leads.view_all'])).sort(), nav.LEAD_TABS.map((t) => t.href).sort());
+  assert.deepEqual(nav.pagesOf(leadsLink(['leads.view_all'])), ['/admin/leads']);
   for (const perms of [['leads.view'], ['leads.view_all'], ['leads.view', 'leads.view_all']])
     for (const t of nav.tabsFor(nav.LEAD_TABS, { permissions: perms, modules: {} })) assert.ok(nav.mayOpen(t.href, perms), `${t.href} ${perms}`);
   // Counts: Leads = all new, Koko and Internal their own, All Enquiries none
@@ -606,6 +612,81 @@ test('renamed groups keep their saved place and open / closed state', async () =
   assert.deepEqual(nav.renamedOpen({ 'Lead Management': true, 'Lead & Task': false }), { 'Lead & Task': false }); // new wins
   // Every new name is a real group (a typo would silently lose people's order)
   for (const name of Object.values(nav.RENAMED_GROUPS)) assert.ok(nav.NAV.some((g) => g.group === name), name);
+});
+
+// A second copy of nav.ts with areas that can be switched off (me.modules[area] === false = off)
+let navAreaMod;
+const navAreas = async () => (navAreaMod ??= await load('shells/portal/nav', `
+  function canSee(me, area) { return !area || me.modules?.[area] !== false; }
+  function areaOfPath(p) {
+    const under = (x) => p === x || p.startsWith(x + '/');
+    if (under('/admin/monitoring') || under('/employee/monitoring')) return 'monitoring';
+    if (under('/admin/people')) return 'people';
+    if (under('/employee/attendance') || under('/admin/team-attendance')) return 'attendance';
+    return null;
+  }`));
+
+test('Employees: one link with People · Team · Monitoring, each tab with its permission; Holidays stays', async () => {
+  const nav = await navLib();
+  const group = nav.NAV.find((g) => g.group === 'Employees');
+  assert.deepEqual(group.items.map((i) => i.label), ['Employees', 'Holidays']);
+  const links = nav.NAV.flatMap((g) => g.items).map((i) => i.href);
+  for (const p of ['/admin/monitoring', '/admin/team-attendance', '/admin/approvals']) assert.ok(!links.includes(p), `${p} still its own link`);
+  assert.deepEqual(nav.EMPLOYEE_TABS.map((t) => [t.label, t.href]),
+    [['People', '/admin/users'], ['Team', '/admin/people'], ['Monitoring', '/admin/monitoring']]);
+  const me = (perms, modules = {}) => ({ permissions: perms, modules });
+  const tabs = (perms) => nav.tabsFor(nav.EMPLOYEE_TABS, me(perms)).map((t) => t.label);
+  assert.deepEqual(tabs(['staff.approve']), ['People']);
+  assert.deepEqual(tabs(['people.view']), ['Team']);
+  assert.deepEqual(tabs(['people.manage']), ['Team']);
+  assert.deepEqual(tabs(['monitoring.approve']), ['Monitoring']);
+  assert.deepEqual(tabs(['staff.approve', 'people.view', 'monitoring.view']), ['People', 'Team', 'Monitoring']);
+  assert.deepEqual(tabs(['leads.view']), []);
+  // The menu link: opens the first tab; alone, it's named for what it is and carries that tab's count
+  const link = (perms, modules) => nav.navFor(me(perms, modules)).flatMap((g) => g.items).find((i) => i.tabs?.some((t) => t.href === '/admin/people' || t.href === '/admin/users' || t.href === '/admin/monitoring'));
+  assert.deepEqual([link(['staff.approve']).label, link(['staff.approve']).href], ['Employees', '/admin/users']);
+  assert.deepEqual([link(['people.view']).label, link(['people.view']).href], ['Employees', '/admin/people']);
+  const mon = link(['monitoring.view']);
+  assert.deepEqual([mon.label, mon.href, mon.badge], ['Employee Monitoring', '/admin/monitoring', 'monitoring']);
+  assert.equal(link(['staff.approve']).badge, undefined); // no monitoring: no monitoring count on the link
+  const all = link(['staff.approve', 'people.view', 'monitoring.view']);
+  assert.deepEqual([all.label, all.href, all.badge], ['Employees', '/admin/users', 'monitoring']);
+  assert.equal(link(['leads.view']), undefined);
+  // Every tab someone sees opens for them
+  for (const perms of [['staff.approve'], ['people.view'], ['people.manage'], ['monitoring.view'], ['monitoring.approve']])
+    for (const t of nav.tabsFor(nav.EMPLOYEE_TABS, me(perms))) assert.ok(nav.mayOpen(t.href, perms), `${t.href} ${perms}`);
+  assert.equal(nav.mayOpen('/admin/people', ['staff.approve']), false);
+  assert.deepEqual(nav.EMPLOYEE_TABS.map((t) => t.badge ?? null), [null, null, 'monitoring']);
+});
+
+test('Employees and Attendance: a switched-off area hides its tab (and the link if nothing is left)', async () => {
+  const nav = await navAreas();
+  const me = (perms, modules) => ({ permissions: perms, modules });
+  const labels = (tabs, perms, modules) => nav.tabsFor(tabs, me(perms, modules)).map((t) => t.label);
+  const every = ['staff.approve', 'people.view', 'monitoring.view', 'attendance.manage'];
+  assert.deepEqual(labels(nav.EMPLOYEE_TABS, every, { monitoring: false }), ['People', 'Team']);
+  assert.deepEqual(labels(nav.EMPLOYEE_TABS, every, { people: false }), ['People', 'Monitoring']);
+  assert.deepEqual(labels(nav.EMPLOYEE_TABS, ['monitoring.view'], { monitoring: false }), []);
+  const links = (perms, modules) => nav.navFor(me(perms, modules)).flatMap((g) => g.items).map((i) => i.label);
+  assert.ok(!links(['monitoring.view'], { monitoring: false }).includes('Employee Monitoring'));
+  assert.ok(!links(['monitoring.view'], { monitoring: false }).includes('Employees'));
+  // Attendance switched off: no Attendance link at all
+  assert.ok(!links(['attendance.manage'], { attendance: false }).includes('Attendance'));
+  assert.ok(links(['attendance.manage'], {}).includes('Attendance'));
+});
+
+test('Attendance (My work): Mine for everyone, Team for attendance.manage; the link is always "Attendance"', async () => {
+  const nav = await navLib();
+  const me = (perms) => ({ permissions: perms, modules: {} });
+  const work = (perms) => nav.navFor(me(perms)).find((g) => g.group === 'My work').items;
+  const att = (perms) => work(perms).find((i) => i.href === '/employee/attendance' || i.href === '/admin/team-attendance');
+  assert.deepEqual([att([]).label, att([]).href], ['Attendance', '/employee/attendance']); // staff: Mine only, no tab bar
+  assert.deepEqual(nav.tabsFor(nav.ATTENDANCE_TABS, me([])).map((t) => t.label), ['Mine']);
+  assert.deepEqual(nav.tabsFor(nav.ATTENDANCE_TABS, me(['attendance.manage'])).map((t) => t.label), ['Mine', 'Team']);
+  assert.deepEqual([att(['attendance.manage']).label, att(['attendance.manage']).href], ['Attendance', '/employee/attendance']);
+  assert.equal(nav.mayOpen('/admin/team-attendance', []), false);
+  // No more "My attendance"
+  assert.ok(!nav.NAV.flatMap((g) => g.items).some((i) => i.label === 'My attendance'));
 });
 
 test('menu: each person sees only links they may open; empty groups are left out', async () => {

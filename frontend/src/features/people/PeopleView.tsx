@@ -1,7 +1,8 @@
 'use client';
-// The Employees window (opened from "Employees" in the attendance page's bottom bar): everyone in the hierarchy,
-// the employee and department trees, who is away today, upcoming birthdays and, for people.manage, the Manage tab.
-// Needs people.view or people.manage (the server checks it too). Closing it goes back to the section you were on.
+// Employees › Team (/admin/people; also opened from "Employees" in the attendance page's bottom bar): everyone in the
+// hierarchy, the employee and department trees, who is away today, upcoming birthdays and, for people.manage, the
+// Manage tab. Needs people.view or people.manage (the server checks it too). Was a pop-up window until 7 Dec; now a
+// page, one of the Employees tabs (admin plan step 6).
 import { useCallback, useEffect, useState } from 'react';
 import { ApiFailure } from '@/shared/lib/api';
 import { useMe } from '@/shared/lib/me';
@@ -22,7 +23,7 @@ function todayText(iso: string): string {
   return new Date(Date.UTC(y, m - 1, d)).toLocaleDateString('en-GB', { weekday: 'short', day: '2-digit', month: 'short', year: 'numeric', timeZone: 'UTC' });
 }
 
-export default function PeopleDialog({ onClose, returnTo }: { onClose: () => void; returnTo: string }) {
+export default function PeopleView() {
   const me = useMe();
   const [data, setData] = useState<Overview | null>(null);
   const [err, setErr] = useState<unknown>(null);
@@ -41,14 +42,6 @@ export default function PeopleDialog({ onClose, returnTo }: { onClose: () => voi
   // Lost people.manage while the window was open: back to the list, never an empty tab
   const manageGone = tab === 'manage' && data !== null && !data.can_manage;
   useEffect(() => { if (manageGone) setTab('all'); }, [manageGone]);
-  useEffect(() => { // Escape closes, as the other windows do
-    // An open picker list takes Escape first (it calls preventDefault): then only the list closes
-    const onKey = (e: KeyboardEvent) => {
-      if (e.key === 'Escape' && !e.defaultPrevented) onClose();
-    };
-    window.addEventListener('keydown', onKey);
-    return () => window.removeEventListener('keydown', onKey);
-  }, [onClose]);
 
   const lost = err instanceof ApiFailure && (err.status === 403 || err.status === 404); // access or the area taken away
   const c = data ? counts(data.people) : null;
@@ -63,9 +56,8 @@ export default function PeopleDialog({ onClose, returnTo }: { onClose: () => voi
   const searchable = tab === 'all' || tab === 'absent' || tab === 'manage';
 
   return (
-    <div className="fixed inset-0 z-50 flex items-start justify-center overflow-y-auto bg-black/50 px-4 py-7" onClick={onClose}>
-      <div role="dialog" aria-modal="true" aria-label="Employees" onClick={(e) => e.stopPropagation()}
-        className="flex w-full max-w-[1180px] flex-col overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-2xl">
+    <section aria-label="Employees"
+        className="flex w-full flex-col overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm">
         <div className="flex flex-wrap items-center gap-3.5 border-b border-slate-200 px-5 py-4">
           <span className="flex h-10 w-10 items-center justify-center rounded-xl bg-blue-50 text-blue-600"><Icon name="users" /></span>
           <div className="mr-auto flex flex-col"><h2 className="text-lg font-bold text-slate-900">Employees</h2>
@@ -78,7 +70,6 @@ export default function PeopleDialog({ onClose, returnTo }: { onClose: () => voi
               <span className="rounded-full bg-rose-50 px-2.5 py-1 text-rose-700"><b className="text-[13px]">{c.absent}</b> absent</span>
             </div>
           )}
-          <button type="button" onClick={onClose} aria-label="Close" className="flex h-9 w-9 items-center justify-center rounded-lg border border-slate-200 text-slate-600 hover:bg-slate-50">✕</button>
         </div>
 
         {data && (
@@ -116,11 +107,9 @@ export default function PeopleDialog({ onClose, returnTo }: { onClose: () => voi
           )}
         </div>
 
-        <div className="flex flex-wrap items-center justify-between gap-2.5 border-t border-slate-200 px-5 py-2.5 text-xs text-slate-500">
-          <span>{data?.can_manage ? 'Changes save as you make them. ' : ''}Closing this window takes you back to <b className="text-slate-700">{returnTo}</b>.</span>
-          <button type="button" onClick={onClose} className="btn-ghost py-1.5 text-xs">Close</button>
-        </div>
-      </div>
-    </div>
+        {data?.can_manage && (
+          <p className="border-t border-slate-200 px-5 py-2.5 text-xs text-slate-500">Changes save as you make them.</p>
+        )}
+    </section>
   );
 }

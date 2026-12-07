@@ -39,7 +39,7 @@ AREA_PAGES = {
     "breaks": (),  # no page of its own: a button on the attendance page
     "website_builder": ("/admin/website-builder",),
     "roles": ("/admin/settings/roles",),
-    "people": (),  # no page of its own: the Employees window on the attendance page
+    "people": ("/admin/people",),  # Employees › Team (also opened from the attendance page's bottom bar)
 }
 # Who owns a stored file -> its area (user photos have no area: always on)
 AREA_OF_FILE_OWNER = {"board": "order_boards", "product": "website_admin", "website": "website_admin"}

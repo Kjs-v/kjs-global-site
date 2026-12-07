@@ -1,12 +1,15 @@
 'use client';
 // Complete Zoho People Attendance Screen:
 // List View (Timeline Graphic Bar), Tabular View, Calendar View, Overtime View, Regularization, Reports, Shifts.
+import Link from 'next/link';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { addDays, fmtDay, Msg, Pill, todayIST } from '@/shared/ui/ui';
 import { api, ApiFailure } from '@/shared/lib/api';
 import { type Holiday, type LeaveRequest, type MonthView, type Regularization, type Shift, type Today, type Week } from '@/features/attendance/api';
 import { breakClock, canStartBreak } from '@/features/breaks/breaks';
-import PeopleDialog from '@/features/people/PeopleDialog';
+import PageTabs from '@/shells/portal/PageTabs';
+import { ATTENDANCE_TABS } from '@/shells/portal/nav';
+import { withFrom } from '@/shared/lib/safe-url';
 import { useMe } from '@/shared/lib/me';
 import { canSee } from '@/shared/lib/modules';
 import Loading from '@/shared/ui/Loading';
@@ -64,7 +67,6 @@ export default function AttendancePage() {
   // Modals
   const [showLeaveModal, setShowLeaveModal] = useState(false);
   const [showRegModal, setShowRegModal] = useState(false);
-  const [showPeople, setShowPeople] = useState(false); // the Employees window (people.view or people.manage, area people)
   const [busy, setBusy] = useState(false);
   const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null);
   const [loadErr, setLoadErr] = useState<unknown>(null); // R40: show it with "Try again", never a silent blank
@@ -260,7 +262,8 @@ export default function AttendancePage() {
       <main className="flex-1 flex flex-col h-full bg-white overflow-hidden">
         {/* Top Bar with Centered Date Range Navigator & View Quick Icons */}
         <div className="flex items-center justify-between border-b border-slate-200 px-6 py-2.5 bg-white shrink-0">
-          <div className="w-24"></div>
+          {/* Mine · Team (attendance.manage): the team's attendance is a tab of Attendance (7 Dec) */}
+          <div className="flex min-w-24 items-center"><PageTabs tabs={ATTENDANCE_TABS} label="Attendance" compact /></div>
 
           {/* Centered Date Range Navigator matching reference */}
           <div className="flex items-center rounded border border-slate-300 bg-white text-xs font-semibold text-slate-700 shadow-2xs">
@@ -896,14 +899,11 @@ export default function AttendancePage() {
             );
           })}
           {canSee(me, 'people') && (me.permissions.includes('people.view') || me.permissions.includes('people.manage')) && (
-            <button onClick={() => setShowPeople(true)}
+            // Employees › Team (one home for everything about staff, 7 Dec): its × brings you back here
+            <Link href={withFrom('/admin/people', '/employee/attendance')}
               className="flex items-center gap-1.5 whitespace-nowrap rounded px-3 py-1.5 text-xs font-medium text-slate-600 transition-colors hover:bg-slate-100 hover:text-slate-900">
               Employees
-            </button>
-          )}
-          {showPeople && (
-            <PeopleDialog onClose={() => setShowPeople(false)}
-              returnTo={[...VIEWS, ...SECTIONS].find((v) => v.id === activeNav)?.label ?? 'Attendance'} />
+            </Link>
           )}
           <button
             onClick={() => setShowLeaveModal(true)}

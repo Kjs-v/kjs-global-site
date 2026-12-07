@@ -4,6 +4,8 @@
 // Permissions box), Disable / Enable. "+ Create user" opens the User Creation Form.
 // Who may do what (the server checks it too): editing and permissions are an admin's; anyone who manages
 // staff may disable, only an admin turns an account back on. Nobody acts on their own account here.
+import PageTabs from '@/shells/portal/PageTabs';
+import { EMPLOYEE_TABS } from '@/shells/portal/nav';
 import Link from 'next/link';
 import { useCallback, useEffect, useState } from 'react';
 import DataTable, { type RowAction } from '@/shared/ui/DataTable';
@@ -75,6 +77,7 @@ export default function UsersPage() {
 
   return (
     <div className="space-y-5">
+      <PageTabs tabs={EMPLOYEE_TABS} label="Employees" />
       <PageTitle title="Manage employees" sub="Staff accounts. New sign-ups are approved or rejected in All approvals.">
         {admin && <Link href="/admin/users/new" className="btn-dark">+ Create user</Link>}
       </PageTitle>
