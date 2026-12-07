@@ -35,6 +35,42 @@ def retired_email(user_id: int) -> str:
     return f"removed-{user_id}{RETIRED_DOMAIN}"
 
 
+async def retire(db, user_id: int, email: str, firebase_uid: str | None, by_id: int | None, out=print) -> bool:
+    """Retire one person (steps 1-4 above), committed on its own. False (and printed) if it failed: run it again."""
+    try:
+        # The Firebase login first: if Google fails, this person stays as they were (run it again)
+        uids = {uid for uid in (firebase_uid, await firebase.uid_by_email(email)) if uid}
+        for uid in uids:
+            if await firebase.tokens_valid_after_ms(uid) is not None:  # None = already gone
+                await firebase.delete_user(uid)
+    except AppError as e:
+        out(f"  FAILED (Firebase): {email}: {e.message}")
+        return False
+    try:
+        user = await db.get(User, user_id, with_for_update=True, populate_existing=True)
+        by = await db.get(User, by_id) if by_id else None
+        await db.execute(delete(UserSession).where(UserSession.user_id == user.id))  # log them out
+        returned = await assign_service.return_open_batch(db, user.id)
+        leads_back = await lead_service.return_open_leads(db, by, user)
+        before = {"email": email, "status": user.status}
+        user.email = retired_email(user.id)
+        user.status = "disabled"
+        user.firebase_uid = None
+        user.firebase_valid_after = user.firebase_checked_at = None
+        audit_service.record(db, actor=None, action="user.retired", entity_type="user", entity_id=user.id,
+                             before=before, after={"email": user.email, "status": "disabled"}
+                             | ({"buyers_returned": returned} if returned else {})
+                             | ({"leads_unassigned": leads_back} if leads_back else {}))
+        await db.commit()  # one person at a time
+    except Exception as e:
+        # Their Firebase login may be gone already, but the row is as it was (rolled back): running
+        # the script again finishes them (an already-deleted login is skipped)
+        await db.rollback()
+        out(f"  FAILED (database): {email}: {type(e).__name__}: {str(e)[:200]}")
+        return False
+    return True
+
+
 async def run(apply: bool, keep: set[str], out=print) -> dict:
     """Returns {"retire": [emails], "kept": [emails], "failed": [emails]} (also printed)."""
     keep = {e.strip().lower() for e in keep if e.strip()}
@@ -74,40 +110,10 @@ async def run(apply: bool, keep: set[str], out=print) -> dict:
         by_id = by.id if by else None
         todo = [(u.id, u.email, u.firebase_uid) for u in targets]
         for user_id, email, firebase_uid in todo:
-            try:
-                # The Firebase login first: if Google fails, this person stays as they were (run it again)
-                uids = {uid for uid in (firebase_uid, await firebase.uid_by_email(email)) if uid}
-                for uid in uids:
-                    if await firebase.tokens_valid_after_ms(uid) is not None:  # None = already gone
-                        await firebase.delete_user(uid)
-            except AppError as e:
-                out(f"  FAILED (Firebase): {email}: {e.message}")
+            if await retire(db, user_id, email, firebase_uid, by_id, out):
+                done += 1
+            else:
                 result["failed"].append(email)
-                continue
-            try:
-                user = await db.get(User, user_id, with_for_update=True, populate_existing=True)
-                by = await db.get(User, by_id)
-                await db.execute(delete(UserSession).where(UserSession.user_id == user.id))  # log them out
-                returned = await assign_service.return_open_batch(db, user.id)
-                leads_back = await lead_service.return_open_leads(db, by, user)
-                before = {"email": email, "status": user.status}
-                user.email = retired_email(user.id)
-                user.status = "disabled"
-                user.firebase_uid = None
-                user.firebase_valid_after = user.firebase_checked_at = None
-                audit_service.record(db, actor=None, action="user.retired", entity_type="user", entity_id=user.id,
-                                     before=before, after={"email": user.email, "status": "disabled"}
-                                     | ({"buyers_returned": returned} if returned else {})
-                                     | ({"leads_unassigned": leads_back} if leads_back else {}))
-                await db.commit()  # one person at a time
-            except Exception as e:
-                # Their Firebase login may be gone already, but the row is as it was (rolled back): running
-                # the script again finishes them (an already-deleted login is skipped)
-                await db.rollback()
-                out(f"  FAILED (database): {email}: {type(e).__name__}: {str(e)[:200]}")
-                result["failed"].append(email)
-                continue
-            done += 1
         out(f"Retired {done} of {len(targets)}. Failed: {len(result['failed'])}"
             + (" (run it again to finish them)." if result["failed"] else "."))
         return result
