@@ -10,6 +10,7 @@ owner "website", folder "client-packs" (hero_service.FOLDER_PERMISSION). A pack 
 Limits in config/website_builder.ini.
 """
 from sqlalchemy import func, or_, select, text
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.config.ini import cfg
@@ -19,6 +20,7 @@ from app.models.file import StoredFile
 from app.models.site_builder import ClientPack, SiteSection
 from app.models.user import User
 from app.services import audit_service
+from app.services.catalog_service import hidden_slugs
 from app.services.hero_service import FILE_OWNER, image_url
 
 PACK_FOLDER = "client-packs"
@@ -165,7 +167,10 @@ async def public_packs(db: AsyncSession) -> list[dict]:
         return []
     rows = (await db.execute(select(ClientPack, Category.slug)
                              .outerjoin(Category, Category.id == ClientPack.category_id)
-                             .where(ClientPack.is_active, or_(ClientPack.category_id.is_(None), Category.is_active))
+                             # hidden_slugs: switched off, or inside a parent that is (the rule products and
+                             # categories use). General packs have no slug: `slug NOT IN` alone would drop them all
+                             .where(ClientPack.is_active, or_(ClientPack.category_id.is_(None),
+                                                              Category.slug.not_in(await hidden_slugs(db))))
                              .order_by(ClientPack.sort_order, ClientPack.id))).all()
     live = await _live_photos(db, [p for p, _ in rows])
     shown = [(p, slug) for p, slug in rows if p.photo_file_id in live]
@@ -213,7 +218,15 @@ async def save_pack(db: AsyncSession, user: User, pack_id: int | None, data: dic
     p.updated_by = user.id
     if new:
         db.add(p)
-    await db.flush()
+    try:
+        await db.flush()
+    except IntegrityError as e:
+        # The category was deleted between the check above and this save (only possible in the database itself
+        # today: Admin has no category delete). No lock on purpose: one would deadlock with a category delete.
+        await db.rollback()
+        if "fk_client_packs_category_id" in str(e.orig):
+            raise AppError(422, "bad_category", "That category doesn't exist.") from e
+        raise
     audit_service.record(db, actor=user, action="client_pack.saved", entity_type="client_pack", entity_id=p.id,
                          before=before, after={k: getattr(p, k) for k in data})
     await db.commit()

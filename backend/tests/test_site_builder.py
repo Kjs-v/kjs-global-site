@@ -216,6 +216,52 @@ async def test_a_pack_carries_its_category_and_hides_with_it(client):
     assert [p["name"] for p in (await client.get("/api/v1/public/client-packs")).json()] == ["General", "Coffee pack", "Hidden pack"]
 
 
+async def test_a_pack_hides_with_a_switched_off_parent_category(client):
+    """hidden_slugs: a pack in a subcategory (config/catalogue.ini groups: wafers sits inside confectionery) hides while
+    the parent is off, like that subcategory's products, and comes back with it. A general pack stays either way."""
+    await _builder(client)
+    fid = (await _photo(client)).json()["id"]
+    async with AsyncSessionLocal() as db:
+        cats = {c.slug: c for c in (await db.scalars(select(Category).where(Category.slug.in_(["confectionery", "wafers"])))).all()}
+        for slug in ("confectionery", "wafers"):
+            if slug not in cats:
+                cats[slug] = Category(slug=slug, name=slug.title())
+                db.add(cats[slug])
+            cats[slug].is_active = True
+        await db.commit()
+        parent_id, child_id = cats["confectionery"].id, cats["wafers"].id
+    await client.post(f"{ADMIN}/packs", json={"name": "General", "photo_file_id": fid, "sort_order": 0}, headers=HDR)
+    await client.post(f"{ADMIN}/packs", json={"name": "Wafer pack", "photo_file_id": fid, "category_id": child_id, "sort_order": 1}, headers=HDR)
+    names = lambda r: [p["name"] for p in r.json()]
+    assert names(await client.get("/api/v1/public/client-packs")) == ["General", "Wafer pack"]
+
+    async def parent(on: bool):
+        async with AsyncSessionLocal() as db:
+            (await db.get(Category, parent_id)).is_active = on
+            await db.commit()
+    await parent(False)
+    assert names(await client.get("/api/v1/public/client-packs")) == ["General"]  # the subcategory's own switch is on
+    await parent(True)
+    assert names(await client.get("/api/v1/public/client-packs")) == ["General", "Wafer pack"]
+
+
+async def test_a_category_gone_at_save_time_is_a_422_never_a_500(client, monkeypatch):
+    """The category passes the check, then is gone when the pack is written (deleted in between): the database's
+    refusal comes back as bad_category. Simulated by letting the check see a category that isn't there."""
+    from sqlalchemy.ext.asyncio import AsyncSession
+    await _builder(client)
+    real_get = AsyncSession.get
+
+    async def get(self, entity, ident, *a, **k):
+        if entity is Category and ident == 999999:
+            return Category(id=999999, slug="gone", name="Gone")  # "there" at the check only
+        return await real_get(self, entity, ident, *a, **k)
+    monkeypatch.setattr(AsyncSession, "get", get)
+    r = await client.post(f"{ADMIN}/packs", json={"name": "Late pack", "category_id": 999999}, headers=HDR)
+    assert r.status_code == 422 and r.json()["code"] == "bad_category", r.text
+    assert (await client.get(f"{ADMIN}/packs")).json()["packs"] == []  # nothing half-saved
+
+
 async def test_packs_come_in_their_order(client):
     await _builder(client)
     fid = (await _photo(client)).json()["id"]
