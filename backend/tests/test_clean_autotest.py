@@ -11,6 +11,7 @@ from app.models.file import StoredFile
 from app.models.hero import HeroStat
 from app.models.lead import Lead, LeadNote
 from app.models.notification import Notification
+from app.models.task import Task
 from app.models.user import User
 from tests.conftest import make_user, uid_of
 
@@ -55,6 +56,8 @@ async def _setup() -> int:
         db.add(lead)
         await db.flush()
         db.add(LeadNote(lead_id=lead.id, user_id=real.id, kind="note", text="x"))
+        db.add_all([Task(title="Call back", source="lead", source_ref=f"lead:{lead.id}", assignee_id=real.id, created_by=real.id),
+                    Task(title="My own task", source="own", assignee_id=real.id, created_by=real.id)])
         db.add_all([Notification(user_id=real.id, kind="lead.assigned", title="t"),
                     Notification(user_id=real.id, kind="board.alert", title="kept")])
         for owner_type, owner_id in (("lead", str(lead.id)), ("product", "autotest-best-1"), ("product", "real-coffee")):
@@ -81,6 +84,7 @@ async def test_apply_removes_only_test_data(fake_firebase):
     assert r["failed"] == [] and r["done"]
     assert await _count("leads") == 0 and await _count("lead_notes") == 0
     assert await _count("notifications") == 1  # only the lead one went
+    assert await _count("tasks", "source = 'lead'") == 0 and await _count("tasks", "title = 'My own task'") == 1
     async with AsyncSessionLocal() as db:
         assert sorted((await db.scalars(select(Product.name).where(Product.slug.in_(MINE)))).all()) == ["Freeze-dried instant coffee", "Real wafer"]
         assert sorted((await db.scalars(select(Category.slug).where(Category.slug.in_(MINE_CATS)))).all()) == ["autotest-mixed", "t-coffee"]

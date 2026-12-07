@@ -1,7 +1,8 @@
 """Remove the test data the 26 Nov E2E run left on the live server, and nothing else. Real employees stay.
 
 What goes:
-1. Every lead (with its notes, lead notifications and attached files). Since go-live no enquiry is real.
+1. Every lead (with its notes, lead notifications, attached files and the follow-up tasks made from it: those
+   point at a lead only by text, "lead:12"). Since go-live no enquiry is real.
 2. Website rows whose text starts with "AUTOTEST": products (and their photos), categories, stats, partner logos,
    client packs, pop-up activity lines, and the old hero slides and offers (tables still there, code gone: R138).
    A category that still holds a product that stays is never deleted.
@@ -59,7 +60,8 @@ def _where(table: str, col: str) -> str:
 
 async def counts(db, admin_id: int | None = None) -> dict:
     have = await _have(db)
-    rows = {"leads": await db.scalar(text("SELECT count(*) FROM leads"))}
+    rows = {"leads": await db.scalar(text("SELECT count(*) FROM leads")),
+            "lead_tasks": await db.scalar(text("SELECT count(*) FROM tasks WHERE source = 'lead'"))}
     names: dict[str, list[str]] = {}
     for t, col in WEBSITE:
         if t in have:
@@ -82,7 +84,7 @@ async def _delete_rows(site: str, rows: int, admin_id: int | None) -> dict | Non
     """Step 1 and 2 in one transaction. The counts, or None (nothing changed) if they no longer match."""
     async with AsyncSessionLocal() as db:
         have = await _have(db)
-        tables = ["leads", "lead_notes", "files", "notifications"] + [t for t, _ in WEBSITE if t in have]
+        tables = ["leads", "lead_notes", "tasks", "files", "notifications"] + [t for t, _ in WEBSITE if t in have]
         await db.execute(text("SET LOCAL lock_timeout = '15s'"))
         await db.execute(text(f"LOCK TABLE {', '.join(tables)} IN EXCLUSIVE MODE"))
         c = await counts(db, admin_id)
@@ -98,6 +100,7 @@ async def _delete_rows(site: str, rows: int, admin_id: int | None) -> dict | Non
             + (" OR id IN (SELECT photo_file_id FROM client_packs WHERE name ILIKE :tag)" if "client_packs" in have else "")
             + ")"), p)).rowcount
         notes = (await db.execute(text("DELETE FROM notifications WHERE kind LIKE 'lead.%'"))).rowcount
+        await db.execute(text("DELETE FROM tasks WHERE source = 'lead'"))
         await db.execute(text("DELETE FROM leads"))  # lead_notes go with them (ON DELETE CASCADE)
         for t, col in WEBSITE:
             if t in have:
@@ -121,7 +124,7 @@ async def run(apply: bool = False, site: str = "", rows: int | None = None, peop
 
     out(f"Site: {c['site']}   Database: {c['db']}")
     out(f"Leads to delete: {c['rows']['leads']} (by source: {c['lead_sources'] or 'none'}; "
-        f"without AUTOTEST in the name: {c['leads_not_tagged']})")
+        f"without AUTOTEST in the name: {c['leads_not_tagged']}). Their follow-up tasks: {c['rows']['lead_tasks']}")
     for t, found in c["names"].items():
         out(f"{t}: {len(found)}" + "".join(f"\n  {n}" for n in found))
     if admin_id:
