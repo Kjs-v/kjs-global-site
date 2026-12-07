@@ -400,6 +400,10 @@ test('page rules: every admin page in the app has a rule (a new page without one
     .map((p) => p.replace(/^.*?\/admin\//, '/admin/').replace(/\/?page\.[jt]sx?$/, '')
       .replace(/\[[^\]]+\]/g, 'x')); // /admin/users/[id] -> /admin/users/x
   assert.ok(pages.length >= 19, `found only ${pages.length} admin pages`);
+  // Every page in the (admin) route group (it renders in the admin frame) must live under /admin, or no rule covers it
+  const inGroup = readdirSync(join(SRC, 'app'), { recursive: true }).map((p) => '/' + String(p).split('\\').join('/'))
+    .filter((p) => p.includes('/(admin)/') && /\/page\.[jt]sx?$/.test(p));
+  for (const p of inGroup) assert.match(p, /\/\(admin\)\/admin\//, `${p}: an (admin) page outside /admin`);
   for (const p of pages) assert.ok(nav.mayOpen(p, EVERY_PERM), `${p} has no rule in PAGES (nav.ts)`);
 });
 
@@ -444,7 +448,8 @@ test('page rules: sub-pages, the longest match, a locale, a trailing slash; non-
   assert.equal(nav.mayOpen('/admin/website-builder', ['content.edit']), false);
   // A locale prefix never skips the check: lower or upper case, with a region
   assert.equal(nav.mayOpen('/en/admin/users', ['staff.approve']), true);
-  for (const p of ['/en/admin/users', '/EN/admin/users', '/en-in/admin/users', '/En-IN/admin/users/12', '/en/admin'])
+  for (const p of ['/en/admin/users', '/EN/admin/users', '/en-in/admin/users', '/En-IN/admin/users/12', '/en/admin',
+    '/zh-hant/admin/users', '/fil/admin/users', '/es-419/admin/users'])
     assert.equal(nav.mayOpen(p, []), false, p);
   assert.equal(nav.mayOpen('/admin/users/', ['staff.approve']), true);
   assert.equal(nav.mayOpen('/admin/users/', []), false);
