@@ -2,7 +2,7 @@ import type { Metadata } from 'next';
 import type { Category, Product } from '@/features/catalogue';
 import { EnquiryButton } from '@/features/enquiry';
 import { serverGet, siteUi, SITE_UI_FALLBACK, texts } from '@/shared/lib/api';
-import { CategoryTiles, FeaturedRing, ProductList, ProductTabs, bestSellers, pageSize, positive, shelves } from '@/features/catalogue';
+import { CategoryTiles, FeaturedRing, MIN_TILES, ProductList, ProductTabs, bestSellers, pageSize, positive, shelves } from '@/features/catalogue';
 import { PageBlocks, clientPacks, orderBlocks, packsOf, siteLayout } from '@/features/website-builder';
 import { ClientPacksGrid } from '@/features/showcase';
 import Container from '@/shared/ui/site/Container';
@@ -47,9 +47,12 @@ async function NewProducts({ size, ringSeconds }: { size: number; ringSeconds: n
   const packShelves = all.map((x) => ({ category: x.category, packs: packsOf(packs, x.category.slug) })).filter((x) => x.packs.length);
   const blocks: Record<string, () => React.ReactNode> = {
     product_tabs: () => <ProductTabs active="all" />,
-    ...(ring.length ? { featured_ring: () => <FeaturedRing products={ring} seconds={ringSeconds} /> } : {}),
+    // Named for what it shows: marked best sellers, or (none marked) the whole range
+    ...(ring.length ? { featured_ring: () => <FeaturedRing products={ring} seconds={ringSeconds} title={best.length ? 'Best sellers' : 'Our products'} /> } : {}),
     // No product list (the API failed for it): no tiles, or every category would say "Made to order"
-    ...(all.length && products !== undefined ? { category_tiles: () => <CategoryTiles shelves={all} /> } : {}),
+    // Two or more categories only (CategoryTiles shows nothing below that): counted as shown otherwise, a page with only
+    // tabs + tiles saved would never fall back to the lists, and show no products at all
+    ...(all.length >= MIN_TILES && products !== undefined ? { category_tiles: () => <CategoryTiles shelves={all} /> } : {}),
     ...(stocked.length ? {
       product_lists: lists,
     } : {}),

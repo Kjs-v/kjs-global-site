@@ -71,7 +71,18 @@ export default function FeaturedRing({ products, seconds, title = 'Our products'
     const on: [string, (e: Event) => void][] = [
       ['pointerenter', (e) => { if ((e as PointerEvent).pointerType === 'mouse') hovered = true; }],
       ['pointerleave', () => { hovered = false; go(); }],
-      ['focusin', (e) => { keyed = (e.target as Element).matches?.(':focus-visible') ?? false; }],
+      ['focusin', (e) => {
+        const el = e.target as Element;
+        keyed = el.matches?.(':focus-visible') ?? false;
+        // A keyboard user on a card: the ring turns that card to the front (else it may sit hidden at the back)
+        const i = keyed ? cards.current.findIndex((c) => c?.contains(el)) : -1;
+        if (i >= 0) {
+          const want = -i * gap; // the angle that puts card i in front
+          const off = ((((want - angle.current) % (Math.PI * 2)) + Math.PI * 3) % (Math.PI * 2)) - Math.PI; // shortest way round
+          target.current = angle.current + off;
+          if (!frame && visible) frame = requestAnimationFrame(tick);
+        }
+      }],
       ['focusout', () => { keyed = false; go(); }],
     ];
     on.forEach(([k, f]) => box.addEventListener(k, f));
