@@ -44,7 +44,6 @@ export default function SidebarNav({ me, pathname, onNavigate }: { me: Me; pathn
   const countOf = (n: NavItem): number => {
     if (n.badge === 'monitoring') return monitoring ?? 0;
     if (!u || !n.badge) return 0;
-    if (n.badge === 'approvals') return u.approvals ?? 0;
     if (n.badge === 'chat') return u.chat ?? 0;
     if (!u.leads) return 0;
     return n.badge === 'leads' ? u.leads.all : u.leads[n.badge];
@@ -233,7 +232,7 @@ export default function SidebarNav({ me, pathname, onNavigate }: { me: Me; pathn
                       {count > 0 && (
                         <span className="min-w-[20px] rounded-full bg-gold px-1.5 text-center text-[11px] font-bold leading-5 text-ink">
                           {count > 99 ? '99+' : count}
-                          <span className="sr-only">{n.badge === 'chat' ? ' unread' : n.badge === 'approvals' || n.badge === 'monitoring' ? ' waiting' : ' new'}</span>
+                          <span className="sr-only">{n.badge === 'chat' ? ' unread' : n.badge === 'monitoring' ? ' waiting' : ' new'}</span>
                         </span>
                       )}
                     </Link>

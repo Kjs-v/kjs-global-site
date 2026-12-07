@@ -15,6 +15,7 @@ import { type StaffUser } from '@/features/users/api';
 import LoadError from '@/shared/ui/LoadError';
 import { fullAccess } from '@/shared/lib/can';
 import { canSee } from '@/shared/lib/modules';
+import { withFrom } from '@/shared/lib/safe-url';
 
 type Tab = 'active' | 'rejected' | 'pending' | 'disabled' | 'all';
 const TABS: [Tab, string][] = [['active', 'Accepted'], ['rejected', 'Rejected'], ['pending', 'Pending'], ['disabled', 'Disabled'], ['all', 'All']];
@@ -62,7 +63,7 @@ export default function UsersPage() {
     if (u.id === me.id) return [];
     if (u.status === 'pending' || u.status === 'rejected') {
       // A sign-up is decided in Approvals (approve sets the permissions, reject needs a reason)
-      return [{ label: u.status === 'pending' ? 'Approve or reject' : 'See in Approvals', href: '/admin/approvals' }];
+      return [{ label: u.status === 'pending' ? 'Approve or reject' : 'See in Approvals', href: withFrom('/admin/approvals', '/admin/users') }];
     }
     const out: RowAction[] = [];
     if (admin) out.push({ label: 'Edit', href: `/admin/users/${u.id}` });

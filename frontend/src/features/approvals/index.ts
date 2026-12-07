@@ -4,3 +4,4 @@
 // the names used outside the feature.
 export { default as ApproveCard } from './ApproveCard';
 export type * from './ApproveCard';
+export { default as ApprovalsInbox } from './ApprovalsInbox';

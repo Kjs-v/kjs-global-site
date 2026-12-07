@@ -8,10 +8,10 @@ import type { IconName } from '@/shared/ui/icons';
 
 /** null = every staff member; a list = any one of them. */
 export type Perm = string | string[] | null;
-// `badge` = the link shows a count from the portal's 30-second check (shared/lib/updates.ts): things waiting for
-// approval, unread chat messages, or new (not yet contacted) leads: all, Koko's, internal. `monitoring` = unlock
-// requests waiting and open alerts (features/monitoring/monitoring.ts).
-export type Badge = 'approvals' | 'chat' | 'leads' | 'koko' | 'internal' | 'monitoring';
+// `badge` = the link shows a count from the portal's 30-second check (shared/lib/updates.ts): unread chat messages,
+// or new (not yet contacted) leads: all, Koko's, internal. `monitoring` = unlock requests waiting and open alerts
+// (features/monitoring/monitoring.ts). (Approvals has no menu link: its count is on the dashboard and Today.)
+export type Badge = 'chat' | 'leads' | 'koko' | 'internal' | 'monitoring';
 export type NavItem = { href: string; label: string; icon: IconName; perm: Perm; badge?: Badge };
 export type NavGroup = { group: string; items: NavItem[] };
 
@@ -88,7 +88,8 @@ export const NAV: NavGroup[] = [
   {
     group: 'Employees',
     items: [
-      { href: '/admin/approvals', label: 'All approvals', icon: 'check', perm: page('/admin/approvals'), badge: 'approvals' },
+      // All approvals is not in the menu (admin plan, 7 Dec): it opens from the dashboard's button, the approval
+      // notifications, and Today's Approvals button (for people who approve but can't open the dashboard).
       { href: '/admin/users', label: 'Manage employees', icon: 'users', perm: page('/admin/users') },
       { href: '/admin/team-attendance', label: 'Attendance', icon: 'clock', perm: page('/admin/team-attendance') },
       { href: '/admin/monitoring', label: 'Employee Monitoring', icon: 'history', perm: page('/admin/monitoring'), badge: 'monitoring' },
@@ -142,4 +143,10 @@ export function mayOpen(path: string, mine: readonly string[]): boolean {
 export function navFor(me: Pick<Me, 'permissions' | 'modules'>): NavGroup[] {
   return NAV.map((g) => ({ ...g, items: g.items.filter((n) => allowed(n.perm, me.permissions) && canSee(me, areaOfPath(n.href))) }))
     .filter((g) => g.items.length > 0);
+}
+
+/** Does this person get the Approvals button on Today? Yes if they approve something but can't open the admin
+ *  dashboard (whose "All approvals" button is everyone else's way in, with the notifications). */
+export function approvalsOnToday(mine: readonly string[]): boolean {
+  return mayOpen('/admin/approvals', mine) && !mayOpen('/admin/dashboard', mine); // approvals' rule = any approval permission
 }

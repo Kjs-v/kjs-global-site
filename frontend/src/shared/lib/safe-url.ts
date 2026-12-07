@@ -35,3 +35,10 @@ export function safeNext(next: string | null): string | null {
     return null;
   }
 }
+
+/** A link to `path` that opens with a × back to `from` (shells/portal/CloseFrom.tsx; computers only). */
+export function withFrom(path: string, from: string): string {
+  const at = path.indexOf('#');
+  const [page, hash] = at < 0 ? [path, ''] : [path.slice(0, at), path.slice(at)]; // from= goes before a #part
+  return `${page}${page.includes('?') ? '&' : '?'}from=${encodeURIComponent(from)}${hash}`;
+}

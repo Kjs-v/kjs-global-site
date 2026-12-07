@@ -41,7 +41,7 @@ async function load(name, stubs = '', before = '') {
 
 // ---------- safeNext: where to go after login ----------
 globalThis.window = { location: { origin: ORIGIN } };
-const { safeNext } = await load('safe-url');
+const { safeNext, withFrom } = await load('safe-url');
 
 test('safeNext keeps a normal page on our site', () => {
   assert.equal(safeNext('/admin/leads?status=new#top'), '/admin/leads?status=new#top');
@@ -64,6 +64,63 @@ test('safeNext never leads back to the login page (repeated slashes, encoded let
   for (const login of ['/employee/login', '/employee/login/', '/en/employee/login', '/employee//login', '//employee/login', '/employee/%6Cogin', '/employee/logi%6E']) {
     assert.equal(safeNext(login), null, login);
   }
+});
+
+// ---------- ?from= : the × back to the page you came from (shells/portal/CloseFrom.tsx) ----------
+const fromOf = (link) => new URL(link, ORIGIN).searchParams.get('from');
+
+test('withFrom: adds ?from= or &from=, and the page you came from comes back whole', () => {
+  assert.equal(withFrom('/admin/approvals', '/employee/dashboard'), '/admin/approvals?from=%2Femployee%2Fdashboard');
+  const link = withFrom('/admin/monitoring?tab=person&person=12', '/admin/dashboard?open=staff');
+  assert.match(link, /^\/admin\/monitoring\?tab=person&person=12&from=/);
+  const at = new URL(link, ORIGIN).searchParams;
+  assert.equal(at.get('person'), '12'); // the page's own values are untouched
+  assert.equal(at.get('tab'), 'person');
+  assert.equal(fromOf(link), '/admin/dashboard?open=staff'); // "&" and "=" inside from don't leak into the page
+  assert.equal(safeNext(fromOf(link)), '/admin/dashboard?open=staff');
+  // Odd page names survive the round trip
+  for (const f of ['/admin/x?a=1&b=2#top', '/employee/tasks?q=a b', '/admin/leads?q=%25&r=?', '/employee/me?n=ह', '/admin/d?e=😀'])
+    assert.equal(fromOf(withFrom('/admin/approvals', f)), f, f);
+});
+
+test('withFrom: a #part stays at the end, so from= is still read', () => {
+  const link = withFrom('/admin/leads#top', '/admin/dashboard');
+  assert.equal(link, '/admin/leads?from=%2Fadmin%2Fdashboard#top');
+  assert.equal(fromOf(link), '/admin/dashboard');
+  assert.equal(new URL(link, ORIGIN).hash, '#top');
+  assert.equal(fromOf(withFrom('/admin/leads?a=1#x', '/b')), '/b');
+  assert.equal(fromOf(withFrom('/admin/leads#', '/b')), '/b');
+  // A from= that itself has a #part comes back whole
+  assert.equal(fromOf(withFrom('/admin/approvals', '/admin/users#row-5')), '/admin/users#row-5');
+});
+
+test('the × never leaves the site: a from= that is not our own page goes to the start page', () => {
+  for (const evil of ['https://evil.com', '//evil.com', '/\\evil.com', 'javascript:alert(1)', '/..//evil.com',
+    '/%2e%2e//evil.com', 'evil.com', '', ' ', '/employee/login', 'data:text/html,x', '\t//evil.com', '/\n/evil.com'])
+    assert.equal(safeNext(fromOf(withFrom('/admin/approvals', evil))), null, JSON.stringify(evil));
+  // A from= typed by hand (not made by withFrom) is checked the same way
+  assert.equal(safeNext(new URL('/admin/approvals?from=//evil.com', ORIGIN).searchParams.get('from')), null);
+});
+
+// ---------- Whose day a viewer may open (shared/lib/can.ts canSeeDay = the server's monitoring rule) ----------
+const { canSeeDay } = await load('can');
+
+test('canSeeDay: full access sees everyone; others only the people who report to them; always needs monitoring.view', () => {
+  const admin = { id: 1, role: 'admin', permissions: ['monitoring.view'] };
+  const manager = { id: 2, role: 'staff', permissions: ['monitoring.view', 'staff.approve'] };
+  assert.equal(canSeeDay(admin, { id: 9, reporting_to: 5 }), true);
+  assert.equal(canSeeDay(admin, { id: 9 }), true);
+  assert.equal(canSeeDay(manager, { id: 9, reporting_to: 2 }), true);
+  assert.equal(canSeeDay(manager, { id: 9, reporting_to: 5 }), false); // another team
+  assert.equal(canSeeDay(manager, { id: 9, reporting_to: null }), false);
+  assert.equal(canSeeDay(manager, { id: 9 }), false); // an older server without reporting_to
+  assert.equal(canSeeDay(manager, { id: 2, reporting_to: null }), false); // not even yourself (the server says no too)
+  // No monitoring.view: nobody, not even with full access (the One employee tab needs it)
+  assert.equal(canSeeDay({ id: 1, role: 'admin', permissions: ['monitoring.approve'] }, { id: 9 }), false);
+  assert.equal(canSeeDay({ id: 2, role: 'staff', permissions: [] }, { id: 9, reporting_to: 2 }), false);
+  assert.equal(canSeeDay({ id: 2, role: 'staff', permissions: null }, { id: 9, reporting_to: 2 }), false);
+  // A string id from somewhere is not the same person
+  assert.equal(canSeeDay(manager, { id: 9, reporting_to: '2' }), false);
 });
 
 // ---------- breaks ----------
@@ -455,6 +512,23 @@ test('page rules: sub-pages, the longest match, a locale, a trailing slash; non-
   assert.equal(nav.mayOpen('/admin/users/', []), false);
   for (const p of ['/employee/dashboard', '/en/employee/me', '/', '/administrator', '/products'])
     assert.equal(nav.mayOpen(p, []), true, p);
+});
+
+test('All approvals: out of the menu, still opens for every approver; Today shows its button to the right people', async () => {
+  const nav = await navLib();
+  assert.ok(!nav.NAV.flatMap((g) => g.items).some((i) => i.href === '/admin/approvals'), 'All approvals is still in the menu');
+  for (const p of ['staff.approve', 'attendance.manage', 'files.approve']) assert.equal(nav.mayOpen('/admin/approvals', [p]), true, p);
+  assert.equal(nav.mayOpen('/admin/approvals', ['leads.view', 'monitoring.approve']), false);
+  // Today's button: approves something AND can't open the dashboard (admins use the dashboard's button)
+  assert.equal(nav.approvalsOnToday(['attendance.manage']), true);
+  assert.equal(nav.approvalsOnToday(['files.approve', 'leads.view']), true);
+  assert.equal(nav.approvalsOnToday(['staff.approve']), false); // has the dashboard
+  assert.equal(nav.approvalsOnToday(['staff.approve', 'attendance.manage']), false);
+  assert.equal(nav.approvalsOnToday([]), false);
+  assert.equal(nav.approvalsOnToday(['leads.view', 'monitoring.approve']), false); // unlocks are on Monitoring
+  // Nobody who may approve is left with no way in: the dashboard or Today's button
+  for (const perms of [['staff.approve'], ['attendance.manage'], ['files.approve'], ['attendance.manage', 'files.approve']])
+    assert.ok(nav.mayOpen('/admin/dashboard', perms) || nav.approvalsOnToday(perms), String(perms));
 });
 
 test('menu: each person sees only links they may open; empty groups are left out', async () => {

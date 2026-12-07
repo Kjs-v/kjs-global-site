@@ -8,9 +8,17 @@ import TodayCard from '@/features/attendance/TodayCard';
 import { api } from '@/shared/lib/api';
 import { type TaskStats } from '@/features/tasks/api';
 import { canSee } from '@/shared/lib/modules';
+import { useUpdates } from '@/shared/lib/updates';
+import { withFrom } from '@/shared/lib/safe-url';
+import { approvalsOnToday } from '@/shells/portal/nav';
 
 export default function EmployeeDashboard() {
   const me = useMe();
+  const updates = useUpdates(me.id);
+  // Someone who approves something (sign-ups, missed punches, file deletes) but can't open the admin dashboard has
+  // no menu link to All approvals any more: their way in is here (and the notifications)
+  const approver = approvalsOnToday(me.permissions);
+  const waiting = updates?.approvals ?? 0;
   const [stats, setStats] = useState<TaskStats | null>(null);
   useEffect(() => {
     api<TaskStats>('/tasks/stats').then(setStats).catch(() => undefined);
@@ -31,8 +39,15 @@ export default function EmployeeDashboard() {
           <h1 className="text-2xl font-bold">{greet}, {me.name.split(' ')[0]}</h1>
           <p className="text-sm text-slate-500">Your attendance, tasks and leads for today.</p>
         </div>
-        {/* Auto Mailing opens inside the portal (separate mail backend, docs/tempS.md "Auto Mailing") */}
-        <Link href="/employee/mailing" className="btn-dark">Auto Mailing</Link>
+        <div className="flex flex-wrap gap-2">
+          {approver && (
+            <Link href={withFrom('/admin/approvals', '/employee/dashboard')} className="btn-dark">
+              Approvals{waiting > 0 ? ` (${waiting})` : ''}
+            </Link>
+          )}
+          {/* Auto Mailing opens inside the portal (separate mail backend, docs/tempS.md "Auto Mailing") */}
+          <Link href="/employee/mailing" className="btn-dark">Auto Mailing</Link>
+        </div>
       </div>
       {canSee(me, 'attendance') && <TodayCard />}
       {stats && (
