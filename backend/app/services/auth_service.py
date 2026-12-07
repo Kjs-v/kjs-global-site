@@ -222,7 +222,7 @@ async def decided(db: AsyncSession, status: str, limit: int = 200) -> list[dict]
     return [UserOut.model_validate(u).model_dump() | {"decided_by_name": names.get(u.approved_by, "")} for u in rows]
 
 
-def _check_can_manage(actor: User, target: User) -> None:
+def check_can_manage(actor: User, target: User) -> None:
     """Roles rules 4 and 2 (role_service): nobody changes their own account here, and only people below you (an
     admin can't change another admin; only the super admin changes anyone). A sign-up still waiting for approval
     has no access yet: approve() and reject() have their own rules for it."""
@@ -243,8 +243,8 @@ async def approve(db: AsyncSession, admin: User, user_id: int, permissions: list
     unknown = [p for p in permissions if p not in PERMISSIONS]
     if unknown:
         raise AppError(422, "unknown_permission", "Unknown permission.", {"unknown": unknown})
-    _check_can_manage(admin, user)
-    role_service.check_can_give(admin, permissions, extras=True)  # the extra ticks (their role: _check_can_manage)
+    check_can_manage(admin, user)
+    role_service.check_can_give(admin, permissions, extras=True)  # the extra ticks (their role: check_can_manage)
     if admin.role != "admin":
         # A non-admin approver only approves NEW sign-ups (not re-enable or re-permission anyone),
         # and can't hand out more than they have themselves.
@@ -279,7 +279,7 @@ async def reject(db: AsyncSession, approver: User, user_id: int, reason: str) ->
     user = await db.get(User, user_id, with_for_update=True)
     if user is None:
         raise AppError(404, "not_found", "User not found.")
-    _check_can_manage(approver, user)
+    check_can_manage(approver, user)
     if user.status != "pending":
         raise AppError(409, "not_pending", "Only a sign-up waiting for approval can be rejected.")
     user.status = "rejected"
@@ -304,7 +304,7 @@ async def set_permissions(db: AsyncSession, admin: User, user_id: int, permissio
     user = await db.get(User, user_id, with_for_update=True)
     if user is None:
         raise AppError(404, "not_found", "User not found.")
-    _check_can_manage(admin, user)
+    check_can_manage(admin, user)
     role_service.check_can_give(admin, permissions, extras=True)
     if user.role == "admin":
         raise AppError(422, "admin_has_all", "An admin already has every permission.")
@@ -326,7 +326,7 @@ async def set_status(db: AsyncSession, admin: User, user_id: int, status: str) -
     user = await db.get(User, user_id, with_for_update=True, populate_existing=True)
     if user is None:
         raise AppError(404, "not_found", "User not found.")
-    _check_can_manage(admin, user)
+    check_can_manage(admin, user)
     if user.status in ("pending", "rejected"):
         # A sign-up is decided with Approve (which sets permissions) or Reject, never switched on directly
         raise AppError(409, "not_approved", "Approve or reject this sign-up first.")
@@ -405,9 +405,16 @@ async def _check_staff_details(db: AsyncSession, actor: User, target_id: int | N
         data.job_title = name  # the list's own spelling
     if data.reporting_to is None:  # top of the chain: no manager, so nothing to check
         return
-    if data.reporting_to == target_id:
+    await check_manager(db, target_id, data.reporting_to)
+
+
+async def check_manager(db: AsyncSession, target_id: int | None, manager_id: int) -> User:
+    """`manager_id` may be `target_id`'s manager: an active colleague, not the person themselves, and no loop
+    ("A reports to B, B reports to A"). Shared by Manage employees and the Employees window (people_service).
+    Returns the manager."""
+    if manager_id == target_id:
         raise AppError(422, "bad_manager", "A person can't report to themselves.")
-    boss = await db.get(User, data.reporting_to)
+    boss = await db.get(User, manager_id)
     if boss is None or boss.status != "active":
         raise AppError(422, "bad_manager", "Pick an active colleague for 'Reporting to'.")
     # Walk up the chain from the new manager: reaching this person again would make a loop.
@@ -418,6 +425,7 @@ async def _check_staff_details(db: AsyncSession, actor: User, target_id: int | N
             raise AppError(422, "bad_manager", "This would make a reporting loop: they already report to this person.")
         seen.add(up)
         up = await db.scalar(select(User.reporting_to).where(User.id == up))
+    return boss
 
 
 async def create_user(db: AsyncSession, admin: User, data) -> tuple[User, str]:
@@ -479,7 +487,7 @@ async def update_user(db: AsyncSession, admin: User, user_id: int, changes: dict
     user = await db.get(User, user_id, with_for_update=True)
     if user is None:
         raise AppError(404, "not_found", "User not found.")
-    _check_can_manage(admin, user)
+    check_can_manage(admin, user)
     if admin.role != "admin":  # same rule as approve(): existing accounts are the admin's to change
         raise AppError(403, "forbidden", "Only an admin can change an existing account.")
     try:
