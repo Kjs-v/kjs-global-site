@@ -6,7 +6,6 @@ import { EnquiryButton } from '@/features/enquiry';
 import { ProductTabs } from '@/features/catalogue';
 import { PageBlocks, siteLayout } from '@/features/website-builder';
 import Container from '@/shared/ui/site/Container';
-import Eyebrow from '@/shared/ui/site/Eyebrow';
 import { buttonClass } from '@/shared/ui/site/Button';
 
 export const metadata: Metadata = {
@@ -34,12 +33,9 @@ async function NewPrivateLabel() {
     enquiry,
   };
   return (
-    <Container className="space-y-10 py-12">
-      <div className="max-w-3xl space-y-3">
-        <Eyebrow>Private label</Eyebrow>
-        <h1 className="text-4xl font-extrabold text-site-navy">Your brand, our factory</h1>
-        <p className="text-lg text-site-ink">Made and packed under your label in Hyderabad.</p>
-      </div>
+    <Container className="space-y-8 py-8 md:py-10">
+      {/* As in the catalogue design: the demo carries the page; the h1 still names it for search and screen readers */}
+      <h1 className="sr-only">Private label: your brand, our factory</h1>
       <PageBlocks page="private_label" layout={layout} blocks={blocks} fallback={enquiry()} />
     </Container>
   );
