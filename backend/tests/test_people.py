@@ -73,7 +73,7 @@ async def test_a_viewer_gets_no_manage_lists_and_no_ticks(client):
     await emp("viewer@kjsindia.com", extras=["people.view"])
     a = await seen_by("viewer@kjsindia.com")
     assert a["waiting"] == [] and a["removed"] == []
-    assert all("can_open" not in p and "access_from_role" not in p for p in a["people"])
+    assert all("can_open" not in p and "access_locked" not in p for p in a["people"])
     assert a["can_remove"] is False and a["can_restore"] is False
     assert ids["ravi"] not in by_id(a)  # waiting to be placed: not in the trees
 
@@ -96,8 +96,9 @@ async def test_the_screen_is_told_what_the_routes_will_refuse(client):
     assert admin["can_remove"] is True and admin["can_restore"] is True
     hr_role = await emp("hrhead@kjsindia.com", "Admin", "HR", ids["top"])  # the Admin role gives people.view
     a = by_id(await seen_by(ADMIN))
-    assert a[hr_role]["access_from_role"] is True and a[hr_role]["can_open"] is True
-    assert a[ids["pm"]]["access_from_role"] is False  # her tick is her own: it can be taken away
+    assert a[hr_role]["access_locked"] == "manage" and a[hr_role]["can_open"] is True  # the Admin role manages
+    assert a[ids["pm"]]["access_locked"] == "manage"  # people.manage opens it: the tick can't take it away
+    assert a[ids["divya"]]["access_locked"] is None and a[ids["divya"]]["can_open"] is False  # the tick decides
 
 
 # ---------- Who is in the trees ----------

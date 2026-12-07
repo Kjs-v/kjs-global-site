@@ -127,9 +127,9 @@ export default function ManageTab({ data, query, myId, onChanged }: {
                     </td>
                     <td className="border-b border-slate-100 px-4 py-2">
                       <label className="inline-flex min-h-8 cursor-pointer items-center gap-2 text-xs">
-                        <input type="checkbox" checked={!!p.can_open} disabled={locked || p.access_from_role || busy !== null} className="h-4 w-4 accent-blue-600"
+                        <input type="checkbox" checked={!!p.can_open} disabled={locked || !!p.access_locked || busy !== null} className="h-4 w-4 accent-blue-600"
                           onChange={() => save(p.id, () => setAccess(p.id, !p.can_open), p.can_open ? `${p.name} can no longer open Employees.` : `${p.name} can open Employees.`)} />
-                        <span className={`font-semibold ${p.can_open ? 'text-emerald-700' : 'text-slate-500'}`}>{p.access_from_role ? 'Allowed by their role' : p.can_open ? 'Allowed' : 'No access'}</span>
+                        <span className={`font-semibold ${p.can_open ? 'text-emerald-700' : 'text-slate-500'}`}>{p.access_locked === 'role' ? 'Allowed by their role' : p.access_locked === 'manage' ? 'Allowed (can manage)' : p.can_open ? 'Allowed' : 'No access'}</span>
                       </label>
                     </td>
                     <td className="border-b border-slate-100 px-4 py-2 text-right">

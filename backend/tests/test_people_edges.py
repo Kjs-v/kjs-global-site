@@ -15,7 +15,7 @@ URL = "/api/v1/people"
 
 @pytest.mark.parametrize("body", [
     {"manager_id": "abc"}, {"manager_id": 1.5}, {"department": 5}, {"department": "x" * 81},
-    {"department": None, "manager_id": None, "extra": 1},
+    {"department": None, "manager_id": None},  # a non-admin can't be the top
 ])
 async def test_odd_bodies_are_refused_cleanly(client, body):
     ids = await team()
@@ -170,3 +170,15 @@ async def test_the_soon_highlight_follows_people_ini(client, monkeypatch):
     monkeypatch.setenv("KJS__PEOPLE__BIRTHDAY_SOON_DAYS", "3")
     ini.reload_now()
     assert (await seen_by(ADMIN))["birthday_soon_days"] == 3  # (bounds: test_people_base)
+
+
+async def test_someone_who_can_manage_shows_as_allowed_and_the_tick_cannot_untick_them(client):
+    ids = await team()
+    only = await emp("only@kjsindia.com", "Staff", "HR", ids["hr"], extras=["people.manage"])
+    p = by_id(await seen_by(ADMIN))[only]
+    assert p["can_open"] is True and p["access_locked"] == "manage"
+    await login(client, ADMIN)
+    r = await client.put(f"{URL}/{only}/access", headers=HDR, json={"allowed": False})
+    assert r.status_code == 409 and r.json()["code"] == "has_manage", r.text
+    await login(client, "only@kjsindia.com")
+    assert (await client.get(URL, headers=HDR)).status_code == 200  # still opens it, as the tick says

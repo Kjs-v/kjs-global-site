@@ -47,7 +47,16 @@ def is_top(u: User) -> bool:
 
 
 def can_open(u: User) -> bool:
-    return VIEW in effective_permissions(u)
+    """people.view opens the window; people.manage does too (the Manage tab is inside it)."""
+    return bool({VIEW, MANAGE} & set(effective_permissions(u)))
+
+
+def access_locked(u: User) -> str | None:
+    """Why the "Can open" tick can't change their access: 'role' (their role gives people.view), 'manage' (they
+    have people.manage, which opens the window too), or None (the tick decides)."""
+    if MANAGE in effective_permissions(u):
+        return "manage"
+    return "role" if VIEW in _from_role(u) else None
 
 
 def _from_role(u: User) -> set[str]:
@@ -128,6 +137,9 @@ async def set_access(db: AsyncSession, actor: User, user_id: int, allowed: bool)
     u = await _target(db, actor, user_id)
     if VIEW in _from_role(u):  # an own tick would change nothing now, and outlive a later change of role
         raise AppError(409, "from_role", "Their role lets them open Employees: change their role to change this.")
+    if MANAGE in effective_permissions(u):  # unticking would change nothing: people.manage opens it too
+        raise AppError(409, "has_manage", "They can change the hierarchy, which opens Employees: take that away "
+                                          "in their permissions first.")
     role_service.check_can_give(actor, [VIEW], extras=True)  # you can't give what you don't have
     before = sorted(u.permissions or [])
     after = sorted((set(before) | {VIEW}) if allowed else (set(before) - {VIEW}))
@@ -256,7 +268,7 @@ async def overview(db: AsyncSession, viewer: User, now: datetime | None = None) 
                "birthday_in_days": soon if soon is not None and soon <= days else None}
         if manage:
             out["can_open"] = can_open(u)
-            out["access_from_role"] = VIEW in _from_role(u)  # the tick can't take it away: change their role
+            out["access_locked"] = access_locked(u)  # the tick can't change it: say why
         return out
 
     def brief(u: User) -> dict:

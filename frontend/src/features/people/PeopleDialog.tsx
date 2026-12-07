@@ -1,7 +1,7 @@
 'use client';
 // The Employees window (opened from "Employees" in the attendance page's bottom bar): everyone in the hierarchy,
 // the employee and department trees, who is away today, upcoming birthdays and, for people.manage, the Manage tab.
-// Needs people.view (the server checks it too). Closing it goes back to the section you were on.
+// Needs people.view or people.manage (the server checks it too). Closing it goes back to the section you were on.
 import { useCallback, useEffect, useState } from 'react';
 import { ApiFailure } from '@/shared/lib/api';
 import { useMe } from '@/shared/lib/me';
@@ -42,10 +42,9 @@ export default function PeopleDialog({ onClose, returnTo }: { onClose: () => voi
   const manageGone = tab === 'manage' && data !== null && !data.can_manage;
   useEffect(() => { if (manageGone) setTab('all'); }, [manageGone]);
   useEffect(() => { // Escape closes, as the other windows do
-    // Not while typing in a field or a picker: there Escape closes the picker's list, not the whole window
+    // An open picker list takes Escape first (it calls preventDefault): then only the list closes
     const onKey = (e: KeyboardEvent) => {
-      const inField = e.target instanceof HTMLElement && !!e.target.closest('input, select, textarea, [role=listbox]');
-      if (e.key === 'Escape' && !e.defaultPrevented && !inField) onClose();
+      if (e.key === 'Escape' && !e.defaultPrevented) onClose();
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);

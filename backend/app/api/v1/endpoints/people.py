@@ -1,5 +1,7 @@
 """The Employees window on the attendance page (area `people`): what it shows (people.view) and the Manage tab's changes.
 Rules: services/people_service.py. Changes need people.manage; remove and restore also staff.approve."""
+import logging
+
 from fastapi import APIRouter, Depends
 from pydantic import BaseModel, Field
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -12,6 +14,7 @@ from app.models.user import User
 from app.services import people_service as svc
 
 router = APIRouter()
+log = logging.getLogger(__name__)
 
 
 class PlaceIn(BaseModel):
@@ -64,7 +67,8 @@ async def restore(user_id: int, user: User = Depends(require_permission("people.
 
 async def _viewer(user: User = Depends(current_user)) -> User:
     """people.view opens the window; people.manage does too (the Manage tab is inside it)."""
-    if not {svc.VIEW, svc.MANAGE} & set(effective_permissions(user)):
+    if not svc.can_open(user):
+        log.warning("auth.permission_denied", extra={"needs": svc.VIEW})  # as require_permission does
         raise AppError(403, "forbidden", "You don't have permission to do this.", {"needs": svc.VIEW})
     return user
 

@@ -7,7 +7,7 @@ export type DayState = 'present' | 'leave' | 'half_day' | 'not_joined' | 'holida
 export type PersonRow = {
   id: number; name: string; job_title: string; department: string | null; manager_id: number | null; top: boolean;
   state: DayState; check_in: string | null; birthday: string | null; birthday_in_days: number | null; can_open?: boolean;
-  access_from_role?: boolean; // their role gives people.view: the tick can't take it away
+  access_locked?: 'role' | 'manage' | null; // why the tick can't change it: their role, or people.manage opens it
 };
 
 /** Someone waiting to be placed, or removed (Manage tab only). */

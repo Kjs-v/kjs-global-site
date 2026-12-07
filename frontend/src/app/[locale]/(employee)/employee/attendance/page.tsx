@@ -64,7 +64,7 @@ export default function AttendancePage() {
   // Modals
   const [showLeaveModal, setShowLeaveModal] = useState(false);
   const [showRegModal, setShowRegModal] = useState(false);
-  const [showPeople, setShowPeople] = useState(false); // the Employees window (people.view, area people)
+  const [showPeople, setShowPeople] = useState(false); // the Employees window (people.view or people.manage, area people)
   const [busy, setBusy] = useState(false);
   const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null);
   const [loadErr, setLoadErr] = useState<unknown>(null); // R40: show it with "Try again", never a silent blank
