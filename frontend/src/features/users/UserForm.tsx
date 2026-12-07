@@ -29,7 +29,7 @@ export default function UserForm({ user, onSaved }: { user?: StaffUser; onSaved?
   const [v, setV] = useState({
     name: user?.name ?? '', email: user?.email ?? '', phone: user?.phone ?? '', employee_code: user?.employee_code ?? '',
     branch: user?.branch ?? '', role: user?.role ?? 'employee', job_title: user?.job_title ?? '',
-    reporting_to: user?.reporting_to ? String(user.reporting_to) : '',
+    reporting_to: user?.reporting_to ? String(user.reporting_to) : '', date_of_birth: user?.date_of_birth ?? '',
   });
   const [file, setFile] = useState<File | null>(null);
   const [preview, setPreview] = useState<string | null>(null);
@@ -100,7 +100,7 @@ export default function UserForm({ user, onSaved }: { user?: StaffUser; onSaved?
     // The admin / employee choice only when making an account: an existing person's role changes with the role picker
     // (sending it again could be an old value after a role change, which the server refuses)
     const body = { name: v.name, phone, employee_code: v.employee_code, branch: v.branch, job_title: v.job_title,
-      reporting_to: v.reporting_to ? Number(v.reporting_to) : null, 
+      reporting_to: v.reporting_to ? Number(v.reporting_to) : null, date_of_birth: v.date_of_birth || null,
       // A person without a role (no roles yet, before 0044) keeps the old admin / employee switch: the server accepts it
       ...(!user || user.role_id == null ? { role: v.role } : {}) };
     setBusy(true);
@@ -198,6 +198,11 @@ export default function UserForm({ user, onSaved }: { user?: StaffUser; onSaved?
             {/* Empty = top of the chain (e.g. the top admin reports to no one) */}
             <PersonPicker id="u-boss" people={staff.filter((s) => s.id !== user?.id)} value={v.reporting_to}
               onChange={(id) => setV((x) => ({ ...x, reporting_to: id }))} emptyLabel="No one (top of the chain)" />
+          </div>
+          <div>
+            <label className="label" htmlFor="u-dob">Date of Birth</label>
+            <input id="u-dob" type="date" value={v.date_of_birth} onChange={set('date_of_birth')} min="1900-01-01"
+              max={new Date().toISOString().slice(0, 10)} className="input" />
           </div>
           <div>
             <label className="label" htmlFor="u-photo">Profile Image</label>

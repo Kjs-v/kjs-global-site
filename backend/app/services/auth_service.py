@@ -8,7 +8,7 @@ role, permissions, and the session cookie.
 import logging
 import secrets
 import time
-from datetime import datetime, timedelta, timezone
+from datetime import date, datetime, timedelta, timezone
 
 from pydantic import ValidationError
 from sqlalchemy import String, delete, func, select
@@ -389,7 +389,12 @@ async def ensure_admin(db: AsyncSession, email: str, password: str, name: str = 
 
 
 # ---------- User Creation Form (admin) ----------
-STAFF_FIELDS = ("name", "phone", "employee_code", "branch", "role", "job_title", "reporting_to")
+STAFF_FIELDS = ("name", "phone", "employee_code", "branch", "role", "job_title", "reporting_to", "date_of_birth")
+
+
+def _staff_view(user: User) -> dict:
+    """STAFF_FIELDS for an audit row (a date as text: the row is JSON)."""
+    return {k: (v.isoformat() if isinstance(v := getattr(user, k), date) else v) for k in STAFF_FIELDS}
 
 
 async def _check_staff_details(db: AsyncSession, actor: User, target_id: int | None, data) -> None:
@@ -458,7 +463,8 @@ async def create_user(db: AsyncSession, admin: User, data) -> tuple[User, str]:
         name=data.name, email=data.email, phone=data.phone, role=data.role, status="active",
         password_hash=None, firebase_uid=uid,
         permissions=list(EMPLOYEE_DEFAULTS), employee_code=data.employee_code, branch=data.branch,
-        job_title=data.job_title, reporting_to=data.reporting_to, approved_by=admin.id, approved_at=datetime.now(timezone.utc),
+        job_title=data.job_title, reporting_to=data.reporting_to, date_of_birth=data.date_of_birth,
+        approved_by=admin.id, approved_at=datetime.now(timezone.utc),
     )
     # The form's admin / employee choice -> the Admin role or the default role (until P2's role picker; checked above)
     if new_role is not None:
@@ -476,7 +482,7 @@ async def create_user(db: AsyncSession, admin: User, data) -> tuple[User, str]:
                 log.warning("firebase.cleanup_failed", extra={"reason": f"{type(e).__name__}: {str(e)[:200]}"})
         raise AppError(409, "email_taken", "An account with this email already exists.")
     audit_service.record(db, actor=admin, action="user.created", entity_type="user", entity_id=user.id,
-                         after={"email": user.email, **{k: getattr(user, k) for k in STAFF_FIELDS}})
+                         after={"email": user.email, **_staff_view(user)})
     await db.commit()
     return user, temp_password
 
@@ -496,7 +502,7 @@ async def update_user(db: AsyncSession, admin: User, user_id: int, changes: dict
         bad = sorted({str(err["loc"][0]) for err in e.errors() if err.get("loc")})
         raise AppError(422, "validation_error", f"Please check: {', '.join(bad)}.", {"fields": bad}) from e
     await _check_staff_details(db, admin, user.id, data)
-    before = {k: getattr(user, k) for k in STAFF_FIELDS}
+    before = _staff_view(user)
     role_changed = data.role != user.role
     if role_changed and user.role_id is not None:
         # Someone with a role: the form's admin / employee word would replace their real role (HR, Manager, a custom
@@ -514,7 +520,7 @@ async def update_user(db: AsyncSession, admin: User, user_id: int, changes: dict
         user.role = role_service.legacy_role(user.role_permissions)  # follows the role, never the form's word alone
     audit_service.record(db, actor=admin, action="user.updated", entity_type="user", entity_id=user.id,
                          before=before | {"role_id": role_before},
-                         after={k: getattr(user, k) for k in STAFF_FIELDS} | {"role_id": user.role_id})
+                         after=_staff_view(user) | {"role_id": user.role_id})
     await db.commit()
     return user
 
