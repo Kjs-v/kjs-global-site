@@ -184,7 +184,7 @@ async def test_owner_approves_file_deletes_and_others_cannot(client):
     async with AsyncSessionLocal() as db:  # the owner was told, with a link to the board
         note = await db.scalar(text("SELECT link FROM notifications WHERE user_id = :u AND kind = 'file.delete_request'"),
                                {"u": ids["owner"]})
-    assert note == "/employee/order-boards/ABC117-3"
+    assert note == f"/employee/order-boards/ABC117-3?file={fid}"  # names the file: settling one clears only its own
 
     for who in ("pack", "blend"):  # the requester, and another person on the board
         await login(client, f"{who}@kjsindia.com")

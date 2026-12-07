@@ -270,6 +270,17 @@ async def view(db: AsyncSession, user: User, file_id: int) -> tuple[StoredFile, 
         raise AppError(404, "not_found", "File not found.") from e
 
 
+def _with_file(link: str, file_id: int) -> str:
+    """A bell's link that names the file: deciding one request settles only its own bells, never another file's."""
+    return f"{link}{'&' if '?' in link else '?'}file={file_id}"
+
+
+async def _delete_bells(db: AsyncSession, f: StoredFile) -> tuple[str, str, set[int]]:
+    """The two links a delete request's bells use (approvers', the owner's) and the owner-approvers."""
+    owners, owner_link = await _owner_approvers(db, f.owner_type, f.owner_id)
+    return _with_file("/admin/approvals", f.id), _with_file(owner_link, f.id) if owner_link else "", owners
+
+
 async def request_delete(db: AsyncSession, user: User, file_id: int, reason: str) -> dict:
     f = await _get(db, file_id, lock=True)
     await _check_or_not_found(db, user, f)  # can't even see it: 404, like a missing file (TC-FILE-11)
@@ -279,12 +290,13 @@ async def request_delete(db: AsyncSession, user: User, file_id: int, reason: str
     f.delete_status, f.delete_reason, f.delete_requested_by = "requested", reason.strip(), user.id
     audit_service.record(db, actor=user, action="file.delete_requested", entity_type="file", entity_id=f.id,
                          after={"name": f.name, "reason": f.delete_reason})
-    approvers = set(await notification_service.users_with(db, "files.approve")) - {user.id}
+    # Only approvers who see the file's area (its request isn't listed for the others, and they couldn't decide it)
+    approvers = set(await notification_service.users_with(db, "files.approve", area_of_file(f.owner_type, f.owner_id))) - {user.id}
+    link, owner_link, owners = await _delete_bells(db, f)
     notification_service.notify(db, approvers, "file.delete_request",
-                                f"Delete request: {f.name}", f"{user.name}: {f.delete_reason}", "/admin/approvals")
-    owners, link = await _owner_approvers(db, f.owner_type, f.owner_id)
-    notification_service.notify(db, owners - approvers - {user.id}, "file.delete_request",
                                 f"Delete request: {f.name}", f"{user.name}: {f.delete_reason}", link)
+    notification_service.notify(db, owners - approvers - {user.id}, "file.delete_request",
+                                f"Delete request: {f.name}", f"{user.name}: {f.delete_reason}", owner_link)
     await db.commit()
     return out(f)
 
@@ -316,6 +328,10 @@ async def decide_delete(db: AsyncSession, approver: User, file_id: int, approve:
         f.deleted_at = datetime.now(timezone.utc)
     audit_service.record(db, actor=approver, action=f"file.delete_{f.delete_status}", entity_type="file",
                          entity_id=f.id, before={"name": f.name})
+    # Decided: the request's bells go for everyone who got them, and emails not sent yet are not sent
+    link, owner_link, _ = await _delete_bells(db, f)
+    for each in filter(None, (link, owner_link)):
+        await notification_service.settle(db, "file.delete_request", each)
     if f.delete_requested_by:
         notification_service.notify(db, [f.delete_requested_by], "file.delete_decided",
                                     f"Delete {f.delete_status}: {f.name}", "", "")

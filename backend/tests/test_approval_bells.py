@@ -174,7 +174,7 @@ async def test_a_board_file_delete_rings_its_owner_only_while_they_can_act(clien
 
     await ask("one.pdf")
     bells = await owner_bells()
-    assert len(bells) == 1 and bells[0].link == "/employee/order-boards/ABC117-3"  # active owner: once, to the board
+    assert len(bells) == 1 and bells[0].link.startswith("/employee/order-boards/ABC117-3?file=")  # active owner: once
     assert await owner_may_decide()
 
     async with AsyncSessionLocal() as db:  # the owner's account is switched off
@@ -192,3 +192,44 @@ async def test_a_board_file_delete_rings_its_owner_only_while_they_can_act(clien
     async with AsyncSessionLocal() as db:
         assert (await file_service._owner_approvers(db, "board", "ABC117-3"))[0] == set()
     assert not await owner_may_decide()
+
+
+async def test_deciding_a_file_delete_clears_its_bells_but_not_another_files(people):
+    """Like sign-ups, leaves and punches: once decided, its bells are read for everyone and unsent emails are not sent;
+    another file's request still waits."""
+    p = people
+    one, two = await _file_of(p["me"]), None
+    async with AsyncSessionLocal() as db:
+        f = StoredFile(key="t/two.pdf", name="two.pdf", content_type="application/pdf", size=1, sha256="1" * 64,
+                       owner_type="user", owner_id=str(p["me"].id), uploaded_by=p["me"].id)
+        db.add(f)
+        await db.commit()
+        two = f.id
+    await _do(file_service.request_delete, p["me"], one, "wrong file")
+    await _do(file_service.request_delete, p["me"], two, "wrong file")
+    await _do(file_service.decide_delete, p["files"], one, False)
+    bells = await _bells("file.delete_request")
+    waiting = {b.link for b in bells if b.read_at is None}
+    assert waiting == {f"/admin/approvals?file={two}"}
+    assert all(b.email_status != "pending" for b in bells if b.link.endswith(f"file={one}"))
+    assert all(b.email_status == "pending" for b in bells if b.link.endswith(f"file={two}"))
+
+
+async def test_a_board_file_delete_skips_approvers_who_cant_see_order_boards(client, monkeypatch):
+    """files.approve holders are rung only for files of an area open to them; admins still are."""
+    ids = await _team()
+    await _create_as_plain_owner(client, ids)
+    admin = await _user("boss-admin@kjsindia.com", role="admin")
+    files = await _user("files2@kjsindia.com", permissions=["files.approve"])
+    monkeypatch.setenv("KJS__MODULES__ORDER_BOARDS", "admin")
+    ini.reload_now()
+    async with AsyncSessionLocal() as db:
+        f = StoredFile(key="b/x.pdf", name="x.pdf", content_type="application/pdf", size=1, sha256="2" * 64,
+                       owner_type="board", owner_id="ABC117-3", uploaded_by=admin.id)
+        db.add(f)
+        await db.commit()
+        fid = f.id
+    await _do(file_service.request_delete, admin, fid, "wrong version")
+    rung = {b.user_id for b in await _bells("file.delete_request")}
+    assert files.id not in rung  # board files are hidden from them: no bell
+    assert ids["owner"] not in rung  # nor the owner (order boards hidden from them too)
