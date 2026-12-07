@@ -16,14 +16,20 @@ Who may change what (every change is audited, in the same transaction):
   out, leads and batch handed back), as Manage employees does, so it is no new power. Restore: admins only (as there).
 - Never yourself, and only people below you (auth_service.check_can_manage: the roles rules).
 """
+import calendar
+from datetime import date, datetime, time, timezone
+
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.config.ini import cfg
 from app.core.errors import AppError
 from app.core.permissions import ADMIN_BASE, EMPLOYEE_DEFAULTS, PERMISSIONS, effective_permissions
+from app.models.attendance import Attendance
+from app.models.shift import Shift
 from app.models.user import User
-from app.services import audit_service, auth_service, role_service
+from app.services import attendance_service, audit_service, auth_service, role_service
+from app.services.calendar_service import holiday_set
 
 VIEW, MANAGE = "people.view", "people.manage"
 UNSET = object()  # "not sent" (a manager of None means "no manager")
@@ -181,3 +187,90 @@ async def restore(db: AsyncSession, actor: User, user_id: int) -> dict:
             await db.flush()  # before set_status reloads the row (populate_existing)
     await auth_service.set_status(db, actor, u.id, "active")  # admins only; its own audit row; commits all
     return person_out(u)
+
+
+# ---------- Step 3: what the window shows ----------
+
+def placed_ids(users: list[User]) -> set[int]:
+    """Who is in the trees: the tops, then, level by level, active people under someone already in, with a listed
+    department. Someone under a switched-off or waiting manager, or in an old loop, never reaches a top: waiting."""
+    active = {u.id: u for u in users if u.status == "active"}
+    placed = {i for i, u in active.items() if is_top(u)}
+    grew = True
+    while grew:
+        grew = False
+        for i, u in active.items():
+            if i not in placed and u.reporting_to in placed and department(u.branch) is not None:
+                placed.add(i)
+                grew = True
+    return placed
+
+
+def birthday_in_days(dob: date | None, today: date) -> int | None:
+    """Days to their next birthday (0 = today). 29 Feb is kept on 28 Feb in other years."""
+    if dob is None:
+        return None
+
+    def on(year: int) -> date:
+        return date(year, dob.month, dob.day) if (dob.month, dob.day) != (2, 29) or calendar.isleap(year) \
+            else date(year, 2, 28)
+    nxt = on(today.year)
+    if nxt < today:
+        nxt = on(today.year + 1)
+    return (nxt - today).days
+
+
+def _state(u: User, row: Attendance | None, today: date, holiday: bool, now_local: time, shift_start: time) -> str:
+    """Today for one person: present | leave | half_day | holiday | off | not_in_yet | absent. A reason for leave is
+    never given (others don't need it); someone not in before their shift starts is not absent yet."""
+    if row is not None and row.check_in_at is not None:
+        return "present"
+    if row is not None and row.status in ("leave", "half_day"):
+        return row.status
+    if holiday:
+        return "holiday"
+    if today.weekday() == 6:
+        return "off"
+    return "not_in_yet" if now_local < shift_start else "absent"
+
+
+async def overview(db: AsyncSession, viewer: User, now: datetime | None = None) -> dict:
+    """The window's data in one answer (one query per table; the trees are built from it on screen).
+    Everyone with people.view: the people in the trees, today's state, check-in time, birthday as month-day.
+    With people.manage also: who waits to be placed, who was removed, and each person's "Can open" tick."""
+    now = now or datetime.now(timezone.utc)
+    local = now.astimezone(attendance_service.tz())
+    today = local.date()
+    manage = MANAGE in effective_permissions(viewer)
+    users = list(await db.scalars(select(User).where(User.status.in_(("active", "disabled"))).order_by(User.name)))
+    rows = {a.user_id: a for a in await db.scalars(select(Attendance).where(Attendance.day == today))}
+    starts = {s.id: s.start_time for s in await db.scalars(select(Shift))}
+    holiday = today in await holiday_set(db, today.year, today.year)
+    default_start = time.fromisoformat(cfg().app.shift_start)
+    placed = placed_ids(users)
+    days = cfg().people.birthday_days
+
+    def row_of(u: User) -> dict:
+        soon = birthday_in_days(u.date_of_birth, today)
+        out = {"id": u.id, "name": u.name, "job_title": u.job_title, "department": department(u.branch),
+               "manager_id": u.reporting_to, "top": is_top(u),
+               "state": _state(u, rows.get(u.id), today, holiday, local.time(),
+                               starts.get(u.shift_id) or default_start),
+               "check_in": attendance_service.hm(rows[u.id].check_in_at) if u.id in rows else None,
+               "birthday": u.date_of_birth.strftime("%m-%d") if u.date_of_birth else None,  # never the year
+               "birthday_in_days": soon if soon is not None and soon <= days else None}
+        if manage:
+            out["can_open"] = can_open(u)
+        return out
+
+    def brief(u: User) -> dict:
+        return {"id": u.id, "name": u.name, "job_title": u.job_title, "department": department(u.branch),
+                "manager_id": u.reporting_to, "can_open": can_open(u)}
+
+    return {
+        "today": today.isoformat(), "departments": cfg().people.departments, "birthday_days": days,
+        "can_manage": manage,
+        "people": [row_of(u) for u in users if u.id in placed],
+        "waiting": [brief(u) for u in users if manage and u.status == "active" and u.id not in placed],
+        "removed": [brief(u) for u in users if manage and u.status == "disabled"],
+    }

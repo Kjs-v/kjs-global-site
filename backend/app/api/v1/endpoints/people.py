@@ -1,5 +1,5 @@
-"""The Employees window on the attendance page (area `people`). Step 2: the Manage tab's changes.
-Rules: services/people_service.py. Every route needs people.manage; remove and restore also staff.approve."""
+"""The Employees window on the attendance page (area `people`): what it shows (people.view) and the Manage tab's changes.
+Rules: services/people_service.py. Changes need people.manage; remove and restore also staff.approve."""
 from fastapi import APIRouter, Depends
 from pydantic import BaseModel, Field
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -60,3 +60,8 @@ async def remove(user_id: int, user: User = Depends(require_permission("people.m
 async def restore(user_id: int, user: User = Depends(require_permission("people.manage")),
                   db: AsyncSession = Depends(get_db)):
     return await svc.restore(db, _also("staff.approve")(user), user_id)
+
+
+@router.get("")
+async def overview(user: User = Depends(require_permission("people.view")), db: AsyncSession = Depends(get_db)):
+    return await svc.overview(db, user)
