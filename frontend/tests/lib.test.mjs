@@ -41,7 +41,7 @@ async function load(name, stubs = '', before = '') {
 
 // ---------- safeNext: where to go after login ----------
 globalThis.window = { location: { origin: ORIGIN } };
-const { safeNext, withFrom } = await load('safe-url');
+const { safeNext, withFrom, profileHref } = await load('safe-url');
 
 test('safeNext keeps a normal page on our site', () => {
   assert.equal(safeNext('/admin/leads?status=new#top'), '/admin/leads?status=new#top');
@@ -92,6 +92,21 @@ test('withFrom: a #part stays at the end, so from= is still read', () => {
   assert.equal(fromOf(withFrom('/admin/leads#', '/b')), '/b');
   // A from= that itself has a #part comes back whole
   assert.equal(fromOf(withFrom('/admin/approvals', '/admin/users#row-5')), '/admin/users#row-5');
+});
+
+test('profileHref: Profile opens with a way back to the page you were on; on Profile itself, plain', () => {
+  assert.equal(fromOf(profileHref('/admin/leads')), '/admin/leads');
+  assert.equal(new URL(profileHref('/admin/leads'), ORIGIN).pathname, '/employee/me');
+  assert.equal(profileHref('/employee/me'), '/employee/me');
+  assert.equal(profileHref('/en/employee/me'), '/en/employee/me');
+  assert.equal(profileHref('/employee/me/x'), '/employee/me/x');
+  // Already on Profile: its own way back is kept
+  assert.equal(profileHref('/employee/me?from=%2Fadmin%2Fleads'), '/employee/me?from=%2Fadmin%2Fleads');
+  // The page's ?query comes back whole (an open panel, a tab, a filter)
+  for (const at of ['/employee/dashboard?open=activity', '/admin/monitoring?tab=person&person=12', '/admin/leads?status=new#top'])
+    assert.equal(fromOf(profileHref(at)), at, at);
+  assert.equal(fromOf(profileHref('/employee/messages')), '/employee/messages'); // not mistaken for /employee/me
+  assert.equal(fromOf(profileHref('/employee/meetings')), '/employee/meetings');
 });
 
 test('the × never leaves the site: a from= that is not our own page goes to the start page', () => {
@@ -529,6 +544,25 @@ test('All approvals: out of the menu, still opens for every approver; Today show
   // Nobody who may approve is left with no way in: the dashboard or Today's button
   for (const perms of [['staff.approve'], ['attendance.manage'], ['files.approve'], ['attendance.manage', 'files.approve']])
     assert.ok(nav.mayOpen('/admin/dashboard', perms) || nav.approvalsOnToday(perms), String(perms));
+});
+
+test('My work: My activity and Profile left the menu; their pages still open and are in OFF_MENU (× way out)', async () => {
+  const nav = await navLib();
+  const links = nav.NAV.flatMap((g) => g.items).map((i) => i.href);
+  for (const p of ['/employee/monitoring', '/employee/me', '/admin/approvals']) {
+    assert.ok(!links.includes(p), `${p} is still in the menu`);
+    assert.ok(nav.OFF_MENU.includes(p), `${p} left the menu but has no × way out`);
+  }
+  // Every OFF_MENU page is really out of the menu, and opens for someone (no dead entries)
+  for (const p of nav.OFF_MENU) {
+    assert.ok(!links.includes(p), `${p} is in OFF_MENU and in the menu`);
+    assert.ok(nav.mayOpen(p, EVERY_PERM), p);
+  }
+  for (const p of ['/employee/monitoring', '/employee/me']) assert.equal(nav.mayOpen(p, []), true, p); // everyone's own
+  // Chat and Today stay (Vineet, 7 Dec: chat as it is)
+  for (const p of ['/employee/dashboard', '/employee/chat']) assert.ok(links.includes(p), p);
+  const staff = nav.navFor({ permissions: [], modules: {} }).flatMap((g) => g.items).map((i) => i.label);
+  assert.deepEqual(staff, ['Today', 'Chat', 'My attendance', 'My batches', 'My order boards', 'Tasks & Track']);
 });
 
 test('menu: each person sees only links they may open; empty groups are left out', async () => {

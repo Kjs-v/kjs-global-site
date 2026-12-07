@@ -42,3 +42,10 @@ export function withFrom(path: string, from: string): string {
   const [page, hash] = at < 0 ? [path, ''] : [path.slice(0, at), path.slice(at)]; // from= goes before a #part
   return `${page}${page.includes('?') ? '&' : '?'}from=${encodeURIComponent(from)}${hash}`;
 }
+
+/** Your Profile, opened from the page you are on (`current` = its path AND ?query, so an open panel or a filter comes
+ *  back too): its × (computer) brings you back there. Already on Profile: the same address, keeping its way back. */
+export function profileHref(current: string): string {
+  const here = current.split(/[?#]/)[0].replace(/^\/[^/]+(?=\/employee\/me(\/|$))/, ''); // no query, no locale prefix
+  return here === '/employee/me' || here.startsWith('/employee/me/') ? current : withFrom('/employee/me', current);
+}

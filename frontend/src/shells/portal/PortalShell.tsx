@@ -17,6 +17,7 @@ import ReportProblem from '@/features/notifications/ReportProblem';
 import SidebarNav from './SidebarNav';
 import { mayOpen } from './nav';
 import CloseFrom from './CloseFrom';
+import ProfileLink from './ProfileLink';
 import { ToastProvider } from '@/shared/ui/Toast';
 import Loading from '@/shared/ui/Loading';
 import { asset } from '@/shared/lib/assets';
@@ -232,15 +233,18 @@ export default function PortalShell({ children, requirePerm }: { children: React
           </div>
           {/* The links: groups open and close, and can be dragged into any order (SidebarNav) */}
           <SidebarNav me={me} pathname={pathname} onNavigate={() => isPhone && setMenu(false, { focusButton: true })} />
-          {/* Profile card: who is logged in, and Log out (asks first, like the top-right menu) */}
+          {/* Profile card: who is logged in (opens your Profile: it has no menu link), and Log out (asks first, like
+              the top-right menu) */}
           <div className="border-t border-white/10 p-3">
-            <div className="flex items-center gap-3 rounded-lg bg-white/5 p-2">
+            <ProfileLink onOpen={() => isPhone && setMenu(false, { focusButton: true })}
+              className="flex items-center gap-3 rounded-lg bg-white/5 p-2 transition-colors hover:bg-white/10 focus-visible:outline focus-visible:outline-2 focus-visible:outline-gold">
               <Avatar name={me.name} className="h-9 w-9 text-sm ring-offset-ink" />
               <div className="min-w-0 flex-1">
                 <p className="truncate text-sm font-semibold text-white">{me.name}</p>
                 <RoleBadge me={me} dark />
+                <span className="sr-only">: open your profile</span>
               </div>
-            </div>
+            </ProfileLink>
             <button
               onClick={() => setConfirmLogout(true)}
               className="mt-2 flex w-full items-center justify-center gap-2 rounded-lg border border-white/15 px-3 py-2 text-sm font-semibold text-stone-300 transition-colors hover:border-red-400/60 hover:bg-red-500/15 hover:text-white"

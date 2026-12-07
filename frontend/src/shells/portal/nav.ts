@@ -63,10 +63,10 @@ export const NAV: NavGroup[] = [
       { href: '/employee/dashboard', label: 'Today', icon: 'sun', perm: null },
       { href: '/employee/chat', label: 'Chat', icon: 'chat', perm: null, badge: 'chat' },
       { href: '/employee/attendance', label: 'My attendance', icon: 'clock', perm: null },
-      { href: '/employee/monitoring', label: 'My activity', icon: 'chart', perm: null },
       { href: '/employee/batches', label: 'My batches', icon: 'layers', perm: null },
       { href: '/employee/order-boards', label: 'My order boards', icon: 'board', perm: null },
-      { href: '/employee/me', label: 'Profile', icon: 'user', perm: null },
+      // Not in the menu (admin plan, 7 Dec): My activity opens on Today; Profile from your name (top right, or the
+      // card at the bottom of this menu).
     ],
   },
   {
@@ -124,6 +124,10 @@ export const NAV: NavGroup[] = [
     ],
   },
 ];
+
+/** Pages that left the menu (admin plan, 7 Dec): they open from buttons, names and notifications. On a computer
+ *  they always show the × (shells/portal/CloseFrom.tsx), even without ?from=, so there is a way out. */
+export const OFF_MENU = ['/admin/approvals', '/employee/monitoring', '/employee/me'];
 
 const under = (path: string, start: string) => path === start || path.startsWith(start + '/');
 

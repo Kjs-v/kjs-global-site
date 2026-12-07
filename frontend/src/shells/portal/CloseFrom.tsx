@@ -8,24 +8,24 @@ import { usePathname, useRouter, useSearchParams } from 'next/navigation';
 import { Suspense } from 'react';
 import { safeNext } from '@/shared/lib/safe-url';
 import { useMe } from '@/shared/lib/me';
-import { mayOpen } from './nav';
-
-/** Opened only from buttons and notifications (not in the menu): × even with no ?from=. */
-export const OFF_MENU = ['/admin/approvals'];
+import { mayOpen, OFF_MENU } from './nav';
 
 function Close() {
   const from = useSearchParams().get('from');
-  const path = usePathname().replace(/^\/[^/]+(?=\/admin(\/|$))/, ''); // a locale prefix
+  const path = usePathname().replace(/^\/[^/]+(?=\/(admin|employee)(\/|$))/, ''); // a locale prefix
   const router = useRouter();
   const me = useMe();
   if (from === null && !OFF_MENU.some((p) => path === p || path.startsWith(p + '/'))) return null;
   const home = mayOpen('/admin/dashboard', me.permissions) ? '/admin/dashboard' : '/employee/dashboard';
   const back = (from !== null && safeNext(from)) || home;
   return (
-    <button type="button" onClick={() => router.replace(back)} aria-label="Close and go back"
-      className="absolute right-4 top-4 z-10 hidden h-9 w-9 items-center justify-center rounded-full text-xl text-slate-600 ring-1 ring-slate-200 hover:bg-stone-100 hover:text-slate-900 lg:flex print:hidden">
-      <span aria-hidden>×</span>
-    </button>
+    // A row of its own above the page (not on top of it), so it never covers the page's own buttons or fields
+    <div className="mb-2 hidden justify-end lg:flex print:hidden">
+      <button type="button" onClick={() => router.replace(back)} aria-label="Close and go back"
+        className="flex h-9 w-9 items-center justify-center rounded-full text-xl text-slate-600 ring-1 ring-slate-200 hover:bg-stone-100 hover:text-slate-900">
+        <span aria-hidden>×</span>
+      </button>
+    </div>
   );
 }
 
