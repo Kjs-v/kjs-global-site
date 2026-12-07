@@ -2,10 +2,10 @@ import type { Metadata } from 'next';
 import type { Category, Product } from '@/features/catalogue';
 import { EnquiryButton } from '@/features/enquiry';
 import { serverGet, siteUi, SITE_UI_FALLBACK, texts } from '@/shared/lib/api';
-import { CategoryTiles, FeaturedRing, ProductList, ProductTabs, bestSellers, pageSize, positive, shelves } from '@/features/catalogue';
-import { PageBlocks, orderBlocks, siteLayout } from '@/features/website-builder';
+import { CategoryTiles, FeaturedRing, MIN_TILES, ProductList, ProductTabs, bestSellers, pageSize, positive, shelves } from '@/features/catalogue';
+import { PageBlocks, clientPacks, orderBlocks, packsOf, siteLayout } from '@/features/website-builder';
+import { ClientPacksGrid } from '@/features/showcase';
 import Container from '@/shared/ui/site/Container';
-import Eyebrow from '@/shared/ui/site/Eyebrow';
 
 // Admin > Website > Text & SEO "Products: page title / description" (R100.ii: saved but never read before).
 // absolute: the saved title is the whole title (it already says "| KJS India").
@@ -31,22 +31,37 @@ function NoList({ down }: { down: boolean }) {
 /** The page (the new look, D6): the "products" sections in the Website builder's order. The API being
  *  down never makes this page an error: the list is then replaced by a short notice with the catalogue request. */
 async function NewProducts({ size, ringSeconds }: { size: number; ringSeconds: number }) {
-  const [categories, products, layout] = await Promise.all([
+  const [categories, products, layout, packs] = await Promise.all([
     serverGet<Category[]>('/public/categories').catch(() => undefined),
     serverGet<Product[]>('/public/products').catch(() => undefined),
     siteLayout(),
+    clientPacks(),
   ]);
   const down = categories === undefined || products === undefined;
   const all = shelves(categories, products);
   const stocked = all.filter((s) => s.products.length > 0);
   const best = bestSellers(products);
+  // The ring: the best sellers, or every product when none is marked (as in the catalogue design)
+  const ring = best.length ? best : stocked.flatMap((x) => x.products);
+  // "Coffee we pack": each category's own client packs (Admin > Website builder > Client packs, its category)
+  const packShelves = all.map((x) => ({ category: x.category, packs: packsOf(packs, x.category.slug) })).filter((x) => x.packs.length);
   const blocks: Record<string, () => React.ReactNode> = {
     product_tabs: () => <ProductTabs active="all" />,
-    ...(best.length ? { featured_ring: () => <FeaturedRing products={best} seconds={ringSeconds} /> } : {}),
+    // Named for what it shows: marked best sellers, or (none marked) the whole range
+    ...(ring.length ? { featured_ring: () => <FeaturedRing products={ring} seconds={ringSeconds} title={best.length ? 'Best sellers' : 'Our products'} /> } : {}),
     // No product list (the API failed for it): no tiles, or every category would say "Made to order"
-    ...(all.length && products !== undefined ? { category_tiles: () => <CategoryTiles shelves={all} /> } : {}),
+    // Two or more categories only (CategoryTiles shows nothing below that): counted as shown otherwise, a page with only
+    // tabs + tiles saved would never fall back to the lists, and show no products at all
+    ...(all.length >= MIN_TILES && products !== undefined ? { category_tiles: () => <CategoryTiles shelves={all} /> } : {}),
     ...(stocked.length ? {
       product_lists: lists,
+    } : {}),
+    ...(packShelves.length ? {
+      client_packs: () => (
+        <div className="space-y-10">
+          {packShelves.map((x) => <ClientPacksGrid key={x.category.slug} packs={x.packs} title={`${x.category.name} we pack`} id={`packs-${x.category.slug}`} />)}
+        </div>
+      ),
     } : {}),
   };
   const shownNames = orderBlocks(layout.products, blocks);
@@ -64,11 +79,9 @@ async function NewProducts({ size, ringSeconds }: { size: number; ringSeconds: n
     );
   }
   return (
-    <Container className="space-y-10 py-12">
-      <div>
-        <Eyebrow>Products</Eyebrow>
-        <h1 className="mt-2 text-3xl font-extrabold text-site-navy md:text-4xl">Our product range</h1>
-      </div>
+    <Container className="space-y-10 py-8 md:py-10">
+      {/* Small, as in the catalogue design: the tabs and the ring carry the page; the h1 still names it */}
+      <h1 className="text-2xl font-extrabold text-site-navy md:text-3xl">Our product range</h1>
       {/* Nothing of the saved list has anything to show: the product lists (or the notice below) */}
       <PageBlocks page="products" layout={layout} blocks={blocks} fallback={stocked.length ? lists() : null} />
       {/* The tabs alone aren't content: with products published but no saved section showing any, the lists follow */}

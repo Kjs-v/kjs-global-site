@@ -19,7 +19,7 @@ export type SiteLayout = Record<string, string[]>;
  *  backend site_builder_service.PAGES, sent by /public/site-layout. */
 export const DEFAULT_LAYOUT: SiteLayout = {
   home: ['home_hero', 'stats', 'offer_line'],
-  products: ['product_tabs', 'featured_ring', 'category_tiles', 'product_lists'],
+  products: ['product_tabs', 'featured_ring', 'category_tiles', 'product_lists', 'client_packs'],
   category: ['product_tabs', 'product_list', 'client_packs'],
   product: ['product_intro', 'type_nav', 'pack_picker', 'moq_flow', 'enquiry'],
   private_label: ['product_tabs', 'label_demo', 'label_route', 'enquiry'],

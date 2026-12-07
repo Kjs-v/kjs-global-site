@@ -5,8 +5,12 @@ import Link from 'next/link';
 import { imageOf, isUploaded } from './catalogue';
 import type { Shelf } from './shelves';
 
+/** Fewer categories than this: no tiles (coffee only today), as in the catalogue design; the list follows straight away.
+ *  The products page uses the same number to know whether the tiles section shows anything. */
+export const MIN_TILES = 2;
+
 export default function CategoryTiles({ shelves }: { shelves: Shelf[] }) {
-  if (shelves.length === 0) return null;
+  if (shelves.length < MIN_TILES) return null;
   return (
     <section aria-labelledby="tiles-title" className="space-y-4">
       <h2 id="tiles-title" className="text-2xl font-bold text-site-navy">Categories</h2>
