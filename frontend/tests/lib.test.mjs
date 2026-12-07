@@ -1405,8 +1405,8 @@ test('heroLogos / cleanStats / loopSeconds: junk skipped, never an empty hero, o
   for (const odd of [NaN, Infinity, '30', null, undefined]) assert.equal(loopSeconds(odd), 30, String(odd));
 });
 
-test('ringPlace: the front pack is biggest, lowest and on top; far ones hidden; turning by n is the same place', async () => {
-  const { ringPlace, RING_FAR } = await load('showcase');
+test('ringPlace: the front pack is biggest, lowest and on top; far ones hidden; a whole round lands in the same place', async () => {
+  const { ringPlace, RING_FAR, RING_SLOTS } = await load('showcase');
   const front = ringPlace(0, 0, 10);
   assert.equal(front.scale, 1.35);
   assert.equal(front.opacity, 1);
@@ -1419,6 +1419,18 @@ test('ringPlace: the front pack is biggest, lowest and on top; far ones hidden; 
   for (const k of ['scale', 'opacity', 'hidden', 'z']) assert.equal(a[k], b[k], k);
   assert.ok(Math.abs(a.x - b.x) < 1e-9 && Math.abs(a.y - b.y) < 1e-9);
   for (let i = 0; i < 10; i++) { const o = ringPlace(i, -2.5, 10).opacity; assert.ok(o >= 0 && o <= 1, String(o)); }
+  // 30 packs: the same spacing as 10 (they wait their turn), and no more than 7 on show
+  for (const k of [1, 2, 3]) assert.ok(Math.abs(ringPlace(k, 0, 30).x - ringPlace(k, 0, RING_SLOTS).x) < 1e-9, `place ${k}`);
+  assert.ok(Array.from({ length: 30 }, (_, i) => ringPlace(i, 0, 30)).filter((p) => !p.hidden).length <= 7);
+});
+
+test('ringStyle: container units the server can write; hidden packs are hidden', async () => {
+  const { ringPlace, ringStyle } = await load('showcase');
+  const s = ringStyle(ringPlace(0, 0, 10));
+  assert.equal(s.transform, 'translate3d(0.000cqw, 16.000cqh, 0) scale(1.3500)');
+  assert.equal(s.visibility, 'visible');
+  assert.equal(ringStyle(ringPlace(5, 0, 10)).visibility, 'hidden');
+  assert.equal(ringStyle(ringPlace(0, 0, 10)).zIndex, '200');
 });
 
 test('repeatToFill: few packs repeated so one copy fills the strip; none stays none', async () => {

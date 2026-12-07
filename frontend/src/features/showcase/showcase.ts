@@ -61,14 +61,17 @@ export function loopSeconds(seconds: unknown): number {
   return typeof seconds === 'number' && Number.isFinite(seconds) && seconds > 0 ? seconds : 30;
 }
 
-/** The pack ring (PackCarousel): where pack `i` of `n` stands when the ring has turned `pos` packs. x and y are
- *  -1..1 (the component multiplies them by the stage's size); the front pack (distance 0) is lowest, biggest and on
- *  top; packs more than RING_FAR places away are hidden. Pure, so tests/lib.test.mjs checks it. */
+/** The pack ring (PackCarousel): where pack `i` of `n` stands when the ring has turned `pos` packs. The ring always has
+ *  RING_SLOTS places, however many packs there are: more packs wait their turn instead of crowding together (only
+ *  those within RING_FAR places of the front show). x and y are -1..1; the front pack (distance 0) is lowest,
+ *  biggest and on top. Pure, so tests/lib.test.mjs checks it. */
+export const RING_SLOTS = 10;
 export const RING_FAR = 3.2;
 export function ringPlace(i: number, pos: number, n: number) {
-  const a = ((i + pos) / n) * Math.PI * 2;
   const d = (((i + pos) % n) + n) % n;
-  const t = Math.abs(d > n / 2 ? d - n : d); // places from the front, either way round
+  const signed = d > n / 2 ? d - n : d; // places from the front, minus = one way round
+  const t = Math.abs(signed);
+  const a = (signed / RING_SLOTS) * Math.PI * 2;
   const c = Math.cos(a);
   return {
     x: Math.sin(a),
@@ -77,5 +80,16 @@ export function ringPlace(i: number, pos: number, n: number) {
     opacity: t <= 2.4 ? 1 - t * 0.08 : Math.max(0, (RING_FAR - t) / 0.8) * 0.8,
     hidden: t > RING_FAR,
     z: Math.round((c + 1) * 100),
+  };
+}
+
+/** The CSS for a pack's place: in container units (cqw/cqh = a share of the ring's own box), so the server can write
+ *  it and the page arrives with the packs already spread out, before (or without) any script. */
+export function ringStyle(p: ReturnType<typeof ringPlace>) {
+  return {
+    transform: `translate3d(${(p.x * 40).toFixed(3)}cqw, ${(p.y * 16).toFixed(3)}cqh, 0) scale(${p.scale.toFixed(4)})`,
+    opacity: String(Number(p.opacity.toFixed(4))),
+    visibility: p.hidden ? ('hidden' as const) : ('visible' as const),
+    zIndex: String(p.z),
   };
 }
