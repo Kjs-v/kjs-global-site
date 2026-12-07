@@ -9,6 +9,7 @@ import { useToast } from '@/shared/ui/Toast';
 import { Msg, PageTitle, Pill } from '@/shared/ui/ui';
 import { api, ApiFailure } from '@/shared/lib/api';
 import { type AdminCategory, type Product } from '@/features/catalogue/api';
+import CategoryPicker from '@/features/catalogue/CategoryPicker';
 import { fieldProblems, itemsFromLines, itemsToLines, wordsFromText, wordsToText } from '@/features/catalogue/catalogue';
 
 // The form's boxes by API field name, so a refusal names the box ("Blends, entry 2: ...")
@@ -37,6 +38,7 @@ export default function AdminProducts() {
   const [filesFor, setFilesFor] = useState<string | null>(null);
   const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null);
   const [loadErr, setLoadErr] = useState<unknown>(null);
+  const [catBusy, setCatBusy] = useState(false); // a category switch is being saved
   const toast = useToast();
   // On the public site? Unknown until the categories have loaded: then no (no View link to a page that may 404)
   const catVisible = (slug: string) => cats.some((c) => c.slug === slug && c.visible);
@@ -114,21 +116,35 @@ export default function AdminProducts() {
     }
   }
 
-  async function toggleCategory(c: AdminCategory) {
-    // Only the switch is sent. Subcategories keep their own switch: they follow the parent on the website.
+  /** Switch categories on or off: one request each (only the switch is sent; subcategories keep their own switch and
+   *  follow the parent on the website), then one message and a reload. One at a time: a second click waits. */
+  async function setCategories(list: AdminCategory[], on: boolean) {
+    if (catBusy || list.length === 0) return;
+    setCatBusy(true);
+    let done = 0;
     try {
-      // The reply says whether the website really shows it: a subcategory switched on stays hidden
-      // while its parent is hidden
-      const now = await api<AdminCategory>(`/admin/categories/${c.id}`, { method: 'PATCH', body: { is_active: !c.is_active } });
-      const parent = cats.find((x) => x.slug === now.parent);
-      toast(now.visible ? `${c.name} is shown on the website within a minute`
-        : now.is_active && parent ? `${c.name} is switched on, but stays hidden while ${parent.name} is hidden`
-        : `${c.name} is hidden on the website within a minute`);
-      reloadCategories();
+      for (const c of list) {
+        // The reply says whether the website really shows it: a subcategory switched on stays hidden while its
+        // parent is hidden
+        const now = await api<AdminCategory>(`/admin/categories/${c.id}`, { method: 'PATCH', body: { is_active: on } });
+        done += 1;
+        if (list.length === 1) {
+          const parent = cats.find((x) => x.slug === now.parent);
+          toast(now.visible ? `${c.name} is shown on the website within a minute`
+            : now.is_active && parent ? `${c.name} is switched on, but stays hidden while ${parent.name} is hidden`
+            : `${c.name} is hidden on the website within a minute`);
+        }
+      }
+      if (list.length > 1) toast(`${done} categories ${on ? 'shown' : 'hidden'} on the website within a minute`);
     } catch (err) {
       toast(err instanceof ApiFailure ? err.message : 'Could not change it. Please try again.', 'error');
-      // The connection dropped after sending: the change may be saved. Reload so the button shows what is saved.
-      if (err instanceof ApiFailure && err.body.code === 'unconfirmed') reloadCategories();
+      if (done) toast(`${done} of ${list.length} were changed before that.`, 'error');
+    } finally {
+      // Always reload, and only then unlock: until the fresh list is back the ticks show the old state, and a quick
+      // second click would send the same change again (or "All categories" the wrong set). reloadCategories never
+      // throws (a failed reload is a message), so the list always unlocks.
+      await reloadCategories();
+      setCatBusy(false);
     }
   }
 
@@ -149,21 +165,7 @@ export default function AdminProducts() {
   return (
     <div className="space-y-6">
       <PageTitle title="All Products" sub="Changes show on the website within a minute." />
-      <div className="card divide-y">
-        <h2 className="p-3 font-semibold">Categories on the website</h2>
-        {cats.map((c) => {
-          const parent = cats.find((x) => x.slug === c.parent);
-          return (
-            <div key={c.id} className={`flex flex-wrap items-center gap-2 p-3 text-sm ${c.parent ? 'pl-8' : ''}`}>
-              <span className="font-medium">{c.name}</span>
-              <span className="text-slate-500">· {c.product_count} product{c.product_count === 1 ? '' : 's'}</span>
-              {!c.is_active && <Pill value="off" label="hidden" />}
-              {c.is_active && !c.visible && parent && <Pill value="off" label={`hidden with ${parent.name}`} />}
-              <button onClick={() => toggleCategory(c)} className="ml-auto text-xs underline">{c.is_active ? 'Hide' : 'Show'}</button>
-            </div>
-          );
-        })}
-      </div>
+      <CategoryPicker cats={cats} products={products} busy={catBusy} onSet={setCategories} />
       <form method="post" key={e?.id ?? 'new'} onSubmit={save} className="card grid gap-3 p-5 md:grid-cols-2">
         <h2 className="font-semibold md:col-span-2">{e ? `Edit: ${e.name}` : 'Add a product'}</h2>
         <div><label className="label">Category</label>
