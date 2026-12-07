@@ -107,3 +107,19 @@ export const isUploaded = (src: string): boolean => src.startsWith('/api/');
 export function offerLabel(percent: number | null | undefined): string | null {
   return percent ? `Up to ${percent}% OFF` : null;
 }
+
+/** The products page's featured ring (FeaturedRing): where card `i` of `n` stands when the ring has turned `angle`
+ *  (radians). The front card is nearest, brightest and on top; the back ones sit higher, further away and dimmer.
+ *  Returned as CSS in container units (the ring's box), so the server can write the first places and the page
+ *  arrives spread out, before or without scripts. Pure, so tests/lib.test.mjs checks it. */
+export function cardPlace(i: number, angle: number, n: number) {
+  const p = i * ((Math.PI * 2) / Math.max(1, n)) + angle;
+  const d = Math.cos(p); // 1 = front, -1 = back
+  const s = Math.sin(p);
+  const reach = n === 2 ? 27 : 36; // two cards stand closer together
+  return {
+    transform: `translate(-50%, -50%) translate3d(calc(${s.toFixed(4)} * min(${reach}cqw, 430px)), ${((1 - d) * -31 + 12).toFixed(2)}px, ${(d * 106).toFixed(2)}px) rotateY(${(s * -13).toFixed(2)}deg)`,
+    zIndex: String(Math.round((d + 1) * 100)),
+    filter: `brightness(${(0.8 + (d + 1) * 0.1).toFixed(3)})`,
+  };
+}

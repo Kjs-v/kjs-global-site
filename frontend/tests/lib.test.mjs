@@ -1441,6 +1441,20 @@ test('packsOf: the packs of one category only; general packs and junk never', as
   for (const junk of [null, undefined, 'x', {}]) assert.deepEqual(packsOf(junk, 'coffee'), []);
 });
 
+test('cardPlace: the front card is nearest, on top and brightest; a full turn lands in the same place', async () => {
+  const { cardPlace } = await load('catalogue');
+  const front = cardPlace(0, 0, 6), back = cardPlace(3, 0, 6);
+  assert.equal(front.zIndex, '200');
+  assert.equal(back.zIndex, '0');
+  assert.match(front.transform, /translate3d\(calc\(0\.0000 \* min\(36cqw, 430px\)\), 12\.00px, 106\.00px\)/);
+  assert.match(back.transform, /-50\.00px, -106\.00px/, 'the back card sits higher and further away');
+  assert.equal(front.filter, 'brightness(1.000)');
+  assert.equal(back.filter, 'brightness(0.800)');
+  assert.match(cardPlace(0, 0, 2).transform, /min\(27cqw, 430px\)/, 'two cards stand closer together');
+  assert.deepEqual(cardPlace(2, 0.3, 6), cardPlace(2, 0.3 + Math.PI * 2, 6));
+  assert.equal(cardPlace(0, 0, 0).zIndex, '200', 'no cards: no division by zero');
+});
+
 test('repeatToFill: few packs repeated so one copy fills the strip; none stays none', async () => {
   const { repeatToFill } = await load('showcase');
   assert.deepEqual(repeatToFill(['a', 'b'], 5), ['a', 'b', 'a', 'b', 'a', 'b'], 'whole rounds, at least 5');

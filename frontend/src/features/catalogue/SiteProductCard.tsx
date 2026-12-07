@@ -1,4 +1,5 @@
-// The new website look's product card: photo, name, category, pack formats; the whole card opens the product page.
+// The new website look's product card: photo, name, category, pack formats, and its pack kinds as small labels when
+// set (Admin > Products, e.g. Stick pack, Jar); the whole card opens the product page.
 import Image from 'next/image';
 import Link from 'next/link';
 import type { Product } from './api';
@@ -20,6 +21,11 @@ export default function SiteProductCard({ p }: { p: Product }) {
         <p className="text-xs font-bold uppercase tracking-wide text-site-muted">{p.category_name}</p>
         <h3 className="font-bold text-site-navy">{p.name}</h3>
         {p.pack_formats && <p className="text-sm text-site-ink">{p.pack_formats}</p>}
+        {!!p.pack_kinds?.length && (
+          <ul className="mt-2 flex list-none flex-wrap gap-1.5 p-0" aria-label="Pack types">
+            {p.pack_kinds.map((k) => <li key={k} className="rounded-full border border-site-line px-2.5 py-0.5 text-[13px] font-semibold text-site-ink">{k}</li>)}
+          </ul>
+        )}
       </div>
     </Link>
   );

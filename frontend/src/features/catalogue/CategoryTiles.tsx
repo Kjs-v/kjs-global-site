@@ -6,7 +6,8 @@ import { imageOf, isUploaded } from './catalogue';
 import type { Shelf } from './shelves';
 
 export default function CategoryTiles({ shelves }: { shelves: Shelf[] }) {
-  if (shelves.length === 0) return null;
+  // One category (coffee only today): no tiles, as in the catalogue design; its list follows straight away
+  if (shelves.length < 2) return null;
   return (
     <section aria-labelledby="tiles-title" className="space-y-4">
       <h2 id="tiles-title" className="text-2xl font-bold text-site-navy">Categories</h2>
