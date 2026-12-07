@@ -1433,6 +1433,14 @@ test('ringStyle: container units the server can write; hidden packs are hidden',
   assert.equal(ringStyle(ringPlace(0, 0, 10)).zIndex, '200');
 });
 
+test('packsOf: the packs of one category only; general packs and junk never', async () => {
+  const { packsOf } = await load('order');
+  const packs = [{ name: 'A', category: 'coffee' }, { name: 'B', category: null }, { name: 'C', category: 'tea' }, null, { name: 'D' }, { name: 'E', category: 'coffee' }];
+  assert.deepEqual(packsOf(packs, 'coffee').map((p) => p.name), ['A', 'E']);
+  assert.deepEqual(packsOf(packs, 'biscuits'), []);
+  for (const junk of [null, undefined, 'x', {}]) assert.deepEqual(packsOf(junk, 'coffee'), []);
+});
+
 test('repeatToFill: few packs repeated so one copy fills the strip; none stays none', async () => {
   const { repeatToFill } = await load('showcase');
   assert.deepEqual(repeatToFill(['a', 'b'], 5), ['a', 'b', 'a', 'b', 'a', 'b'], 'whole rounds, at least 5');

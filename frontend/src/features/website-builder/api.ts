@@ -5,10 +5,14 @@ import type { SectionRow } from './sections';
 export type AdminPages = { pages: Record<string, SectionRow[]> };
 export type AdminPack = {
   id: number; name: string; client: string; photo_file_id: number | null; photo: string | null;
-  is_active: boolean; sort_order: number;
+  category_id: number | null; is_active: boolean; sort_order: number;
 };
-export type AdminPacks = { packs: AdminPack[]; max_packs: number; name_max: number; client_max: number };
-export type PublicPack = { name: string; client: string; photo: string };
+export type AdminPacks = {
+  packs: AdminPack[]; max_packs: number; name_max: number; client_max: number;
+  categories: { id: number; name: string; is_active: boolean }[]; // for the pack's category dropdown
+};
+/** category: its category's slug; null = general (home ring only). Packs of a category switched off never come. */
+export type PublicPack = { name: string; client: string; photo: string; category: string | null };
 export type SiteLayout = Record<string, string[]>;
 
 /** Fallback only (the API down or older): every section of each page, in the default order. The real list is

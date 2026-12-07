@@ -28,6 +28,9 @@ class ClientPack(Base, TimestampMixin):
     name: Mapped[str] = mapped_column(String(80))
     client: Mapped[str] = mapped_column(String(60), default="")
     photo_file_id: Mapped[int | None] = mapped_column(ForeignKey("files.id"))
+    # Which product category it belongs to (0046). None = general: on the home ring whatever is on. A pack of a category
+    # that is switched off isn't shown anywhere; a category page and the products page show their category's packs.
+    category_id: Mapped[int | None] = mapped_column(ForeignKey("categories.id", ondelete="SET NULL"))
     is_active: Mapped[bool] = mapped_column(Boolean, default=True)
     sort_order: Mapped[int] = mapped_column(Integer, default=0)
     updated_by: Mapped[int | None] = mapped_column(ForeignKey("users.id"))

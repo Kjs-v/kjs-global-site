@@ -1,6 +1,7 @@
 'use client';
 // Admin > Website builder > Client packs: the packs we make for clients, shown in the home page carousel and the
-// "Packs we make" grid. A pack shows on the website only when it is on AND has a photo.
+// "Packs we make" grid. A pack shows on the website only when it is on AND has a photo. Its category (0046): none =
+// general (home only); a category's packs show on its page and the products page, and hide while it is switched off.
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { api, ApiFailure, upload, type StoredFile } from '@/shared/lib/api';
 import Loading from '@/shared/ui/Loading';
@@ -94,6 +95,7 @@ export default function PacksAdmin() {
       // can be old (another admin switched one on): the server's too_many_packs then retries it switched off.
       const body = {
         name: f.name, client: f.client ?? '', photo_file_id: photo?.id ?? null, is_active: on < data.max_packs,
+        category_id: f.category_id ? Number(f.category_id) : null,
         sort_order: Math.min(10000, Math.max(0, Math.round(Number(f.sort_order) || 0))),
       };
       let addedOff = !body.is_active;
@@ -147,6 +149,11 @@ export default function PacksAdmin() {
           <input id="pk-photo" type="file" accept="image/png,image/jpeg,image/webp" disabled={busy} onChange={(e) => pickNewPhoto(e.target)} className="block w-full text-xs" />
           {photo && <p className="mt-1 text-xs text-slate-500">Uploaded: {photo.name}</p>}
         </div>
+        <div><label className="label" htmlFor="pk-cat">Category</label>
+          <select id="pk-cat" name="category_id" defaultValue="" className="input">
+            <option value="">General (home page only)</option>
+            {data.categories.map((c) => <option key={c.id} value={c.id}>{c.name}{c.is_active ? '' : ' (off)'}</option>)}
+          </select></div>
         <div><label className="label" htmlFor="pk-order">Order</label>
           <input id="pk-order" type="number" min={0} max={10000} step={1} name="sort_order" defaultValue={data.packs.length} className="input" /></div>
         <div className="flex items-end md:col-span-6"><button disabled={busy} className="btn-dark">Add pack</button></div>
@@ -161,6 +168,13 @@ export default function PacksAdmin() {
               {p.photo ? <img src={p.photo} alt="" className="max-h-full max-w-full object-contain" /> : <span className="text-[10px] text-slate-400">no photo</span>}
             </span>
             <span className="flex-1"><span className="font-medium">{p.name}</span>{p.client && <span className="text-slate-500"> · {p.client}</span>}</span>
+            <label className="flex items-center gap-1 text-xs text-slate-500">
+              <span className="sr-only">Category of {p.name}</span>
+              <select value={p.category_id ?? ''} disabled={pending.has(p.id)} onChange={(e) => patch(p, { category_id: e.target.value ? Number(e.target.value) : null })} className="rounded border border-slate-300 bg-white px-1.5 py-1 text-xs">
+                <option value="">General</option>
+                {data.categories.map((c) => <option key={c.id} value={c.id}>{c.name}{c.is_active ? '' : ' (off)'}</option>)}
+              </select>
+            </label>
             <span className="text-xs text-slate-500">order {p.sort_order}</span>
             <Pill value={p.is_active && p.photo ? 'ok' : 'off'} label={!p.is_active ? 'off' : p.photo ? 'on' : 'hidden'} />
             {p.is_active && !p.photo && <span className="text-xs text-slate-500">on, but no photo: not shown</span>}

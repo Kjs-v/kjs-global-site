@@ -9,3 +9,9 @@ export function orderBlocks(saved: string[] | undefined | null, blocks: Record<s
   const seen = new Set<string>();
   return saved.filter((n) => typeof n === 'string' && known.includes(n) && !seen.has(n) && (seen.add(n), true));
 }
+
+/** The client packs of one category (a category page, the products page's "Coffee we pack"). General packs (no
+ *  category) aren't anyone's: they show on the home ring only. Pure, so tests/lib.test.mjs checks it. */
+export function packsOf<T extends { category?: string | null }>(packs: T[] | null | undefined, slug: string): T[] {
+  return Array.isArray(packs) ? packs.filter((p) => !!p && p.category === slug) : [];
+}
