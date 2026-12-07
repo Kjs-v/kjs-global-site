@@ -1462,6 +1462,14 @@ test('cardPlace: the front card is nearest, on top and brightest; a full turn la
   assert.equal(cardPlace(0, 0, 0).zIndex, '200', 'no cards: no division by zero');
 });
 
+test('listText: a list as words with "and"; junk skipped', async () => {
+  const { listText } = await load('catalogue');
+  assert.equal(listText(['20 kg', '50 kg', '250 kg']), '20 kg, 50 kg and 250 kg');
+  assert.equal(listText(['10% coffee', '100% coffee']), '10% coffee and 100% coffee');
+  assert.equal(listText([' Classic ']), 'Classic');
+  for (const junk of [[], null, undefined, 'x', [' ', 7, null]]) assert.equal(listText(junk), '');
+});
+
 test('repeatToFill: few packs repeated so one copy fills the strip; none stays none', async () => {
   const { repeatToFill } = await load('showcase');
   assert.deepEqual(repeatToFill(['a', 'b'], 5), ['a', 'b', 'a', 'b', 'a', 'b'], 'whole rounds, at least 5');
@@ -1491,6 +1499,12 @@ test('shelves: by top-level category, children inside their parent, hidden or un
 });
 
 // ---------- D7: the product page's pack picker ----------
+test('artFor: a PET or plastic jar gets its own drawing; everything else as iconFor', async () => {
+  const { artFor } = await load('packs');
+  assert.deepEqual(['PET jar', 'Plastic jar 200 g', 'Glass jar', 'Jar', 'Petite jar', 'Stick pack', 'Tin can', 'Stand-up pouch', 'Sachet', 'Bulk', null].map(artFor),
+    ['pet', 'pet', 'jar', 'jar', 'jar', 'stick', 'tin', 'pouch', 'sachet', 'box', 'box'], '"Petite" is not PET: whole words');
+});
+
 test('iconFor / choiceMessage / hasPackData: known words, unknown kinds a plain box, only what was chosen', async () => {
   const { iconFor, choiceMessage, hasPackData } = await load('packs');
   assert.deepEqual(['Stick pack 18 g', 'SACHET', 'Glass jar', 'Doypack pouch', 'Tin 400 g', '25 kg bag', 'Bulk tote', 'Cup', 'Tincture', ''].map(iconFor),

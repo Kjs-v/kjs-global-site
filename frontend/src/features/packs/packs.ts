@@ -22,6 +22,14 @@ export function iconFor(kind: unknown): PackIcon {
   return WORDS.find(([, re]) => re.test(k))?.[0] ?? 'box';
 }
 
+/** The big drawings of "Choose your pack" (PackArt): the icons, plus a PET jar apart from a glass one (the design draws
+ *  them differently). A jar called PET or plastic is a PET jar; any other jar is glass. */
+export type PackArt = PackIcon | 'pet';
+export function artFor(kind: unknown): PackArt {
+  const icon = iconFor(kind);
+  return icon === 'jar' && typeof kind === 'string' && /\bpet\b|\bplastic\b/i.test(kind) ? 'pet' : icon;
+}
+
 export type PackChoice = { kind?: string | null; blend?: string | null; bulk?: string | null };
 
 /** The visitor's choices as the first lines of the enquiry message ("Pack: Jar · Blend: Strong"). Only what was
