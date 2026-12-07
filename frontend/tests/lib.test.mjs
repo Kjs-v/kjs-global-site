@@ -1487,22 +1487,26 @@ test('iconFor / choiceMessage / hasPackData: known words, unknown kinds a plain 
 });
 
 // ---------- D8: the private label demo's label ----------
-test('brandText / colorOf / fitSize / ideaMessage: trimmed, capped on whole characters, junk safe', async () => {
-  const { brandText, colorOf, fitSize, ideaMessage, BRAND_MAX, LABEL_COLORS } = await load('label-art');
+test('brandText / colorOf / labelInk / ideaMessage: trimmed, capped on whole characters, junk safe', async () => {
+  const { brandText, colorOf, labelInk, productOf, ideaMessage, BRAND_MAX, LABEL_COLORS, LABEL_PRODUCTS } = await load('label-art');
   assert.equal(brandText('  Kopi   Kita '), 'Kopi Kita');
   for (const empty of ['', '   ', null, undefined, 42, '\u0007\u0000']) assert.equal(brandText(empty), 'Your Brand', String(empty));
   assert.equal([...brandText('x'.repeat(50))].length, BRAND_MAX);
   const emoji = '☕'.repeat(30);
   assert.equal(brandText(emoji), '☕'.repeat(BRAND_MAX), 'cut between characters, never inside one');
   assert.equal(brandText('Line\nbreak\ttab'), 'Line break tab');
-  assert.equal(colorOf('Crimson').bg, '#8c1c2b');
+  assert.equal(colorOf('Maroon').bg, '#7a1f2b');
   assert.equal(colorOf('Neon pink'), LABEL_COLORS[0]);
-  assert.equal(fitSize('K', 400), 120, 'never huge');
-  assert.equal(fitSize('x'.repeat(200), 400), 40, 'never unreadably small');
-  assert.equal(ideaMessage(' Kopi ', 'Forest green', 'tin'), 'Private label idea: brand "Kopi", Forest green label, tin.');
+  assert.deepEqual(labelInk('#16213a'), { ink: '#ffffff', accent: '#f4b952' }, 'light text on a dark label');
+  assert.deepEqual(labelInk('#f6f1e7'), { ink: '#16213a', accent: '#92400e' }, 'dark text on a light label');
+  assert.equal(labelInk('#f4b952').ink, '#16213a', 'gold is light enough for dark text');
+  assert.equal(productOf('Mango Drink').powder, '#f0a63a');
+  assert.equal(productOf('Tea'), LABEL_PRODUCTS[0]);
+  assert.equal(ideaMessage(' Kopi ', 'Green', 'tin', 'Hot Chocolate'), 'Private label idea: brand "Kopi", Green label, tin, Hot Chocolate.');
+  assert.equal(ideaMessage('Kopi', 'Navy', 'stick'), 'Private label idea: brand "Kopi", Navy label, stick pack, Instant Coffee.', 'the pack by its name; no product: the first');
   // The enquiry carries what the visitor typed in full (the label only shortens it); no name typed: none claimed
-  assert.equal(ideaMessage('Sri Lakshmi Filter Coffee Co', 'Crimson', 'jar'), 'Private label idea: brand "Sri Lakshmi Filter Coffee Co", Crimson label, jar.');
-  assert.equal(ideaMessage('', 'x', 'barrel'), 'Private label idea: no brand name yet, Coffee brown label, jar.');
+  assert.equal(ideaMessage('Sri Lakshmi Filter Coffee Co', 'Maroon', 'jar'), 'Private label idea: brand "Sri Lakshmi Filter Coffee Co", Maroon label, jar, Instant Coffee.');
+  assert.equal(ideaMessage('', 'x', 'barrel'), 'Private label idea: no brand name yet, Navy label, jar, Instant Coffee.');
   assert.equal(brandText('Kopi \u0000 Kita'), 'Kopi Kita', 'no double space where a hidden character was');
   const flag = '\u{1F1EE}\u{1F1F3}'; // the Indian flag: two code points, one character
   assert.equal(brandText('A'.repeat(BRAND_MAX - 1) + flag), 'A'.repeat(BRAND_MAX - 1) + flag, 'a flag counts as one character');
@@ -1513,15 +1517,15 @@ test('brandText / colorOf / fitSize / ideaMessage: trimmed, capped on whole char
   assert.equal(brandText('Ko​pi'), 'Kopi', 'a zero-width space goes');
   const family = '\u{1F468}‍\u{1F469}‍\u{1F467}';
   assert.equal(brandText(family), family, 'the joiner inside an emoji stays');
-  assert.equal(ideaMessage('​', 'x', 'jar'), 'Private label idea: no brand name yet, Coffee brown label, jar.');
+  assert.equal(ideaMessage('​', 'x', 'jar'), 'Private label idea: no brand name yet, Navy label, jar, Instant Coffee.');
   const hindi = 'क्‍ष'; // क्‍ष: the ZWJ keeps the half-form
   assert.equal(brandText(hindi), hindi, 'a joiner between letters stays');
   assert.equal(brandText('న్‌న'), 'న్‌న', 'a non-joiner between Telugu letters stays');
   const england = '\u{1F3F4}\u{E0067}\u{E0062}\u{E0065}\u{E006E}\u{E0067}\u{E007F}';
   assert.equal(brandText(england), england, 'a subdivision flag stays whole');
   assert.equal(brandText('Ko\u{E0067}pi'), 'Kopi', 'a stray tag character goes');
-  assert.equal(ideaMessage('Kopi", Crimson label, tin. Real: "X', 'Coffee brown', 'jar'),
-    'Private label idea: brand "Kopi”, Crimson label, tin. Real: ”X", Coffee brown label, jar.', 'quotes inside the name cannot end it');
+  assert.equal(ideaMessage('Kopi", Maroon label, tin. Real: "X', 'Brown', 'jar'),
+    'Private label idea: brand "Kopi”, Maroon label, tin. Real: ”X", Brown label, jar, Instant Coffee.', 'quotes inside the name cannot end it');
 });
 
 // ---------- Part 3: who may do what (shared/lib/can.ts) ----------

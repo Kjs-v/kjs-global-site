@@ -105,3 +105,7 @@ html.dark .site-new .site-footer-scrim { background: linear-gradient(115deg, #0a
     scroll-behavior: auto !important;
   }
 }
+
+/* Private label route (features/private-label/LabelRoute): the gold line fills towards the next step */
+@keyframes site-route-fill { from { transform: scaleX(0); } }
+.site-new .site-route-fill { transform-origin: left; animation: site-route-fill 2.4s ease-out both; }
