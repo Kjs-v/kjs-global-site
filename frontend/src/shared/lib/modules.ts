@@ -23,7 +23,7 @@ const AREA_PAGES: Record<Area, string[]> = {
   breaks: [], // no page of its own: a button on the attendance page
   website_builder: ['/admin/website-builder'],
   roles: ['/admin/settings/roles'],
-  people: [], // no page of its own: the Employees window on the attendance page
+  people: ['/admin/people'], // Employees › Team (also opened from the attendance page's bottom bar)
 };
 
 /** Can this person use the area? Not in the answer (an older server) = yes, except people (its API may not be there). */

@@ -13,7 +13,9 @@ export type Perm = string | string[] | null;
 // (features/monitoring/monitoring.ts). (Approvals has no menu link: its count is on the dashboard and Today.)
 export type Badge = 'chat' | 'leads' | 'koko' | 'internal' | 'monitoring';
 /** A tab inside a page group (Leads: Leads · All Enquiries · Koko · Internal): its own page, permission and count. */
-export type Tab = { href: string; label: string; perm: Perm; badge?: Badge };
+export type Tab = { href: string; label: string; perm: Perm; badge?: Badge; alone?: string; icon?: IconName };
+// `alone` / `icon`: the menu link's name and icon when this is the only tab open to the person (default: the tab's
+// label, the link's icon)
 /** `tabs`: one menu link for several pages. It opens the first tab this person may open, and stays lit on all of them. */
 export type NavItem = { href: string; label: string; icon: IconName; perm: Perm; badge?: Badge; tabs?: Tab[] };
 export type NavGroup = { group: string; items: NavItem[] };
@@ -33,6 +35,7 @@ export const PAGES: { path: string; perm: Perm }[] = [
   { path: '/admin/users', perm: 'staff.approve' },
   { path: '/admin/team-attendance', perm: 'attendance.manage' },
   { path: '/admin/monitoring', perm: MONITORING_PERMS },
+  { path: '/admin/people', perm: ['people.view', 'people.manage'] },
   { path: '/admin/holidays', perm: 'calendar.edit' },
   { path: '/admin/leads', perm: 'leads.view_all' },
   { path: '/admin/order-boards', perm: 'boards.manage' },
@@ -66,6 +69,20 @@ export const LEAD_TABS: Tab[] = [
   { href: '/employee/internal-leads', label: 'Internal', perm: 'leads.view', badge: 'internal' },
 ];
 
+// Attendance in My work (Vineet, 7 Dec): your own, and the team's for attendance.manage.
+export const ATTENDANCE_TABS: Tab[] = [
+  { href: '/employee/attendance', label: 'Mine', perm: null, alone: 'Attendance' },
+  { href: '/admin/team-attendance', label: 'Team', perm: page('/admin/team-attendance'), alone: 'Attendance' },
+];
+
+// Employees (Vineet, 7 Dec): one home for everything about staff. People = Manage employees; Team = the Employees
+// window (lists, trees, absent today, birthdays, Manage); Monitoring = Employee Monitoring, with its count.
+export const EMPLOYEE_TABS: Tab[] = [
+  { href: '/admin/users', label: 'People', perm: page('/admin/users'), alone: 'Employees' },
+  { href: '/admin/people', label: 'Team', perm: page('/admin/people'), alone: 'Employees' },
+  { href: '/admin/monitoring', label: 'Monitoring', perm: page('/admin/monitoring'), badge: 'monitoring', alone: 'Employee Monitoring', icon: 'history' },
+];
+
 /** A link with tabs needs what any one of its tabs needs (null if a tab is open to everyone). */
 function anyOf(tabs: Tab[]): Perm {
   if (tabs.some((t) => t.perm === null)) return null;
@@ -80,7 +97,7 @@ export const NAV: NavGroup[] = [
     items: [
       { href: '/employee/dashboard', label: 'Today', icon: 'sun', perm: null },
       { href: '/employee/chat', label: 'Chat', icon: 'chat', perm: null, badge: 'chat' },
-      { href: '/employee/attendance', label: 'My attendance', icon: 'clock', perm: null },
+      { href: '/employee/attendance', label: 'Attendance', icon: 'clock', perm: anyOf(ATTENDANCE_TABS), tabs: ATTENDANCE_TABS },
       { href: '/employee/batches', label: 'My batches', icon: 'layers', perm: null },
       { href: '/employee/order-boards', label: 'My order boards', icon: 'board', perm: null },
       // Not in the menu (admin plan, 7 Dec): My activity opens on Today; Profile from your name (top right, or the
@@ -106,9 +123,8 @@ export const NAV: NavGroup[] = [
     items: [
       // All approvals is not in the menu (admin plan, 7 Dec): it opens from the dashboard's button, the approval
       // notifications, and Today's Approvals button (for people who approve but can't open the dashboard).
-      { href: '/admin/users', label: 'Manage employees', icon: 'users', perm: page('/admin/users') },
-      { href: '/admin/team-attendance', label: 'Attendance', icon: 'clock', perm: page('/admin/team-attendance') },
-      { href: '/admin/monitoring', label: 'Employee Monitoring', icon: 'history', perm: page('/admin/monitoring'), badge: 'monitoring' },
+      // Employees: People · Team · Monitoring (EMPLOYEE_TABS); the team's attendance is a tab of Attendance (My work)
+      { href: '/admin/users', label: 'Employees', icon: 'users', perm: anyOf(EMPLOYEE_TABS), badge: 'monitoring', tabs: EMPLOYEE_TABS },
       { href: '/admin/holidays', label: 'Holidays', icon: 'calendar', perm: page('/admin/holidays') },
     ],
   },
@@ -195,9 +211,17 @@ export function navFor(me: Pick<Me, 'permissions' | 'modules'>): NavGroup[] {
     items: g.items.flatMap((n) => {
       if (n.tabs) {
         const mine = tabsFor(n.tabs, me);
-        // One tab only: the link is named after it (the page's own title), e.g. "All Enquiries"
+        // One tab only: the link is named after it (`alone`, else its label, e.g. "All Enquiries") and shows its count
+        const one = mine.length === 1;
         return allowed(n.perm, me.permissions) && mine.length
-          ? [{ ...n, href: mine[0].href, label: mine.length === 1 ? mine[0].label : n.label }] : [];
+          ? [{
+            ...n, href: mine[0].href, tabs: mine,
+            label: one ? mine[0].alone ?? mine[0].label : n.label,
+            icon: one ? mine[0].icon ?? n.icon : n.icon,
+            // A count only from a tab this person has (no Monitoring tab: no monitoring count on the link)
+            badge: one ? mine[0].badge : mine.some((t) => t.badge === n.badge) ? n.badge : undefined,
+          }]
+          : [];
       }
       return allowed(n.perm, me.permissions) && canSee(me, areaOfPath(n.href)) ? [n] : [];
     }),

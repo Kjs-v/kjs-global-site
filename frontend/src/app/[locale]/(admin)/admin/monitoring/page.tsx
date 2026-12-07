@@ -2,6 +2,8 @@
 // Employee Monitoring, one page with a tab per screen (features/monitoring). The tab and the person are in
 // the address (?tab=person&person=12&date=...), so Back, a reload and a shared link work. A bell opens Team today with
 // ?employee=12. Admins see everyone; others the people who report to them.
+import PageTabs from '@/shells/portal/PageTabs';
+import { EMPLOYEE_TABS } from '@/shells/portal/nav';
 import Link from 'next/link';
 import { useSearchParams } from 'next/navigation';
 import { Suspense } from 'react';
@@ -37,12 +39,14 @@ function Monitoring() {
   const tab = tabs.find((t) => t.key === at.get('tab'))?.key ?? 'team';
   return (
     <div className="space-y-5">
+      <PageTabs tabs={EMPLOYEE_TABS} label="Employees" />
       <PageTitle title="Employee Monitoring" sub={`${fullAccess(me) ? 'Everyone' : 'The people who report to you'}. Updates the moment something changes.`} />
       {tabs.length > 1 && (
-        <nav aria-label="Employee Monitoring" className="flex flex-wrap gap-1 border-b print:hidden">
+        // Pills, not underlines: under the Employees tabs (People · Team · Monitoring), one level must not look like the other
+        <nav aria-label="Employee Monitoring" className="flex flex-wrap gap-1.5 print:hidden">
           {tabs.map((t) => (
             <Link key={t.key} href={t.key === 'team' ? '/admin/monitoring' : `/admin/monitoring?tab=${t.key}`} aria-current={tab === t.key ? 'page' : undefined}
-              className={`-mb-px border-b-2 px-3 py-2 text-sm font-semibold ${tab === t.key ? 'border-forest text-forest' : 'border-transparent text-slate-600 hover:text-slate-900'}`}>{t.label}</Link>
+              className={`rounded-full px-3 py-1.5 text-sm font-semibold ${tab === t.key ? 'bg-ink text-white' : 'bg-white text-slate-600 ring-1 ring-slate-200 hover:text-slate-900'}`}>{t.label}</Link>
           ))}
         </nav>
       )}

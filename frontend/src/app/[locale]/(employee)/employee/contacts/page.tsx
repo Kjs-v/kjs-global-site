@@ -2,7 +2,8 @@
 // Lead Management > Contacts: one row per person who sent us enquiries (website forms, Koko, internal).
 // Same page for admin and staff: leads.view_all sees everyone, others their own + unassigned enquiries.
 // "Opportunities" = enquiries: active = new or contacted, in-active = closed. Converted value: not tracked yet.
-import LeadTabs from '@/shells/portal/LeadTabs';
+import PageTabs from '@/shells/portal/PageTabs';
+import { LEAD_TABS } from '@/shells/portal/nav';
 import Link from 'next/link';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import DataTable from '@/shared/ui/DataTable';
@@ -31,7 +32,7 @@ export default function ContactsPage() {
 
   return (
     <div className="space-y-5">
-      <LeadTabs />
+      <PageTabs tabs={LEAD_TABS} label="Lead lists" />
       <PageTitle title="Leads" sub="Everyone who sent us an enquiry. Open a name to work on it." />
       {loadErr ? <LoadError error={loadErr} onRetry={load} /> : <DataTable
         rows={rows}
