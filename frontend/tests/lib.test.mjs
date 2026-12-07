@@ -98,8 +98,13 @@ test('profileHref: Profile opens with a way back to the page you were on; on Pro
   assert.equal(fromOf(profileHref('/admin/leads')), '/admin/leads');
   assert.equal(new URL(profileHref('/admin/leads'), ORIGIN).pathname, '/employee/me');
   assert.equal(profileHref('/employee/me'), '/employee/me');
-  assert.equal(profileHref('/en/employee/me'), '/employee/me');
-  assert.equal(profileHref('/employee/me/x'), '/employee/me');
+  assert.equal(profileHref('/en/employee/me'), '/en/employee/me');
+  assert.equal(profileHref('/employee/me/x'), '/employee/me/x');
+  // Already on Profile: its own way back is kept
+  assert.equal(profileHref('/employee/me?from=%2Fadmin%2Fleads'), '/employee/me?from=%2Fadmin%2Fleads');
+  // The page's ?query comes back whole (an open panel, a tab, a filter)
+  for (const at of ['/employee/dashboard?open=activity', '/admin/monitoring?tab=person&person=12', '/admin/leads?status=new#top'])
+    assert.equal(fromOf(profileHref(at)), at, at);
   assert.equal(fromOf(profileHref('/employee/messages')), '/employee/messages'); // not mistaken for /employee/me
   assert.equal(fromOf(profileHref('/employee/meetings')), '/employee/meetings');
 });
