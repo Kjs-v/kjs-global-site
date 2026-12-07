@@ -1,7 +1,6 @@
 'use client';
 // Complete Zoho People Attendance Screen:
 // List View (Timeline Graphic Bar), Tabular View, Calendar View, Overtime View, Regularization, Reports, Shifts.
-import Link from 'next/link';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { addDays, fmtDay, Msg, Pill, todayIST } from '@/shared/ui/ui';
 import { api, ApiFailure } from '@/shared/lib/api';
@@ -9,7 +8,7 @@ import { type Holiday, type LeaveRequest, type MonthView, type Regularization, t
 import { breakClock, canStartBreak } from '@/features/breaks/breaks';
 import PageTabs from '@/shells/portal/PageTabs';
 import { ATTENDANCE_TABS } from '@/shells/portal/nav';
-import { withFrom } from '@/shared/lib/safe-url';
+import PeopleWindow from '@/features/people/PeopleWindow';
 import { useMe } from '@/shared/lib/me';
 import { canSee } from '@/shared/lib/modules';
 import Loading from '@/shared/ui/Loading';
@@ -65,6 +64,7 @@ export default function AttendancePage() {
   const [holidays, setHolidays] = useState<Holiday[]>([]);
 
   // Modals
+  const [showPeople, setShowPeople] = useState(false); // the Employees window (people.view or people.manage, area people)
   const [showLeaveModal, setShowLeaveModal] = useState(false);
   const [showRegModal, setShowRegModal] = useState(false);
   const [busy, setBusy] = useState(false);
@@ -263,7 +263,8 @@ export default function AttendancePage() {
         {/* Top Bar with Centered Date Range Navigator & View Quick Icons */}
         <div className="flex items-center justify-between border-b border-slate-200 px-6 py-2.5 bg-white shrink-0">
           {/* Mine · Team (attendance.manage): the team's attendance is a tab of Attendance (7 Dec) */}
-          <div className="flex min-w-24 items-center"><PageTabs tabs={ATTENDANCE_TABS} label="Attendance" compact /></div>
+          {/* Left and right take equal room, so the date control stays in the middle with or without the switch */}
+          <div className="flex flex-1 basis-0 items-center"><PageTabs tabs={ATTENDANCE_TABS} label="Attendance" compact /></div>
 
           {/* Centered Date Range Navigator matching reference */}
           <div className="flex items-center rounded border border-slate-300 bg-white text-xs font-semibold text-slate-700 shadow-2xs">
@@ -289,7 +290,7 @@ export default function AttendancePage() {
           </div>
 
           {/* Right View Quick Icons matching reference */}
-          <div className="flex items-center gap-1 text-slate-500">
+          <div className="flex flex-1 basis-0 items-center justify-end gap-1 text-slate-500">
             <div className="flex items-center rounded border border-slate-300 overflow-hidden shadow-2xs">
               <button
                 onClick={() => setActiveNav('list')}
@@ -899,12 +900,13 @@ export default function AttendancePage() {
             );
           })}
           {canSee(me, 'people') && (me.permissions.includes('people.view') || me.permissions.includes('people.manage')) && (
-            // Employees › Team (one home for everything about staff, 7 Dec): its × brings you back here
-            <Link href={withFrom('/admin/people', '/employee/attendance')}
+            // Employees › Team's content, as a window over this page (closing it keeps your section, week or month)
+            <button onClick={() => setShowPeople(true)}
               className="flex items-center gap-1.5 whitespace-nowrap rounded px-3 py-1.5 text-xs font-medium text-slate-600 transition-colors hover:bg-slate-100 hover:text-slate-900">
               Employees
-            </Link>
+            </button>
           )}
+          {showPeople && <PeopleWindow onClose={() => setShowPeople(false)} />}
           <button
             onClick={() => setShowLeaveModal(true)}
             className="ml-auto whitespace-nowrap rounded border border-slate-300 bg-white px-3 py-1.5 text-xs font-semibold text-slate-700 shadow-2xs hover:bg-slate-50 transition-colors"

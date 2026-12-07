@@ -39,7 +39,7 @@ export default function PeopleView() {
     }
   }, []);
   useEffect(() => { void load(); }, [load]);
-  // Lost people.manage while the window was open: back to the list, never an empty tab
+  // Lost people.manage while this was open: back to the list, never an empty tab
   const manageGone = tab === 'manage' && data !== null && !data.can_manage;
   useEffect(() => { if (manageGone) setTab('all'); }, [manageGone]);
 
