@@ -90,11 +90,18 @@ export default function LabelDemo3D({ art, step, sel, back, onPick, onBack, onFa
       m.position.set(x, y, z); m.lookAt(0, 0, 0); room.add(m);
     };
     lamp(-6, 2, 3, 2.4, 9, 3.2); lamp(6, 2, 2, 1.6, 9, 2.6); lamp(0, 8, 0, 9, 6, 1.6); lamp(0, 0, -8, 14, 10, 0.35); lamp(0, -7, 0, 14, 14, 0.4);
-    const pmrem = new THREE.PMREMGenerator(R);
-    const env = pmrem.fromScene(room, 0.03).texture;
-    scene.environment = env;
-    room.traverse((o) => { if (o instanceof THREE.Mesh) { o.geometry.dispose(); (o.material as THREE.Material).dispose(); } });
-    pmrem.dispose();
+    // Baked into the GPU once, and again after a lost GPU context comes back (three.js sends textures again by itself,
+    // but not this baked light: without it the tin turns dark and the jar flat). The room is kept for that.
+    let envRT: THREE.WebGLRenderTarget | null = null;
+    const bakeLight = () => {
+      const pm = new THREE.PMREMGenerator(R);
+      const rt = pm.fromScene(room, 0.03);
+      pm.dispose();
+      envRT?.dispose();
+      envRT = rt;
+      scene.environment = rt.texture;
+    };
+    bakeLight();
     const key = new THREE.DirectionalLight(0xffffff, 0.45 * Math.PI); // r128's 0.45 in the newer light units
     key.position.set(-3, 5, 6);
     scene.add(key);
@@ -196,7 +203,14 @@ export default function LabelDemo3D({ art, step, sel, back, onPick, onBack, onFa
     };
     const isBack = () => { const p = packs[sel]; return Math.abs(Math.cos(p.turn / 2)) < 0.5; };
     const pick = (i: number) => { sel = i; packs.forEach((p) => { p.turn = 0; }); latest.current.onBack(false); };
-    const setBack = (b: boolean) => { packs[sel].turn = b ? Math.PI : 0; };
+    // To the NEAREST back or front (a pack dragged round twice never unwinds); already on that side (a drag ended
+    // there): it stays exactly where the visitor left it
+    const setBack = (b: boolean) => {
+      const p = packs[sel];
+      if (isBack() === b) return;
+      const base = b ? Math.PI : 0, turn = Math.PI * 2;
+      p.turn = base + Math.round((p.turn - base) / turn) * turn;
+    };
 
     // ---- drawing ----
     let raf = 0, prevT = 0, visible = true, drag: { x: number; m: number; t: number } | null = null;
@@ -263,7 +277,7 @@ export default function LabelDemo3D({ art, step, sel, back, onPick, onBack, onFa
       if (document.visibilityState === 'visible') startWaiting();
       else document.addEventListener('visibilitychange', startWaiting, { once: true });
     };
-    const restored = () => { if (giveUp !== null) clearTimeout(giveUp); giveUp = null; document.removeEventListener('visibilitychange', startWaiting); compose(); };
+    const restored = () => { if (giveUp !== null) clearTimeout(giveUp); giveUp = null; document.removeEventListener('visibilitychange', startWaiting); bakeLight(); compose(); };
     el.addEventListener('webglcontextlost', lost);
     el.addEventListener('webglcontextrestored', restored);
 
@@ -289,7 +303,8 @@ export default function LabelDemo3D({ art, step, sel, back, onPick, onBack, onFa
         }
       });
       seenG.forEach((g) => g.dispose()); seenM.forEach((m) => m.dispose());
-      packs.forEach((p) => p.tex.dispose()); shadow.dispose(); env.dispose();
+      room.traverse((o) => { if (o instanceof THREE.Mesh) { o.geometry.dispose(); (o.material as THREE.Material).dispose(); } });
+      packs.forEach((p) => p.tex.dispose()); shadow.dispose(); envRT?.dispose();
       R.dispose();
       R.forceContextLoss(); // free the browser's WebGL context now, not at some later garbage collection
       el.remove();

@@ -2,7 +2,7 @@
 // Private label: the label demo (label_demo), as in the catalogue design (7 Dec 2026). Three packs in 3D (stick pack,
 // jar, tin) show the visitor's label in three steps: 1 plain pack, 2 the label space, 3 their brand. The visitor picks a
 // pack, types a brand name, picks the product and a label colour, and may add their logo (it stays in this browser,
-// nothing is uploaded). "Send this idea" opens the enquiry with their choices. The 3D part (LabelDemo3D, three.js) loads
+// nothing is uploaded; it is first drawn into a PNG-like picture here, so an SVG can't stop the 3D labels updating). "Send this idea" opens the enquiry with their choices. The 3D part (LabelDemo3D, three.js) loads
 // only here, only in the browser; without WebGL (old phones, blocked GPU) the chosen pack's label shows flat.
 import dynamic from 'next/dynamic';
 import { useEffect, useMemo, useRef, useState } from 'react';
@@ -21,6 +21,8 @@ const LabelDemo3D = dynamic(() => import('./LabelDemo3D'), {
 // The demo's story: plain pack, then the label space, then the brand (only when it comes into view, and not with
 // "reduce motion": then straight to the brand)
 const STEP_AT_MS = [0, 1800, 4400];
+// The logo is kept at most this many pixels on its long side (the label draws it about 300 px wide)
+const LOGO_PX = 600;
 
 function hasWebGL(): boolean {
   try {
@@ -56,7 +58,7 @@ export default function LabelDemo() {
   const [brand, setBrand] = useState('');
   const [product, setProduct] = useState<string>(LABEL_PRODUCTS[0].name);
   const [colorName, setColorName] = useState<string>(LABEL_COLORS[0].name);
-  const [logo, setLogo] = useState<{ img: HTMLImageElement; url: string } | null>(null);
+  const [logo, setLogo] = useState<HTMLCanvasElement | null>(null);
   const [logoErr, setLogoErr] = useState('');
   const [step, setStep] = useState(2);
   const [sel, setSel] = useState(1); // the jar in front, as in the design
@@ -81,8 +83,8 @@ export default function LabelDemo() {
   useEffect(() => { document.fonts?.ready.then(() => setFontsReady((n) => n + 1)); }, []);
 
   const art = useMemo<LabelArt>(() => ({
-    brand, product, color: colorOf(colorName).bg, logo: logo?.img ?? null,
-    logoW: logo?.img.naturalWidth || 300, logoH: logo?.img.naturalHeight || 300, ...fonts,
+    brand, product, color: colorOf(colorName).bg, logo,
+    logoW: logo?.width || 300, logoH: logo?.height || 300, ...fonts,
   }), [brand, product, colorName, logo, fonts]);
 
   const halt = () => { timers.current.forEach(clearTimeout); timers.current = []; };
@@ -104,15 +106,36 @@ export default function LabelDemo() {
   }, []);
   // Any change by the visitor: straight to their brand
   const mine = () => { halt(); setStep(2); };
-  // The logo's address is freed when it's replaced or the page is left
-  useEffect(() => () => { if (logo) URL.revokeObjectURL(logo.url); }, [logo]);
 
+  /** The logo, drawn into a plain picture (at most LOGO_PX) before the labels use it. An SVG without a size of its own
+   *  (Firefox can't draw those) or one the browser marks unsafe (Safari: the 3D labels would stop updating, silently)
+   *  is refused here, with a message, instead. */
   function pickLogo(f: File | undefined) {
     setLogoErr('');
     if (!f) return;
     const url = URL.createObjectURL(f), img = new Image();
-    img.onload = () => { setLogo({ img, url }); mine(); };
-    img.onerror = () => { URL.revokeObjectURL(url); setLogoErr('That picture could not be opened. Use PNG or JPG.'); if (fileBox.current) fileBox.current.value = ''; };
+    const refuse = () => {
+      URL.revokeObjectURL(url);
+      setLogoErr('That logo could not be used. Please try a PNG or JPG.');
+      if (fileBox.current) fileBox.current.value = '';
+    };
+    img.onload = () => {
+      const w = img.naturalWidth, h = img.naturalHeight;
+      if (!w || !h) return refuse();
+      const k = Math.min(1, LOGO_PX / Math.max(w, h)), c = document.createElement('canvas');
+      c.width = Math.max(1, Math.round(w * k)); c.height = Math.max(1, Math.round(h * k));
+      try {
+        const g = c.getContext('2d')!;
+        g.drawImage(img, 0, 0, c.width, c.height);
+        g.getImageData(0, 0, 1, 1); // throws if the browser marked the picture unsafe
+      } catch {
+        return refuse();
+      }
+      URL.revokeObjectURL(url);
+      setLogo(c);
+      mine();
+    };
+    img.onerror = refuse;
     img.src = url;
   }
 
@@ -122,7 +145,10 @@ export default function LabelDemo() {
       <h2 id="label-demo" className="sr-only">See your brand on our packs</h2>
       <div className="relative min-h-[500px] min-w-0 overflow-hidden rounded-[22px] border border-site-line bg-[radial-gradient(ellipse_at_50%_40%,#fff_5%,#eef2f7_55%,#d5deea_100%)] md:min-h-[560px] dark:bg-[radial-gradient(ellipse_at_50%_40%,#2c3b58_5%,#1a2640_55%,#0e1727_100%)]">
         {webgl === null ? null : webgl
-          ? <LabelDemo3D art={art} step={step} sel={sel} back={back} onPick={setSel} onBack={setBack} onFail={() => setWebgl(false)} />
+          // The 3D picture itself is hidden from screen readers: this says what it shows
+          ? <div role="img" aria-label={`Your label: ${brandText(brand)}, on the ${PACK_INFO[shape].name.toLowerCase()}, step ${step + 1} of ${STEPS.length} (${STEPS[step]})${back ? ', showing the back' : ''}`} className="absolute inset-0">
+              <LabelDemo3D art={art} step={step} sel={sel} back={back} onPick={setSel} onBack={setBack} onFail={() => setWebgl(false)} />
+            </div>
           : <div className="absolute inset-0 grid place-items-center p-20"><StillLabel art={art} sel={sel} /></div>}
         <div className="absolute inset-x-4 top-4 z-10 flex flex-wrap justify-center gap-2" role="group" aria-label="Steps">
           {STEPS.map((t, i) => (
@@ -183,7 +209,7 @@ export default function LabelDemo() {
             {logo && <button type="button" onClick={() => { setLogo(null); if (fileBox.current) fileBox.current.value = ''; mine(); }} className="min-h-[46px] px-3.5 font-bold text-site-rust">Remove logo</button>}
           </div>
           {logoErr && <p role="alert" className="text-sm text-red-700 dark:text-red-300">{logoErr}</p>}
-          <p className="text-sm text-site-muted">This is only an example. Your logo stays in this browser and is not sent to anyone. Final size and artwork are agreed with our team.</p>
+          <p className="text-sm text-site-muted">PNG, JPG, WebP or SVG. This is only an example. Your logo stays in this browser and is not sent to anyone. Final size and artwork are agreed with our team.</p>
           <EnquiryButton label="Send this idea" source="enquiry_form" extraMessage={ideaMessage(brand, colorName, shape, product)}
             title="Private label enquiry" className={buttonClass('accent', 'md', 'self-start')} />
         </div>
