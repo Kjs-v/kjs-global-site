@@ -66,6 +66,12 @@ export const LEAD_TABS: Tab[] = [
   { href: '/employee/internal-leads', label: 'Internal', perm: 'leads.view', badge: 'internal' },
 ];
 
+/** A link with tabs needs what any one of its tabs needs (null if a tab is open to everyone). */
+function anyOf(tabs: Tab[]): Perm {
+  if (tabs.some((t) => t.perm === null)) return null;
+  return [...new Set(tabs.flatMap((t) => (Array.isArray(t.perm) ? t.perm : [t.perm as string])))];
+}
+
 // One menu for everyone; each link names the permission it needs. A link of a portal area switched off for this
 // person (config/modules.ini, shared/lib/modules.ts: found from the link itself) is hidden too.
 export const NAV: NavGroup[] = [
@@ -86,7 +92,8 @@ export const NAV: NavGroup[] = [
     // Lead & Task (Vineet, 7 Dec): Leads holds the four lead lists as tabs (LEAD_TABS); Tasks & Track stays apart.
     group: 'Lead & Task',
     items: [
-      { href: '/employee/contacts', label: 'Leads', icon: 'contact', perm: ['leads.view', 'leads.view_all'], badge: 'leads', tabs: LEAD_TABS },
+      // perm: any of its tabs' (navFor checks each tab; this only says the link needs at least one)
+      { href: '/employee/contacts', label: 'Leads', icon: 'contact', perm: anyOf(LEAD_TABS), badge: 'leads', tabs: LEAD_TABS },
       { href: '/employee/tasks', label: 'Tasks & Track', icon: 'tasks', perm: null },
     ],
   },

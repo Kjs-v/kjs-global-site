@@ -499,7 +499,9 @@ test('page rules: a page that leaves the menu keeps its lock; an admin path with
   for (const p of ['/admin/new-page', '/admin/usersX', '/admin', '/admin/'])
     assert.equal(nav.mayOpen(p, EVERY_PERM), false, p);
   // Every menu link to an admin page needs exactly what its page needs
-  for (const i of nav.NAV.flatMap((g) => g.items).filter((i) => i.href.startsWith('/admin')))
+  // ...and so does every tab to an admin page (All Enquiries is a tab of Leads, not a menu link)
+  const linksAndTabs = nav.NAV.flatMap((g) => g.items).flatMap((i) => (i.tabs ? [i, ...i.tabs] : [i]));
+  for (const i of linksAndTabs.filter((i) => i.href.startsWith('/admin')))
     assert.deepEqual(i.perm, nav.PAGES.find((r) => r.path === i.href)?.perm, i.href);
 });
 
@@ -585,6 +587,7 @@ test('Lead & Task: Leads holds the four lead lists as tabs; Tasks & Track stays;
   assert.equal(leadsLink(['leads.view_all']).label, 'All Enquiries'); // named after its one page
   assert.equal(leadsLink(['leads.view']).label, 'Leads');
   assert.equal(leadsLink([]), undefined);
+  assert.deepEqual([...nav.NAV.flatMap((g) => g.items).find((i) => i.tabs).perm].sort(), ['leads.view', 'leads.view_all']);
   assert.equal(leadsLink(['monitoring.view']), undefined);
   // The link stands for all four pages (it stays lit on each); each tab opens for whoever sees it
   assert.deepEqual(nav.pagesOf(leadsLink(['leads.view'])).sort(), nav.LEAD_TABS.map((t) => t.href).sort());
