@@ -13,8 +13,12 @@ import CopyButton from '@/shared/ui/site/CopyButton';
 const BOX = 'min-w-0 rounded-xl border border-site-line bg-site-card/85 p-4 text-[15px] text-site-ink';
 const TITLE = 'mb-1.5 text-base font-extrabold tracking-tight text-site-navy';
 const VALUE = 'font-bold text-blue-900 [overflow-wrap:anywhere] hover:underline dark:text-site-rust';
-// A value with its copy symbol: the symbol shows while the mouse is anywhere on this line
-const ROW = 'group flex items-start gap-1';
+// A value with its copy symbol: the symbol shows while the mouse is anywhere on this line. It wraps, so when the
+// browser refuses to copy, the text CopyButton shows for copying by hand gets its own line below (basis-full)
+const ROW = 'group flex flex-wrap items-start gap-1';
+// The address takes the room left next to the symbol (flex-1 from 0), so its long text never pushes the symbol to
+// the next line (phone and email are short: they keep their own width, the symbol right after them)
+const GROW = 'min-w-0 flex-1';
 
 export default function NewFooter({ showPartners }: { showPartners: boolean }) {
   const links = [
@@ -42,7 +46,7 @@ export default function NewFooter({ showPartners }: { showPartners: boolean }) {
           <div className={BOX}>
             <h3 className={TITLE}>Office address</h3>
             <div className={ROW}>
-              <p className="min-w-0 leading-snug">{SITE.address}</p>
+              <p className={`${GROW} leading-snug`}>{SITE.address}</p>
               <CopyButton icon text={SITE.address} label="Copy address" />
             </div>
           </div>
@@ -50,7 +54,7 @@ export default function NewFooter({ showPartners }: { showPartners: boolean }) {
             <h3 className={TITLE}>Phone</h3>
             <p className="leading-snug">Sales team</p>
             <div className={ROW}>
-              <a href={`tel:${SITE.phone.replace(/\s/g, '')}`} className={VALUE}>{SITE.phone}</a>
+              <a href={`tel:${SITE.phone.replace(/\s/g, '')}`} className={`${VALUE} min-w-0`}>{SITE.phone}</a>
               <CopyButton icon text={SITE.phone} label="Copy phone" />
             </div>
           </div>
@@ -58,7 +62,7 @@ export default function NewFooter({ showPartners }: { showPartners: boolean }) {
             <h3 className={TITLE}>Email</h3>
             <p className="leading-snug">General enquiries</p>
             <div className={ROW}>
-              <a href={`mailto:${SITE.email}`} className={VALUE}>{SITE.email}</a>
+              <a href={`mailto:${SITE.email}`} className={`${VALUE} min-w-0`}>{SITE.email}</a>
               <CopyButton icon text={SITE.email} label="Copy email" />
             </div>
           </div>

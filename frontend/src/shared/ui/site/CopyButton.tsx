@@ -1,6 +1,6 @@
 'use client';
-// The new website look: "Copy address" / "Copy phone" / "Copy email" in features/contact/ContactBoxes (the new footer
-// and the contact page). Copies `text` (shared/lib/copy.ts),
+// The new website look: "Copy address" / "Copy phone" / "Copy email": as words in features/contact/ContactBoxes (the
+// contact page), as a symbol (`icon`) in the footer (shells/site/NewFooter). Copies `text` (shared/lib/copy.ts),
 // then says "Copied" for as long as a short confirmation stays readable (briefMs; the public site has no
 // confirm_seconds of its own, so briefMs's fallback applies). If the browser refuses, the text shows next to the
 // button, selectable, and stays until the next click, so it can be copied by hand.
