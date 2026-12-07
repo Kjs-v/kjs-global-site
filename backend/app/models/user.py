@@ -46,6 +46,8 @@ class User(Base, TimestampMixin):
     # A label from job_titles ("Sales Executive"); gives no access (permissions do)
     job_title: Mapped[str] = mapped_column(String(60), default="", server_default="")
     reporting_to: Mapped[int | None] = mapped_column(ForeignKey("users.id"))
+    # Set by the admin. Others see only the day and month (Employees window > Upcoming birthdays). None = not given.
+    date_of_birth: Mapped[date | None] = mapped_column(Date)
     # Who approved or rejected the sign-up, and when (status tells which)
     approved_by: Mapped[int | None] = mapped_column(ForeignKey("users.id"))
     approved_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))

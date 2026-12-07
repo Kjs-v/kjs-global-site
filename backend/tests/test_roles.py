@@ -276,6 +276,11 @@ async def test_the_migration_stops_without_the_super_admin_account_and_is_safe_t
             "SELECT u.email, r.name FROM users u JOIN roles r ON r.id = u.role_id"))).all())
         boss = await db.scalar(select(User).where(User.email == "boss@kjsindia.com"))
     assert got == {"tech@kjsindia.com": "Super admin", "boss@kjsindia.com": "Admin", "worker@kjsindia.com": "Staff"}
+    # 0044's Admin list is frozen; permissions added since reach the Admin role in their own migration (0047: people)
+    from tests.test_people_base import _migration as people_migration, _run as run_step
+    await run_step(people_migration(), "give_admin_role_keys")
+    async with AsyncSessionLocal() as db:
+        boss = await db.scalar(select(User).where(User.email == "boss@kjsindia.com"))
     assert effective_permissions(boss) == effective_permissions("admin", []), "an old admin keeps exactly their access"
 
 

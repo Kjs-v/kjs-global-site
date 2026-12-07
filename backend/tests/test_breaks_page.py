@@ -229,7 +229,7 @@ async def test_review_only_the_part_inside_a_corrected_day_counts_and_comes_back
 async def test_review_nobody_is_told_to_open_a_page_they_cannot_see(monkeypatch):
     boss = await _user("boss@kjsindia.com")
     await _on_break(await _user(reporting_to=boss.id))
-    for a in ("ATTENDANCE", "BATCHES", "MONITORING", "BREAKS"):
+    for a in ("ATTENDANCE", "BATCHES", "MONITORING", "BREAKS", "PEOPLE"):
         monkeypatch.setenv(f"KJS__MODULES__{a}", "admin")
     ini.reload_now()
     try:

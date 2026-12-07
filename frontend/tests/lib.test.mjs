@@ -469,6 +469,13 @@ test('canSee: only an area the server says false is hidden', () => {
   assert.equal(canSee({}, 'order_boards'), true);
 });
 
+test('canSee: people is hidden unless the server says true (mid-deploy its API may not be there)', () => {
+  assert.equal(canSee({ modules: {} }, 'people'), false);
+  assert.equal(canSee({}, 'people'), false);
+  assert.equal(canSee({ modules: { people: false } }, 'people'), false);
+  assert.equal(canSee({ modules: { people: true } }, 'people'), true);
+});
+
 // ---------- chat: @mentions shown in bold ----------
 const { mentionParts, mentionIds } = await load('chat', 'const useEffect = () => {}; const useRef = () => ({}); const useState = (v) => [v, () => {}]; const api = async () => ({});');
 

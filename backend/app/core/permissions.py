@@ -25,6 +25,8 @@ PERMISSIONS: dict[str, str] = {
     "insights.view": "See Website insights (what visitors view, search and click)",
     "monitoring.view": "See Employee Monitoring (live status, alerts, reports) of the people who report to them",
     "monitoring.approve": "Approve or reject laptop unlock requests of the people who report to them",
+    "people.view": "See the Employees window on the attendance page (lists, trees, absent today, birthdays)",
+    "people.manage": "Build the hierarchy in the Employees window: place people, set department and manager, remove",
     "roles.manage": "Add, edit and delete roles (the super admin)",
     # Decision 18: without it you give only roles below your own; the Admin role has it (admins still make admins)
     "roles.give_equal": "May give a role equal to their own (not only roles below theirs)",
