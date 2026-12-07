@@ -1,6 +1,6 @@
 from fastapi import APIRouter
 
-from app.api.v1.endpoints import admin, assign, attendance, auth, boards, chat, complaints, content, employee, files, hero, koko, monitoring, monitoring_link, public, roles, showcase, site_builder, site_insights, tasks
+from app.api.v1.endpoints import admin, assign, attendance, auth, boards, chat, complaints, content, employee, files, hero, koko, monitoring, monitoring_link, people, public, roles, showcase, site_builder, site_insights, tasks
 from app.core.modules import area
 
 api_router = APIRouter()
@@ -43,3 +43,5 @@ api_router.include_router(monitoring_link.router, prefix="/integrations/monitori
 api_router.include_router(monitoring.router, prefix="/monitoring", tags=["Laptop monitoring"], dependencies=area("monitoring"))
 # The live stream checks login and the area itself, with a short DB session (a route dependency would hold one)
 api_router.include_router(monitoring.stream_router, prefix="/monitoring", tags=["Laptop monitoring"])
+# The Employees window on the attendance page (lists, trees, the Manage tab): people_service
+api_router.include_router(people.router, prefix="/people", tags=["People"], dependencies=area("people"))

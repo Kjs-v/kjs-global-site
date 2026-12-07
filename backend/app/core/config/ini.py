@@ -212,6 +212,7 @@ class PeopleIni(BaseModel):
     ahead Upcoming birthdays looks. The top person (no manager) is in no department."""
     departments: list[str] = Field(default_factory=lambda: ["HR", "Sales", "Operations", "Accounts", "IT"])
     birthday_days: int = Field(30, ge=7, le=90)  # Upcoming birthdays: today and this many days ahead
+    birthday_soon_days: int = Field(7, ge=1, le=30)  # within this many days a birthday card is highlighted
     name_max: int = Field(40, ge=10, le=80)  # characters in a department name (users.branch holds 80)
 
     @field_validator("departments")

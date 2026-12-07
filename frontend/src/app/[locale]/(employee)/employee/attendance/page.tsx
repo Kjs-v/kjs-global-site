@@ -6,7 +6,9 @@ import { addDays, fmtDay, Msg, Pill, todayIST } from '@/shared/ui/ui';
 import { api, ApiFailure } from '@/shared/lib/api';
 import { type Holiday, type LeaveRequest, type MonthView, type Regularization, type Shift, type Today, type Week } from '@/features/attendance/api';
 import { breakClock, canStartBreak } from '@/features/breaks/breaks';
+import PeopleDialog from '@/features/people/PeopleDialog';
 import { useMe } from '@/shared/lib/me';
+import { canSee } from '@/shared/lib/modules';
 import Loading from '@/shared/ui/Loading';
 import LoadError from '@/shared/ui/LoadError';
 
@@ -62,6 +64,7 @@ export default function AttendancePage() {
   // Modals
   const [showLeaveModal, setShowLeaveModal] = useState(false);
   const [showRegModal, setShowRegModal] = useState(false);
+  const [showPeople, setShowPeople] = useState(false); // the Employees window (people.view or people.manage, area people)
   const [busy, setBusy] = useState(false);
   const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null);
   const [loadErr, setLoadErr] = useState<unknown>(null); // R40: show it with "Try again", never a silent blank
@@ -892,6 +895,16 @@ export default function AttendancePage() {
               </button>
             );
           })}
+          {canSee(me, 'people') && (me.permissions.includes('people.view') || me.permissions.includes('people.manage')) && (
+            <button onClick={() => setShowPeople(true)}
+              className="flex items-center gap-1.5 whitespace-nowrap rounded px-3 py-1.5 text-xs font-medium text-slate-600 transition-colors hover:bg-slate-100 hover:text-slate-900">
+              Employees
+            </button>
+          )}
+          {showPeople && (
+            <PeopleDialog onClose={() => setShowPeople(false)}
+              returnTo={[...VIEWS, ...SECTIONS].find((v) => v.id === activeNav)?.label ?? 'Attendance'} />
+          )}
           <button
             onClick={() => setShowLeaveModal(true)}
             className="ml-auto whitespace-nowrap rounded border border-slate-300 bg-white px-3 py-1.5 text-xs font-semibold text-slate-700 shadow-2xs hover:bg-slate-50 transition-colors"

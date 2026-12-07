@@ -1643,3 +1643,45 @@ test('isNumberStat: only a plain number (no words) gets the big outlined look', 
   for (const v of ['400+', '2020', '1,000+', '98.5%', '10 k+', '50000']) assert.equal(isNumberStat(v), true, v);
   for (const v of ['100000+', '10,000+', '250000%']) assert.equal(isNumberStat(v), false, v);
 });
+
+// ---------- Employees window helpers (features/people/hierarchy.ts) ----------
+const people = await load('features/people/hierarchy');
+const P = (id, name, manager_id, state = 'present', extra = {}) => ({ id, name, job_title: '', department: 'HR', manager_id, top: manager_id === null, state, check_in: null, birthday: null, birthday_in_days: null, ...extra });
+
+test('people: counts split present, leave (with half day), absent and away', () => {
+  const c = people.counts([P(1, 'A', null), P(2, 'B', 1, 'leave'), P(3, 'C', 1, 'half_day'), P(4, 'D', 1, 'absent'), P(5, 'E', 1, 'not_in_yet')]);
+  assert.deepEqual([c.total, c.present, c.leave, c.absent, c.away], [5, 1, 2, 1, 3]);
+});
+
+test('people: below finds every level down and survives a loop', () => {
+  const list = [P(1, 'Top', null), P(2, 'Mid', 1), P(3, 'Low', 2), P(4, 'Other', 1)];
+  assert.deepEqual([...people.below(list, 2)], [3]);
+  assert.deepEqual([...people.below(list, 1)].sort(), [2, 3, 4]);
+  const loop = [P(1, 'A', 2), P(2, 'B', 1)]; // bad old data: must not hang
+  assert.ok(people.below(loop, 1).size <= 2);
+});
+
+test('people: childrenOf puts someone whose manager is not in the list at the top', () => {
+  const kids = people.childrenOf([P(1, 'Top', null), P(2, 'Lost', 99), P(3, 'Ann', 1)]);
+  assert.deepEqual(kids.get(null).map((p) => p.name), ['Lost', 'Top']);
+  assert.deepEqual(kids.get(1).map((p) => p.id), [3]);
+});
+
+test('people: columns follow the picked path and stop where it no longer fits', () => {
+  const tree = { 1: [2, 3], 2: [4], 3: [], 4: [] };
+  const node = (id) => ({ id });
+  const kids = (n) => tree[n.id].map(node);
+  assert.deepEqual(people.columns([node(1)], kids, [1, 2]).map((c) => c.map((n) => n.id)), [[1], [2, 3], [4]]);
+  assert.deepEqual(people.columns([node(1)], kids, [1, 99]).length, 2);
+  assert.deepEqual(people.columns([node(1)], kids, []).length, 1);
+});
+
+test('people: search needs every word; birthdays sort today first', () => {
+  assert.ok(people.matches({ name: 'Divya Rao', job_title: 'Recruiter', department: 'HR' }, 'div hr'));
+  assert.ok(!people.matches({ name: 'Divya Rao', job_title: 'Recruiter', department: 'HR' }, 'div sales'));
+  const up = people.upcoming([P(1, 'B', null, 'present', { birthday_in_days: 5 }), P(2, 'A', null, 'present', { birthday_in_days: 0 }), P(3, 'C', null)]);
+  assert.deepEqual(up.map((p) => p.id), [2, 1]);
+  assert.deepEqual(people.monthDay('12-07'), { mon: 'Dec', day: 7 });
+  assert.equal(people.whenText(1), 'Tomorrow');
+  assert.equal(people.initials('ravi kumar singh'), 'RK');
+});

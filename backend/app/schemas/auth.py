@@ -1,14 +1,27 @@
-from datetime import datetime
+from datetime import date, datetime
+from zoneinfo import ZoneInfo
 from typing import Annotated, Literal
 
-from pydantic import BaseModel, Field
+from pydantic import AfterValidator, BaseModel, Field
 
+from app.core.config.ini import cfg
 from app.schemas.common import Email, OneLine, RequiredPhone
 
 
 # The browser signs in with Firebase first; it sends the ID token it got (a signed proof of who it is),
 # never the password. The email comes from the token, not from the form.
 IdToken = Annotated[str, Field(min_length=20, max_length=4096)]
+
+
+def _real_birthday(d: date | None) -> date | None:
+    today = datetime.now(ZoneInfo(cfg().app.timezone)).date()  # today in IST, as the screen shows it
+    if d is not None and not (date(1900, 1, 1) <= d <= today):
+        raise ValueError("a date of birth between 1900 and today")
+    return d
+
+
+# Date of birth (Employees window > birthdays: others only ever see the day and month). Empty = not given.
+Birthday = Annotated[date | None, AfterValidator(_real_birthday)]
 
 
 class SignupIn(BaseModel):
@@ -51,6 +64,7 @@ class UserOut(BaseModel):
     branch: str = ""  # shown as "Department"
     job_title: str = ""
     reporting_to: int | None = None
+    date_of_birth: date | None = None
     # Sign-up decision: who approved or rejected it, when, and why it was rejected
     approved_by: int | None = None
     approved_at: datetime | None = None
@@ -82,6 +96,7 @@ class StaffDetailsIn(BaseModel):
     role: Literal["admin", "employee"]  # "Admin access" on screen
     job_title: OneLine = Field(default="", max_length=60)  # empty or a name from job_titles
     reporting_to: int | None = None  # empty = top of the chain (the top admin reports to no one)
+    date_of_birth: Birthday = None
 
 
 class UserCreateIn(StaffDetailsIn):
@@ -100,6 +115,7 @@ class UserPatchIn(BaseModel):
     role: Literal["admin", "employee"] | None = None
     job_title: OneLine | None = Field(default=None, max_length=60)
     reporting_to: int | None = None
+    date_of_birth: Birthday = None
 
 
 class UserUpdateIn(StaffDetailsIn):

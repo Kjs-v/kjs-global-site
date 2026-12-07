@@ -70,6 +70,8 @@ def test_departments_are_trimmed(config_dir):
     "birthday_days = 6",  # below 7
     "birthday_days = 91",  # above 90
     "name_max = 81",  # longer than users.branch holds
+    "birthday_soon_days = 0",  # below 1
+    "birthday_soon_days = 31",  # above 30
 ])
 def test_a_bad_value_is_refused_and_the_last_good_values_stay(config_dir, caplog, text):
     write(config_dir / "people.ini", "[people]\nbirthday_days = 45\n")
@@ -158,6 +160,25 @@ async def test_date_of_birth_is_stored_and_empty_by_default():
         await db.commit()
     async with AsyncSessionLocal() as db:
         assert await db.scalar(select(User.date_of_birth).where(User.email == "e@kjsindia.com")) == date(1996, 2, 29)
+
+
+async def test_the_user_form_sets_and_clears_the_date_of_birth(client):
+    await make_user("admin@kjsindia.com", role="admin")
+    await make_user("e@kjsindia.com")
+    async with AsyncSessionLocal() as db:
+        u = await db.scalar(select(User).where(User.email == "e@kjsindia.com"))
+        u.name, u.phone, u.employee_code, u.branch = "Emp One", "+919876543210", "E-1", "HR"  # a complete form
+        await db.commit()
+        uid = u.id
+    await login(client, "admin@kjsindia.com")
+    r = await client.patch(f"/api/v1/admin/users/{uid}", headers=HDR, json={"date_of_birth": "1996-02-29"})
+    assert r.status_code == 200, r.text
+    assert r.json()["date_of_birth"] == "1996-02-29"
+    for bad in ("1899-12-31", "2999-01-01", "not-a-date"):  # never before 1900, never in the future
+        r = await client.patch(f"/api/v1/admin/users/{uid}", headers=HDR, json={"date_of_birth": bad})
+        assert r.status_code == 422, bad
+    r = await client.patch(f"/api/v1/admin/users/{uid}", headers=HDR, json={"date_of_birth": None})
+    assert r.status_code == 200 and r.json()["date_of_birth"] is None
 
 
 # ---------- Migration 0047: the Admin role in a live database gets the keys ----------
