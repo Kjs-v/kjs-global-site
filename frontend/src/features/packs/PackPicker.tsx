@@ -1,8 +1,8 @@
 'use client';
 // The product page's pack picker (pack_picker), as in the catalogue design (7 Dec 2026): "Choose your pack" with a big
-// drawing per pack kind, then the blends and bulk sizes (each only when the product has them; a choice clicked again
-// is un-chosen), then "Minimum order": the chosen pack → the minimum order (a container when it says so), with "See
-// your brand on a pack" and "Get a quote" (the enquiry opens with the choices written in). All lists and the minimum
+// drawing per pack kind (one is always chosen: the first at the start, so the picture and the enquiry always agree),
+// then the blends and bulk sizes (each only when the product has them; one clicked again is un-chosen), then "Minimum order": the chosen pack → the minimum order (a container when it says so), with "See
+// your brand on a pack" (only when private label is offered) and "Get a quote" (the enquiry opens with the choices written in). All lists and the minimum
 // order come from Admin > Products.
 import Link from 'next/link';
 import { useState } from 'react';
@@ -12,7 +12,10 @@ import PackArtSvg from './PackArt';
 import { artFor, choiceMessage, type PackChoice } from './packs';
 
 /** quote: the "Get a quote" button (features.ini gated_actions, like the page's enquiry section); off: no button */
-type Props = { productSlug: string; productName: string; kinds: string[]; blends: string[]; bulkSizes: string[]; moq: string; quote: boolean };
+type Props = {
+  productSlug: string; productName: string; kinds: string[]; blends: string[]; bulkSizes: string[]; moq: string; quote: boolean;
+  privateLabel: boolean; // "See your brand on a pack" only when the product is offered with the buyer's brand
+};
 
 const CARD = 'flex min-w-0 flex-col rounded-[20px] border border-site-line bg-site-card p-5 md:p-6';
 
@@ -33,14 +36,14 @@ function Chips({ legend, options, value, onPick }: { legend: string; options: st
   );
 }
 
-export default function PackPicker({ productSlug, productName, kinds, blends, bulkSizes, moq, quote }: Props) {
-  // The first pack is shown as chosen in the minimum order picture until the visitor picks one (the design's way);
-  // the enquiry only says what the visitor really picked
-  const [c, setC] = useState<PackChoice>({});
+export default function PackPicker({ productSlug, productName, kinds, blends, bulkSizes, moq, quote, privateLabel }: Props) {
+  // The first pack starts chosen (the design shows it in the minimum order picture): its button shows it, and the
+  // enquiry says it, so what the visitor sees is what is sent
+  const [c, setC] = useState<PackChoice>(() => ({ kind: kinds[0] ?? null }));
   const pick = (k: keyof PackChoice) => (v: string | null) => setC((x) => ({ ...x, [k]: v }));
   const message = choiceMessage(productName, c);
-  const shownKind = c.kind ?? kinds[0] ?? null;
-  const order = moq.trim();
+  const shownKind = c.kind ?? null;
+  const order = (moq ?? '').trim();
   const container = /\bcontainers?\b/i.test(order);
   return (
     <section aria-labelledby="pack-picker" className="space-y-11">
@@ -49,7 +52,7 @@ export default function PackPicker({ productSlug, productName, kinds, blends, bu
           <h2 id="pack-picker" className="text-[clamp(26px,2.7vw,38px)] font-extrabold text-site-navy">Choose your pack</h2>
           <div className="mt-4 grid grid-cols-2 gap-3 sm:grid-cols-[repeat(auto-fit,minmax(140px,1fr))]" role="group" aria-label="Pack">
             {kinds.map((k) => (
-              <button key={k} type="button" aria-pressed={c.kind === k} onClick={() => pick('kind')(c.kind === k ? null : k)}
+              <button key={k} type="button" aria-pressed={c.kind === k} onClick={() => pick('kind')(k)}
                 className="grid justify-items-center gap-2 rounded-[18px] border border-site-line bg-site-card px-2.5 pb-4 pt-5 font-bold text-site-navy hover:border-site-gold aria-pressed:border-site-accent aria-pressed:shadow-[inset_0_0_0_2px_rgb(var(--site-accent))]">
                 <PackArtSvg art={artFor(k)} />
                 {k}
@@ -90,7 +93,7 @@ export default function PackPicker({ productSlug, productName, kinds, blends, bu
             <p className="text-[15px] text-site-muted">{message || 'MOQ means minimum order quantity.'}</p>
           </div>
           <div className="flex flex-wrap items-center gap-x-5 gap-y-2.5">
-            <Link href="/private-label" className="font-bold text-site-navy no-underline hover:underline">See your brand on a pack</Link>
+            {privateLabel && <Link href="/private-label" className="font-bold text-site-navy no-underline hover:underline">See your brand on a pack</Link>}
             {quote && <EnquiryButton label="Get a quote ↗" source="quote" productSlug={productSlug} extraMessage={message} title={`${productName}: get a quote`} className={buttonClass('accent', 'md')} />}
           </div>
         </div>

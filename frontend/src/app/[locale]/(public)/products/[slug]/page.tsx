@@ -27,8 +27,9 @@ const unique = (l: string[] | undefined) => {
   return (l ?? []).filter((w) => !seen.has(w.toLowerCase()) && (seen.add(w.toLowerCase()), true)); // the first spelling stays
 };
 
-/** The page (the new look, D7): the "product" sections in the Website builder's order. The pack picker
- *  and the order steps show only for a product with pack data (Admin > Products pack lists) or a minimum order; a
+/** The page (the new look, D7): the "product" sections in the Website builder's order. The pack picker shows for a
+ *  product with pack data (Admin > Products pack lists), its minimum order inside it ("your pack → 1 container"); the
+ *  separate order steps (moq_flow) only for a product with a minimum order and no pack data. A
  *  section with nothing to show is left out. Unknown product → 404; the API not answering → a notice (never a 500). */
 async function NewProduct({ slug }: { slug: string }) {
   const p = await serverGetFresh<Product>(`/public/products/${encodeURIComponent(slug)}`).catch(() => undefined);
@@ -58,7 +59,8 @@ async function NewProduct({ slug }: { slug: string }) {
   // Which sections have something to show; the order is worked out from the names first
   // A product with pack data shows its minimum order inside the pack picker (the catalogue design's "your pack → 1
   // container"); the separate order steps stay for one with only a minimum order
-  const steps = !packs && !!p.moq.trim();
+  // (Website builder may list moq_flow as on for such a product: it then has nothing of its own to show)
+  const steps = !packs && !!(p.moq ?? '').trim();
   const available = ['product_intro', ...(types.length ? ['type_nav'] : []), ...(packs ? ['pack_picker'] : []),
     ...(steps ? ['moq_flow'] : []), ...(f.gated_actions ? ['enquiry'] : [])];
   const names = orderBlocks(layout.product, Object.fromEntries(available.map((n) => [n, true])));
@@ -67,7 +69,7 @@ async function NewProduct({ slug }: { slug: string }) {
   const blocks: Record<string, () => React.ReactNode> = {
     product_intro: () => intro(introFirst),
     ...(types.length ? { type_nav: () => <TypeNav current={p.slug} products={types} category={p.category_name} categorySlug={p.category_slug} /> } : {}),
-    ...(packs ? { pack_picker: () => <PackPicker productSlug={p.slug} productName={p.name} kinds={pickerLists.kinds} blends={pickerLists.blends} bulkSizes={pickerLists.bulk} moq={p.moq} quote={f.gated_actions} /> } : {}),
+    ...(packs ? { pack_picker: () => <PackPicker productSlug={p.slug} productName={p.name} kinds={pickerLists.kinds} blends={pickerLists.blends} bulkSizes={pickerLists.bulk} moq={p.moq ?? ''} quote={f.gated_actions} privateLabel={p.private_label} /> } : {}),
     ...(steps ? { moq_flow: () => <MoqFlow moq={p.moq} /> } : {}),
     // The four enquiry actions follow features.ini gated_actions, as on today's page
     ...(f.gated_actions ? { enquiry: () => <ProductEnquiry productSlug={p.slug} productName={p.name} quote={!packs} /> } : {}),

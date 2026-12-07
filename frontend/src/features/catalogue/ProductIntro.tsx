@@ -1,7 +1,8 @@
 // The new website look: the top of a product page (product_intro): photo, name, badges, description, catalogue items,
 // the facts, downloads and WhatsApp. `main`: the page's h1 (the first section); false = an h2 (a hidden h1 is above).
 // As in the catalogue design (7 Dec 2026): a wide photo beside the name and text, then the facts: blends, bulk sizes and
-// minimum order from Admin > Products (each only when set; the older free-text pack formats when no pack kinds are set).
+// minimum order from Admin > Products (each only when set; the older free-text pack formats when no pack kinds are set),
+// and "Private label: Available" when the product is offered with the buyer's brand.
 import Image from 'next/image';
 import { SITE } from '@/shared/lib/site';
 import type { Product, PublicFile } from './api';
@@ -16,8 +17,10 @@ export default function ProductIntro({ p, image, uploaded, docs, main = true }: 
   const facts = ([
     ['Blends', listText(p.blends)],
     ['Bulk', listText(p.bulk_sizes)],
-    ['Packs', p.pack_kinds?.length ? '' : p.pack_formats.trim()],
-    ['Minimum order', p.moq.trim() || 'On request'],
+    // ?? '': an older API (or a hand-edited row) may send null; never a crash for it
+    ['Packs', p.pack_kinds?.length ? '' : (p.pack_formats ?? '').trim()],
+    ['Minimum order', (p.moq ?? '').trim() || 'On request'],
+    ['Private label', p.private_label ? 'Available with your brand' : ''],
   ] as const).filter(([, v]) => v);
   return (
     <section aria-labelledby="product-title" className="grid items-center gap-9 md:grid-cols-[minmax(0,1fr)_minmax(0,1.25fr)]">
