@@ -2,6 +2,7 @@
 // Lead Management > Internal lead: leads staff type in themselves (a phone call, a trade fair, a walk-in).
 // A lead you add is yours from the start; it then works like any other lead (status, notes, tasks, SLA).
 // "Fill from file" reads an Excel / CSV file into the form (nothing is saved until Save is clicked).
+import LeadTabs from '@/shells/portal/LeadTabs';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { uploadFiles } from '@/shared/ui/FileList';
@@ -31,6 +32,7 @@ export default function InternalLeadsPage() {
   const toggle = (p: 'add' | 'import') => setOpen((now) => (now === p ? null : p));
   return (
     <div className="space-y-5">
+      <LeadTabs />
       <PageTitle title="Internal leads" sub="Leads you met outside the website: a call, a fair, a walk-in.">
         <div className="flex flex-wrap gap-2">
           <button type="button" onClick={() => toggle('import')} className="btn-ghost">{open === 'import' ? 'Close' : 'Import from Excel / CSV'}</button>

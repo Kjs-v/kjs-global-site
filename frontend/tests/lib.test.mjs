@@ -565,10 +565,37 @@ test('My work: My activity and Profile left the menu; their pages still open and
   assert.deepEqual(staff, ['Today', 'Chat', 'My attendance', 'My batches', 'My order boards', 'Tasks & Track']);
 });
 
+test('Lead & Task: Leads holds the four lead lists as tabs; Tasks & Track stays; each opens for the right people', async () => {
+  const nav = await navLib();
+  const group = nav.NAV.find((g) => g.group === 'Lead & Task');
+  assert.ok(group, 'no Lead & Task group');
+  assert.ok(!nav.NAV.some((g) => g.group === 'Lead Management'));
+  assert.deepEqual(group.items.map((i) => i.label), ['Leads', 'Tasks & Track']);
+  const links = nav.NAV.flatMap((g) => g.items).map((i) => i.href);
+  for (const p of ['/admin/leads', '/employee/koko-leads', '/employee/internal-leads']) assert.ok(!links.includes(p), `${p} still its own link`);
+  assert.deepEqual(nav.LEAD_TABS.map((t) => t.label), ['Leads', 'All Enquiries', 'Koko', 'Internal']);
+  const labels = (perms) => nav.tabsFor(nav.LEAD_TABS, { permissions: perms, modules: {} }).map((t) => t.label);
+  assert.deepEqual(labels(['leads.view']), ['Leads', 'Koko', 'Internal']); // All Enquiries needs leads.view_all
+  assert.deepEqual(labels(['leads.view', 'leads.view_all']), ['Leads', 'All Enquiries', 'Koko', 'Internal']);
+  assert.deepEqual(labels(['leads.view_all']), ['All Enquiries']);
+  assert.deepEqual(labels([]), []);
+  const leadsLink = (perms) => nav.navFor({ permissions: perms, modules: {} }).flatMap((g) => g.items).find((i) => i.label === 'Leads');
+  assert.equal(leadsLink(['leads.view']).href, '/employee/contacts');
+  assert.equal(leadsLink(['leads.view_all']).href, '/admin/leads'); // only All Enquiries: the link opens it, not a refused page
+  assert.equal(leadsLink([]), undefined);
+  assert.equal(leadsLink(['monitoring.view']), undefined);
+  // The link stands for all four pages (it stays lit on each); each tab opens for whoever sees it
+  assert.deepEqual(nav.pagesOf(leadsLink(['leads.view'])).sort(), nav.LEAD_TABS.map((t) => t.href).sort());
+  for (const perms of [['leads.view'], ['leads.view_all'], ['leads.view', 'leads.view_all']])
+    for (const t of nav.tabsFor(nav.LEAD_TABS, { permissions: perms, modules: {} })) assert.ok(nav.mayOpen(t.href, perms), `${t.href} ${perms}`);
+  // Counts: Leads = all new, Koko and Internal their own, All Enquiries none
+  assert.deepEqual(nav.LEAD_TABS.map((t) => t.badge ?? null), ['leads', null, 'koko', 'internal']);
+});
+
 test('menu: each person sees only links they may open; empty groups are left out', async () => {
   const nav = await navLib();
   const staff = nav.navFor({ permissions: ['leads.view'], modules: {} });
-  assert.deepEqual(staff.map((g) => g.group), ['My work', 'Lead Management']);
+  assert.deepEqual(staff.map((g) => g.group), ['My work', 'Lead & Task']);
   assert.ok(!staff.flatMap((g) => g.items).some((i) => i.href === '/admin/leads'));
   for (const perms of [[], ['leads.view'], ['attendance.manage'], ['files.approve'], EVERY_PERM])
     for (const i of nav.navFor({ permissions: perms, modules: {} }).flatMap((g) => g.items))

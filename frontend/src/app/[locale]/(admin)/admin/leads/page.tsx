@@ -1,5 +1,6 @@
 'use client';
 // All leads: owner, SLA status, reassign. SLA targets come from config/sla.ini.
+import LeadTabs from '@/shells/portal/LeadTabs';
 import { useEffect, useState } from 'react';
 import LeadsTable from '@/features/leads/LeadsTable';
 import { PageTitle } from '@/shared/ui/ui';
@@ -14,6 +15,7 @@ export default function AdminLeads() {
   }, []);
   return (
     <div className="space-y-6">
+      <LeadTabs />
       <PageTitle
         title="All Enquiries"
         sub={sla ? `SLA: respond in ${sla.respond_minutes} min, close in ${sla.resolve_minutes} min (working hours ${sla.work_hours} IST). Admins are told ${sla.escalate_after_minutes} min after a miss.` : undefined}
