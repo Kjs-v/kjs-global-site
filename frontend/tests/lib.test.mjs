@@ -1405,6 +1405,22 @@ test('heroLogos / cleanStats / loopSeconds: junk skipped, never an empty hero, o
   for (const odd of [NaN, Infinity, '30', null, undefined]) assert.equal(loopSeconds(odd), 30, String(odd));
 });
 
+test('ringPlace: the front pack is biggest, lowest and on top; far ones hidden; turning by n is the same place', async () => {
+  const { ringPlace, RING_FAR } = await load('showcase');
+  const front = ringPlace(0, 0, 10);
+  assert.equal(front.scale, 1.35);
+  assert.equal(front.opacity, 1);
+  assert.ok(Math.abs(front.x) < 1e-9 && front.y === 1 && front.z === 200 && !front.hidden);
+  for (let i = 1; i < 10; i++) assert.ok(ringPlace(i, 0, 10).z <= front.z && ringPlace(i, 0, 10).scale < front.scale, String(i));
+  assert.equal(ringPlace(5, 0, 10).hidden, true, 'the pack at the back is hidden');
+  assert.ok(5 > RING_FAR);
+  assert.deepEqual(ringPlace(1, 0, 10).scale, ringPlace(9, 0, 10).scale, 'one place left or right looks the same');
+  const a = ringPlace(3, 0.25, 10), b = ringPlace(3, 10.25, 10);
+  for (const k of ['scale', 'opacity', 'hidden', 'z']) assert.equal(a[k], b[k], k);
+  assert.ok(Math.abs(a.x - b.x) < 1e-9 && Math.abs(a.y - b.y) < 1e-9);
+  for (let i = 0; i < 10; i++) { const o = ringPlace(i, -2.5, 10).opacity; assert.ok(o >= 0 && o <= 1, String(o)); }
+});
+
 test('repeatToFill: few packs repeated so one copy fills the strip; none stays none', async () => {
   const { repeatToFill } = await load('showcase');
   assert.deepEqual(repeatToFill(['a', 'b'], 5), ['a', 'b', 'a', 'b', 'a', 'b'], 'whole rounds, at least 5');

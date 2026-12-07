@@ -60,3 +60,22 @@ export function repeatToFill<T>(items: T[], min: number): T[] {
 export function loopSeconds(seconds: unknown): number {
   return typeof seconds === 'number' && Number.isFinite(seconds) && seconds > 0 ? seconds : 30;
 }
+
+/** The pack ring (PackCarousel): where pack `i` of `n` stands when the ring has turned `pos` packs. x and y are
+ *  -1..1 (the component multiplies them by the stage's size); the front pack (distance 0) is lowest, biggest and on
+ *  top; packs more than RING_FAR places away are hidden. Pure, so tests/lib.test.mjs checks it. */
+export const RING_FAR = 3.2;
+export function ringPlace(i: number, pos: number, n: number) {
+  const a = ((i + pos) / n) * Math.PI * 2;
+  const d = (((i + pos) % n) + n) % n;
+  const t = Math.abs(d > n / 2 ? d - n : d); // places from the front, either way round
+  const c = Math.cos(a);
+  return {
+    x: Math.sin(a),
+    y: c,
+    scale: 1.35 - (0.65 * Math.min(t, 2.5)) / 2.5,
+    opacity: t <= 2.4 ? 1 - t * 0.08 : Math.max(0, (RING_FAR - t) / 0.8) * 0.8,
+    hidden: t > RING_FAR,
+    z: Math.round((c + 1) * 100),
+  };
+}
