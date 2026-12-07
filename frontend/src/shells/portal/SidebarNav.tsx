@@ -5,112 +5,13 @@
 import Link from 'next/link';
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { type Me } from '@/shared/lib/api';
-import { areaOfPath, canSee } from '@/shared/lib/modules';
 import { moveGroup, sortByOrder } from '@/shells/portal/nav-order';
 import { useMonitorCount } from '@/features/monitoring/monitoring';
 import { useUpdates } from '@/shared/lib/updates';
-import { Icon, type IconName } from '@/shared/ui/icons';
+import { Icon } from '@/shared/ui/icons';
+import { NAV, navFor, type NavItem } from '@/shells/portal/nav';
 
-// One sidebar config for everyone; each link names the permission it needs (null = every staff
-// member, a list = any one of them). A link of a portal area switched off for this person
-// (config/modules.ini, shared/lib/modules.ts: found from the link itself) is hidden too.
-// `badge` = the link shows a count from the portal's 30-second check (shared/lib/updates.ts): things waiting for
-// approval, unread chat messages, or new (not yet contacted) leads: all, Koko's, internal. `monitoring` = unlock
-// requests waiting and open alerts (features/monitoring/monitoring.ts).
-type Badge = 'approvals' | 'chat' | 'leads' | 'koko' | 'internal' | 'monitoring';
-type NavItem = { href: string; label: string; icon: IconName; perm: string | string[] | null; badge?: Badge };
-type NavGroup = { group: string; items: NavItem[] };
-const allowed = (perm: NavItem['perm'], mine: string[]) =>
-  perm === null || (Array.isArray(perm) ? perm.some((p) => mine.includes(p)) : mine.includes(perm));
-const APPROVE_PERMS = ['staff.approve', 'attendance.manage', 'files.approve'];
-const NAV: NavGroup[] = [
-  {
-    group: 'My work',
-    items: [
-      { href: '/employee/dashboard', label: 'Today', icon: 'sun', perm: null },
-      { href: '/employee/chat', label: 'Chat', icon: 'chat', perm: null, badge: 'chat' },
-      { href: '/employee/attendance', label: 'My attendance', icon: 'clock', perm: null },
-      { href: '/employee/monitoring', label: 'My activity', icon: 'chart', perm: null },
-      { href: '/employee/batches', label: 'My batches', icon: 'layers', perm: null },
-      { href: '/employee/order-boards', label: 'My order boards', icon: 'board', perm: null },
-      { href: '/employee/me', label: 'Profile', icon: 'user', perm: null },
-    ],
-  },
-  {
-    // Same pages for admin and staff: leads.view_all sees everyone's leads, others their own + unassigned.
-    // Leads = one row per person who enquired; All Enquiries (admin only) = one row per enquiry, with owner + SLA.
-    group: 'Lead Management',
-    items: [
-      { href: '/employee/contacts', label: 'Leads', icon: 'contact', perm: 'leads.view', badge: 'leads' },
-      { href: '/admin/leads', label: 'All Enquiries', icon: 'inbox', perm: 'leads.view_all' },
-      { href: '/employee/tasks', label: 'Tasks & Track', icon: 'tasks', perm: null },
-      { href: '/employee/koko-leads', label: 'Koko chat leads', icon: 'chat', perm: 'leads.view', badge: 'koko' },
-      { href: '/employee/internal-leads', label: 'Internal leads', icon: 'userPlus', perm: 'leads.view', badge: 'internal' },
-    ],
-  },
-  {
-    group: 'Dashboard',
-    items: [{ href: '/admin/dashboard', label: 'Admin overview', icon: 'home', perm: 'staff.approve' }],
-  },
-  {
-    group: 'Employees',
-    items: [
-      { href: '/admin/approvals', label: 'All approvals', icon: 'check', perm: APPROVE_PERMS, badge: 'approvals' },
-      { href: '/admin/users', label: 'Manage employees', icon: 'users', perm: 'staff.approve' },
-      { href: '/admin/team-attendance', label: 'Attendance', icon: 'clock', perm: 'attendance.manage' },
-      { href: '/admin/monitoring', label: 'Employee Monitoring', icon: 'history', perm: ['monitoring.view', 'monitoring.approve'], badge: 'monitoring' },
-      { href: '/admin/holidays', label: 'Holidays', icon: 'calendar', perm: 'calendar.edit' },
-    ],
-  },
-  {
-    group: 'Order Boards & Assigning',
-    items: [
-      { href: '/admin/order-boards', label: 'All order boards', icon: 'board', perm: 'boards.manage' },
-      { href: '/admin/auto-assign', label: 'Lead auto-assign', icon: 'shuffle', perm: 'assign.manage' },
-    ],
-  },
-  {
-    group: 'Global Site',
-    items: [
-      { href: '/admin/products', label: 'All Products', icon: 'box', perm: 'catalog.edit' },
-      { href: '/admin/website', label: 'SEO & Partners', icon: 'globe', perm: ['content.edit', 'leads.view_all'] },
-      { href: '/admin/website-builder', label: 'Website builder', icon: 'layers', perm: 'website.layout' },
-      { href: '/admin/koko', label: 'Manage KOKO', icon: 'chat', perm: 'content.edit' },
-    ],
-  },
-  {
-    group: 'Reports & settings',
-    items: [
-      { href: '/admin/analytics', label: 'Reports', icon: 'chart', perm: ['staff.approve', 'insights.view'] }, // tabs: Website insights, Business
-      { href: '/admin/alerts', label: 'Alerts', icon: 'bell', perm: 'staff.approve' },
-      { href: '/admin/complaints', label: 'Complaints', icon: 'info', perm: 'staff.approve' },
-      { href: '/admin/audit', label: 'Activity log', icon: 'file', perm: 'audit.view' },
-      { href: '/admin/settings', label: 'Manage settings', icon: 'settings', perm: 'staff.approve' },
-      { href: '/admin/settings/roles', label: 'Roles', icon: 'users', perm: 'roles.manage' },
-    ],
-  },
-];
 const DEFAULT_ORDER = NAV.map((g) => g.group);
-
-/** May this person open this page? An admin page needs the same permission as its sidebar link (the longest
- *  link the path starts with), so someone without it is sent away instead of seeing an empty admin frame
- *  (TC-SHELL-03, TC-KADM-05, TC-SET-11). /employee pages and admin pages with no link: yes (the API still
- *  checks every request). */
-export function mayOpen(path: string, mine: string[]): boolean {
-  const p = path.replace(/^\/[a-z]{2}(?=\/admin(\/|$))/, ''); // a locale prefix (/en/admin/...)
-  if (!/^\/admin(\/|$)/.test(p)) return true;
-  const item = NAV.flatMap((g) => g.items)
-    .filter((n) => p === n.href || p.startsWith(n.href + '/'))
-    .sort((a, b) => b.href.length - a.href.length)[0];
-  return !item || allowed(item.perm, mine);
-}
-
-/** The groups and links this person sees: allowed by permission and in an area that is on for them.
- * A group with no links left is left out. */
-export function navFor(me: Pick<Me, 'permissions' | 'modules'>): NavGroup[] {
-  return NAV.map((g) => ({ ...g, items: g.items.filter((n) => allowed(n.perm, me.permissions) && canSee(me, areaOfPath(n.href))) }))
-    .filter((g) => g.items.length > 0);
-}
 
 // Remembered in this browser. Read/write can fail (private mode, blocked storage): then nothing is
 // remembered and the defaults are used.

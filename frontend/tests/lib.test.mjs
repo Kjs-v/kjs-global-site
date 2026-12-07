@@ -362,6 +362,84 @@ test('moving a group puts it at the chosen place, and keeps the places of groups
   assert.deepEqual(moveGroup(GROUPS, GROUPS, GROUPS, 'My work', 99).at(-1), 'My work');
 });
 
+// ---------- Who may open which admin page (shells/portal/nav.ts): rules apart from the menu ----------
+// Stubs: every area on, so these tests are about permissions only (areas have their own tests).
+const nav = await load('nav', 'function canSee() { return true; } function areaOfPath() { return null; }');
+
+// What each admin page needed on main before this change (7 Dec, from the menu links), written out by hand so a
+// changed rule is noticed here, not copied from the code under test.
+const BEFORE = {
+  '/admin/dashboard': ['staff.approve'], '/admin/approvals': ['staff.approve', 'attendance.manage', 'files.approve'],
+  '/admin/users': ['staff.approve'], '/admin/team-attendance': ['attendance.manage'],
+  '/admin/monitoring': ['monitoring.view', 'monitoring.approve'], '/admin/holidays': ['calendar.edit'],
+  '/admin/leads': ['leads.view_all'], '/admin/order-boards': ['boards.manage'], '/admin/auto-assign': ['assign.manage'],
+  '/admin/products': ['catalog.edit'], '/admin/website': ['content.edit', 'leads.view_all'],
+  '/admin/website-builder': ['website.layout'], '/admin/koko': ['content.edit'],
+  '/admin/analytics': ['staff.approve', 'insights.view'], '/admin/alerts': ['staff.approve'],
+  '/admin/complaints': ['staff.approve'], '/admin/audit': ['audit.view'], '/admin/settings': ['staff.approve'],
+  '/admin/settings/roles': ['roles.manage'],
+};
+const EVERY_PERM = [...new Set(Object.values(BEFORE).flat())];
+
+test('page rules: every admin page opens for exactly the same permissions as before', () => {
+  for (const [path, perms] of Object.entries(BEFORE)) {
+    assert.equal(nav.mayOpen(path, []), false, `${path} with no permission`);
+    for (const p of perms) assert.equal(nav.mayOpen(path, [p]), true, `${path} with ${p}`);
+    for (const p of EVERY_PERM.filter((x) => !perms.includes(x))) assert.equal(nav.mayOpen(path, [p]), false, `${path} with only ${p}`);
+  }
+});
+
+test('page rules: every admin page in the app has a rule (a new page without one would be closed to everyone)', () => {
+  const app = fileURLToPath(new URL('../src/app/', import.meta.url));
+  const pages = readdirSync(app, { recursive: true }).map((p) => String(p).split('\\').join('/'))
+    .filter((p) => p.endsWith('/page.tsx') && p.includes('/admin'))
+    .map((p) => p.replace(/^.*?(\/admin(\/|$))/, '/admin/').replace(/\/page\.tsx$/, '').replace(/\/$/, '')
+      .replace(/\[[^\]]+\]/g, 'x')); // /admin/users/[id] -> /admin/users/x
+  assert.ok(pages.length >= 19, `found only ${pages.length} admin pages`);
+  const all = (path) => nav.mayOpen(path, EVERY_PERM);
+  for (const p of pages) assert.ok(all(p), `${p} has no rule in PAGES (nav.ts)`);
+});
+
+test('page rules: a page that leaves the menu keeps its lock; an admin path with no rule is refused', () => {
+  const inMenu = new Set(nav.NAV.flatMap((g) => g.items.map((i) => i.href)));
+  // Every rule stands on its own: true for each page whether or not the menu still links it
+  for (const r of nav.PAGES) assert.equal(nav.mayOpen(r.path, []), false, r.path);
+  // No rule: refused even with every permission (before: let through)
+  for (const p of ['/admin/new-page', '/admin/usersX', '/admin', '/admin/'])
+    assert.equal(nav.mayOpen(p, EVERY_PERM), false, p);
+  // Every menu link to an admin page needs exactly what its page needs
+  for (const i of nav.NAV.flatMap((g) => g.items).filter((i) => i.href.startsWith('/admin')))
+    assert.deepEqual(i.perm, nav.PAGES.find((r) => r.path === i.href)?.perm, i.href);
+  assert.ok(inMenu.size > 0);
+});
+
+test('page rules: sub-pages, the longest match, a locale, a trailing slash; non-admin pages are open', () => {
+  assert.equal(nav.mayOpen('/admin/users/12', ['staff.approve']), true);
+  assert.equal(nav.mayOpen('/admin/users/new', []), false);
+  assert.equal(nav.mayOpen('/admin/order-boards/ABC117-3', ['boards.manage']), true);
+  // Roles needs roles.manage, not the staff.approve of /admin/settings (both ways)
+  assert.equal(nav.mayOpen('/admin/settings/roles', ['staff.approve']), false);
+  assert.equal(nav.mayOpen('/admin/settings/roles', ['roles.manage']), true);
+  assert.equal(nav.mayOpen('/admin/settings', ['roles.manage']), false);
+  // /admin/website-builder is not under /admin/website
+  assert.equal(nav.mayOpen('/admin/website-builder', ['content.edit']), false);
+  assert.equal(nav.mayOpen('/en/admin/users', []), false);
+  assert.equal(nav.mayOpen('/en/admin/users', ['staff.approve']), true);
+  assert.equal(nav.mayOpen('/admin/users/', ['staff.approve']), true);
+  assert.equal(nav.mayOpen('/admin/users//', []), false);
+  for (const p of ['/employee/dashboard', '/en/employee/me', '/', '/administrator', '/products'])
+    assert.equal(nav.mayOpen(p, []), true, p);
+});
+
+test('menu: each person sees only links they may open; empty groups are left out', () => {
+  const staff = nav.navFor({ permissions: ['leads.view'], modules: {} });
+  assert.deepEqual(staff.map((g) => g.group), ['My work', 'Lead Management']);
+  assert.ok(!staff.flatMap((g) => g.items).some((i) => i.href === '/admin/leads'));
+  for (const perms of [[], ['leads.view'], ['attendance.manage'], ['files.approve'], EVERY_PERM])
+    for (const i of nav.navFor({ permissions: perms, modules: {} }).flatMap((g) => g.items))
+      assert.ok(nav.mayOpen(i.href, perms), `${i.href} shown but can't be opened with ${perms}`);
+});
+
 // ---------- Portal session: remembered account + approvals signal (PR #17 review) ----------
 const session = await load('portal-session', 'function pokeUpdates() { globalThis.__pokes = (globalThis.__pokes ?? 0) + 1; }');
 
