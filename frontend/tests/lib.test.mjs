@@ -649,6 +649,9 @@ test('Employees: one link with People · Team · Monitoring, each tab with its p
   const mon = link(['monitoring.view']);
   assert.deepEqual([mon.label, mon.href, mon.badge], ['Employee Monitoring', '/admin/monitoring', 'monitoring']);
   assert.equal(link(['staff.approve']).badge, undefined); // no monitoring: no monitoring count on the link
+  assert.equal(link(['staff.approve', 'people.view']).badge, undefined); // two tabs, neither Monitoring: no count
+  assert.equal(mon.icon, 'history'); // alone, Monitoring keeps its own icon
+  assert.equal(link(['staff.approve']).icon, 'users');
   const all = link(['staff.approve', 'people.view', 'monitoring.view']);
   assert.deepEqual([all.label, all.href, all.badge], ['Employees', '/admin/users', 'monitoring']);
   assert.equal(link(['leads.view']), undefined);

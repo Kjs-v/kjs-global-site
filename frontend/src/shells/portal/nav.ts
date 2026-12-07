@@ -13,8 +13,9 @@ export type Perm = string | string[] | null;
 // (features/monitoring/monitoring.ts). (Approvals has no menu link: its count is on the dashboard and Today.)
 export type Badge = 'chat' | 'leads' | 'koko' | 'internal' | 'monitoring';
 /** A tab inside a page group (Leads: Leads · All Enquiries · Koko · Internal): its own page, permission and count. */
-export type Tab = { href: string; label: string; perm: Perm; badge?: Badge; alone?: string };
-// `alone`: the menu link's name when this is the only tab open to the person (default: the tab's label)
+export type Tab = { href: string; label: string; perm: Perm; badge?: Badge; alone?: string; icon?: IconName };
+// `alone` / `icon`: the menu link's name and icon when this is the only tab open to the person (default: the tab's
+// label, the link's icon)
 /** `tabs`: one menu link for several pages. It opens the first tab this person may open, and stays lit on all of them. */
 export type NavItem = { href: string; label: string; icon: IconName; perm: Perm; badge?: Badge; tabs?: Tab[] };
 export type NavGroup = { group: string; items: NavItem[] };
@@ -79,7 +80,7 @@ export const ATTENDANCE_TABS: Tab[] = [
 export const EMPLOYEE_TABS: Tab[] = [
   { href: '/admin/users', label: 'People', perm: page('/admin/users'), alone: 'Employees' },
   { href: '/admin/people', label: 'Team', perm: page('/admin/people'), alone: 'Employees' },
-  { href: '/admin/monitoring', label: 'Monitoring', perm: page('/admin/monitoring'), badge: 'monitoring', alone: 'Employee Monitoring' },
+  { href: '/admin/monitoring', label: 'Monitoring', perm: page('/admin/monitoring'), badge: 'monitoring', alone: 'Employee Monitoring', icon: 'history' },
 ];
 
 /** A link with tabs needs what any one of its tabs needs (null if a tab is open to everyone). */
@@ -213,7 +214,13 @@ export function navFor(me: Pick<Me, 'permissions' | 'modules'>): NavGroup[] {
         // One tab only: the link is named after it (`alone`, else its label, e.g. "All Enquiries") and shows its count
         const one = mine.length === 1;
         return allowed(n.perm, me.permissions) && mine.length
-          ? [{ ...n, href: mine[0].href, tabs: mine, label: one ? mine[0].alone ?? mine[0].label : n.label, badge: one ? mine[0].badge : n.badge }]
+          ? [{
+            ...n, href: mine[0].href, tabs: mine,
+            label: one ? mine[0].alone ?? mine[0].label : n.label,
+            icon: one ? mine[0].icon ?? n.icon : n.icon,
+            // A count only from a tab this person has (no Monitoring tab: no monitoring count on the link)
+            badge: one ? mine[0].badge : mine.some((t) => t.badge === n.badge) ? n.badge : undefined,
+          }]
           : [];
       }
       return allowed(n.perm, me.permissions) && canSee(me, areaOfPath(n.href)) ? [n] : [];

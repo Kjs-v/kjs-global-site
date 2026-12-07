@@ -1,8 +1,8 @@
 'use client';
 // Employees › Team (/admin/people; also opened from "Employees" in the attendance page's bottom bar): everyone in the
 // hierarchy, the employee and department trees, who is away today, upcoming birthdays and, for people.manage, the
-// Manage tab. Needs people.view or people.manage (the server checks it too). Was a pop-up window until 7 Dec; now a
-// page, one of the Employees tabs (admin plan step 6).
+// Manage tab. Needs people.view or people.manage (the server checks it too). Shown two ways (admin plan step 6): the
+// Employees › Team page, and a window over the attendance page (PeopleWindow), which keeps that page as it was.
 import { useCallback, useEffect, useState } from 'react';
 import { ApiFailure } from '@/shared/lib/api';
 import { useMe } from '@/shared/lib/me';
