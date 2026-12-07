@@ -72,14 +72,23 @@ async def test_remove_switches_them_off_when_something_real_points_at_them():
         db.add(AuditLog(actor_id=arjun.id, actor_label="demo", action="x", entity_type="user", entity_id="1"))
         await db.commit()
     result = await demo.remove()
-    assert result["removed"] == 0 and result["switched_off"] == 18
-    assert {u.status for u in await demo_people()} == {"disabled"}
+    assert result["removed"] == 17 and result["switched_off"] == 1  # only Arjun stays, switched off
+    left = await demo_people()
+    assert [(u.email, u.status) for u in left] == [(demo.email("arjun"), "disabled")]
+    async with AsyncSessionLocal() as db:
+        assert await db.scalar(select(func.count()).select_from(Attendance)) == 0  # attendance gone for all
 
 
 def test_refused_on_production(monkeypatch, capsys):
     monkeypatch.setattr(settings, "APP_ENV", "production")
     assert demo.main([]) == 2 and demo.main(["--remove"]) == 2
     assert "Refused" in capsys.readouterr().out
+
+
+def test_refused_when_linked_to_a_monitoring_server(monkeypatch, capsys):
+    monkeypatch.setattr(settings, "MONITORING_BASE_URL", "http://monitoring.test")
+    assert demo.main([]) == 2
+    assert "laptop-monitoring server" in capsys.readouterr().out
 
 
 def test_only_our_own_addresses_count_as_example_people():

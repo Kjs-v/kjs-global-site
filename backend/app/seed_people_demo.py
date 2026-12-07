@@ -1,7 +1,8 @@
 """Example people for the Employees window (attendance page), to try it before the real hierarchy is known.
 
-LOCAL ONLY: it refuses to run where APP_ENV is production (the live / UAT server). There every active person goes to
-the laptop-monitoring server and gets notifications; the admin builds the real tree in the Manage tab instead.
+LOCAL ONLY: it refuses to run where APP_ENV is production (the live / UAT server), or where this backend is linked to
+a laptop-monitoring server (MONITORING_BASE_URL or MONITORING_API_KEY set): every active person would go there. On
+the live server the admin builds the real tree in the Manage tab instead.
 
 Run (from backend/):
     python -m app.seed_people_demo            # adds what is missing (safe to run again)
@@ -108,8 +109,8 @@ async def add() -> dict:
 
 async def remove() -> dict:
     """Takes the example people out: their attendance and bells, then the people. Anyone real who was moved under
-    one of them goes back to waiting (no manager). If something else points at them (a lead, a chat), they are
-    switched off instead, so nothing real is lost."""
+    one of them goes back to waiting (no manager). Only someone something real points at (a lead, a task, a chat)
+    stays, switched off, so nothing real is lost; the others are deleted."""
     async with AsyncSessionLocal() as db:
         demo = [u for u in await db.scalars(select(User).where(User.email.like(f"{PREFIX}%{DOMAIN}")))
                 if is_demo(u.email)]
@@ -121,17 +122,17 @@ async def remove() -> dict:
         await db.execute(update(User).where(User.id.in_(ids)).values(reporting_to=None))  # no order needed below
         await db.execute(delete(Attendance).where(Attendance.user_id.in_(ids)))
         await db.execute(delete(Notification).where(Notification.user_id.in_(ids)))
-        try:
-            await db.execute(delete(User).where(User.id.in_(ids)))
-            await db.commit()
-            return {"removed": len(ids), "switched_off": 0, "real_people_unlinked": unlinked}
-        except IntegrityError:
-            await db.rollback()
-    async with AsyncSessionLocal() as db:  # something real points at them: switch them off instead
-        await db.execute(update(User).where(User.reporting_to.in_(ids), User.id.notin_(ids)).values(reporting_to=None))
-        await db.execute(update(User).where(User.id.in_(ids)).values(status="disabled", reporting_to=None, branch=""))
+        removed = switched_off = 0
+        for uid in ids:  # one at a time: only someone something real points at stays (switched off)
+            try:
+                async with db.begin_nested():  # a savepoint: a refused delete undoes only this person
+                    await db.execute(delete(User).where(User.id == uid))
+                removed += 1
+            except IntegrityError:
+                await db.execute(update(User).where(User.id == uid).values(status="disabled", branch=""))
+                switched_off += 1
         await db.commit()
-        return {"removed": 0, "switched_off": len(ids), "real_people_unlinked": unlinked}
+        return {"removed": removed, "switched_off": switched_off, "real_people_unlinked": unlinked}
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -141,6 +142,10 @@ def main(argv: list[str] | None = None) -> int:
     if settings.is_production:
         print("Refused: APP_ENV is production. Example people would reach the laptop-monitoring server and get "
               "notifications. Build the real hierarchy in the Employees window's Manage tab instead.")
+        return 2
+    if settings.MONITORING_BASE_URL or settings.MONITORING_API_KEY:  # it would push them, or serve them to its poll
+        print("Refused: this backend is linked to a laptop-monitoring server (MONITORING_BASE_URL or "
+              "MONITORING_API_KEY is set), which would receive the example people. Unset both in .env first.")
         return 2
     result = asyncio.run(remove() if args.remove else add())
     print(", ".join(f"{k.replace('_', ' ')}: {v}" for k, v in result.items()))
