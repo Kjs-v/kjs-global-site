@@ -9,7 +9,7 @@ import { useRouter, useSearchParams } from 'next/navigation';
 import { Suspense, useCallback, useEffect, useState } from 'react';
 import ApproveCard, { type Perm, type StaffUser as User } from '@/features/approvals/ApproveCard';
 import ApprovalsInbox from '@/features/approvals/ApprovalsInbox';
-import { useUpdates } from '@/shared/lib/updates';
+import { useOnUpdate, useUpdates } from '@/shared/lib/updates';
 import { withFrom } from '@/shared/lib/safe-url';
 import { useMe } from '@/shared/lib/me';
 import StatTile from '@/shared/ui/StatTile';
@@ -19,7 +19,7 @@ import { api } from '@/shared/lib/api';
 import { canSee } from '@/shared/lib/modules';
 import Loading from '@/shared/ui/Loading';
 import LoadError from '@/shared/ui/LoadError';
-import { can, fullAccess } from '@/shared/lib/can';
+import { can, canSeeDay, fullAccess } from '@/shared/lib/can';
 
 type Stats = {
   // null: this person can't see every lead (no leads.view_all), so the lead tiles are hidden
@@ -43,6 +43,9 @@ function todayLong() {
 const plural = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`;
 
 const HERE = '/admin/dashboard';
+// Set when a panel is opened from the dashboard's own buttons (a step in history to go back over)
+let openedHere = false;
+const opened = () => { openedHere = true; };
 
 // useSearchParams needs a Suspense boundary
 export default function AdminDashboardPage() {
@@ -79,10 +82,17 @@ function AdminDashboard() {
     }
   }, []);
   useEffect(() => { load(); }, [load]);
+  // Something new is waiting, or someone else decided: the sign-up cards and numbers follow (as the inbox does)
+  useOnUpdate(me.id, (u) => u.approvals, load);
 
-  // Back to the dashboard, with fresh numbers and lists (something may have been approved in the panel)
+  // Back to the dashboard, with fresh numbers and lists (something may have been approved in the panel). Opened from
+  // the dashboard's own button: one step back in the browser's history (so Back after × isn't the same page twice);
+  // opened any other way (a reload, a shared link): replaced.
   const close = () => {
-    router.replace(HERE);
+    if (openedHere) {
+      openedHere = false;
+      router.back();
+    } else router.replace(HERE);
     load();
   };
   // The approvals panel loads its own lists: it doesn't wait for (or fail with) the dashboard's numbers
@@ -94,9 +104,10 @@ function AdminDashboard() {
   // Everything waiting for this person's yes / no (sign-ups, missed punches, file deletes: what All approvals lists),
   // the same number as the approvals count; the sign-ups alone until the first 30-second check answers.
   const waiting = updates?.approvals ?? stats.staff_pending;
-  // A staff name opens that person's day (One employee needs monitoring.view, and monitoring on for this person)
-  const personHref = canSee(me, 'monitoring') && can(me, 'monitoring.view')
-    ? (id: number, from: string) => withFrom(`/admin/monitoring?tab=person&person=${id}`, from) : null;
+  // A staff name opens that person's day, only where the server would show it: monitoring on, monitoring.view, and
+  // full access or the person reports to this viewer (canSeeDay). Anyone else's name stays plain text.
+  const personHref = (u: User, from: string) => canSee(me, 'monitoring') && canSeeDay(me, u)
+    ? withFrom(`/admin/monitoring?tab=person&person=${u.id}`, from) : null;
 
   const pending = users.filter((u) => u.status === 'pending');
   const others = users.filter((u) => u.status !== 'pending' && u.status !== 'rejected'); // rejected: in Approvals
@@ -145,10 +156,10 @@ function AdminDashboard() {
 
       {/* Phone and tablet: the two ways in, then the numbers (the lists below are in these panels) */}
       <div className="grid grid-cols-2 gap-3 lg:hidden">
-        <Link href={`${HERE}?open=approvals`} className="btn-dark justify-center py-3">
+        <Link href={`${HERE}?open=approvals`} onClick={opened} className="btn-dark justify-center py-3">
           Approvals{waiting > 0 ? ` (${waiting})` : ''}
         </Link>
-        <Link href={`${HERE}?open=staff`} className="btn-dark justify-center py-3">Staff</Link>
+        <Link href={`${HERE}?open=staff`} onClick={opened} className="btn-dark justify-center py-3">Staff</Link>
       </div>
 
       {/* Quick actions (computer): the things an admin does most, one click away */}
@@ -182,7 +193,7 @@ function AdminDashboard() {
       <section id="approvals" className="hidden scroll-mt-6 space-y-3 lg:block">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <h2 className="text-lg font-bold">Waiting for approval ({pending.length})</h2>
-          <Link href={`${HERE}?open=approvals`} className="btn-dark">All approvals</Link>
+          <Link href={`${HERE}?open=approvals`} onClick={opened} className="btn-dark">All approvals</Link>
         </div>
         {pending.length === 0 && <EmptyState tone="done" title="All caught up!" text="No one is waiting for approval. New sign-ups will show here." />}
         {pending.map((u) => <ApproveCard key={u.id} user={u} perms={perms} onDone={load} />)}
@@ -216,7 +227,7 @@ type RoleInfo = Map<number, { name: string; permissions: string[] }>;
 /** Approved staff: name (opens their day when the viewer may see monitoring), email, role, permissions, status. */
 function StaffTable({ rows, me, roleById, personHref, from }: {
   rows: User[]; me: ReturnType<typeof useMe>; roleById: RoleInfo;
-  personHref: ((id: number, from: string) => string) | null; from: string;
+  personHref: (u: User, from: string) => string | null; from: string;
 }) {
   return (
     <div className="card overflow-x-auto">
@@ -228,9 +239,10 @@ function StaffTable({ rows, me, roleById, personHref, from }: {
           {rows.map((u) => (
             <tr key={u.id} className="border-t">
               <td className="p-3 font-medium">
-                {personHref
-                  ? <Link href={personHref(u.id, from)} className="underline-offset-2 hover:underline">{u.name}</Link>
-                  : u.name}
+                {(() => {
+                  const href = personHref(u, from);
+                  return href ? <Link href={href} className="underline-offset-2 hover:underline">{u.name}</Link> : u.name;
+                })()}
               </td>
               <td className="p-3">{u.email}</td>
               <td className="p-3">{(u.role_id != null && roleById.get(u.role_id)?.name) || u.role}</td>

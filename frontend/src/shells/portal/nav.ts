@@ -148,5 +148,5 @@ export function navFor(me: Pick<Me, 'permissions' | 'modules'>): NavGroup[] {
 /** Does this person get the Approvals button on Today? Yes if they approve something but can't open the admin
  *  dashboard (whose "All approvals" button is everyone else's way in, with the notifications). */
 export function approvalsOnToday(mine: readonly string[]): boolean {
-  return APPROVE_PERMS.some((p) => mine.includes(p)) && !mayOpen('/admin/dashboard', mine) && mayOpen('/admin/approvals', mine);
+  return mayOpen('/admin/approvals', mine) && !mayOpen('/admin/dashboard', mine); // approvals' rule = any approval permission
 }

@@ -15,7 +15,7 @@ import { approvalsOnToday } from '@/shells/portal/nav';
 export default function EmployeeDashboard() {
   const me = useMe();
   const updates = useUpdates(me.id);
-  // Someone who approves something (leaves, missed punches, file deletes) but can't open the admin dashboard has
+  // Someone who approves something (sign-ups, missed punches, file deletes) but can't open the admin dashboard has
   // no menu link to All approvals any more: their way in is here (and the notifications)
   const approver = approvalsOnToday(me.permissions);
   const waiting = updates?.approvals ?? 0;

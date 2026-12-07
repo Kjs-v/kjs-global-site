@@ -83,12 +83,44 @@ test('withFrom: adds ?from= or &from=, and the page you came from comes back who
     assert.equal(fromOf(withFrom('/admin/approvals', f)), f, f);
 });
 
+test('withFrom: a #part stays at the end, so from= is still read', () => {
+  const link = withFrom('/admin/leads#top', '/admin/dashboard');
+  assert.equal(link, '/admin/leads?from=%2Fadmin%2Fdashboard#top');
+  assert.equal(fromOf(link), '/admin/dashboard');
+  assert.equal(new URL(link, ORIGIN).hash, '#top');
+  assert.equal(fromOf(withFrom('/admin/leads?a=1#x', '/b')), '/b');
+  assert.equal(fromOf(withFrom('/admin/leads#', '/b')), '/b');
+  // A from= that itself has a #part comes back whole
+  assert.equal(fromOf(withFrom('/admin/approvals', '/admin/users#row-5')), '/admin/users#row-5');
+});
+
 test('the × never leaves the site: a from= that is not our own page goes to the start page', () => {
   for (const evil of ['https://evil.com', '//evil.com', '/\\evil.com', 'javascript:alert(1)', '/..//evil.com',
     '/%2e%2e//evil.com', 'evil.com', '', ' ', '/employee/login', 'data:text/html,x', '\t//evil.com', '/\n/evil.com'])
     assert.equal(safeNext(fromOf(withFrom('/admin/approvals', evil))), null, JSON.stringify(evil));
   // A from= typed by hand (not made by withFrom) is checked the same way
   assert.equal(safeNext(new URL('/admin/approvals?from=//evil.com', ORIGIN).searchParams.get('from')), null);
+});
+
+// ---------- Whose day a viewer may open (shared/lib/can.ts canSeeDay = the server's monitoring rule) ----------
+const { canSeeDay } = await load('can');
+
+test('canSeeDay: full access sees everyone; others only the people who report to them; always needs monitoring.view', () => {
+  const admin = { id: 1, role: 'admin', permissions: ['monitoring.view'] };
+  const manager = { id: 2, role: 'staff', permissions: ['monitoring.view', 'staff.approve'] };
+  assert.equal(canSeeDay(admin, { id: 9, reporting_to: 5 }), true);
+  assert.equal(canSeeDay(admin, { id: 9 }), true);
+  assert.equal(canSeeDay(manager, { id: 9, reporting_to: 2 }), true);
+  assert.equal(canSeeDay(manager, { id: 9, reporting_to: 5 }), false); // another team
+  assert.equal(canSeeDay(manager, { id: 9, reporting_to: null }), false);
+  assert.equal(canSeeDay(manager, { id: 9 }), false); // an older server without reporting_to
+  assert.equal(canSeeDay(manager, { id: 2, reporting_to: null }), false); // not even yourself (the server says no too)
+  // No monitoring.view: nobody, not even with full access (the One employee tab needs it)
+  assert.equal(canSeeDay({ id: 1, role: 'admin', permissions: ['monitoring.approve'] }, { id: 9 }), false);
+  assert.equal(canSeeDay({ id: 2, role: 'staff', permissions: [] }, { id: 9, reporting_to: 2 }), false);
+  assert.equal(canSeeDay({ id: 2, role: 'staff', permissions: null }, { id: 9, reporting_to: 2 }), false);
+  // A string id from somewhere is not the same person
+  assert.equal(canSeeDay(manager, { id: 9, reporting_to: '2' }), false);
 });
 
 // ---------- breaks ----------
