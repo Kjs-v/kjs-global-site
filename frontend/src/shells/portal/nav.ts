@@ -12,7 +12,10 @@ export type Perm = string | string[] | null;
 // or new (not yet contacted) leads: all, Koko's, internal. `monitoring` = unlock requests waiting and open alerts
 // (features/monitoring/monitoring.ts). (Approvals has no menu link: its count is on the dashboard and Today.)
 export type Badge = 'chat' | 'leads' | 'koko' | 'internal' | 'monitoring';
-export type NavItem = { href: string; label: string; icon: IconName; perm: Perm; badge?: Badge };
+/** A tab inside a page group (Leads: Leads · All Enquiries · Koko · Internal): its own page, permission and count. */
+export type Tab = { href: string; label: string; perm: Perm; badge?: Badge };
+/** `tabs`: one menu link for several pages. It opens the first tab this person may open, and stays lit on all of them. */
+export type NavItem = { href: string; label: string; icon: IconName; perm: Perm; badge?: Badge; tabs?: Tab[] };
 export type NavGroup = { group: string; items: NavItem[] };
 
 export const allowed = (perm: Perm, mine: readonly string[]) =>
@@ -54,6 +57,21 @@ const page = (path: string): Perm => {
   return p;
 };
 
+// The lead lists, as tabs at the top of Leads (Vineet, 7 Dec), each with its own count of new leads.
+// Leads = one row per person who enquired; All Enquiries = one row per enquiry, with owner + SLA (leads.view_all).
+export const LEAD_TABS: Tab[] = [
+  { href: '/employee/contacts', label: 'Leads', perm: 'leads.view', badge: 'leads' },
+  { href: '/admin/leads', label: 'All Enquiries', perm: page('/admin/leads') },
+  { href: '/employee/koko-leads', label: 'Koko', perm: 'leads.view', badge: 'koko' },
+  { href: '/employee/internal-leads', label: 'Internal', perm: 'leads.view', badge: 'internal' },
+];
+
+/** A link with tabs needs what any one of its tabs needs (null if a tab is open to everyone). */
+function anyOf(tabs: Tab[]): Perm {
+  if (tabs.some((t) => t.perm === null)) return null;
+  return [...new Set(tabs.flatMap((t) => (Array.isArray(t.perm) ? t.perm : [t.perm as string])))];
+}
+
 // One menu for everyone; each link names the permission it needs. A link of a portal area switched off for this
 // person (config/modules.ini, shared/lib/modules.ts: found from the link itself) is hidden too.
 export const NAV: NavGroup[] = [
@@ -71,14 +89,12 @@ export const NAV: NavGroup[] = [
   },
   {
     // Same pages for admin and staff: leads.view_all sees everyone's leads, others their own + unassigned.
-    // Leads = one row per person who enquired; All Enquiries (admin only) = one row per enquiry, with owner + SLA.
-    group: 'Lead Management',
+    // Lead & Task (Vineet, 7 Dec): Leads holds the four lead lists as tabs (LEAD_TABS); Tasks & Track stays apart.
+    group: 'Lead & Task',
     items: [
-      { href: '/employee/contacts', label: 'Leads', icon: 'contact', perm: 'leads.view', badge: 'leads' },
-      { href: '/admin/leads', label: 'All Enquiries', icon: 'inbox', perm: page('/admin/leads') },
+      // perm: any of its tabs' (navFor checks each tab; this only says the link needs at least one)
+      { href: '/employee/contacts', label: 'Leads', icon: 'contact', perm: anyOf(LEAD_TABS), badge: 'leads', tabs: LEAD_TABS },
       { href: '/employee/tasks', label: 'Tasks & Track', icon: 'tasks', perm: null },
-      { href: '/employee/koko-leads', label: 'Koko chat leads', icon: 'chat', perm: 'leads.view', badge: 'koko' },
-      { href: '/employee/internal-leads', label: 'Internal leads', icon: 'userPlus', perm: 'leads.view', badge: 'internal' },
     ],
   },
   {
@@ -142,11 +158,50 @@ export function mayOpen(path: string, mine: readonly string[]): boolean {
   return !!rule && allowed(rule.perm, mine);
 }
 
-/** The groups and links this person sees: allowed by permission and in an area that is on for them.
- * A group with no links left is left out. */
+/** Groups that were renamed: a browser's saved order and open / closed state keep their place under the new name. */
+export const RENAMED_GROUPS: Record<string, string> = { 'Lead Management': 'Lead & Task' };
+
+/** A saved group order with old names put under their new ones (a name saved twice is kept once, first place wins). */
+export function renamedOrder(saved: string[]): string[] {
+  const out: string[] = [];
+  for (const g of saved) {
+    const name = RENAMED_GROUPS[g] ?? g;
+    if (!out.includes(name)) out.push(name);
+  }
+  return out;
+}
+
+/** Saved open / closed state with old group names put under their new ones (the new name's own value wins). */
+export function renamedOpen(saved: Record<string, boolean>): Record<string, boolean> {
+  const out: Record<string, boolean> = {};
+  for (const [g, v] of Object.entries(saved)) if (RENAMED_GROUPS[g] && !(RENAMED_GROUPS[g] in saved)) out[RENAMED_GROUPS[g]] = v;
+  for (const [g, v] of Object.entries(saved)) if (!RENAMED_GROUPS[g]) out[g] = v;
+  return out;
+}
+
+/** The tabs this person may open (permission, and an area that is on for them). */
+export function tabsFor(tabs: Tab[], me: Pick<Me, 'permissions' | 'modules'>): Tab[] {
+  return tabs.filter((t) => allowed(t.perm, me.permissions) && canSee(me, areaOfPath(t.href)));
+}
+
+/** Every page a menu link stands for: its own, or all its tabs'. */
+export const pagesOf = (n: NavItem): string[] => (n.tabs ? n.tabs.map((t) => t.href) : [n.href]);
+
+/** The groups and links this person sees: allowed by permission and in an area that is on for them. A link with tabs
+ * shows if any tab does, and opens the first one this person may open. A group with no links left is left out. */
 export function navFor(me: Pick<Me, 'permissions' | 'modules'>): NavGroup[] {
-  return NAV.map((g) => ({ ...g, items: g.items.filter((n) => allowed(n.perm, me.permissions) && canSee(me, areaOfPath(n.href))) }))
-    .filter((g) => g.items.length > 0);
+  return NAV.map((g) => ({
+    ...g,
+    items: g.items.flatMap((n) => {
+      if (n.tabs) {
+        const mine = tabsFor(n.tabs, me);
+        // One tab only: the link is named after it (the page's own title), e.g. "All Enquiries"
+        return allowed(n.perm, me.permissions) && mine.length
+          ? [{ ...n, href: mine[0].href, label: mine.length === 1 ? mine[0].label : n.label }] : [];
+      }
+      return allowed(n.perm, me.permissions) && canSee(me, areaOfPath(n.href)) ? [n] : [];
+    }),
+  })).filter((g) => g.items.length > 0);
 }
 
 /** Does this person get the Approvals button on Today? Yes if they approve something but can't open the admin

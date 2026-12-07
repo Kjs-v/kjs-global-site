@@ -9,7 +9,7 @@ import { moveGroup, sortByOrder } from '@/shells/portal/nav-order';
 import { useMonitorCount } from '@/features/monitoring/monitoring';
 import { useUpdates } from '@/shared/lib/updates';
 import { Icon } from '@/shared/ui/icons';
-import { NAV, navFor, type NavItem } from '@/shells/portal/nav';
+import { NAV, navFor, pagesOf, renamedOpen, renamedOrder, type NavItem } from '@/shells/portal/nav';
 
 const DEFAULT_ORDER = NAV.map((g) => g.group);
 
@@ -33,9 +33,10 @@ function save(key: string, value: unknown) {
 
 const startsAt = (pathname: string, href: string) => pathname === href || pathname.startsWith(href.endsWith('/') ? href : `${href}/`);
 // The longest link the page starts with is the active one (Roles, not also Manage settings, on /admin/settings/roles)
-const ALL_HREFS = (): string[] => NAV.flatMap((g) => g.items.map((n) => n.href));
-const isActive = (pathname: string, href: string) =>
-  startsAt(pathname, href) && !ALL_HREFS().some((h) => h.length > href.length && startsAt(pathname, h));
+// A link with tabs (Leads) stands for all its tabs' pages, so it stays lit on each of them
+const ALL_HREFS = (): string[] => NAV.flatMap((g) => g.items.flatMap(pagesOf));
+const isActive = (pathname: string, n: NavItem) =>
+  pagesOf(n).some((href) => startsAt(pathname, href) && !ALL_HREFS().some((h) => h.length > href.length && startsAt(pathname, h)));
 
 export default function SidebarNav({ me, pathname, onNavigate }: { me: Me; pathname: string; onNavigate: () => void }) {
   const u = useUpdates(me.id);
@@ -53,15 +54,16 @@ export default function SidebarNav({ me, pathname, onNavigate }: { me: Me; pathn
 
   const [order, setOrder] = useState<string[]>(() => {
     const saved = load<unknown>(ORDER_KEY, DEFAULT_ORDER);
-    return Array.isArray(saved) ? saved.filter((x): x is string => typeof x === 'string') : DEFAULT_ORDER; // edited by hand: ignore
+    // edited by hand: ignore; a renamed group keeps its place
+    return Array.isArray(saved) ? renamedOrder(saved.filter((x): x is string => typeof x === 'string')) : DEFAULT_ORDER;
   });
   // Open or closed per group. Not chosen yet: only the group of the page you are on is open.
   const [open, setOpen] = useState<Record<string, boolean>>(() => {
     const saved = load<unknown>(OPEN_KEY, {});
-    return saved && typeof saved === 'object' && !Array.isArray(saved) ? (saved as Record<string, boolean>) : {};
+    return saved && typeof saved === 'object' && !Array.isArray(saved) ? renamedOpen(saved as Record<string, boolean>) : {};
   });
   const groups = sortByOrder(visible.map((g) => g.group), order, DEFAULT_ORDER).map((n) => visible.find((g) => g.group === n)!);
-  const activeGroup = visible.find((g) => g.items.some((n) => isActive(pathname, n.href)))?.group;
+  const activeGroup = visible.find((g) => g.items.some((n) => isActive(pathname, n)))?.group;
   const isOpen = (g: string) => !many || (open[g] ?? g === activeGroup);
 
   // Only one group is open at a time: opening one closes the others.
@@ -215,7 +217,7 @@ export default function SidebarNav({ me, pathname, onNavigate }: { me: Me; pathn
             {shown && (
               <div id={listId} className={`space-y-0.5 pb-2 ${many ? 'animate-in fade-in slide-in-from-top-1 duration-150 motion-reduce:animate-none' : ''}`}>
                 {g.items.map((n) => {
-                  const active = isActive(pathname, n.href);
+                  const active = isActive(pathname, n);
                   const count = countOf(n);
                   return (
                     <Link
