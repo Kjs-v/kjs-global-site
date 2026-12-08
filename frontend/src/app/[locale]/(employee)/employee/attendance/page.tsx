@@ -5,6 +5,7 @@ import { useCallback, useEffect, useMemo, useState } from 'react';
 import { addDays, fmtDay, Msg, Pill, todayIST } from '@/shared/ui/ui';
 import { api, ApiFailure } from '@/shared/lib/api';
 import { type Holiday, type LeaveRequest, type MonthView, type Regularization, type Shift, type Today, type Week } from '@/features/attendance/api';
+import { shiftMonth } from '@/features/attendance/time';
 import { breakClock, canStartBreak } from '@/features/breaks/breaks';
 import PageTabs from '@/shells/portal/PageTabs';
 import { ATTENDANCE_TABS } from '@/shells/portal/nav';
@@ -269,7 +270,7 @@ export default function AttendancePage() {
           {/* Centered Date Range Navigator matching reference */}
           <div className="flex items-center rounded border border-slate-300 bg-white text-xs font-semibold text-slate-700 shadow-2xs">
             <button
-              onClick={() => (activeNav === 'calendar' ? setCurMonth((c) => ({ ...c, month: Math.max(1, c.month - 1) })) : shiftWeek(-7))}
+              onClick={() => (activeNav === 'calendar' ? setCurMonth((c) => shiftMonth(c, -1)) : shiftWeek(-7))}
               className="px-3 py-1.5 hover:bg-slate-50 text-slate-600 transition-colors"
               title="Previous"
             >
@@ -281,7 +282,7 @@ export default function AttendancePage() {
                 : weekRangeStr}
             </div>
             <button
-              onClick={() => (activeNav === 'calendar' ? setCurMonth((c) => ({ ...c, month: Math.min(12, c.month + 1) })) : shiftWeek(7))}
+              onClick={() => (activeNav === 'calendar' ? setCurMonth((c) => shiftMonth(c, 1)) : shiftWeek(7))}
               className="px-3 py-1.5 hover:bg-slate-50 text-slate-600 transition-colors"
               title="Next"
             >
