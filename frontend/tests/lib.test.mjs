@@ -2025,3 +2025,24 @@ test('people: search needs every word; birthdays sort today first', () => {
   assert.equal(people.whenText(1), 'Tomorrow');
   assert.equal(people.initials('ravi kumar singh'), 'RK');
 });
+
+// ---------- shiftMonth: the calendar's month arrows ----------
+const { shiftMonth } = await load('features/attendance/time');
+
+test('shiftMonth goes back from January to December of the year before', () => {
+  assert.deepEqual(shiftMonth({ year: 2027, month: 1 }, -1), { year: 2026, month: 12 });
+});
+
+test('shiftMonth goes forward from December to January of the year after', () => {
+  assert.deepEqual(shiftMonth({ year: 2026, month: 12 }, 1), { year: 2027, month: 1 });
+});
+
+test('shiftMonth moves a normal month within the same year', () => {
+  assert.deepEqual(shiftMonth({ year: 2026, month: 6 }, -1), { year: 2026, month: 5 });
+  assert.deepEqual(shiftMonth({ year: 2026, month: 6 }, 1), { year: 2026, month: 7 });
+});
+
+test('shiftMonth handles a jump of a whole year or more', () => {
+  assert.deepEqual(shiftMonth({ year: 2026, month: 3 }, 12), { year: 2027, month: 3 });
+  assert.deepEqual(shiftMonth({ year: 2026, month: 3 }, -15), { year: 2024, month: 12 });
+});
