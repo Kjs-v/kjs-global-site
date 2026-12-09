@@ -101,3 +101,14 @@ One subheading per task. Moved into the shared docs after the PR merges (see `do
    - The year of birth shows in audit rows and to admins (never in the Employees window).
 
 9. New terms for kb.md: "Employees window", "placed / waiting to be placed", "Can open Employees".
+
+## 2026-12-09 · Password eye button (branch feat/password-eye)
+
+1. Every password box now has an eye button at its right end: click to show what you typed, click again to hide it.
+   - Staff login page (Login and Sign up share one box).
+   - Profile page › Change password (3 boxes, each with its own eye).
+   - Left out on purpose: the mailing PIN box, and the admin "Add user" screen (its one-time password is meant to be seen).
+2. New shared pieces: `shared/ui/PasswordInput.tsx` (the box + eye) and `shared/lib/password-toggle.ts` (what "shown"/"hidden" means).
+   Two new icons in `icons.tsx`: `eye`, `eyeOff`. The eye is `type="button"`, so it never submits the form.
+3. Tests: 2 new in `tests/lib.test.mjs` (passwordView). Our test runner can't click a page, so the logic sits in the helper.
+4. Worked in a separate folder (`kjs-global-site-eye`, a git worktree) because `kjs-global-site` had uncommitted work on chore/ruff.
