@@ -1,0 +1,26 @@
+# Dependabot: GitHub's robot that checks our packages every week
+# and opens a PR when one has a security fix or a new version.
+# It never merges by itself: we read the PR, wait for green CI, then merge.
+
+version: 2
+updates:
+  # Frontend packages (Next.js etc.), listed in frontend/package.json
+  - package-ecosystem: npm
+    directory: /frontend
+    schedule:
+      interval: weekly
+    open-pull-requests-limit: 5
+
+  # Backend packages (FastAPI etc.), listed in backend/requirements.txt
+  # (the one production installs from, via backend/Dockerfile)
+  - package-ecosystem: pip
+    directory: /backend
+    schedule:
+      interval: weekly
+    open-pull-requests-limit: 5
+
+  # Tools used in our CI file (.github/workflows/ci.yml)
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: weekly
