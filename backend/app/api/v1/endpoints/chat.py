@@ -1,5 +1,6 @@
 """KJS Chat. Any logged-in staff member; every route checks that you are in the chat (else 404).
 Rules live in app/services/chat_service.py."""
+
 import asyncio
 import logging
 import time
@@ -66,19 +67,34 @@ async def my_channels(user: User = Depends(current_user), db: AsyncSession = Dep
 
 
 @router.post("/channels", status_code=201)
-async def create_channel(data: ChannelIn, user: User = Depends(current_user), db: AsyncSession = Depends(get_db)):
-    return await chat_service.create_channel(db, user, kind=data.kind, name=data.name, description=data.description,
-                                             is_private=data.is_private, member_ids=data.member_ids)
+async def create_channel(
+    data: ChannelIn, user: User = Depends(current_user), db: AsyncSession = Depends(get_db)
+):
+    return await chat_service.create_channel(
+        db,
+        user,
+        kind=data.kind,
+        name=data.name,
+        description=data.description,
+        is_private=data.is_private,
+        member_ids=data.member_ids,
+    )
 
 
 @router.get("/channels/{channel_id}")
-async def get_channel(channel_id: int, user: User = Depends(current_user), db: AsyncSession = Depends(get_db)):
+async def get_channel(
+    channel_id: int, user: User = Depends(current_user), db: AsyncSession = Depends(get_db)
+):
     return await chat_service.get_channel(db, user, channel_id)
 
 
 @router.patch("/channels/{channel_id}")
-async def update_channel(channel_id: int, data: ChannelPatch, user: User = Depends(current_user),
-                         db: AsyncSession = Depends(get_db)):
+async def update_channel(
+    channel_id: int,
+    data: ChannelPatch,
+    user: User = Depends(current_user),
+    db: AsyncSession = Depends(get_db),
+):
     # Leaving a field out = don't change it; null counts as left out.
     changes = {k: v for k, v in data.model_dump(exclude_unset=True).items() if v is not None}
     return await chat_service.update_channel(db, user, channel_id, changes)
@@ -90,14 +106,16 @@ async def open_dm(user_id: int, user: User = Depends(current_user), db: AsyncSes
 
 
 @router.post("/channels/{channel_id}/members")
-async def add_members(channel_id: int, data: MembersIn, user: User = Depends(current_user),
-                      db: AsyncSession = Depends(get_db)):
+async def add_members(
+    channel_id: int, data: MembersIn, user: User = Depends(current_user), db: AsyncSession = Depends(get_db)
+):
     return await chat_service.add_members(db, user, channel_id, data.user_ids)
 
 
 @router.delete("/channels/{channel_id}/members/{user_id}", status_code=204)
-async def remove_member(channel_id: int, user_id: int, user: User = Depends(current_user),
-                        db: AsyncSession = Depends(get_db)):
+async def remove_member(
+    channel_id: int, user_id: int, user: User = Depends(current_user), db: AsyncSession = Depends(get_db)
+):
     """Remove someone (owner only), or leave the chat (user_id = your own id)."""
     await chat_service.remove_member(db, user, channel_id, user_id)
 
@@ -110,9 +128,14 @@ async def unread_total(user: User = Depends(current_user), db: AsyncSession = De
 
 
 @router.get("/channels/{channel_id}/messages")
-async def list_messages(channel_id: int, before: int | None = None, after: int | None = None,
-                        limit: int | None = Query(default=None, ge=1),
-                        user: User = Depends(current_user), db: AsyncSession = Depends(get_db)):
+async def list_messages(
+    channel_id: int,
+    before: int | None = None,
+    after: int | None = None,
+    limit: int | None = Query(default=None, ge=1),
+    user: User = Depends(current_user),
+    db: AsyncSession = Depends(get_db),
+):
     page_max = cfg().chat.page_max  # config/chat.ini, read now (a Query bound would be fixed at start)
     if limit is None:  # not sent: 50, or less when chat.ini page_max is lower
         limit = min(50, page_max)
@@ -126,25 +149,33 @@ async def list_messages(channel_id: int, before: int | None = None, after: int |
 
 
 @router.post("/channels/{channel_id}/messages", status_code=201)
-async def send_message(channel_id: int, data: MessageIn, user: User = Depends(current_user),
-                       db: AsyncSession = Depends(get_db)):
+async def send_message(
+    channel_id: int, data: MessageIn, user: User = Depends(current_user), db: AsyncSession = Depends(get_db)
+):
     return await chat_service.send_message(db, user, channel_id, data.body, data.mention_ids)
 
 
 @router.patch("/messages/{message_id}")
-async def edit_message(message_id: int, data: MessageIn, user: User = Depends(current_user),
-                       db: AsyncSession = Depends(get_db)):
+async def edit_message(
+    message_id: int, data: MessageIn, user: User = Depends(current_user), db: AsyncSession = Depends(get_db)
+):
     return await chat_service.edit_message(db, user, message_id, data.body, data.mention_ids)
 
 
 @router.delete("/messages/{message_id}", status_code=204)
-async def delete_message(message_id: int, user: User = Depends(current_user), db: AsyncSession = Depends(get_db)):
+async def delete_message(
+    message_id: int, user: User = Depends(current_user), db: AsyncSession = Depends(get_db)
+):
     await chat_service.delete_message(db, user, message_id)
 
 
 @router.post("/channels/{channel_id}/read", status_code=204)
-async def mark_read(channel_id: int, data: ReadIn | None = None, user: User = Depends(current_user),
-                    db: AsyncSession = Depends(get_db)):
+async def mark_read(
+    channel_id: int,
+    data: ReadIn | None = None,
+    user: User = Depends(current_user),
+    db: AsyncSession = Depends(get_db),
+):
     await chat_service.mark_read(db, user, channel_id, data.message_id if data else None)
 
 

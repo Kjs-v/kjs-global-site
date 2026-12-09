@@ -1,5 +1,6 @@
 """Website content admin: texts + SEO, Koko facts and transcripts (`content.edit`),
 partner applications (`leads.view_all`)."""
+
 from typing import Literal
 
 from fastapi import APIRouter, Depends
@@ -35,7 +36,9 @@ async def koko_chats(_: User = Depends(editor), db: AsyncSession = Depends(get_d
 
 
 @router.get("/partners")
-async def partners(_: User = Depends(require_permission("leads.view_all")), db: AsyncSession = Depends(get_db)):
+async def partners(
+    _: User = Depends(require_permission("leads.view_all")), db: AsyncSession = Depends(get_db)
+):
     return await content_service.list_partners(db)
 
 
@@ -44,6 +47,10 @@ class PartnerStatusIn(BaseModel):
 
 
 @router.post("/partners/{partner_id}/status", status_code=204)
-async def partner_status(partner_id: int, data: PartnerStatusIn,
-                         user: User = Depends(require_permission("leads.view_all")), db: AsyncSession = Depends(get_db)):
+async def partner_status(
+    partner_id: int,
+    data: PartnerStatusIn,
+    user: User = Depends(require_permission("leads.view_all")),
+    db: AsyncSession = Depends(get_db),
+):
     await content_service.set_partner_status(db, user, partner_id, data.status)

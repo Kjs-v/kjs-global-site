@@ -1,5 +1,6 @@
 """Off-site backup (app/backup_r2.py): nothing is ever lost from the backup bucket by the nightly copy,
 removed uploads stay KEEP days, database backups are kept KEEP days, one file can be put back."""
+
 from datetime import date
 
 import pytest
@@ -26,7 +27,11 @@ class Bucket:
         self.objs.pop(key, None)
 
     def list(self, prefix=""):
-        return [{"key": k, "size": len(v), "etag": ""} for k, v in sorted(self.objs.items()) if k.startswith(prefix)]
+        return [
+            {"key": k, "size": len(v), "etag": ""}
+            for k, v in sorted(self.objs.items())
+            if k.startswith(prefix)
+        ]
 
 
 def test_new_uploads_are_copied_and_removed_ones_kept_for_a_while():
@@ -38,7 +43,9 @@ def test_new_uploads_are_copied_and_removed_ones_kept_for_a_while():
     del app.objs["board/A/1-po.pdf"]  # an approved delete (or a mistake)
     r = b.sync_files(app, bkp, date(2026, 11, 10), 30)
     assert r["moved_to_deleted"] == 1
-    assert bkp.get("deleted/2026-11-10/board/A/1-po.pdf") == b"%PDF" and "files/board/A/1-po.pdf" not in bkp.objs
+    assert (
+        bkp.get("deleted/2026-11-10/board/A/1-po.pdf") == b"%PDF" and "files/board/A/1-po.pdf" not in bkp.objs
+    )
 
     b.sync_files(app, bkp, date(2026, 12, 9), 30)  # 29 days later: still kept
     assert "deleted/2026-11-10/board/A/1-po.pdf" in bkp.objs
@@ -59,7 +66,10 @@ def test_a_lost_upload_can_be_put_back():
 
 def test_database_backups_are_kept_30_days_and_an_empty_one_is_refused():
     bkp = Bucket()
-    assert b.put_db(bkp, "db-20261009.dump.enc", b"x", date(2026, 10, 9), 30)["stored"] == "db/2026-10-09/db-20261009.dump.enc"
+    assert (
+        b.put_db(bkp, "db-20261009.dump.enc", b"x", date(2026, 10, 9), 30)["stored"]
+        == "db/2026-10-09/db-20261009.dump.enc"
+    )
     r = b.put_db(bkp, "/tmp/db-20261110.dump.enc", b"y", date(2026, 11, 10), 30)
     assert r["stored"] == "db/2026-11-10/db-20261110.dump.enc" and r["dropped_old"] == 1
     with pytest.raises(StorageError):

@@ -13,7 +13,9 @@ class BrandPartner(Base, TimestampMixin):
     __tablename__ = "brand_partners"
 
     name: Mapped[str] = mapped_column(String(60))
-    logo_file_id: Mapped[int | None] = mapped_column(ForeignKey("files.id"))  # owner website/partners; none = name only
+    logo_file_id: Mapped[int | None] = mapped_column(
+        ForeignKey("files.id")
+    )  # owner website/partners; none = name only
     is_active: Mapped[bool] = mapped_column(Boolean, default=True)
     sort_order: Mapped[int] = mapped_column(Integer, default=0)
     updated_by: Mapped[int | None] = mapped_column(ForeignKey("users.id"))

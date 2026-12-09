@@ -5,13 +5,15 @@ A push and the catch-up job may both bring the same alert; this keeps it to one 
 Revision ID: 0038
 Revises: 0037
 """
+
 from typing import Sequence, Union
 
 import sqlalchemy as sa
+
 from alembic import op
 
-revision: str = '0038'
-down_revision: Union[str, None] = '0037'
+revision: str = "0038"
+down_revision: Union[str, None] = "0037"
 branch_labels: Union[str, Sequence[str], None] = None
 depends_on: Union[str, Sequence[str], None] = None
 

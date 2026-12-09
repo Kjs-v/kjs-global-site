@@ -4,6 +4,7 @@ Counters only, from a few COUNT queries. The page reloads a part (bell, approval
 when its number changed. A section is null when it is not this person's (no permission, or its portal
 area is switched off), so the page shows no badge for it.
 """
+
 from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -23,16 +24,36 @@ async def counters(db: AsyncSession, user: User) -> dict:
     perms = effective_permissions(user)
     count = lambda q: db.scalar(select(func.count()).select_from(q.subquery()))  # noqa: E731
 
-    out: dict = {"notifications": await db.scalar(
-        select(func.count()).select_from(Notification)
-        .where(Notification.user_id == user.id, Notification.team_copy.is_(False), Notification.read_at.is_(None)))}
-    out["notifications_team"] = await db.scalar(
-        select(func.count()).select_from(Notification)
-        .where(Notification.user_id == user.id, Notification.team_copy.is_(True), Notification.read_at.is_(None))) if user.role == "admin" else None
+    out: dict = {
+        "notifications": await db.scalar(
+            select(func.count())
+            .select_from(Notification)
+            .where(
+                Notification.user_id == user.id,
+                Notification.team_copy.is_(False),
+                Notification.read_at.is_(None),
+            )
+        )
+    }
+    out["notifications_team"] = (
+        await db.scalar(
+            select(func.count())
+            .select_from(Notification)
+            .where(
+                Notification.user_id == user.id,
+                Notification.team_copy.is_(True),
+                Notification.read_at.is_(None),
+            )
+        )
+        if user.role == "admin"
+        else None
+    )
     # The newest unread one: the pop-ups go by it (one read while another comes keeps the count the same)
     out["notification_last"] = await db.scalar(
-        select(func.max(Notification.id))
-        .where(Notification.user_id == user.id, Notification.team_copy.is_(False), Notification.read_at.is_(None)))
+        select(func.max(Notification.id)).where(
+            Notification.user_id == user.id, Notification.team_copy.is_(False), Notification.read_at.is_(None)
+        )
+    )
 
     # Approvals: the same three sections as the All approvals page (and the sidebar badge)
     approvals = 0
@@ -47,9 +68,15 @@ async def counters(db: AsyncSession, user: User) -> dict:
     out["chat"] = await chat_service.unread_total(db, user) if visible(user, "chat") else None
     # The newest message in any of my chats (muted ones too). The chat page catches up when it changes: the
     # unread number alone misses muted chats and also moves when I read (CodeRabbit / review on #76).
-    out["chat_last"] = await db.scalar(
-        select(func.max(ChatMessage.id)).join(ChatMember, ChatMember.channel_id == ChatMessage.channel_id)
-        .where(ChatMember.user_id == user.id)) if visible(user, "chat") else None
+    out["chat_last"] = (
+        await db.scalar(
+            select(func.max(ChatMessage.id))
+            .join(ChatMember, ChatMember.channel_id == ChatMessage.channel_id)
+            .where(ChatMember.user_id == user.id)
+        )
+        if visible(user, "chat")
+        else None
+    )
 
     # New (not yet contacted) leads this person can see: everyone's with leads.view_all, else their own
     # plus unassigned ones (the same rule as the lead lists)
@@ -58,7 +85,9 @@ async def counters(db: AsyncSession, user: User) -> dict:
         if "leads.view_all" not in perms:
             new = new.where((Lead.assigned_to == user.id) | (Lead.assigned_to.is_(None)))
         by_source = dict((await db.execute(new)).all())
-        out["leads"] = {"all": sum(by_source.values())} | {k: by_source.get(s, 0) for k, s in LEAD_SOURCES.items()}
+        out["leads"] = {"all": sum(by_source.values())} | {
+            k: by_source.get(s, 0) for k, s in LEAD_SOURCES.items()
+        }
         # `changed` = when any lead last changed (status, owner, SLA) or got a note. The lists reload on it,
         # the badges use the counts: one lead leaving "new" while another arrives keeps every count equal
         # (CodeRabbit on #76). Over ALL leads, so a lead handed away from you still refreshes your list; it

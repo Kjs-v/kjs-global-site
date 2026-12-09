@@ -1,4 +1,5 @@
 """Employee Monitoring, Team today (GET /monitoring/team): our data joined with the monitoring server's."""
+
 from datetime import datetime, timedelta, timezone
 
 import httpx
@@ -28,7 +29,9 @@ class FakeMonitoring:
         self.calls.append(request)
         if self.status == 0:
             raise httpx.ConnectError("down")
-        return httpx.Response(self.status, json={"people": self.people} if self.status == 200 else {"detail": "x"})
+        return httpx.Response(
+            self.status, json={"people": self.people} if self.status == 200 else {"detail": "x"}
+        )
 
 
 @pytest.fixture
@@ -36,7 +39,11 @@ def mon(monkeypatch):
     fake = FakeMonitoring()
     monkeypatch.setattr(settings, "MONITORING_BASE_URL", "http://mon-api:8000")
     monkeypatch.setattr(settings, "MONITORING_API_KEY", "mon-key")
-    monkeypatch.setattr(link, "_client", httpx.AsyncClient(transport=httpx.MockTransport(fake), base_url="http://mon-api:8000"))
+    monkeypatch.setattr(
+        link,
+        "_client",
+        httpx.AsyncClient(transport=httpx.MockTransport(fake), base_url="http://mon-api:8000"),
+    )
     yield fake
 
 
@@ -71,9 +78,14 @@ async def _in(u: User, hours_ago=2.0, out_ago=None):
 
 
 def _laptop(u: User, status="WORKING", using=None, **day):
-    return {"employee_id": str(u.id), "status": status, "online": True, "using": using,
-            "devices": [{"hostname": "LAP-1", "last_seen_at": NOON.isoformat()}],
-            "day": {"worked_min": 100, "active_min": 80, "idle_min": 20, "productive_pct": 75.0, **day}}
+    return {
+        "employee_id": str(u.id),
+        "status": status,
+        "online": True,
+        "using": using,
+        "devices": [{"hostname": "LAP-1", "last_seen_at": NOON.isoformat()}],
+        "day": {"worked_min": 100, "active_min": 80, "idle_min": 20, "productive_pct": 75.0, **day},
+    }
 
 
 async def test_an_admin_sees_everyone_active_from_a_to_z(mon):
@@ -95,12 +107,19 @@ async def test_a_manager_sees_only_their_team_and_only_what_they_may(mon):
     out = await _team(boss)
     assert [p["name"] for p in out["people"]] == ["mine"]
     p = out["by"]["mine"]
-    assert p["attendance"] is None and p["work"] is None and p["laptop"]["hostname"] == "LAP-1" and p["now"] == "WORKING"
+    assert (
+        p["attendance"] is None
+        and p["work"] is None
+        and p["laptop"]["hostname"] == "LAP-1"
+        and p["now"] == "WORKING"
+    )
     assert out["sees"] == {"attendance": False, "work": False}
 
 
 async def test_a_manager_with_the_permissions_sees_those_parts(mon):
-    boss = await _person("boss@kjsindia.com", permissions=["leads.view_all", "attendance.manage", "monitoring.view"])
+    boss = await _person(
+        "boss@kjsindia.com", permissions=["leads.view_all", "attendance.manage", "monitoring.view"]
+    )
     await _person("mine@kjsindia.com", reporting_to=boss.id)
     p = (await _team(boss))["by"]["mine"]
     assert p["attendance"]["state"] and p["work"] == svc.NO_WORK
@@ -108,7 +127,9 @@ async def test_a_manager_with_the_permissions_sees_those_parts(mon):
 
 async def test_attendance_breaks_and_the_state_now(mon):
     admin = await _admin()
-    working, paused, left, away = [await _person(f"{n}@kjsindia.com") for n in ("working", "paused", "left", "away")]
+    working, paused, left, away = [
+        await _person(f"{n}@kjsindia.com") for n in ("working", "paused", "left", "away")
+    ]
     await _in(working)
     await _in(paused, 3)
     await _in(left, 3, out_ago=1)
@@ -130,7 +151,11 @@ async def test_the_laptop_says_more_than_attendance(mon):
     mon.people = [_laptop(a, "LOCKED"), _laptop(b, "WORKING", using="example.com"), _laptop(c, "OFF_DUTY")]
     by = (await _team(admin))["by"]
     assert by["a"]["now"] == "LOCKED"
-    assert by["b"]["now"] == "WORKING" and by["b"]["laptop"]["using"] == "example.com" and by["b"]["laptop"]["day"]["active_min"] == 80
+    assert (
+        by["b"]["now"] == "WORKING"
+        and by["b"]["laptop"]["using"] == "example.com"
+        and by["b"]["laptop"]["day"]["active_min"] == 80
+    )
     assert by["c"]["now"] == "IN"  # checked in here, the laptop has not heard yet
 
 
@@ -138,11 +163,25 @@ async def test_work_counts_are_this_persons_and_this_days(mon):
     admin = await _admin()
     me, other = await _person("me@kjsindia.com"), await _person("other@kjsindia.com")
     async with AsyncSessionLocal() as db:
-        lead = Lead(source="enquiry_form", name="Buyer", consent=True, consent_at=NOON, status="contacted", assigned_to=me.id)
+        lead = Lead(
+            source="enquiry_form",
+            name="Buyer",
+            consent=True,
+            consent_at=NOON,
+            status="contacted",
+            assigned_to=me.id,
+        )
         db.add(lead)
         await db.flush()
-        for kind, at, uid in (("call", NOON, me.id), ("call", NOON, me.id), ("email", NOON, me.id), ("note", NOON, me.id),
-                              ("handover", NOON, me.id), ("call", NOON - timedelta(days=1), me.id), ("call", NOON, other.id)):
+        for kind, at, uid in (
+            ("call", NOON, me.id),
+            ("call", NOON, me.id),
+            ("email", NOON, me.id),
+            ("note", NOON, me.id),
+            ("handover", NOON, me.id),
+            ("call", NOON - timedelta(days=1), me.id),
+            ("call", NOON, other.id),
+        ):
             db.add(LeadNote(lead_id=lead.id, user_id=uid, kind=kind, text="x", created_at=at))
         db.add(Task(title="t", assignee_id=me.id, status="done", completed_at=NOON))
         db.add(Task(title="t", assignee_id=me.id, status="done", completed_at=NOON - timedelta(days=2)))
@@ -158,13 +197,24 @@ async def test_late_leads_are_the_overdue_open_ones(mon):
     now = datetime.now(timezone.utc)
     async with AsyncSessionLocal() as db:
         for status, age in (("new", 20), ("new", 0), ("closed", 20)):
-            db.add(Lead(source="enquiry_form", name="B", consent=True, consent_at=now, status=status, assigned_to=me.id,
-                        created_at=now - timedelta(days=age)))
+            db.add(
+                Lead(
+                    source="enquiry_form",
+                    name="B",
+                    consent=True,
+                    consent_at=now,
+                    status=status,
+                    assigned_to=me.id,
+                    created_at=now - timedelta(days=age),
+                )
+            )
         await db.commit()
     w = (await _team(admin, now=now))["by"]["me"]["work"]
     assert (w["open_leads"], w["late_leads"]) == (2, 1)
     past = await _team(admin, day=att.local_day(now) - timedelta(days=1), now=now)
-    assert past["by"]["me"]["work"]["open_leads"] == 0 and past["by"]["me"]["now"] is None and not past["today"]
+    assert (
+        past["by"]["me"]["work"]["open_leads"] == 0 and past["by"]["me"]["now"] is None and not past["today"]
+    )
 
 
 @pytest.mark.parametrize("status, link_", [(0, "down"), (500, "down"), (404, "down")])
@@ -185,7 +235,16 @@ async def test_not_set_up_is_said(mon, monkeypatch):
 async def test_someone_without_a_laptop_has_none(mon):
     admin = await _admin()
     u = await _person("me@kjsindia.com")
-    mon.people = [{"employee_id": str(u.id), "status": "NO_DEVICE", "online": False, "devices": [], "day": None, "using": None}]
+    mon.people = [
+        {
+            "employee_id": str(u.id),
+            "status": "NO_DEVICE",
+            "online": False,
+            "devices": [],
+            "day": None,
+            "using": None,
+        }
+    ]
     assert (await _team(admin))["by"]["me"]["laptop"] is None
 
 
@@ -210,9 +269,11 @@ async def test_no_database_connection_is_held_while_monitoring_answers(mon, monk
     admin = await _admin()
     held = []
     async with AsyncSessionLocal() as db:
+
         async def spy(*a, **k):
             held.append(db.in_transaction())
             return {"people": []}
+
         monkeypatch.setattr(svc.svc, "call", spy)
         await svc.team(db, await db.get(User, admin.id), att.today_local(), NOON)
     assert held == [False]
@@ -234,19 +295,30 @@ async def test_a_night_shift_is_still_in_after_midnight(mon):
     midnight = att.to_utc(att.today_local(), "00:00")
     async with AsyncSessionLocal() as db:
         await att.check_in(db, await db.merge(u), now=midnight - timedelta(hours=2))
-        await att.check_in(db, await db.merge(old), now=midnight - timedelta(hours=23))  # forgotten, not a night shift
+        await att.check_in(
+            db, await db.merge(old), now=midnight - timedelta(hours=23)
+        )  # forgotten, not a night shift
     by = (await _team(admin, now=midnight + timedelta(minutes=30)))["by"]
     assert by["night"]["now"] == "IN" and by["night"]["attendance"]["worked_min"] == 150
     assert by["forgot"]["now"] == "OUT"
 
 
-@pytest.mark.parametrize("body", [b"<html>maintenance</html>", b'{"people": null}', b'{"people": ["x"]}', b"[]", b'{"people": [{}]}'])
+@pytest.mark.parametrize(
+    "body",
+    [b"<html>maintenance</html>", b'{"people": null}', b'{"people": ["x"]}', b"[]", b'{"people": [{}]}'],
+)
 async def test_an_answer_that_is_not_ours_never_breaks_the_page(mon, monkeypatch, body):
     admin = await _admin()
     u = await _person("me@kjsindia.com")
     await _in(u)
-    monkeypatch.setattr(link, "_client", httpx.AsyncClient(transport=httpx.MockTransport(lambda r: httpx.Response(200, content=body)),
-                                                           base_url="http://mon-api:8000"))
+    monkeypatch.setattr(
+        link,
+        "_client",
+        httpx.AsyncClient(
+            transport=httpx.MockTransport(lambda r: httpx.Response(200, content=body)),
+            base_url="http://mon-api:8000",
+        ),
+    )
     out = await _team(admin)
     assert out["link"] == "down" and out["by"]["me"]["now"] == "IN"
 

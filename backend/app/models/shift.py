@@ -17,4 +17,3 @@ class Shift(Base, TimestampMixin):
     end_time: Mapped[time] = mapped_column(Time)
     is_night_shift: Mapped[bool] = mapped_column(Boolean, default=False)
     is_active: Mapped[bool] = mapped_column(Boolean, default=True)
-

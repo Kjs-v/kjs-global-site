@@ -3,22 +3,32 @@
 Revision ID: 0041
 Revises: 0040
 """
+
 from typing import Sequence, Union
 
 import sqlalchemy as sa
+
 from alembic import op
 
-revision: str = '0041'
-down_revision: Union[str, None] = '0040'
+revision: str = "0041"
+down_revision: Union[str, None] = "0040"
 branch_labels: Union[str, Sequence[str], None] = None
 depends_on: Union[str, Sequence[str], None] = None
 
 
 def upgrade() -> None:
-    op.add_column("notifications", sa.Column("team_copy", sa.Boolean(), nullable=False, server_default=sa.false()))
-    op.create_index("ix_notifications_unread", "notifications", ["user_id", "team_copy", "id"],
-                    postgresql_where=sa.text("read_at IS NULL"))
-    op.create_index("ix_notifications_copies", "notifications", ["created_at"], postgresql_where=sa.text("team_copy"))
+    op.add_column(
+        "notifications", sa.Column("team_copy", sa.Boolean(), nullable=False, server_default=sa.false())
+    )
+    op.create_index(
+        "ix_notifications_unread",
+        "notifications",
+        ["user_id", "team_copy", "id"],
+        postgresql_where=sa.text("read_at IS NULL"),
+    )
+    op.create_index(
+        "ix_notifications_copies", "notifications", ["created_at"], postgresql_where=sa.text("team_copy")
+    )
 
 
 def downgrade() -> None:

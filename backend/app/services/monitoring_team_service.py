@@ -6,6 +6,7 @@ down, the page still shows ours and says so.
 Who sees what: admins see everyone. Others see the people who report to them, and of those only what they may see
 anyway: attendance with attendance.manage, work and leads with leads.view_all (a part they may not see is null).
 """
+
 import logging
 from datetime import date, datetime, timedelta, timezone
 
@@ -33,19 +34,32 @@ NO_WORK = {"calls": 0, "emails": 0, "notes": 0, "tasks_done": 0, "open_leads": 0
 async def _work(db: AsyncSession, ids: list[int], day: date, today: bool, now: datetime) -> dict[int, dict]:
     out = {i: dict(NO_WORK) for i in ids}
     t0, t1 = att.to_utc(day, "00:00"), att.to_utc(day + timedelta(days=1), "00:00")
-    for uid, kind, n in (await db.execute(
+    for uid, kind, n in (
+        await db.execute(
             select(LeadNote.user_id, LeadNote.kind, func.count())
             .where(LeadNote.user_id.in_(ids), LeadNote.created_at >= t0, LeadNote.created_at < t1)
-            .group_by(LeadNote.user_id, LeadNote.kind))).all():
+            .group_by(LeadNote.user_id, LeadNote.kind)
+        )
+    ).all():
         out[uid][NOTE_KEYS.get(kind, "notes")] += n
-    for uid, n in (await db.execute(
+    for uid, n in (
+        await db.execute(
             select(Task.assignee_id, func.count())
-            .where(Task.assignee_id.in_(ids), Task.status == "done", Task.completed_at >= t0, Task.completed_at < t1)
-            .group_by(Task.assignee_id))).all():
+            .where(
+                Task.assignee_id.in_(ids),
+                Task.status == "done",
+                Task.completed_at >= t0,
+                Task.completed_at < t1,
+            )
+            .group_by(Task.assignee_id)
+        )
+    ).all():
         out[uid]["tasks_done"] = n
     if today:  # open and late leads are "now": they mean nothing for a past day
         holidays = await att.holiday_set(db, now.year - 1, now.year + 1)
-        for lead in (await db.scalars(select(Lead).where(Lead.assigned_to.in_(ids), Lead.status != "closed"))).all():
+        for lead in (
+            await db.scalars(select(Lead).where(Lead.assigned_to.in_(ids), Lead.status != "closed"))
+        ).all():
             row = out[lead.assigned_to]
             row["open_leads"] += 1
             row["late_leads"] += lead_service.sla(lead, now, holidays)["sla_state"] == "overdue"
@@ -54,40 +68,71 @@ async def _work(db: AsyncSession, ids: list[int], day: date, today: bool, now: d
 
 async def _attendance(db: AsyncSession, people: list[User], day: date, now: datetime) -> dict[int, dict]:
     ids = [u.id for u in people]
-    rows = {a.user_id: a for a in (await db.scalars(
-        select(Attendance).where(Attendance.user_id.in_(ids), Attendance.day == day))).all()}
+    rows = {
+        a.user_id: a
+        for a in (
+            await db.scalars(select(Attendance).where(Attendance.user_id.in_(ids), Attendance.day == day))
+        ).all()
+    }
     holidays = await att.holiday_set(db, day.year, day.year)
     today = att.local_day(now)
     if day == today:  # a night shift that began yesterday is still today's work until its check-out
         oldest = now - timedelta(hours=cfg().attendance.max_shift_hours)
-        for a in (await db.scalars(select(Attendance).where(
-                Attendance.user_id.in_(ids), Attendance.day == day - timedelta(days=1), Attendance.check_in_at >= oldest,
-                Attendance.check_out_at.is_(None)))).all():
+        for a in (
+            await db.scalars(
+                select(Attendance).where(
+                    Attendance.user_id.in_(ids),
+                    Attendance.day == day - timedelta(days=1),
+                    Attendance.check_in_at >= oldest,
+                    Attendance.check_out_at.is_(None),
+                )
+            )
+        ).all():
             if a.user_id not in rows or rows[a.user_id].check_in_at is None:
                 rows[a.user_id] = a
     breaks = await break_service.minutes(db, list(rows.values()), now)
     on_break = set()
     if day == today:
-        for uid in (await db.scalars(select(Break.user_id).where(Break.user_id.in_(ids), Break.ended_at.is_(None)))).all():
+        for uid in (
+            await db.scalars(select(Break.user_id).where(Break.user_id.in_(ids), Break.ended_at.is_(None)))
+        ).all():
             if await break_service.current(db, uid, now) is not None:  # not one forgotten on an earlier day
                 on_break.add(uid)
     # Still checked in: the saved hours stop at the last check-out, so the time since the last check-in is added
-    came = dict((await db.execute(
-        select(AttendancePunch.attendance_id, func.max(AttendancePunch.punched_at))
-        .where(AttendancePunch.attendance_id.in_([a.id for a in rows.values()]), AttendancePunch.punch_type == "in")
-        .group_by(AttendancePunch.attendance_id))).all()) if day == today else {}
+    came = (
+        dict(
+            (
+                await db.execute(
+                    select(AttendancePunch.attendance_id, func.max(AttendancePunch.punched_at))
+                    .where(
+                        AttendancePunch.attendance_id.in_([a.id for a in rows.values()]),
+                        AttendancePunch.punch_type == "in",
+                    )
+                    .group_by(AttendancePunch.attendance_id)
+                )
+            ).all()
+        )
+        if day == today
+        else {}
+    )
     out = {}
     for u in people:
         a = rows.get(u.id)
         in_now = bool(day == today and a and a.check_in_at and not a.check_out_at)
         worked = att.hours(a, now) * 60
         if in_now:
-            worked = (a.total_seconds or 0) / 60 + max(0.0, (now - came.get(a.id, a.check_in_at)).total_seconds() / 60)
-        out[u.id] = {"state": att._day_state(day, a, holidays, today, u.joined_on),
-                     "check_in": att.hm(a.check_in_at) if a else None, "check_out": att.hm(a.check_out_at) if a else None,
-                     "in_now": in_now,
-                     "worked_min": round(worked), "break_min": breaks.get(a.id, 0) if a else 0,
-                     "on_break": u.id in on_break}
+            worked = (a.total_seconds or 0) / 60 + max(
+                0.0, (now - came.get(a.id, a.check_in_at)).total_seconds() / 60
+            )
+        out[u.id] = {
+            "state": att._day_state(day, a, holidays, today, u.joined_on),
+            "check_in": att.hm(a.check_in_at) if a else None,
+            "check_out": att.hm(a.check_out_at) if a else None,
+            "in_now": in_now,
+            "worked_min": round(worked),
+            "break_min": breaks.get(a.id, 0) if a else 0,
+            "on_break": u.id in on_break,
+        }
     return out
 
 
@@ -128,8 +173,12 @@ async def team(db: AsyncSession, user: User, day: date, now: datetime | None = N
     await svc._let_go(db)
     laptops, link = {}, "ok"
     try:
-        data = await svc.call("GET", "/api/crm/team-day", params={"date": day.isoformat()},
-                              timeout=cfg().monitoring_link.team_timeout_seconds)
+        data = await svc.call(
+            "GET",
+            "/api/crm/team-day",
+            params={"date": day.isoformat()},
+            timeout=cfg().monitoring_link.team_timeout_seconds,
+        )
         laptops = {p["employee_id"]: p for p in data["people"]}
     except AppError as e:
         link = "not_set_up" if e.code == "monitoring_not_set_up" else "down"
@@ -143,10 +192,31 @@ async def team(db: AsyncSession, user: User, day: date, now: datetime | None = N
         laptop = None
         if p and (p.get("devices") or p.get("day")):
             d = (p.get("devices") or [{}])[0]
-            laptop = {"status": p.get("status"), "online": bool(p.get("online")), "hostname": d.get("hostname"),
-                      "last_seen_at": d.get("last_seen_at"), "using": p.get("using"), "day": p.get("day")}
-        rows.append({"user_id": u.id, "name": u.name, "department": u.branch, "job_title": u.job_title,
-                     "now": _now_state(a, laptop) if day == today else None,
-                     "attendance": a, "work": work.get(u.id), "laptop": laptop})
-    return {"day": day, "today": day == today, "link": link, "page_size": cfg().monitoring_link.team_page_size,
-            "sees": {"attendance": see_attendance, "work": "leads.view_all" in perms}, "people": rows}
+            laptop = {
+                "status": p.get("status"),
+                "online": bool(p.get("online")),
+                "hostname": d.get("hostname"),
+                "last_seen_at": d.get("last_seen_at"),
+                "using": p.get("using"),
+                "day": p.get("day"),
+            }
+        rows.append(
+            {
+                "user_id": u.id,
+                "name": u.name,
+                "department": u.branch,
+                "job_title": u.job_title,
+                "now": _now_state(a, laptop) if day == today else None,
+                "attendance": a,
+                "work": work.get(u.id),
+                "laptop": laptop,
+            }
+        )
+    return {
+        "day": day,
+        "today": day == today,
+        "link": link,
+        "page_size": cfg().monitoring_link.team_page_size,
+        "sees": {"attendance": see_attendance, "work": "leads.view_all" in perms},
+        "people": rows,
+    }

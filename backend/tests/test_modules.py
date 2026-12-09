@@ -1,4 +1,5 @@
 """Portal areas switched on / admin / off for phased releases (config/modules.ini, app/core/modules.py)."""
+
 import asyncio
 import logging
 import os
@@ -7,9 +8,9 @@ from pathlib import Path
 
 import pytest
 from fastapi.routing import APIRoute
+from sqlalchemy import select
 from starlette.testclient import TestClient
 from starlette.websockets import WebSocketDisconnect
-from sqlalchemy import select
 
 from app.core.config import ini
 from app.core.database import AsyncSessionLocal
@@ -25,10 +26,12 @@ from tests.conftest import HDR, id_token, login, make_user
 @pytest.fixture
 def modules(monkeypatch):
     """modules(order_boards="off", ...): set areas for one test, back to the real file afterwards."""
+
     def set_(**levels):
         for a, lv in levels.items():
             monkeypatch.setenv(f"KJS__MODULES__{a.upper()}", lv)
         ini.reload_now()
+
     yield set_
     monkeypatch.undo()
     ini.reload_now()
@@ -72,7 +75,9 @@ def test_typo_is_refused_and_last_good_kept(config_dir, caplog):
     write(config_dir / "modules.ini", "[modules]\naudit = on\norder_board = off\n")  # misspelt area
     with caplog.at_level(logging.ERROR, logger="app.config"):
         assert ini.reload_now().modules.audit == "off"  # nothing from the bad file applied
-    assert any("modules.ini" in getattr(r, "reason", "") and "order_board" in r.reason for r in caplog.records)
+    assert any(
+        "modules.ini" in getattr(r, "reason", "") and "order_board" in r.reason for r in caplog.records
+    )
 
 
 def test_a_fixed_file_is_no_longer_marked_as_refused(config_dir):
@@ -110,6 +115,7 @@ def test_settings_page_survives_a_mark_cleared_while_it_is_built(config_dir, mon
             if found:
                 self.clear()
             return found
+
     monkeypatch.setattr(ini, "REFUSED", ClearedByAnotherThread(modules="its last good values"))
     notes = {r["note"] for r in ini.effective_with_sources() if r["key"].startswith("modules.")}
     assert notes == {"config/modules.ini was refused; using its last good values"}
@@ -204,8 +210,9 @@ async def test_notification_links_to_hidden_areas_are_dropped(client, modules):
     await make_user("e@kjsindia.com")
     async with AsyncSessionLocal() as db:
         uid = await db.scalar(select(User.id).where(User.email == "e@kjsindia.com"))
-        notification_service.notify(db, {uid}, "board.added", "You are on order board ABC1", "",
-                                    "/employee/order-boards/ABC1")
+        notification_service.notify(
+            db, {uid}, "board.added", "You are on order board ABC1", "", "/employee/order-boards/ABC1"
+        )
         notification_service.notify(db, {uid}, "lead.new", "New lead", "", "/employee/contacts/1")
         await db.commit()
     modules(order_boards="off")
@@ -237,10 +244,19 @@ def test_jobs_stop_only_when_off(modules):
 # ---------- Every route is either in an area or always on ----------
 # Changing this list? Update the "Always on" line in config/modules.ini too.
 ALWAYS_ON = (
-    "/api/v1/auth/", "/api/v1/public/", "/api/v1/koko", "/api/v1/employee/", "/api/v1/tasks",
+    "/api/v1/auth/",
+    "/api/v1/public/",
+    "/api/v1/koko",
+    "/api/v1/employee/",
+    "/api/v1/tasks",
     "/api/v1/files",  # by the file's owner, in file_service._check
-    "/api/v1/admin/stats", "/api/v1/admin/permissions", "/api/v1/admin/users", "/api/v1/admin/leads",
-    "/api/v1/admin/sla", "/api/v1/admin/approvals", "/api/v1/admin/config",
+    "/api/v1/admin/stats",
+    "/api/v1/admin/permissions",
+    "/api/v1/admin/users",
+    "/api/v1/admin/leads",
+    "/api/v1/admin/sla",
+    "/api/v1/admin/approvals",
+    "/api/v1/admin/config",
     "/api/v1/admin/job-titles",  # part of Manage employees (always on)
     "/api/v1/admin/holidays",  # lead SLA deadlines skip holidays, so not behind attendance
     "/api/v1/complaints",  # "Report a problem": every staff member, every page
@@ -258,14 +274,25 @@ def _area_of_route(route: APIRoute) -> str | None:
 
 
 def test_every_route_is_in_an_area_or_always_on():
-    missing = [f"{sorted(r.methods)} {r.path}" for r in app.routes
-               if isinstance(r, APIRoute) and r.path.startswith("/api/v1/")
-               and _area_of_route(r) is None and not r.path.startswith(ALWAYS_ON)]
-    assert not missing, f"Give these routes an area (dependencies=area(...)) or add them to ALWAYS_ON: {missing}"
+    missing = [
+        f"{sorted(r.methods)} {r.path}"
+        for r in app.routes
+        if isinstance(r, APIRoute)
+        and r.path.startswith("/api/v1/")
+        and _area_of_route(r) is None
+        and not r.path.startswith(ALWAYS_ON)
+    ]
+    assert not missing, (
+        f"Give these routes an area (dependencies=area(...)) or add them to ALWAYS_ON: {missing}"
+    )
 
 
 def test_area_routes_are_not_in_always_on():
-    both = [r.path for r in app.routes if isinstance(r, APIRoute) and _area_of_route(r) and r.path.startswith(ALWAYS_ON)]
+    both = [
+        r.path
+        for r in app.routes
+        if isinstance(r, APIRoute) and _area_of_route(r) and r.path.startswith(ALWAYS_ON)
+    ]
     assert not both, both
 
 
@@ -295,6 +322,7 @@ async def test_chat_routes_follow_their_area(client, modules):
 async def test_lead_harvester_is_gone(client, modules):
     """Removed on 4 Dec 2026 (it moves to a separate system): its area name is now a typo, its API is gone."""
     from pydantic import ValidationError
+
     with pytest.raises(ValidationError):  # modules.ini refuses unknown area names (extra="forbid")
         ini.ModulesIni(lead_harvester="off")
     await make_user("admin@kjsindia.com", role="admin")
@@ -309,8 +337,7 @@ async def test_chat_live_connection_closes_when_chat_is_hidden(modules):
 
     def scenario():
         with TestClient(app) as tc:
-            r = tc.post("/api/v1/auth/login", json={"id_token": id_token("e@kjsindia.com")},
-                        headers=HDR)
+            r = tc.post("/api/v1/auth/login", json={"id_token": id_token("e@kjsindia.com")}, headers=HDR)
             assert r.status_code == 200, r.text
             with tc.websocket_connect("/api/v1/chat/ws", headers={"origin": "http://localhost:3000"}) as ws:
                 with pytest.raises(WebSocketDisconnect) as e:
@@ -325,7 +352,9 @@ async def test_holidays_work_with_attendance_off(client, modules):
     modules(attendance="off", batches="off", monitoring="off", breaks="off", people="off")
     await make_user("admin@kjsindia.com", role="admin")
     await login(client, "admin@kjsindia.com")
-    r = await client.post("/api/v1/admin/holidays", json={"day": "2026-12-25", "name": "Christmas"}, headers=HDR)
+    r = await client.post(
+        "/api/v1/admin/holidays", json={"day": "2026-12-25", "name": "Christmas"}, headers=HDR
+    )
     assert r.status_code == 201, r.text
     assert len((await client.get("/api/v1/admin/holidays?year=2026")).json()) == 1
     me = (await client.get("/api/v1/auth/me")).json()["modules"]

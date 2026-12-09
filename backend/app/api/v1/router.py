@@ -1,6 +1,28 @@
 from fastapi import APIRouter
 
-from app.api.v1.endpoints import admin, assign, attendance, auth, boards, chat, complaints, content, employee, files, hero, koko, monitoring, monitoring_link, people, public, roles, showcase, site_builder, site_insights, tasks
+from app.api.v1.endpoints import (
+    admin,
+    assign,
+    attendance,
+    auth,
+    boards,
+    chat,
+    complaints,
+    content,
+    employee,
+    files,
+    hero,
+    koko,
+    monitoring,
+    monitoring_link,
+    people,
+    public,
+    roles,
+    showcase,
+    site_builder,
+    site_insights,
+    tasks,
+)
 from app.core.modules import area
 
 api_router = APIRouter()
@@ -9,29 +31,48 @@ api_router = APIRouter()
 api_router.include_router(auth.router, prefix="/auth", tags=["Auth"])
 api_router.include_router(public.router, prefix="/public", tags=["Public"])
 api_router.include_router(site_insights.public_router, prefix="/public/insights", tags=["Public"])  # no login
-api_router.include_router(site_insights.router, prefix="/admin/site-insights", tags=["Website insights"],
-                          dependencies=area("site_insights"))
+api_router.include_router(
+    site_insights.router,
+    prefix="/admin/site-insights",
+    tags=["Website insights"],
+    dependencies=area("site_insights"),
+)
 api_router.include_router(koko.router, prefix="/koko", tags=["Koko AI"])
 api_router.include_router(employee.router, prefix="/employee", tags=["Employee"])
 api_router.include_router(admin.router, prefix="/admin", tags=["Admin"])  # areas set per route
-api_router.include_router(attendance.router, prefix="/attendance", tags=["Attendance"], dependencies=area("attendance"))
+api_router.include_router(
+    attendance.router, prefix="/attendance", tags=["Attendance"], dependencies=area("attendance")
+)
 api_router.include_router(tasks.router, prefix="/tasks", tags=["Tasks"])
 api_router.include_router(complaints.router, prefix="/complaints", tags=["Complaints"])  # always on, no area
-api_router.include_router(files.router, prefix="/files", tags=["Files"])  # area of each file's owner: file_service
-api_router.include_router(boards.router, prefix="/boards", tags=["Order boards"], dependencies=area("order_boards"))
+api_router.include_router(
+    files.router, prefix="/files", tags=["Files"]
+)  # area of each file's owner: file_service
+api_router.include_router(
+    boards.router, prefix="/boards", tags=["Order boards"], dependencies=area("order_boards")
+)
 api_router.include_router(assign.router, prefix="/assign", tags=["Auto-assign"], dependencies=area("batches"))
-api_router.include_router(content.router, prefix="/content", tags=["Website content"],
-                          dependencies=area("website_admin"))
+api_router.include_router(
+    content.router, prefix="/content", tags=["Website content"], dependencies=area("website_admin")
+)
 api_router.include_router(hero.public_router, prefix="/public/hero", tags=["Public"])  # no login
-api_router.include_router(hero.router, prefix="/content/hero", tags=["Website content"],
-                          dependencies=area("website_admin"))
-api_router.include_router(showcase.public_router, prefix="/public", tags=["Public"])  # /brand-partners, /activity: no login
-api_router.include_router(showcase.router, prefix="/content/showcase", tags=["Website content"],
-                          dependencies=area("website_admin"))
+api_router.include_router(
+    hero.router, prefix="/content/hero", tags=["Website content"], dependencies=area("website_admin")
+)
+api_router.include_router(
+    showcase.public_router, prefix="/public", tags=["Public"]
+)  # /brand-partners, /activity: no login
+api_router.include_router(
+    showcase.router, prefix="/content/showcase", tags=["Website content"], dependencies=area("website_admin")
+)
 # Website builder: the website reads /public/site-layout and /public/client-packs (no login, work with the area off)
 api_router.include_router(site_builder.public_router, prefix="/public", tags=["Public"])
-api_router.include_router(site_builder.router, prefix="/admin/site-builder", tags=["Website builder"],
-                          dependencies=area("website_builder"))
+api_router.include_router(
+    site_builder.router,
+    prefix="/admin/site-builder",
+    tags=["Website builder"],
+    dependencies=area("website_builder"),
+)
 # Roles (Part 3): /admin/roles, /admin/roles/people/{user_id}
 api_router.include_router(roles.router, prefix="/admin", tags=["Roles"], dependencies=area("roles"))
 api_router.include_router(chat.router, prefix="/chat", tags=["Chat"], dependencies=area("chat"))
@@ -40,7 +81,9 @@ api_router.include_router(chat.ws_router, prefix="/chat", tags=["Chat"])
 # Server to server (X-Api-Key, no login): the laptop-monitoring server polls it. The router checks the key and
 # the `monitoring` area itself. Nginx refuses /api/v1/integrations/ from outside.
 api_router.include_router(monitoring_link.router, prefix="/integrations/monitoring", tags=["Monitoring feed"])
-api_router.include_router(monitoring.router, prefix="/monitoring", tags=["Laptop monitoring"], dependencies=area("monitoring"))
+api_router.include_router(
+    monitoring.router, prefix="/monitoring", tags=["Laptop monitoring"], dependencies=area("monitoring")
+)
 # The live stream checks login and the area itself, with a short DB session (a route dependency would hold one)
 api_router.include_router(monitoring.stream_router, prefix="/monitoring", tags=["Laptop monitoring"])
 # The Employees window on the attendance page (lists, trees, the Manage tab): people_service

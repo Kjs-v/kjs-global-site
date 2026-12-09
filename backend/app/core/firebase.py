@@ -11,6 +11,7 @@ Empty = Firebase is off: logins are refused with a clear message (tests replace 
 
 Google's client is not async: every call runs in a worker thread (asyncio.to_thread).
 """
+
 import asyncio
 import json
 import logging
@@ -68,7 +69,9 @@ def app() -> firebase_admin.App:
 def _verify(token: str) -> dict:
     a = app()  # outside the try: a setup problem is a 503, not a bad token
     try:
-        claims = fb_auth.verify_id_token(token, app=a, clock_skew_seconds=CLOCK_SKEW_SECONDS)  # signature, expiry, project
+        claims = fb_auth.verify_id_token(
+            token, app=a, clock_skew_seconds=CLOCK_SKEW_SECONDS
+        )  # signature, expiry, project
         # One look at the account (what check_revoked=True did inside Firebase, done here so we also get the
         # "password changed" time): disabled, deleted, or a token from before the last password change.
         user = fb_auth.get_user(claims["uid"], app=a)
@@ -108,15 +111,22 @@ async def _admin(fn, *args, passthrough: tuple = (), **kwargs):
     except ValueError as e:
         raise AppError(422, "bad_account_details", BAD_DETAILS) from e
     except (firebase_errors.FirebaseError, OSError) as e:
-        log.warning("firebase.unreachable", extra={"reason": f"{fn.__name__}: {type(e).__name__}: {str(e)[:200]}"})
+        log.warning(
+            "firebase.unreachable", extra={"reason": f"{fn.__name__}: {type(e).__name__}: {str(e)[:200]}"}
+        )
         raise AppError(503, "login_unavailable", UNAVAILABLE) from e
 
 
 async def create_user(email: str, password: str, name: str) -> str:
     """A new Firebase account (User Creation Form, first admin). Returns its uid."""
     try:
-        user = await _admin(fb_auth.create_user, email=email, password=password, display_name=name,
-                            passthrough=(fb_auth.EmailAlreadyExistsError,))
+        user = await _admin(
+            fb_auth.create_user,
+            email=email,
+            password=password,
+            display_name=name,
+            passthrough=(fb_auth.EmailAlreadyExistsError,),
+        )
     except fb_auth.EmailAlreadyExistsError as e:
         raise AppError(409, "email_taken", "An account with this email already exists.") from e
     return user.uid

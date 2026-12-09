@@ -1,4 +1,5 @@
 """CR24.ii: a new board's step-1 people get one message ("step started"), not two."""
+
 from sqlalchemy import select
 
 from app.core.database import AsyncSessionLocal
@@ -17,7 +18,15 @@ async def test_step_one_people_are_told_once(client):
     assert (await client.post("/api/v1/boards", json=body, headers=HDR)).status_code == 201
     first = set(body["steps"][0]["member_ids"])
     async with AsyncSessionLocal() as db:
-        added = set((await db.scalars(select(Notification.user_id).where(Notification.kind == "board.added"))).all())
-        started = set((await db.scalars(select(Notification.user_id).where(Notification.kind == "board.step_started"))).all())
+        added = set(
+            (await db.scalars(select(Notification.user_id).where(Notification.kind == "board.added"))).all()
+        )
+        started = set(
+            (
+                await db.scalars(
+                    select(Notification.user_id).where(Notification.kind == "board.step_started")
+                )
+            ).all()
+        )
     assert first <= started and not (first & added)
     assert ({pack, blend} - first) <= added  # people only on later steps are still told they are on the board

@@ -4,6 +4,7 @@ at image_quality. Also turns the picture upright (phone photos) and drops hidden
 Used for file owners registered with shrink=True (every picture: the home page hero, profile photos) or
 shrink="public" (only pictures shown on the website: product photos) in file_service.register_owner.
 """
+
 import io
 
 from PIL import Image, ImageOps

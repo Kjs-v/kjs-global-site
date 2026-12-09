@@ -1,5 +1,7 @@
 """Shift management: list, create, update shifts and assign to employees."""
+
 from datetime import time
+
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -16,8 +18,15 @@ async def list_shifts(db: AsyncSession, only_active: bool = True) -> list[Shift]
     return list((await db.scalars(q)).all())
 
 
-async def create_shift(db: AsyncSession, actor: User, name: str, code: str, start_time: time,
-                       end_time: time, is_night_shift: bool = False) -> Shift:
+async def create_shift(
+    db: AsyncSession,
+    actor: User,
+    name: str,
+    code: str,
+    start_time: time,
+    end_time: time,
+    is_night_shift: bool = False,
+) -> Shift:
     code = code.strip().upper()
     existing = await db.scalar(select(Shift).where(Shift.code == code))
     if existing:
@@ -34,8 +43,17 @@ async def create_shift(db: AsyncSession, actor: User, name: str, code: str, star
     db.add(shift)
     await db.flush()
     audit_service.record(
-        db, actor=actor, action="shift.created", entity_type="shift", entity_id=shift.id,
-        after={"name": shift.name, "code": shift.code, "start": str(shift.start_time), "end": str(shift.end_time)}
+        db,
+        actor=actor,
+        action="shift.created",
+        entity_type="shift",
+        entity_id=shift.id,
+        after={
+            "name": shift.name,
+            "code": shift.code,
+            "start": str(shift.start_time),
+            "end": str(shift.end_time),
+        },
     )
     await db.commit()
     return shift
@@ -53,10 +71,13 @@ async def assign_user_shift(db: AsyncSession, actor: User, user_id: int, shift_i
     old_shift_id = target_user.shift_id
     target_user.shift_id = shift.id
     audit_service.record(
-        db, actor=actor, action="user.shift_assigned", entity_type="user", entity_id=target_user.id,
+        db,
+        actor=actor,
+        action="user.shift_assigned",
+        entity_type="user",
+        entity_id=target_user.id,
         before={"shift_id": old_shift_id},
-        after={"shift_id": shift.id, "shift_name": shift.name}
+        after={"shift_id": shift.id, "shift_name": shift.name},
     )
     await db.commit()
     return target_user
-

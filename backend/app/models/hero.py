@@ -16,7 +16,9 @@ class HeroSlide(Base, TimestampMixin):
     text: Mapped[str] = mapped_column(String(240), default="")
     cta_text: Mapped[str] = mapped_column(String(30), default="")  # button text
     cta_link: Mapped[str] = mapped_column(String(255), default="")
-    tone: Mapped[str] = mapped_column(String(20), default="gold")  # background colour, one of hero_service.TONES
+    tone: Mapped[str] = mapped_column(
+        String(20), default="gold"
+    )  # background colour, one of hero_service.TONES
     image_ids: Mapped[list[int]] = mapped_column(JSONB, default=list)  # up to 3 file ids, in order
     is_active: Mapped[bool] = mapped_column(Boolean, default=True)
     sort_order: Mapped[int] = mapped_column(Integer, default=0)
@@ -29,7 +31,9 @@ class HeroStat(Base, TimestampMixin):
 
     __tablename__ = "hero_stats"
 
-    number: Mapped[str] = mapped_column(String(12))  # digits count up on the page; text like "0.9–3 g" shows as is
+    number: Mapped[str] = mapped_column(
+        String(12)
+    )  # digits count up on the page; text like "0.9–3 g" shows as is
     label: Mapped[str] = mapped_column(String(60))
     is_active: Mapped[bool] = mapped_column(Boolean, default=True)
     sort_order: Mapped[int] = mapped_column(Integer, default=0)

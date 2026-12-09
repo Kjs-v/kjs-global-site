@@ -1,5 +1,6 @@
 """Breaks and the laptop-monitoring feed: a break pauses tracking, and a forgotten check-out leaves nobody tracked
 overnight or untracked the next day. _laptop() replays the events with the monitoring server's own rules."""
+
 import asyncio
 import random
 from datetime import date, datetime, timedelta, timezone
@@ -49,8 +50,15 @@ async def _auto_out(now: datetime) -> dict:
 
 async def _events(u: User) -> list[AttendanceEvent]:
     async with AsyncSessionLocal() as db:
-        return list((await db.scalars(select(AttendanceEvent).where(AttendanceEvent.user_id == u.id)
-                                      .order_by(AttendanceEvent.at, AttendanceEvent.id))).all())
+        return list(
+            (
+                await db.scalars(
+                    select(AttendanceEvent)
+                    .where(AttendanceEvent.user_id == u.id)
+                    .order_by(AttendanceEvent.at, AttendanceEvent.id)
+                )
+            ).all()
+        )
 
 
 async def _kinds(u: User) -> list[str]:
@@ -59,16 +67,24 @@ async def _kinds(u: User) -> list[str]:
 
 async def _breaks(u: User) -> list[tuple]:
     async with AsyncSessionLocal() as db:
-        return [(b.started_at, b.ended_at, b.end_source) for b in (await db.scalars(
-            select(Break).where(Break.user_id == u.id).order_by(Break.id))).all()]
+        return [
+            (b.started_at, b.ended_at, b.end_source)
+            for b in (await db.scalars(select(Break).where(Break.user_id == u.id).order_by(Break.id))).all()
+        ]
 
 
 async def _fix(u: User, check_in: str, check_out: str | None):
     async with AsyncSessionLocal() as db:
         if not await db.scalar(select(User.id).where(User.email == "boss@kjsindia.com")):
             await make_user("boss@kjsindia.com", permissions=["attendance.manage"])
-        reg = Regularization(user_id=u.id, day=date.fromisoformat(DAY), check_in_at=ist(DAY, check_in),
-                             check_out_at=ist(DAY, check_out) if check_out else None, reason="fix", status="pending")
+        reg = Regularization(
+            user_id=u.id,
+            day=date.fromisoformat(DAY),
+            check_in_at=ist(DAY, check_in),
+            check_out_at=ist(DAY, check_out) if check_out else None,
+            reason="fix",
+            status="pending",
+        )
         db.add(reg)
         await db.commit()
         boss = await db.scalar(select(User).where(User.email == "boss@kjsindia.com"))
@@ -95,7 +111,10 @@ def _sessions(events) -> list[dict]:
 
 
 def _laptop(events, at: datetime) -> str:
-    s = next((x for x in reversed(_sessions(events)) if x["in"] <= at and (x["out"] is None or x["out"] > at)), None)
+    s = next(
+        (x for x in reversed(_sessions(events)) if x["in"] <= at and (x["out"] is None or x["out"] > at)),
+        None,
+    )
     if s is None:
         return "OFF_DUTY"
     return "BREAK" if any(b[0] <= at and (b[1] is None or b[1] > at) for b in s["breaks"]) else "WORKING"
@@ -103,8 +122,13 @@ def _laptop(events, at: datetime) -> str:
 
 def _valid(events) -> bool:
     """in -> (break_start -> break_end)* -> out, times always forward, and monitoring ignores none of them."""
-    after = {None: {"punch_in"}, "punch_in": {"punch_out", "break_start"}, "break_start": {"break_end", "punch_out"},
-             "break_end": {"break_start", "punch_out"}, "punch_out": {"punch_in"}}
+    after = {
+        None: {"punch_in"},
+        "punch_in": {"punch_out", "break_start"},
+        "break_start": {"break_end", "punch_out"},
+        "break_end": {"break_start", "punch_out"},
+        "punch_out": {"punch_in"},
+    }
     prev = None
     for e in events:
         if e.event not in after[prev and prev.event] or (prev and e.at <= prev.at):
@@ -121,10 +145,18 @@ async def test_a_break_pauses_the_laptop_and_ending_it_resumes():
     await _do(u, br.end, DAY, "13:45")
     await _do(u, att.check_out, DAY, "18:30")
     ev = await _events(u)
-    assert [(e.event, e.at) for e in ev] == [("punch_in", ist(DAY, "09:30")), ("break_start", ist(DAY, "13:00")),
-                                             ("break_end", ist(DAY, "13:45")), ("punch_out", ist(DAY, "18:30"))]
+    assert [(e.event, e.at) for e in ev] == [
+        ("punch_in", ist(DAY, "09:30")),
+        ("break_start", ist(DAY, "13:00")),
+        ("break_end", ist(DAY, "13:45")),
+        ("punch_out", ist(DAY, "18:30")),
+    ]
     assert [_laptop(ev, ist(DAY, t)) for t in ("12:00", "13:20", "14:00", "19:00")] == [
-        "WORKING", "BREAK", "WORKING", "OFF_DUTY"]
+        "WORKING",
+        "BREAK",
+        "WORKING",
+        "OFF_DUTY",
+    ]
 
 
 async def test_check_out_during_a_break():
@@ -246,8 +278,10 @@ async def test_a_fix_leaves_saved_break_times_alone():
     await _do(u, br.end, DAY, "13:45")
     await _do(u, att.check_out, DAY, "18:30")
     await _fix(u, "10:15", "13:20")
-    assert [(b[0], b[1]) for b in await _breaks(u)] == [(ist(DAY, "10:00"), ist(DAY, "10:30")),
-                                                        (ist(DAY, "13:00"), ist(DAY, "13:45"))]
+    assert [(b[0], b[1]) for b in await _breaks(u)] == [
+        (ist(DAY, "10:00"), ist(DAY, "10:30")),
+        (ist(DAY, "13:00"), ist(DAY, "13:45")),
+    ]
 
 
 async def test_a_fix_of_the_check_in_only_keeps_an_open_break_open():
@@ -279,8 +313,13 @@ async def test_a_monitoring_server_that_starts_mid_break_learns_it(client, monke
         await att.check_in(db, me, now=now - timedelta(minutes=5))
         await br.start(db, me, now=now - timedelta(minutes=2))
     later = (now + timedelta(hours=1)).isoformat()  # a cursor long past both
-    body = (await client.get("/api/v1/integrations/monitoring/api/attendance/changes", params={"since": later},
-                             headers={"x-api-key": KEY})).json()
+    body = (
+        await client.get(
+            "/api/v1/integrations/monitoring/api/attendance/changes",
+            params={"since": later},
+            headers={"x-api-key": KEY},
+        )
+    ).json()
     assert [c["event"] for c in body["changes"]] == ["punch_in", "break_start"]
     assert {c["break_type"] for c in body["changes"]} == {None}
     assert len({c["id"] for c in body["changes"]}) == 2
@@ -290,11 +329,20 @@ async def test_the_feed_never_lists_earlier_sessions_or_other_peoples_closed_one
     u, other = await _user(), await _user("o@kjsindia.com")
     now = datetime.now(timezone.utc)
     async with AsyncSessionLocal() as db:
-        for fn, mins, who in ((att.check_in, 50, u), (att.check_out, 40, u), (att.check_in, 30, u), (br.start, 20, u),
-                              (att.check_in, 45, other), (att.check_out, 35, other)):
+        for fn, mins, who in (
+            (att.check_in, 50, u),
+            (att.check_out, 40, u),
+            (att.check_in, 30, u),
+            (br.start, 20, u),
+            (att.check_in, 45, other),
+            (att.check_out, 35, other),
+        ):
             await fn(db, await db.merge(who), now=now - timedelta(minutes=mins))
         out = await svc.changes(db, now + timedelta(hours=1))
-    assert [(c["employee_id"], c["event"]) for c in out["changes"]] == [(str(u.id), "punch_in"), (str(u.id), "break_start")]
+    assert [(c["employee_id"], c["event"]) for c in out["changes"]] == [
+        (str(u.id), "punch_in"),
+        (str(u.id), "break_start"),
+    ]
 
 
 async def test_a_refused_break_sends_nothing():
@@ -316,8 +364,15 @@ async def test_auto_out_and_a_click_at_once(n):
     await _do(u, att.check_in, DAY, "09:30")
     await _do(u, br.start, DAY, "18:00")
     click = (br.end, att.check_out)[n % 2]
-    res = await asyncio.wait_for(asyncio.gather(_auto_out(ist(DAY, "20:00")), _do(u, click, DAY, "20:00"),
-                                                _auto_out(ist(DAY, "20:00")), return_exceptions=True), 30)
+    res = await asyncio.wait_for(
+        asyncio.gather(
+            _auto_out(ist(DAY, "20:00")),
+            _do(u, click, DAY, "20:00"),
+            _auto_out(ist(DAY, "20:00")),
+            return_exceptions=True,
+        ),
+        30,
+    )
     assert all(not isinstance(r, Exception) or isinstance(r, AppError) for r in res), res
     await _auto_out(ist(DAY, "20:05"))
     ev = await _events(u)
@@ -377,8 +432,9 @@ async def _do_future_fix(u: User, check_out: str, now: datetime, monkeypatch):
     """Approve a fix at `now` (decide() reads the real clock, so it is stubbed for the two services)."""
     real_b, real_m = br.on_regularization, svc.on_regularization
     monkeypatch.setattr(br, "on_regularization", lambda db, row, actor: real_b(db, row, actor, now=now))
-    monkeypatch.setattr(svc, "on_regularization",
-                        lambda db, uid, day, out, reg_id: real_m(db, uid, day, out, reg_id, now=now))
+    monkeypatch.setattr(
+        svc, "on_regularization", lambda db, uid, day, out, reg_id: real_m(db, uid, day, out, reg_id, now=now)
+    )
     await _fix(u, "09:30", check_out)
 
 
@@ -404,6 +460,7 @@ async def test_review_a_wrong_fix_never_destroys_the_real_break_times():
 
 async def test_review_a_fix_that_closes_a_break_is_audited():
     from app.models.audit import AuditLog
+
     u = await _user()
     await _do(u, att.check_in, DAY, "09:30")
     await _do(u, br.start, DAY, "13:00")
@@ -433,13 +490,21 @@ async def test_review_a_forgotten_break_is_not_shown_as_running_next_morning():
 async def test_review_a_break_before_a_second_check_in_is_not_stretched():
     """Same attendance row, a later check-in: the forgotten break ends at the check-out after it, not at the new one."""
     from app.models.attendance import AttendancePunch
+
     u = await _user()
     await _do(u, att.check_in, DAY, "09:30")
     await _do(u, br.start, DAY, "11:00")
     async with AsyncSessionLocal() as db:  # a check-out written without closing the break (old code running)
         b = await db.scalar(select(Break))
-        db.add(AttendancePunch(attendance_id=b.attendance_id, user_id=u.id, day=date.fromisoformat(DAY),
-                               punch_type="out", punched_at=ist(DAY, "11:30")))
+        db.add(
+            AttendancePunch(
+                attendance_id=b.attendance_id,
+                user_id=u.id,
+                day=date.fromisoformat(DAY),
+                punch_type="out",
+                punched_at=ist(DAY, "11:30"),
+            )
+        )
         await db.commit()
     await _do(u, att.check_in, DAY, "16:00")
     assert (await _breaks(u))[0][:2] == (ist(DAY, "11:00"), ist(DAY, "11:30"))
@@ -452,6 +517,7 @@ async def test_review_a_second_break_inserted_at_the_same_moment_is_a_409_not_a_
 
     async def none(*a, **k):
         return None
+
     monkeypatch.setattr(br, "open_break", none)  # as if the other break was saved just after we looked
     assert await _refused_start(u) == "already_on_break"
 
@@ -478,7 +544,9 @@ async def test_review2_a_second_fix_never_closes_the_break_without_telling_monit
     with monkeypatch.context() as m:
         await _do_future_fix(u, "14:30", ist(DAY, "14:00"), m)
     with monkeypatch.context() as m:
-        await _do_future_fix(u, None, ist(DAY, "15:00"), m)  # check-in only; the 14:30 check-out is now in the past
+        await _do_future_fix(
+            u, None, ist(DAY, "15:00"), m
+        )  # check-in only; the 14:30 check-out is now in the past
     assert (await _breaks(u))[0][1] == ist(DAY, "14:30")
     assert _laptop(await _events(u), ist(DAY, "15:01")) == "OFF_DUTY"
 

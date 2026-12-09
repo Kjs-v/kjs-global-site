@@ -1,4 +1,5 @@
 """Public website API. No login. Only safe, published data goes out."""
+
 from typing import Literal
 
 from fastapi import APIRouter, Depends, Request
@@ -8,8 +9,8 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.api.v1.endpoints.files import pdf_policy, send_file
 from app.core.config.ini import public_config
 from app.core.database import get_db
-from app.core.errors import AppError
 from app.core.deps import visitor_keys
+from app.core.errors import AppError
 from app.schemas.catalog import CategoryOut, ProductOut
 from app.schemas.common import Email, OneLine, RequiredPhone
 from app.schemas.lead import LeadIn
@@ -33,7 +34,9 @@ async def category(slug: str, db: AsyncSession = Depends(get_db)):
 
 
 @router.get("/products", response_model=list[ProductOut])
-async def products(category: str | None = None, best_sellers: bool = False, db: AsyncSession = Depends(get_db)):
+async def products(
+    category: str | None = None, best_sellers: bool = False, db: AsyncSession = Depends(get_db)
+):
     return await catalog_service.list_products(db, category, best_sellers)
 
 

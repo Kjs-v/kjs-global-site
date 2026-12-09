@@ -9,6 +9,7 @@ Format and levels come from config/logging.ini and change live.
 Never log passwords, tokens or cookies; emails and phones are masked automatically.
 The audit_log table is the business record; these logs are for debugging.
 """
+
 import json
 import logging
 import re
@@ -144,9 +145,15 @@ class RequestContextMiddleware:
             route = scope.get("route")
             path = getattr(route, "path", scope["path"])
             level = logging.DEBUG if path.startswith("/api/health") else logging.INFO
-            http_log.log(level, "http.request", extra={
-                "method": scope["method"], "route": path, "status": status,
-                "duration_ms": round((time.perf_counter() - start) * 1000, 1),
-            })
+            http_log.log(
+                level,
+                "http.request",
+                extra={
+                    "method": scope["method"],
+                    "route": path,
+                    "status": status,
+                    "duration_ms": round((time.perf_counter() - start) * 1000, 1),
+                },
+            )
             request_id_var.reset(rid_token)
             user_id_var.reset(uid_token)

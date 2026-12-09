@@ -15,37 +15,39 @@ Number 0023 (was 0021 on PR #76): 0022 (leads.extra, #78) merged first, and anot
 Revision ID: 0023
 Revises: 0022
 """
+
 from typing import Sequence, Union
 
 import sqlalchemy as sa
+
 from alembic import op
 
-revision: str = '0023'
-down_revision: Union[str, None] = '0022'
+revision: str = "0023"
+down_revision: Union[str, None] = "0022"
 branch_labels: Union[str, Sequence[str], None] = None
 depends_on: Union[str, Sequence[str], None] = None
 
 
 def upgrade() -> None:
-    op.add_column('users', sa.Column('job_title', sa.String(60), server_default='', nullable=False))
-    op.add_column('users', sa.Column('rejection_reason', sa.String(500), nullable=True))
+    op.add_column("users", sa.Column("job_title", sa.String(60), server_default="", nullable=False))
+    op.add_column("users", sa.Column("rejection_reason", sa.String(500), nullable=True))
     op.create_table(
-        'job_titles',
-        sa.Column('id', sa.Integer(), primary_key=True, autoincrement=True),
-        sa.Column('name', sa.String(60), nullable=False),
-        sa.Column('created_by', sa.Integer(), sa.ForeignKey('users.id', ondelete='SET NULL'), nullable=True),
-        sa.Column('created_at', sa.DateTime(timezone=True), server_default=sa.func.now(), nullable=False),
-        sa.Column('updated_at', sa.DateTime(timezone=True), server_default=sa.func.now(), nullable=False),
+        "job_titles",
+        sa.Column("id", sa.Integer(), primary_key=True, autoincrement=True),
+        sa.Column("name", sa.String(60), nullable=False),
+        sa.Column("created_by", sa.Integer(), sa.ForeignKey("users.id", ondelete="SET NULL"), nullable=True),
+        sa.Column("created_at", sa.DateTime(timezone=True), server_default=sa.func.now(), nullable=False),
+        sa.Column("updated_at", sa.DateTime(timezone=True), server_default=sa.func.now(), nullable=False),
     )
     # "Sales executive" and "sales Executive" are the same title
-    op.create_index('uq_job_titles_name_lower', 'job_titles', [sa.text('lower(name)')], unique=True)
+    op.create_index("uq_job_titles_name_lower", "job_titles", [sa.text("lower(name)")], unique=True)
     # The portal's 30-second check asks for the newest lead change (MAX(updated_at)) from every open tab
-    op.create_index('ix_leads_updated_at', 'leads', ['updated_at'])
+    op.create_index("ix_leads_updated_at", "leads", ["updated_at"])
 
 
 def downgrade() -> None:
-    op.drop_index('ix_leads_updated_at', table_name='leads')
-    op.drop_index('uq_job_titles_name_lower', table_name='job_titles')
-    op.drop_table('job_titles')
-    op.drop_column('users', 'rejection_reason')
-    op.drop_column('users', 'job_title')
+    op.drop_index("ix_leads_updated_at", table_name="leads")
+    op.drop_index("uq_job_titles_name_lower", table_name="job_titles")
+    op.drop_table("job_titles")
+    op.drop_column("users", "rejection_reason")
+    op.drop_column("users", "job_title")

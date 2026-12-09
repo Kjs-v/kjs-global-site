@@ -43,7 +43,9 @@ class BoardStep(Base, TimestampMixin):
     status: Mapped[str] = mapped_column(String(20), default="pending")  # pending | active | done
     started_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     done_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
-    task_templates: Mapped[list[str]] = mapped_column(JSONB, default=list)  # tasks created when the step starts
+    task_templates: Mapped[list[str]] = mapped_column(
+        JSONB, default=list
+    )  # tasks created when the step starts
     checklist: Mapped[list[dict]] = mapped_column(JSONB, default=list)  # [{"text": "...", "done": false}]
     alerted_pct: Mapped[int] = mapped_column(Integer, default=0)  # highest alert threshold already sent
 

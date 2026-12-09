@@ -1,4 +1,5 @@
 """R55 edge cases: who gets a batch under each batches setting (config/modules.ini)."""
+
 from app.core.config import ini
 from tests.conftest import HDR, login, make_user
 from tests.test_assign import _import, _uid
@@ -14,7 +15,9 @@ async def _plan(client, monkeypatch, level: str) -> tuple[list[int], int, int]:
     await make_user("root2@kjsindia.com", role="admin")  # an admin with no categories: still no batch
     a, root = await _uid("a@kjsindia.com"), await _uid("root@kjsindia.com")
     for uid in (a, root):
-        await client.post(f"/api/v1/assign/staff/{uid}/categories", json={"categories": ["coffee"]}, headers=HDR)
+        await client.post(
+            f"/api/v1/assign/staff/{uid}/categories", json={"categories": ["coffee"]}, headers=HDR
+        )
     for who in ("a@kjsindia.com", "root@kjsindia.com", "root2@kjsindia.com"):
         await login(client, who)
         await client.post("/api/v1/attendance/check-in", headers=HDR)

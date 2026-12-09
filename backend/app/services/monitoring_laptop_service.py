@@ -4,6 +4,7 @@ Managers see the laptops of the people who report to them. Changing anything is 
 for their linked owner / HR / IT account too. Every change is in the activity log twice: "..._sent" BEFORE it is sent (its
 answer can be lost after it was done), and its own name once the monitoring server said yes.
 """
+
 import logging
 
 from sqlalchemy import func, select
@@ -23,8 +24,14 @@ async def laptops(db: AsyncSession, user: User) -> dict:
     allowed = await svc.team(db, user)
     last_event = await db.scalar(select(func.max(AttendanceEvent.created_at)))
     await svc._let_go(db)
-    out = {"link": "ok", "may_change": user.role == "admin", "last_attendance_at": last_event, "screenshot_interval_min": None, "laptops": [],
-           "history_size": cfg().monitoring_link.history_size}
+    out = {
+        "link": "ok",
+        "may_change": user.role == "admin",
+        "last_attendance_at": last_event,
+        "screenshot_interval_min": None,
+        "laptops": [],
+        "history_size": cfg().monitoring_link.history_size,
+    }
     try:
         data = await svc.call("GET", "/api/crm/devices")
         rows = data["devices"]
@@ -40,8 +47,16 @@ async def laptops(db: AsyncSession, user: User) -> dict:
     return out
 
 
-async def _change(db: AsyncSession, user: User, action: str, entity: str, entity_id: int, path: str,
-                  body: dict | None = None, needs: tuple[str, ...] = ()) -> dict:
+async def _change(
+    db: AsyncSession,
+    user: User,
+    action: str,
+    entity: str,
+    entity_id: int,
+    path: str,
+    body: dict | None = None,
+    needs: tuple[str, ...] = (),
+) -> dict:
     if user.role != "admin":
         raise AppError(403, "forbidden", "Only an admin can change this.")
     audit_service.record(db, actor=user, action=f"{action}_sent", entity_type=entity, entity_id=entity_id)
@@ -52,22 +67,36 @@ async def _change(db: AsyncSession, user: User, action: str, entity: str, entity
             raise ValueError("unexpected answer")
     except AppError as e:
         if e.code == "monitoring_forbidden":
-            raise AppError(403, "not_linked", "Your admin account is not linked to a monitoring account yet.") from e
+            raise AppError(
+                403, "not_linked", "Your admin account is not linked to a monitoring account yet."
+            ) from e
         raise
     except ValueError as e:  # an answer that is not ours (a proxy's page): it may or may not have been done
         log.warning("monitoring.bad_answer", extra={"path": path})
-        raise AppError(503, "monitoring_unreachable", "The monitoring server is not answering. Try again in a minute.") from e
+        raise AppError(
+            503, "monitoring_unreachable", "The monitoring server is not answering. Try again in a minute."
+        ) from e
     audit_service.record(db, actor=user, action=action, entity_type=entity, entity_id=entity_id)
     await db.commit()
     return out
 
 
 async def remove(db: AsyncSession, user: User, laptop_id: int) -> dict:
-    return await _change(db, user, "monitoring.laptop_removed", "laptop", laptop_id, f"/api/crm/devices/{laptop_id}/revoke")
+    return await _change(
+        db, user, "monitoring.laptop_removed", "laptop", laptop_id, f"/api/crm/devices/{laptop_id}/revoke"
+    )
 
 
 async def alert_done(db: AsyncSession, user: User, alert_id: int) -> dict:
-    return await _change(db, user, "monitoring.alert_done", "monitoring_alert", alert_id, f"/api/crm/alerts/{alert_id}/resolve", {"note": None})
+    return await _change(
+        db,
+        user,
+        "monitoring.alert_done",
+        "monitoring_alert",
+        alert_id,
+        f"/api/crm/alerts/{alert_id}/resolve",
+        {"note": None},
+    )
 
 
 async def add(db: AsyncSession, user: User, person_id: int) -> dict:
@@ -76,9 +105,21 @@ async def add(db: AsyncSession, user: User, person_id: int) -> dict:
     if person is None or person.status != "active":
         raise AppError(404, "not_found", "No such active employee.")
     try:
-        return await _change(db, user, "monitoring.laptop_added", "user", person.id, "/api/crm/enroll-tokens",
-                             {"crm_employee_id": str(person.id)}, needs=("install_command", "expires_at"))
+        return await _change(
+            db,
+            user,
+            "monitoring.laptop_added",
+            "user",
+            person.id,
+            "/api/crm/enroll-tokens",
+            {"crm_employee_id": str(person.id)},
+            needs=("install_command", "expires_at"),
+        )
     except AppError as e:
         if e.code == "monitoring_not_found":
-            raise AppError(409, "not_known_yet", "The monitoring server does not know this person yet. Try again in a few minutes.") from e
+            raise AppError(
+                409,
+                "not_known_yet",
+                "The monitoring server does not know this person yet. Try again in a few minutes.",
+            ) from e
         raise

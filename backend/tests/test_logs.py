@@ -1,4 +1,5 @@
 """Logger: request ID on responses and log lines; secrets and personal data masked."""
+
 import logging
 
 from app.core.logs import JsonFormatter, mask

@@ -1,12 +1,12 @@
 """Tiny in-memory rate limiter. Fine for one server process; move to the DB or
 Cloudflare rules when we run more than one."""
+
 import time
 from collections import defaultdict, deque
 from typing import Callable
 
 from app.core.config.ini import cfg
 from app.core.errors import AppError
-
 
 ALL: list["RateLimiter"] = []
 
@@ -57,7 +57,9 @@ class RateLimiter:
             self._recent(key)
             self._hits[key].append(time.monotonic())
 
-    def check(self, key: str | None, message: str = "Too many requests. Please try again later or WhatsApp us.") -> None:
+    def check(
+        self, key: str | None, message: str = "Too many requests. Please try again later or WhatsApp us."
+    ) -> None:
         """Refuse if over the limit, otherwise count this hit. `message`: what the person is told (the
         default is for website visitors; staff features pass their own)."""
         if self.blocked(key):
@@ -81,5 +83,9 @@ signup_limiter = RateLimiter(limit=lambda: cfg().app.signups_per_ip_per_hour, wi
 # Chat messages per person (not per IP): stops a stuck key or a script flooding a channel.
 chat_send_limiter = RateLimiter(limit=lambda: cfg().chat.send_per_minute, window_seconds=60)
 # Website insights: sends per visit and per network per minute (config/site_insights.ini)
-insights_visit_limiter = RateLimiter(limit=lambda: cfg().site_insights.sends_per_minute_per_visit, window_seconds=60)
-insights_network_limiter = RateLimiter(limit=lambda: cfg().site_insights.sends_per_minute_per_network, window_seconds=60)
+insights_visit_limiter = RateLimiter(
+    limit=lambda: cfg().site_insights.sends_per_minute_per_visit, window_seconds=60
+)
+insights_network_limiter = RateLimiter(
+    limit=lambda: cfg().site_insights.sends_per_minute_per_network, window_seconds=60
+)

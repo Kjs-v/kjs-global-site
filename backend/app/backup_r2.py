@@ -17,6 +17,7 @@ this command. So a leaked app key can't wipe the backups.
 
 KEEP = OFFSITE_KEEP_DAYS (default 30). Restore steps: deploy/README.md, "Off-site copy".
 """
+
 import mimetypes
 import os
 import sys
@@ -29,10 +30,17 @@ FILES, DELETED, DB = "files/", "deleted/", "db/"
 
 
 def backup_bucket() -> R2Storage:
-    if not (settings.R2_BACKUP_BUCKET and settings.R2_BACKUP_ACCESS_KEY_ID and settings.R2_BACKUP_SECRET_ACCESS_KEY):
+    if not (
+        settings.R2_BACKUP_BUCKET
+        and settings.R2_BACKUP_ACCESS_KEY_ID
+        and settings.R2_BACKUP_SECRET_ACCESS_KEY
+    ):
         raise StorageError("R2_BACKUP_BUCKET / R2_BACKUP_ACCESS_KEY_ID / R2_BACKUP_SECRET_ACCESS_KEY missing")
-    return R2Storage(bucket=settings.R2_BACKUP_BUCKET, access_key=settings.R2_BACKUP_ACCESS_KEY_ID,
-                     secret_key=settings.R2_BACKUP_SECRET_ACCESS_KEY)
+    return R2Storage(
+        bucket=settings.R2_BACKUP_BUCKET,
+        access_key=settings.R2_BACKUP_ACCESS_KEY_ID,
+        secret_key=settings.R2_BACKUP_SECRET_ACCESS_KEY,
+    )
 
 
 def _type(key: str) -> str:
@@ -45,7 +53,7 @@ def prune(dst, prefix: str, today: date, keep_days: int) -> int:
     dropped = 0
     for o in dst.list(prefix):
         try:
-            day = date.fromisoformat(o["key"][len(prefix):len(prefix) + 10])
+            day = date.fromisoformat(o["key"][len(prefix) : len(prefix) + 10])
         except ValueError:
             continue  # not one of ours: leave it alone
         if day < oldest:
@@ -57,7 +65,7 @@ def prune(dst, prefix: str, today: date, keep_days: int) -> int:
 def sync_files(src, dst, today: date, keep_days: int) -> dict:
     """Make files/ in the backup bucket match the app bucket, without ever losing a copy: an upload
     that is gone from the app bucket (approved delete, or a mistake) moves to deleted/<today>/."""
-    have = {o["key"][len(FILES):]: o for o in dst.list(FILES)}
+    have = {o["key"][len(FILES) :]: o for o in dst.list(FILES)}
     live = {o["key"]: o for o in src.list("")}
     copied = moved = 0
     replaced = 0
@@ -75,8 +83,13 @@ def sync_files(src, dst, today: date, keep_days: int) -> dict:
         dst.put(f"{DELETED}{today.isoformat()}/{key}", dst.get(FILES + key), _type(key))
         dst.delete(FILES + key)
         moved += 1
-    return {"files": len(live), "copied": copied, "replaced": replaced, "moved_to_deleted": moved,
-            "dropped_old": prune(dst, DELETED, today, keep_days)}
+    return {
+        "files": len(live),
+        "copied": copied,
+        "replaced": replaced,
+        "moved_to_deleted": moved,
+        "dropped_old": prune(dst, DELETED, today, keep_days),
+    }
 
 
 def put_db(dst, name: str, data: bytes, today: date, keep_days: int) -> dict:
@@ -91,7 +104,9 @@ def restore_file(src, dst, key: str) -> str:
     """Put one upload back into the app bucket. Takes files/<key>, else the newest deleted/*/<key>."""
     found = [o["key"] for o in dst.list(FILES + key) if o["key"] == FILES + key]
     if not found:
-        found = sorted((o["key"] for o in dst.list(DELETED) if o["key"].split("/", 2)[-1] == key), reverse=True)
+        found = sorted(
+            (o["key"] for o in dst.list(DELETED) if o["key"].split("/", 2)[-1] == key), reverse=True
+        )
     if not found:
         raise StorageError(f"no backup copy of {key}")
     src.put(key, dst.get(found[0]), _type(key))

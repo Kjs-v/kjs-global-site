@@ -1,4 +1,5 @@
 """app/reset_staff.py: every employee retired (never an admin), so the same emails can sign up fresh."""
+
 from datetime import datetime, timezone
 
 from sqlalchemy import select
@@ -27,8 +28,17 @@ async def _setup(client) -> tuple[int, int]:
     async with AsyncSessionLocal() as db:
         e1 = await db.scalar(select(User.id).where(User.email == "e1@kjsindia.com"))
         admin = await db.scalar(select(User.id).where(User.email == "admin@kjsindia.com"))
-        db.add(Lead(source="enquiry_form", name="Buyer", phone="+91 98765 43210", consent=True,
-                    consent_at=datetime.now(timezone.utc), status="new", assigned_to=e1))
+        db.add(
+            Lead(
+                source="enquiry_form",
+                name="Buyer",
+                phone="+91 98765 43210",
+                consent=True,
+                consent_at=datetime.now(timezone.utc),
+                status="new",
+                assigned_to=e1,
+            )
+        )
         await db.commit()
     return admin, e1
 
@@ -82,6 +92,7 @@ async def test_firebase_failure_leaves_the_person_as_they_were(client, fake_fire
 
     async def down(uid):
         raise AppError(503, "login_unavailable", "Google down")
+
     monkeypatch.setattr(reset_staff.firebase, "delete_user", down)
     r = await reset_staff.run(apply=True, keep=set(), out=lambda *_: None)
     assert sorted(r["failed"]) == ["e1@kjsindia.com", "e2@kjsindia.com"]
@@ -98,7 +109,9 @@ async def test_a_mistyped_keep_email_stops_before_anything_changes(client, fake_
     assert fake_firebase.deleted == []
 
 
-async def test_a_database_error_skips_that_person_and_a_second_run_finishes_them(client, fake_firebase, monkeypatch):
+async def test_a_database_error_skips_that_person_and_a_second_run_finishes_them(
+    client, fake_firebase, monkeypatch
+):
     _, e1 = await _setup(client)
     real = reset_staff.lead_service.return_open_leads
 
@@ -106,6 +119,7 @@ async def test_a_database_error_skips_that_person_and_a_second_run_finishes_them
         if owner.id == e1:
             raise RuntimeError("lock timeout")
         return await real(db, by, owner)
+
     monkeypatch.setattr(reset_staff.lead_service, "return_open_leads", broken_for_e1)
     r = await reset_staff.run(apply=True, keep=set(), out=lambda *_: None)
     assert r["failed"] == ["e1@kjsindia.com"]
@@ -123,6 +137,7 @@ def test_exit_code_is_1_when_anyone_failed(monkeypatch):
 
     async def fake_run(apply, keep):
         return {"failed": ["x@kjsindia.com"], "unknown_keep": []}
+
     monkeypatch.setattr(reset_staff, "run", fake_run)
     monkeypatch.setattr(reset_staff.sys, "argv", ["reset_staff", "--apply"])
     with pytest.raises(SystemExit) as stop:

@@ -7,16 +7,18 @@ item can no longer vanish because its line was written a little differently. Dow
 Revision ID: 0036
 Revises: 0035
 """
+
 import json
 import re
 from typing import Sequence, Union
 
 import sqlalchemy as sa
-from alembic import op
 from sqlalchemy.dialects.postgresql import JSONB
 
-revision: str = '0036'
-down_revision: Union[str, None] = '0035'
+from alembic import op
+
+revision: str = "0036"
+down_revision: Union[str, None] = "0035"
 branch_labels: Union[str, Sequence[str], None] = None
 depends_on: Union[str, Sequence[str], None] = None
 
@@ -29,8 +31,14 @@ HEADER = "Items in our catalogue:"
 def _fits(i: dict, taken: set[str]) -> bool:
     """The same limits the API checks (schemas/catalog.py ProductItem), copied for the same reason as ITEM.
     A line outside them stays in the description: a stored item the API refuses would break every product list."""
-    return (len(i["no"]) <= 20 and len(i["variant"]) <= 60 and 1 <= len(i["weight"]) <= 30
-            and 1 <= i["pieces"] <= 100000 and 1 <= i["per_case"] <= 100000 and i["no"] not in taken)
+    return (
+        len(i["no"]) <= 20
+        and len(i["variant"]) <= 60
+        and 1 <= len(i["weight"]) <= 30
+        and 1 <= i["pieces"] <= 100000
+        and 1 <= i["per_case"] <= 100000
+        and i["no"] not in taken
+    )
 
 
 def split_description(text: str) -> tuple[str, list[dict]]:
@@ -39,7 +47,13 @@ def split_description(text: str) -> tuple[str, list[dict]]:
     keep, items, taken = [], [], set()
     for line in (text or "").split("\n"):
         m = ITEM.match(line.strip())
-        item = m and {"no": m[1], "variant": m[2] or "", "weight": m[3], "pieces": int(m[4]), "per_case": int(m[5])}
+        item = m and {
+            "no": m[1],
+            "variant": m[2] or "",
+            "weight": m[3],
+            "pieces": int(m[4]),
+            "per_case": int(m[5]),
+        }
         if item and _fits(item, taken):
             items.append(item)
             taken.add(item["no"])
@@ -57,20 +71,28 @@ def item_line(i: dict) -> str:
 
 
 def upgrade() -> None:
-    op.add_column('products', sa.Column('items', JSONB(), nullable=False, server_default='[]'))
+    op.add_column("products", sa.Column("items", JSONB(), nullable=False, server_default="[]"))
     conn = op.get_bind()
     for pid, text in conn.execute(sa.text("SELECT id, description FROM products")).all():
         description, items = split_description(text)
         if items:
-            conn.execute(sa.text("UPDATE products SET description = :d, items = CAST(:i AS jsonb) WHERE id = :id"),
-                         {"d": description, "i": json.dumps(items), "id": pid})
+            conn.execute(
+                sa.text("UPDATE products SET description = :d, items = CAST(:i AS jsonb) WHERE id = :id"),
+                {"d": description, "i": json.dumps(items), "id": pid},
+            )
 
 
 def downgrade() -> None:
     conn = op.get_bind()
     for pid, text, items in conn.execute(sa.text("SELECT id, description, items FROM products")).all():
         if items:
-            lines = [text, "", HEADER, *[item_line(i) for i in items]] if text else [HEADER, *[item_line(i) for i in items]]
-            conn.execute(sa.text("UPDATE products SET description = :d WHERE id = :id"),
-                         {"d": "\n".join(lines), "id": pid})
-    op.drop_column('products', 'items')
+            lines = (
+                [text, "", HEADER, *[item_line(i) for i in items]]
+                if text
+                else [HEADER, *[item_line(i) for i in items]]
+            )
+            conn.execute(
+                sa.text("UPDATE products SET description = :d WHERE id = :id"),
+                {"d": "\n".join(lines), "id": pid},
+            )
+    op.drop_column("products", "items")

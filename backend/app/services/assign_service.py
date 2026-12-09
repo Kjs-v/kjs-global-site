@@ -9,6 +9,7 @@ Rules (config/assign.ini):
 - The `auto_assign` job runs between work_start and work_end; "Run now" works any time.
 Records are locked with FOR UPDATE SKIP LOCKED, so two runs can never give one record twice.
 """
+
 import asyncio
 import csv
 import io
@@ -47,7 +48,15 @@ COLUMNS = {  # our field -> header names people actually use
     "category": ("category", "product category"),
     "notes": ("notes", "remarks", "comment", "comments"),
 }
-LIMITS = {"company": 200, "contact_name": 120, "email": 255, "phone": 40, "country": 80, "website": 255, "category": 60}
+LIMITS = {
+    "company": 200,
+    "contact_name": 120,
+    "email": 255,
+    "phone": 40,
+    "country": 80,
+    "website": 255,
+    "category": 60,
+}
 
 
 # ---------- Import ----------
@@ -58,8 +67,12 @@ def _non_empty(rows, max_rows: int) -> list[list[str]]:
     out: list[list[str]] = []
     for n, row in enumerate(rows):
         if n >= SCAN_LIMIT:
-            raise AppError(422, "too_many_rows", f"This file has more than {SCAN_LIMIT} lines (empty ones "
-                                                 "included). Please delete the empty rows or split the file.")
+            raise AppError(
+                422,
+                "too_many_rows",
+                f"This file has more than {SCAN_LIMIT} lines (empty ones "
+                "included). Please delete the empty rows or split the file.",
+            )
         if any(row):
             out.append(row)
             if len(out) > max_rows + 1:  # header + one row too many
@@ -80,8 +93,13 @@ def read_rows(filename: str, data: bytes) -> list[dict]:
             raise AppError(422, "bad_file", "This Excel file is too big. Please split it into smaller files.")
         try:
             ws = load_workbook(io.BytesIO(data), read_only=True, data_only=True).active
-            table = _non_empty(([("" if c is None else str(c)).strip() for c in row]
-                                for row in ws.iter_rows(max_col=MAX_COLS, values_only=True)), max_rows)
+            table = _non_empty(
+                (
+                    [("" if c is None else str(c)).strip() for c in row]
+                    for row in ws.iter_rows(max_col=MAX_COLS, values_only=True)
+                ),
+                max_rows,
+            )
         except AppError:
             raise
         except Exception as e:  # openpyxl raises many types for a bad file
@@ -98,20 +116,28 @@ def read_rows(filename: str, data: bytes) -> list[dict]:
         return []
     if len(table) - 1 > max_rows:
         # Never cut silently: the manager would think every buyer was imported.
-        raise AppError(422, "too_many_rows", f"This file has more than {max_rows} rows. "
-                                             f"Please split it into files of up to {max_rows} rows.")
+        raise AppError(
+            422,
+            "too_many_rows",
+            f"This file has more than {max_rows} rows. Please split it into files of up to {max_rows} rows.",
+        )
     headers = [h.lower() for h in table[0]]
-    index = {field: next((headers.index(a) for a in aliases if a in headers), None) for field, aliases in COLUMNS.items()}
+    index = {
+        field: next((headers.index(a) for a in aliases if a in headers), None)
+        for field, aliases in COLUMNS.items()
+    }
     if index["company"] is None:
         raise AppError(422, "bad_file", "The first row needs a 'Company' column.", {"found": table[0]})
     rows = []
-    for raw in table[1:max_rows + 1]:
+    for raw in table[1 : max_rows + 1]:
         row = {f: (raw[i] if i is not None and i < len(raw) else "") for f, i in index.items()}
-        rows.append({k: v[:LIMITS[k]] if k in LIMITS else v for k, v in row.items()})
+        rows.append({k: v[: LIMITS[k]] if k in LIMITS else v for k, v in row.items()})
     return rows
 
 
-def _buyer_keys(company: str, email: str | None, phone: str | None) -> tuple[tuple[str, str], tuple[str, str] | None]:
+def _buyer_keys(
+    company: str, email: str | None, phone: str | None
+) -> tuple[tuple[str, str], tuple[str, str] | None]:
     """(its own key, its phone key). The same buyer: same company and email; with no email, same company and
     phone (CR17.i: "Metro Cash & Carry" in five cities with phones only were four "already imported"). Phones
     compare by their last 10 digits, so "+91 40 1111 1111" and "040-1111-1111" are one number."""
@@ -121,7 +147,9 @@ def _buyer_keys(company: str, email: str | None, phone: str | None) -> tuple[tup
     return ((company, email) if email else (company, "phone:" + digits)), by_phone
 
 
-async def import_records(db: AsyncSession, user: User, filename: str, data: bytes, default_category: str) -> dict:
+async def import_records(
+    db: AsyncSession, user: User, filename: str, data: bytes, default_category: str
+) -> dict:
     cats = {c.slug: c.slug for c in (await db.scalars(select(Category))).all()}
     cats |= {c.name.lower(): c.slug for c in (await db.scalars(select(Category))).all()}
     rows = await asyncio.to_thread(read_rows, filename, data)  # parsing is slow: keep the server responsive
@@ -139,10 +167,14 @@ async def import_records(db: AsyncSession, user: User, filename: str, data: byte
     # again. Only for rows with no email: another person at the same company (another email) on the same
     # office line is a new buyer.
     phones_of_email_buyers = set()
-    for chunk in [sorted(companies)[i:i + 1000] for i in range(0, len(companies), 1000)]:
-        for c, e, p in (await db.execute(
-                select(BuyerRecord.company, BuyerRecord.email, BuyerRecord.phone)
-                .where(func.lower(BuyerRecord.company).in_(chunk)))).all():
+    for chunk in [sorted(companies)[i : i + 1000] for i in range(0, len(companies), 1000)]:
+        for c, e, p in (
+            await db.execute(
+                select(BuyerRecord.company, BuyerRecord.email, BuyerRecord.phone).where(
+                    func.lower(BuyerRecord.company).in_(chunk)
+                )
+            )
+        ).all():
             key, by_phone = _buyer_keys(c, e, p)
             seen.add(key)
             if (e or "").strip() and by_phone is not None:
@@ -159,19 +191,43 @@ async def import_records(db: AsyncSession, user: User, filename: str, data: byte
         key, by_phone = _buyer_keys(r["company"], r["email"], r["phone"])
         # Also already imported: the same company and phone saved earlier with no email (this file adds one)
         no_email = not (r["email"] or "").strip()
-        if key in seen or (by_phone is not None and by_phone in seen) or (no_email and key in phones_of_email_buyers):
+        if (
+            key in seen
+            or (by_phone is not None and by_phone in seen)
+            or (no_email and key in phones_of_email_buyers)
+        ):
             skipped.append({"row": n, "reason": "already imported"})
             continue
         seen.add(key)
         if not no_email and by_phone is not None:
-            phones_of_email_buyers.add(by_phone)  # a later row of this file without an email is this buyer too
-        db.add(BuyerRecord(list_id=lst.id, category=cat, company=r["company"], contact_name=r["contact_name"],
-                           email=r["email"], phone=r["phone"], country=r["country"], website=r["website"],
-                           notes=r["notes"], status="new", outcome=""))
+            phones_of_email_buyers.add(
+                by_phone
+            )  # a later row of this file without an email is this buyer too
+        db.add(
+            BuyerRecord(
+                list_id=lst.id,
+                category=cat,
+                company=r["company"],
+                contact_name=r["contact_name"],
+                email=r["email"],
+                phone=r["phone"],
+                country=r["country"],
+                website=r["website"],
+                notes=r["notes"],
+                status="new",
+                outcome="",
+            )
+        )
         added += 1
     lst.rows = added
-    audit_service.record(db, actor=user, action="records.imported", entity_type="record_list", entity_id=lst.id,
-                         after={"file": filename, "added": added, "skipped": len(skipped)})
+    audit_service.record(
+        db,
+        actor=user,
+        action="records.imported",
+        entity_type="record_list",
+        entity_id=lst.id,
+        after={"file": filename, "added": added, "skipped": len(skipped)},
+    )
     await db.commit()
     return {"list_id": lst.id, "added": added, "skipped": skipped[:50], "skipped_count": len(skipped)}
 
@@ -180,19 +236,37 @@ async def import_records(db: AsyncSession, user: User, filename: str, data: byte
 async def _eligible(db: AsyncSession, now: datetime) -> list[tuple[User, int]]:
     """(user, batches already given today) for everyone who may get a batch right now."""
     today = local_day(now)
-    checked_in = select(Attendance.user_id).where(Attendance.day == today, Attendance.check_in_at.is_not(None),
-                                                  Attendance.check_out_at.is_(None))
+    checked_in = select(Attendance.user_id).where(
+        Attendance.day == today, Attendance.check_in_at.is_not(None), Attendance.check_out_at.is_(None)
+    )
     has_open = select(Batch.user_id).where(Batch.status == "open")
-    users = (await db.scalars(select(User).where(
-        User.status == "active", User.is_available.is_(True), User.id.in_(checked_in), User.id.not_in(has_open),
-    ).order_by(User.id))).all()
-    counts = dict((await db.execute(select(Batch.user_id, func.count()).where(Batch.day == today)
-                                    .group_by(Batch.user_id))).all())
+    users = (
+        await db.scalars(
+            select(User)
+            .where(
+                User.status == "active",
+                User.is_available.is_(True),
+                User.id.in_(checked_in),
+                User.id.not_in(has_open),
+            )
+            .order_by(User.id)
+        )
+    ).all()
+    counts = dict(
+        (
+            await db.execute(
+                select(Batch.user_id, func.count()).where(Batch.day == today).group_by(Batch.user_id)
+            )
+        ).all()
+    )
     limit = cfg().assign.max_batches_per_day
     # batches = admin (testing): only admins get batches; an employee couldn't open one, and their open batch
     # would then block new ones (R55)
-    out = [(u, counts.get(u.id, 0)) for u in users
-           if u.categories and counts.get(u.id, 0) < limit and modules.visible(u, "batches")]
+    out = [
+        (u, counts.get(u.id, 0))
+        for u in users
+        if u.categories and counts.get(u.id, 0) < limit and modules.visible(u, "batches")
+    ]
     return sorted(out, key=lambda x: (x[1], x[0].id))  # fewest batches today first
 
 
@@ -200,8 +274,15 @@ async def preview(db: AsyncSession, now: datetime | None = None) -> list[dict]:
     """Who would get how many records if we ran now (nothing is saved)."""
     now = now or datetime.now(timezone.utc)
     size = cfg().assign.batch_size
-    free = dict((await db.execute(select(BuyerRecord.category, func.count()).where(BuyerRecord.status == "new")
-                                  .group_by(BuyerRecord.category))).all())
+    free = dict(
+        (
+            await db.execute(
+                select(BuyerRecord.category, func.count())
+                .where(BuyerRecord.status == "new")
+                .group_by(BuyerRecord.category)
+            )
+        ).all()
+    )
     plan = []
     for user, done_today in await _eligible(db, now):
         take = 0
@@ -209,8 +290,15 @@ async def preview(db: AsyncSession, now: datetime | None = None) -> list[dict]:
             n = min(size - take, free.get(cat, 0))
             free[cat] = free.get(cat, 0) - n
             take += n
-        plan.append({"user_id": user.id, "name": user.name, "categories": user.categories,
-                     "batches_today": done_today, "would_get": take})
+        plan.append(
+            {
+                "user_id": user.id,
+                "name": user.name,
+                "categories": user.categories,
+                "batches_today": done_today,
+                "would_get": take,
+            }
+        )
     return plan
 
 
@@ -221,10 +309,15 @@ async def run(db: AsyncSession, actor: User | None = None, now: datetime | None 
     await db.execute(text("SELECT pg_advisory_xact_lock(:k)"), {"k": zlib.crc32(b"auto_assign")})
     size, given = cfg().assign.batch_size, []
     for user, _ in await _eligible(db, now):
-        records = (await db.scalars(
-            select(BuyerRecord).where(BuyerRecord.status == "new", BuyerRecord.category.in_(user.categories))
-            .order_by(BuyerRecord.id).limit(size).with_for_update(skip_locked=True)
-        )).all()
+        records = (
+            await db.scalars(
+                select(BuyerRecord)
+                .where(BuyerRecord.status == "new", BuyerRecord.category.in_(user.categories))
+                .order_by(BuyerRecord.id)
+                .limit(size)
+                .with_for_update(skip_locked=True)
+            )
+        ).all()
         if not records:
             continue
         batch = Batch(user_id=user.id, day=local_day(now), size=len(records), status="open")
@@ -232,14 +325,32 @@ async def run(db: AsyncSession, actor: User | None = None, now: datetime | None 
         await db.flush()
         for r in records:
             r.status, r.batch_id = "assigned", batch.id
-        notification_service.notify(db, [user.id], "batch.assigned", f"New batch: {len(records)} records",
-                                    "Work through them and mark each one done.", "/employee/batches")
-        await notification_service.copy_to_admins(db, "batch.assigned", f"{user.name} got a batch of {len(records)} records", "",
-                                                  "/admin/auto-assign", actor=actor.id if actor else None, told=[user.id])
+        notification_service.notify(
+            db,
+            [user.id],
+            "batch.assigned",
+            f"New batch: {len(records)} records",
+            "Work through them and mark each one done.",
+            "/employee/batches",
+        )
+        await notification_service.copy_to_admins(
+            db,
+            "batch.assigned",
+            f"{user.name} got a batch of {len(records)} records",
+            "",
+            "/admin/auto-assign",
+            actor=actor.id if actor else None,
+            told=[user.id],
+        )
         given.append({"user_id": user.id, "name": user.name, "records": len(records)})
     if given:
-        audit_service.record(db, actor=actor, action="batches.assigned", entity_type="batch",
-                             after={"given": given, "by": "run_now" if actor else "job"})
+        audit_service.record(
+            db,
+            actor=actor,
+            action="batches.assigned",
+            entity_type="batch",
+            after={"given": given, "by": "run_now" if actor else "job"},
+        )
     await db.commit()
     return {"batches": len(given), "given": given}
 
@@ -260,20 +371,47 @@ async def auto_assign(db: AsyncSession) -> dict:
 
 # ---------- Working a batch ----------
 def record_out(r: BuyerRecord) -> dict:
-    return {"id": r.id, "category": r.category, "company": r.company, "contact_name": r.contact_name,
-            "email": r.email, "phone": r.phone, "country": r.country, "website": r.website, "notes": r.notes,
-            "status": r.status, "outcome": r.outcome, "done_at": r.done_at}
+    return {
+        "id": r.id,
+        "category": r.category,
+        "company": r.company,
+        "contact_name": r.contact_name,
+        "email": r.email,
+        "phone": r.phone,
+        "country": r.country,
+        "website": r.website,
+        "notes": r.notes,
+        "status": r.status,
+        "outcome": r.outcome,
+        "done_at": r.done_at,
+    }
 
 
 async def my_batches(db: AsyncSession, user: User) -> list[dict]:
-    batches = (await db.scalars(select(Batch).where(Batch.user_id == user.id)
-                                .order_by(Batch.status != "open", Batch.id.desc()).limit(10))).all()
+    batches = (
+        await db.scalars(
+            select(Batch)
+            .where(Batch.user_id == user.id)
+            .order_by(Batch.status != "open", Batch.id.desc())
+            .limit(10)
+        )
+    ).all()
     out = []
     for b in batches:
-        recs = (await db.scalars(select(BuyerRecord).where(BuyerRecord.batch_id == b.id).order_by(BuyerRecord.id))).all()
+        recs = (
+            await db.scalars(select(BuyerRecord).where(BuyerRecord.batch_id == b.id).order_by(BuyerRecord.id))
+        ).all()
         done = sum(1 for r in recs if r.status in ("done", "skipped"))
-        out.append({"id": b.id, "day": b.day, "status": b.status, "size": b.size, "done": done,
-                    "records": [record_out(r) for r in recs] if b.status == "open" else []})
+        out.append(
+            {
+                "id": b.id,
+                "day": b.day,
+                "status": b.status,
+                "size": b.size,
+                "done": done,
+                "records": [record_out(r) for r in recs] if b.status == "open" else [],
+            }
+        )
     return out
 
 
@@ -281,11 +419,18 @@ async def return_open_batch(db: AsyncSession, user_id: int) -> int:
     """Give back the unfinished buyers of this person's open batch (they left, or were disabled). The
     batch becomes "returned" (not "done": half of it was never worked on). Returns how many came back.
     The caller commits."""
-    batch = await db.scalar(select(Batch).where(Batch.user_id == user_id, Batch.status == "open").with_for_update())
+    batch = await db.scalar(
+        select(Batch).where(Batch.user_id == user_id, Batch.status == "open").with_for_update()
+    )
     if batch is None:
         return 0
-    back = (await db.execute(update(BuyerRecord).where(BuyerRecord.batch_id == batch.id, BuyerRecord.status == "assigned")
-                             .values(status="new", batch_id=None))).rowcount
+    back = (
+        await db.execute(
+            update(BuyerRecord)
+            .where(BuyerRecord.batch_id == batch.id, BuyerRecord.status == "assigned")
+            .values(status="new", batch_id=None)
+        )
+    ).rowcount
     batch.status = "returned"
     return back
 
@@ -303,11 +448,21 @@ async def update_record(db: AsyncSession, user: User, record_id: int, status: st
     r.status, r.outcome = status, outcome.strip()
     r.done_at = datetime.now(timezone.utc) if status in ("done", "skipped") else None
     await db.flush()
-    left = await db.scalar(select(func.count()).select_from(BuyerRecord).where(
-        BuyerRecord.batch_id == batch.id, BuyerRecord.status == "assigned"))
+    left = await db.scalar(
+        select(func.count())
+        .select_from(BuyerRecord)
+        .where(BuyerRecord.batch_id == batch.id, BuyerRecord.status == "assigned")
+    )
     batch.status = "open" if left else "done"
-    audit_service.record(db, actor=user, action="buyer_record.updated", entity_type="buyer_record",
-                         entity_id=r.id, before=before, after={"status": r.status, "outcome": r.outcome})
+    audit_service.record(
+        db,
+        actor=user,
+        action="buyer_record.updated",
+        entity_type="buyer_record",
+        entity_id=r.id,
+        before=before,
+        after={"status": r.status, "outcome": r.outcome},
+    )
     await db.commit()
     return {"record": record_out(r), "batch_status": batch.status, "left": left}
 
@@ -317,26 +472,70 @@ async def overview(db: AsyncSession) -> dict:
     now = datetime.now(timezone.utc)
     today = local_day(now)
     staff = (await db.scalars(select(User).where(User.status == "active").order_by(User.name))).all()
-    checked_in = set((await db.scalars(select(Attendance.user_id).where(
-        Attendance.day == today, Attendance.check_in_at.is_not(None), Attendance.check_out_at.is_(None)))).all())
-    today_counts = dict((await db.execute(select(Batch.user_id, func.count()).where(Batch.day == today)
-                                          .group_by(Batch.user_id))).all())
-    open_batches = {b.user_id: b for b in (await db.scalars(select(Batch).where(Batch.status == "open"))).all()}
-    progress = dict((await db.execute(select(BuyerRecord.batch_id, func.count()).where(
-        BuyerRecord.status.in_(["done", "skipped"]), BuyerRecord.batch_id.in_([b.id for b in open_batches.values()]))
-        .group_by(BuyerRecord.batch_id))).all())
-    free = dict((await db.execute(select(BuyerRecord.category, func.count()).where(BuyerRecord.status == "new")
-                                  .group_by(BuyerRecord.category))).all())
+    checked_in = set(
+        (
+            await db.scalars(
+                select(Attendance.user_id).where(
+                    Attendance.day == today,
+                    Attendance.check_in_at.is_not(None),
+                    Attendance.check_out_at.is_(None),
+                )
+            )
+        ).all()
+    )
+    today_counts = dict(
+        (
+            await db.execute(
+                select(Batch.user_id, func.count()).where(Batch.day == today).group_by(Batch.user_id)
+            )
+        ).all()
+    )
+    open_batches = {
+        b.user_id: b for b in (await db.scalars(select(Batch).where(Batch.status == "open"))).all()
+    }
+    progress = dict(
+        (
+            await db.execute(
+                select(BuyerRecord.batch_id, func.count())
+                .where(
+                    BuyerRecord.status.in_(["done", "skipped"]),
+                    BuyerRecord.batch_id.in_([b.id for b in open_batches.values()]),
+                )
+                .group_by(BuyerRecord.batch_id)
+            )
+        ).all()
+    )
+    free = dict(
+        (
+            await db.execute(
+                select(BuyerRecord.category, func.count())
+                .where(BuyerRecord.status == "new")
+                .group_by(BuyerRecord.category)
+            )
+        ).all()
+    )
     lists = (await db.scalars(select(RecordList).order_by(RecordList.id.desc()).limit(10))).all()
     c = cfg().assign
     return {
         "settings": c.model_dump(),
         "in_hours": in_assign_hours(now),
         "unassigned": free,
-        "staff": [{"user_id": u.id, "name": u.name, "categories": u.categories, "is_available": u.is_available,
-                   "checked_in": u.id in checked_in, "batches_today": today_counts.get(u.id, 0),
-                   "open_batch": ({"size": open_batches[u.id].size, "done": progress.get(open_batches[u.id].id, 0)}
-                                  if u.id in open_batches else None)} for u in staff],
+        "staff": [
+            {
+                "user_id": u.id,
+                "name": u.name,
+                "categories": u.categories,
+                "is_available": u.is_available,
+                "checked_in": u.id in checked_in,
+                "batches_today": today_counts.get(u.id, 0),
+                "open_batch": (
+                    {"size": open_batches[u.id].size, "done": progress.get(open_batches[u.id].id, 0)}
+                    if u.id in open_batches
+                    else None
+                ),
+            }
+            for u in staff
+        ],
         "lists": [{"id": x.id, "name": x.name, "rows": x.rows, "created_at": x.created_at} for x in lists],
     }
 
@@ -350,6 +549,13 @@ async def set_categories(db: AsyncSession, actor: User, user_id: int, categories
         raise AppError(404, "not_found", "User not found.")
     before = list(u.categories or [])
     u.categories = sorted(set(categories))
-    audit_service.record(db, actor=actor, action="user.categories", entity_type="user", entity_id=u.id,
-                         before={"categories": before}, after={"categories": u.categories})
+    audit_service.record(
+        db,
+        actor=actor,
+        action="user.categories",
+        entity_type="user",
+        entity_id=u.id,
+        before={"categories": before},
+        after={"categories": u.categories},
+    )
     await db.commit()

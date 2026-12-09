@@ -4,6 +4,7 @@ A "card.pdf" that is really a program, or a price list that broke half way throu
 before it is saved. Python's own tools only: every format starts with fixed bytes (a "magic number"), many
 end with fixed bytes too, and zip-based files (xlsx, docx, pptx, zip) can test every part inside.
 """
+
 import io
 import zipfile
 
@@ -27,7 +28,14 @@ def _zip_ok(data: bytes, folder: str | None) -> bool:
             if any(p.flag_bits & 0x1 for p in parts):
                 return False  # password-protected: we can't check (or preview) what's inside
             return z.testzip() is None  # None = every part inside reads back correctly
-    except (zipfile.BadZipFile, zipfile.LargeZipFile, EOFError, NotImplementedError, ValueError, RuntimeError):
+    except (
+        zipfile.BadZipFile,
+        zipfile.LargeZipFile,
+        EOFError,
+        NotImplementedError,
+        ValueError,
+        RuntimeError,
+    ):
         return False
 
 
@@ -43,8 +51,11 @@ def is_valid(ext: str, data: bytes) -> bool:
     if ext == "gif":
         return data[:6] in (b"GIF87a", b"GIF89a") and data.endswith(b";")
     if ext == "webp":  # RIFF says its own size, so a cut-short file doesn't match
-        return (data.startswith(b"RIFF") and data[8:12] == b"WEBP"
-                and int.from_bytes(data[4:8], "little") + 8 == len(data))
+        return (
+            data.startswith(b"RIFF")
+            and data[8:12] == b"WEBP"
+            and int.from_bytes(data[4:8], "little") + 8 == len(data)
+        )
     if ext == "heic":
         return data[4:8] == b"ftyp" and data[8:12] in HEIC_BRANDS
     if ext == "mp4":

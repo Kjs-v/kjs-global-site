@@ -9,13 +9,15 @@ does not depend on them.
 Revision ID: 0037
 Revises: 0036
 """
+
 from typing import Sequence, Union
 
 import sqlalchemy as sa
+
 from alembic import op
 
-revision: str = '0037'
-down_revision: Union[str, None] = '0036'
+revision: str = "0037"
+down_revision: Union[str, None] = "0036"
 branch_labels: Union[str, Sequence[str], None] = None
 depends_on: Union[str, Sequence[str], None] = None
 
@@ -29,8 +31,12 @@ def upgrade() -> None:
         sa.Column("at", sa.DateTime(timezone=True), nullable=False),
         sa.Column("source", sa.String(20), nullable=False),
         sa.Column("ref", sa.String(60), nullable=False, server_default=""),
-        sa.Column("created_at", sa.DateTime(timezone=True), nullable=False,
-                  server_default=sa.text("clock_timestamp()")),  # the insert's moment, not the transaction's start
+        sa.Column(
+            "created_at",
+            sa.DateTime(timezone=True),
+            nullable=False,
+            server_default=sa.text("clock_timestamp()"),
+        ),  # the insert's moment, not the transaction's start
     )
     op.create_index("ix_attendance_events_created", "attendance_events", ["created_at", "id"])
     op.create_index("ix_attendance_events_user_at", "attendance_events", ["user_id", "at"])

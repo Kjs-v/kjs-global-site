@@ -16,6 +16,7 @@ Who may change what (every change is audited, in the same transaction):
   out, leads and batch handed back), as Manage employees does, so it is no new power. Restore: admins only (as there).
 - Never yourself, and only people below you (auth_service.check_can_manage: the roles rules).
 """
+
 import calendar
 from datetime import date, datetime, time, timezone
 
@@ -87,9 +88,17 @@ async def _nearest_active_manager(db: AsyncSession, start: int | None) -> int | 
 
 
 def person_out(u: User, placed: set[int]) -> dict:
-    return {"id": u.id, "name": u.name, "job_title": u.job_title, "status": u.status,
-            "department": department(u.branch), "manager_id": u.reporting_to,
-            "placed": u.id in placed, "top": is_top(u), "can_open": can_open(u)}
+    return {
+        "id": u.id,
+        "name": u.name,
+        "job_title": u.job_title,
+        "status": u.status,
+        "department": department(u.branch),
+        "manager_id": u.reporting_to,
+        "placed": u.id in placed,
+        "top": is_top(u),
+        "can_open": can_open(u),
+    }
 
 
 async def _target(db: AsyncSession, actor: User, user_id: int, status: str = "active") -> User:
@@ -100,8 +109,13 @@ async def _target(db: AsyncSession, actor: User, user_id: int, status: str = "ac
         raise AppError(404, "not_found", "Employee not found.")
     auth_service.check_can_manage(actor, u)
     if u.status != status:
-        raise AppError(409, "wrong_status", "This person is removed: restore them first." if status == "active"
-                       else "This person is not removed.")
+        raise AppError(
+            409,
+            "wrong_status",
+            "This person is removed: restore them first."
+            if status == "active"
+            else "This person is not removed.",
+        )
     return u
 
 
@@ -112,8 +126,12 @@ async def place(db: AsyncSession, actor: User, user_id: int, dept=UNSET, manager
     if dept is not UNSET:
         name = department(dept)
         if name is None:
-            raise AppError(422, "unknown_department", "Pick a department from the list.",
-                           {"departments": cfg().people.departments})
+            raise AppError(
+                422,
+                "unknown_department",
+                "Pick a department from the list.",
+                {"departments": cfg().people.departments},
+            )
         u.branch = name
     if manager_id is not UNSET:
         if manager_id is None:
@@ -126,8 +144,15 @@ async def place(db: AsyncSession, actor: User, user_id: int, dept=UNSET, manager
         u.reporting_to = manager_id
     after = {"department": u.branch, "manager_id": u.reporting_to}
     if after != before:
-        audit_service.record(db, actor=actor, action="people.placed", entity_type="user", entity_id=u.id,
-                             before=before, after=after)
+        audit_service.record(
+            db,
+            actor=actor,
+            action="people.placed",
+            entity_type="user",
+            entity_id=u.id,
+            before=before,
+            after=after,
+        )
         await db.commit()
     return person_out(u, await placed_now(db))
 
@@ -136,17 +161,30 @@ async def set_access(db: AsyncSession, actor: User, user_id: int, allowed: bool)
     """The "Can open Employees" tick: people.view as the person's own extra. Their role may give it already."""
     u = await _target(db, actor, user_id)
     if VIEW in _from_role(u):  # an own tick would change nothing now, and outlive a later change of role
-        raise AppError(409, "from_role", "Their role lets them open Employees: change their role to change this.")
+        raise AppError(
+            409, "from_role", "Their role lets them open Employees: change their role to change this."
+        )
     if MANAGE in effective_permissions(u):  # unticking would change nothing: people.manage opens it too
-        raise AppError(409, "has_manage", "They can change the hierarchy, which opens Employees: take that away "
-                                          "in their permissions first.")
+        raise AppError(
+            409,
+            "has_manage",
+            "They can change the hierarchy, which opens Employees: take that away "
+            "in their permissions first.",
+        )
     role_service.check_can_give(actor, [VIEW], extras=True)  # you can't give what you don't have
     before = sorted(u.permissions or [])
     after = sorted((set(before) | {VIEW}) if allowed else (set(before) - {VIEW}))
     if after != before:
         u.permissions = after
-        audit_service.record(db, actor=actor, action="user.permissions_changed", entity_type="user",
-                             entity_id=u.id, before={"permissions": before}, after={"permissions": after})
+        audit_service.record(
+            db,
+            actor=actor,
+            action="user.permissions_changed",
+            entity_type="user",
+            entity_id=u.id,
+            before={"permissions": before},
+            after={"permissions": after},
+        )
         await db.commit()
     return person_out(u, await placed_now(db))
 
@@ -155,22 +193,44 @@ async def remove(db: AsyncSession, actor: User, user_id: int) -> dict:
     """Remove someone: the people under them move up to their manager, then their account is switched off
     (auth_service.set_status: logged out, open leads and batch handed back). One transaction: all or nothing."""
     u = await _target(db, actor, user_id)
-    reports = list(await db.scalars(select(User).where(User.reporting_to == u.id, User.status == "active")
-                                    .order_by(User.id).with_for_update()))
+    reports = list(
+        await db.scalars(
+            select(User)
+            .where(User.reporting_to == u.id, User.status == "active")
+            .order_by(User.id)
+            .with_for_update()
+        )
+    )
     for r in reports:  # moving someone is changing them: the same rules as changing them directly
         try:
             auth_service.check_can_manage(actor, r)
         except AppError as e:
-            raise AppError(403, "report_not_yours", f"{r.name} reports to {u.name}, and you can't move {r.name}. "
-                           f"Ask someone above you to remove {u.name}.", {"user_id": r.id}) from e
+            raise AppError(
+                403,
+                "report_not_yours",
+                f"{r.name} reports to {u.name}, and you can't move {r.name}. "
+                f"Ask someone above you to remove {u.name}.",
+                {"user_id": r.id},
+            ) from e
     # Up the chain to the first active person (their own manager may have been switched off in Manage employees)
     new_boss = await _nearest_active_manager(db, u.reporting_to)
     if reports and new_boss is None:
-        raise AppError(409, "top_has_people", f"{u.name} is at the top of the tree. Move the people under them "
-                       f"to someone else first.", {"people": [r.id for r in reports]})
+        raise AppError(
+            409,
+            "top_has_people",
+            f"{u.name} is at the top of the tree. Move the people under them to someone else first.",
+            {"people": [r.id for r in reports]},
+        )
     for r in reports:
-        audit_service.record(db, actor=actor, action="people.manager_moved", entity_type="user", entity_id=r.id,
-                             before={"manager_id": u.id}, after={"manager_id": new_boss, "because": "removed"})
+        audit_service.record(
+            db,
+            actor=actor,
+            action="people.manager_moved",
+            entity_type="user",
+            entity_id=r.id,
+            before={"manager_id": u.id},
+            after={"manager_id": new_boss, "because": "removed"},
+        )
         r.reporting_to = new_boss
     if reports:
         await db.flush()  # before set_status reloads rows (populate_existing)
@@ -185,8 +245,15 @@ async def restore(db: AsyncSession, actor: User, user_id: int) -> dict:
     if u.reporting_to is not None:
         boss = await db.get(User, u.reporting_to)
         if boss is None or boss.status != "active":
-            audit_service.record(db, actor=actor, action="people.manager_cleared", entity_type="user",
-                                 entity_id=u.id, before={"manager_id": u.reporting_to}, after={"manager_id": None})
+            audit_service.record(
+                db,
+                actor=actor,
+                action="people.manager_cleared",
+                entity_type="user",
+                entity_id=u.id,
+                before={"manager_id": u.reporting_to},
+                after={"manager_id": None},
+            )
             u.reporting_to = None
             await db.flush()  # before set_status reloads the row (populate_existing)
     await auth_service.set_status(db, actor, u.id, "active")  # admins only; its own audit row; commits all
@@ -194,6 +261,7 @@ async def restore(db: AsyncSession, actor: User, user_id: int) -> dict:
 
 
 # ---------- Step 3: what the window shows ----------
+
 
 def placed_ids(users: list[User]) -> set[int]:
     """Who is in the trees: the tops, then, level by level, active people under someone already in, with a listed
@@ -216,15 +284,21 @@ def birthday_in_days(dob: date | None, today: date) -> int | None:
         return None
 
     def on(year: int) -> date:
-        return date(year, dob.month, dob.day) if (dob.month, dob.day) != (2, 29) or calendar.isleap(year) \
+        return (
+            date(year, dob.month, dob.day)
+            if (dob.month, dob.day) != (2, 29) or calendar.isleap(year)
             else date(year, 2, 28)
+        )
+
     nxt = on(today.year)
     if nxt < today:
         nxt = on(today.year + 1)
     return (nxt - today).days
 
 
-def _state(u: User, row: Attendance | None, today: date, holiday: bool, now_local: time, shift_start: time) -> str:
+def _state(
+    u: User, row: Attendance | None, today: date, holiday: bool, now_local: time, shift_start: time
+) -> str:
     """Today for one person: present | leave | half_day | not_joined | holiday | off | not_in_yet | absent. A reason
     for leave is never given (others don't need it); someone not in before their shift starts is not absent yet."""
     if row is not None and row.check_in_at is not None:
@@ -249,7 +323,9 @@ async def overview(db: AsyncSession, viewer: User, now: datetime | None = None) 
     today = local.date()
     mine = effective_permissions(viewer)
     manage = MANAGE in mine
-    users = list(await db.scalars(select(User).where(User.status.in_(("active", "disabled"))).order_by(User.name)))
+    users = list(
+        await db.scalars(select(User).where(User.status.in_(("active", "disabled"))).order_by(User.name))
+    )
     rows = {a.user_id: a for a in await db.scalars(select(Attendance).where(Attendance.day == today))}
     starts = {s.id: s.start_time for s in await db.scalars(select(Shift))}
     holiday = today in await holiday_set(db, today.year, today.year)
@@ -259,24 +335,39 @@ async def overview(db: AsyncSession, viewer: User, now: datetime | None = None) 
 
     def row_of(u: User) -> dict:
         soon = birthday_in_days(u.date_of_birth, today)
-        out = {"id": u.id, "name": u.name, "job_title": u.job_title, "department": department(u.branch),
-               "manager_id": u.reporting_to, "top": is_top(u),
-               "state": _state(u, rows.get(u.id), today, holiday, local.time(),
-                               starts.get(u.shift_id) or default_start),
-               "check_in": attendance_service.hm(rows[u.id].check_in_at) if u.id in rows else None,
-               "birthday": u.date_of_birth.strftime("%m-%d") if u.date_of_birth else None,  # never the year
-               "birthday_in_days": soon if soon is not None and soon <= days else None}
+        out = {
+            "id": u.id,
+            "name": u.name,
+            "job_title": u.job_title,
+            "department": department(u.branch),
+            "manager_id": u.reporting_to,
+            "top": is_top(u),
+            "state": _state(
+                u, rows.get(u.id), today, holiday, local.time(), starts.get(u.shift_id) or default_start
+            ),
+            "check_in": attendance_service.hm(rows[u.id].check_in_at) if u.id in rows else None,
+            "birthday": u.date_of_birth.strftime("%m-%d") if u.date_of_birth else None,  # never the year
+            "birthday_in_days": soon if soon is not None and soon <= days else None,
+        }
         if manage:
             out["can_open"] = can_open(u)
             out["access_locked"] = access_locked(u)  # the tick can't change it: say why
         return out
 
     def brief(u: User) -> dict:
-        return {"id": u.id, "name": u.name, "job_title": u.job_title, "department": department(u.branch),
-                "manager_id": u.reporting_to, "can_open": can_open(u)}
+        return {
+            "id": u.id,
+            "name": u.name,
+            "job_title": u.job_title,
+            "department": department(u.branch),
+            "manager_id": u.reporting_to,
+            "can_open": can_open(u),
+        }
 
     return {
-        "today": today.isoformat(), "departments": cfg().people.departments, "birthday_days": days,
+        "today": today.isoformat(),
+        "departments": cfg().people.departments,
+        "birthday_days": days,
         "birthday_soon_days": cfg().people.birthday_soon_days,
         "can_manage": manage,
         # The same checks as the routes: remove also needs staff.approve, and only an admin turns an account back on

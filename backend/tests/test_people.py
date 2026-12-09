@@ -1,5 +1,6 @@
 """People, step 3: what the Employees window shows (GET /api/v1/people): who is in the trees, who waits, today's
 state, birthdays (month-day only), and who may see what."""
+
 from datetime import date, datetime, time, timezone
 
 import pytest
@@ -16,7 +17,10 @@ from tests.test_people_manage import ADMIN, POOJA, emp, team
 URL = "/api/v1/people"
 # Monday 7 Dec 2026; 05:00 UTC = 10:30 IST (after the 09:30 default shift start), 03:00 UTC = 08:30 IST (before)
 MON = date(2026, 12, 7)
-AFTER, BEFORE = datetime(2026, 12, 7, 5, 0, tzinfo=timezone.utc), datetime(2026, 12, 7, 3, 0, tzinfo=timezone.utc)
+AFTER, BEFORE = (
+    datetime(2026, 12, 7, 5, 0, tzinfo=timezone.utc),
+    datetime(2026, 12, 7, 3, 0, tzinfo=timezone.utc),
+)
 
 
 async def seen_by(email: str, now: datetime = AFTER) -> dict:
@@ -45,6 +49,7 @@ async def add(*rows):
 
 # ---------- Who may see it ----------
 
+
 async def test_people_view_sees_it_and_others_do_not(client):
     ids = await team()
     viewer = await emp("viewer@kjsindia.com", extras=["people.view"])
@@ -60,6 +65,7 @@ async def test_people_view_sees_it_and_others_do_not(client):
 
 async def test_the_switch_off_hides_it(client, monkeypatch):
     from app.core.config import ini
+
     await team()
     monkeypatch.setenv("KJS__MODULES__PEOPLE", "off")
     ini.reload_now()
@@ -96,12 +102,17 @@ async def test_the_screen_is_told_what_the_routes_will_refuse(client):
     assert admin["can_remove"] is True and admin["can_restore"] is True
     hr_role = await emp("hrhead@kjsindia.com", "Admin", "HR", ids["top"])  # the Admin role gives people.view
     a = by_id(await seen_by(ADMIN))
-    assert a[hr_role]["access_locked"] == "manage" and a[hr_role]["can_open"] is True  # the Admin role manages
+    assert (
+        a[hr_role]["access_locked"] == "manage" and a[hr_role]["can_open"] is True
+    )  # the Admin role manages
     assert a[ids["pm"]]["access_locked"] == "manage"  # people.manage opens it: the tick can't take it away
-    assert a[ids["divya"]]["access_locked"] is None and a[ids["divya"]]["can_open"] is False  # the tick decides
+    assert (
+        a[ids["divya"]]["access_locked"] is None and a[ids["divya"]]["can_open"] is False
+    )  # the tick decides
 
 
 # ---------- Who is in the trees ----------
+
 
 async def test_the_trees_hold_the_top_and_everyone_who_reaches_it(client):
     ids = await team()
@@ -122,6 +133,7 @@ async def test_under_a_switched_off_manager_they_wait_and_so_does_everyone_below
 
 async def test_a_department_taken_off_the_list_sends_them_to_waiting(client, monkeypatch):
     from app.core.config import ini
+
     ids = await team()
     monkeypatch.setenv("KJS__PEOPLE__DEPARTMENTS", "HR, Operations")
     ini.reload_now()
@@ -141,12 +153,19 @@ async def test_an_old_reporting_loop_never_hangs_and_waits(client):
 
 # ---------- Today ----------
 
+
 async def test_today_state_and_check_in_time(client):
     ids = await team()
-    await add(Attendance(user_id=ids["divya"], day=MON, check_in_at=datetime(2026, 12, 7, 3, 42, tzinfo=timezone.utc),
-                         status="present"),
-              Attendance(user_id=ids["hr"], day=MON, status="leave", source="leave"),
-              Attendance(user_id=ids["hrx"], day=MON, status="half_day", source="leave"))
+    await add(
+        Attendance(
+            user_id=ids["divya"],
+            day=MON,
+            check_in_at=datetime(2026, 12, 7, 3, 42, tzinfo=timezone.utc),
+            status="present",
+        ),
+        Attendance(user_id=ids["hr"], day=MON, status="leave", source="leave"),
+        Attendance(user_id=ids["hrx"], day=MON, status="half_day", source="leave"),
+    )
     a = by_id(await seen_by(ADMIN))
     assert (a[ids["divya"]]["state"], a[ids["divya"]]["check_in"]) == ("present", "09:12")  # IST
     assert a[ids["hr"]]["state"] == "leave" and a[ids["hrx"]]["state"] == "half_day"
@@ -162,7 +181,9 @@ async def test_before_their_shift_starts_nobody_is_absent(client):
         await db.commit()
         late = s.id
     await edit(ids["sales"], shift_id=late)
-    assert by_id(await seen_by(ADMIN, AFTER))[ids["sales"]]["state"] == "not_in_yet"  # 10:30, their shift is 11:00
+    assert (
+        by_id(await seen_by(ADMIN, AFTER))[ids["sales"]]["state"] == "not_in_yet"
+    )  # 10:30, their shift is 11:00
 
 
 async def test_holidays_and_sundays(client):
@@ -174,6 +195,7 @@ async def test_holidays_and_sundays(client):
 
 
 # ---------- Birthdays ----------
+
 
 async def test_birthdays_are_month_day_only_and_within_the_window(client):
     ids = await team()
@@ -189,11 +211,14 @@ async def test_birthdays_are_month_day_only_and_within_the_window(client):
     assert p[ids["admin"]]["birthday"] is None  # not given
 
 
-@pytest.mark.parametrize("today,expect", [
-    (date(2027, 2, 28), 0),  # not a leap year: kept on 28 Feb
-    (date(2028, 2, 28), 1),  # a leap year: the real day
-    (date(2027, 3, 1), 365),  # just past: next year, a leap year (29 Feb 2028)
-])
+@pytest.mark.parametrize(
+    "today,expect",
+    [
+        (date(2027, 2, 28), 0),  # not a leap year: kept on 28 Feb
+        (date(2028, 2, 28), 1),  # a leap year: the real day
+        (date(2027, 3, 1), 365),  # just past: next year, a leap year (29 Feb 2028)
+    ],
+)
 def test_29_february(today, expect):
     assert svc.birthday_in_days(date(1996, 2, 29), today) == expect
 
@@ -204,6 +229,7 @@ def test_31_december_to_1_january():
 
 async def test_the_window_follows_people_ini(client, monkeypatch):
     from app.core.config import ini
+
     ids = await team()
     await edit(ids["sales"], date_of_birth=date(1990, 1, 20))
     monkeypatch.setenv("KJS__PEOPLE__BIRTHDAY_DAYS", "60")
@@ -214,15 +240,21 @@ async def test_the_window_follows_people_ini(client, monkeypatch):
 
 # ---------- Review of #211 ----------
 
+
 async def test_the_window_and_the_manage_tab_agree_on_who_is_placed(client, monkeypatch):
     from app.core.config import ini
+
     ids = await team()
     monkeypatch.setenv("KJS__PEOPLE__DEPARTMENTS", "HR, Operations, Accounts, IT")  # Sales off: Arjun waits
     ini.reload_now()
     await login(client, ADMIN)
     await edit(ids["divya"], branch="HR")  # Divya (HR) still reports to Arjun (now waiting)
-    r = await client.patch(f"{URL}/{ids['ravi']}", headers=HDR, json={"department": "HR", "manager_id": ids["divya"]})
-    assert r.status_code == 422 and r.json()["code"] == "manager_not_placed", r.text  # Divya is not in the trees
+    r = await client.patch(
+        f"{URL}/{ids['ravi']}", headers=HDR, json={"department": "HR", "manager_id": ids["divya"]}
+    )
+    assert r.status_code == 422 and r.json()["code"] == "manager_not_placed", (
+        r.text
+    )  # Divya is not in the trees
     r = await client.patch(f"{URL}/{ids['divya']}", headers=HDR, json={"department": "IT"})
     assert r.status_code == 200 and r.json()["placed"] is False  # what the window says too
     assert ids["divya"] in by_id(await seen_by(ADMIN), "waiting")

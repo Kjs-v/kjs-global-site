@@ -1,4 +1,5 @@
 """Every protected route: one allowed case and one forbidden case (project rule)."""
+
 import pytest
 
 from tests.conftest import HDR, login, make_user

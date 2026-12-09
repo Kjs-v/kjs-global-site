@@ -1,6 +1,6 @@
 from datetime import date, datetime
 
-from sqlalchemy import Boolean, Date, DateTime, ForeignKey, Integer, String
+from sqlalchemy import Boolean, Date, DateTime, ForeignKey, String
 from sqlalchemy.dialects.postgresql import JSONB
 from sqlalchemy.orm import Mapped, mapped_column
 
@@ -25,7 +25,9 @@ class User(Base, TimestampMixin):
     # admin, Admin), else "employee"; kept in step by role_service, so the old checks (user.role == "admin") still mean
     # "full access". Kept for one release after roles, so a rollback works.
     role: Mapped[str] = mapped_column(String(20), default="employee")
-    status: Mapped[str] = mapped_column(String(20), default="pending")  # pending | active | disabled | rejected
+    status: Mapped[str] = mapped_column(
+        String(20), default="pending"
+    )  # pending | active | disabled | rejected
     # Extra permission keys for this person, on top of their role (see app/core/permissions.py)
     permissions: Mapped[list[str]] = mapped_column(JSONB, default=list)
     # Their role (roles table) and a copy of its permissions, refreshed in the same transaction whenever the role or

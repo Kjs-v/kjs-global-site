@@ -1,10 +1,10 @@
 from fastapi import APIRouter, Depends, Request
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.core.database import get_db
 from app.core.config.ini import cfg
-from app.core.errors import AppError
+from app.core.database import get_db
 from app.core.deps import visitor_keys
+from app.core.errors import AppError
 from app.core.rate_limit import koko_limiter
 from app.schemas.lead import ChatMessage, KokoIn, KokoOut
 from app.services import content_service, koko_service
@@ -23,7 +23,9 @@ async def koko_chat(data: KokoIn, request: Request, db: AsyncSession = Depends(g
     # No saved transcript (first message, or an old weak chat id from another network): only the visitor's lines.
     question = data.messages[-1]
     # Only rows shaped like a chat line (an odd saved row, e.g. from older code, must never cause a 500)
-    stored = [m for m in await content_service.stored_chat(db, data.chat_id, ip_hash) or [] if isinstance(m, dict)]
+    stored = [
+        m for m in await content_service.stored_chat(db, data.chat_id, ip_hash) or [] if isinstance(m, dict)
+    ]
     await db.commit()  # give the connection back before the slow AI call
     # The same question sent again because its answer never arrived (the widget retries after a time-out):
     # answer it again in place, don't save it twice. Told apart by the question's turn id: the widget makes a
@@ -43,7 +45,12 @@ async def koko_chat(data: KokoIn, request: Request, db: AsyncSession = Depends(g
                 if not isinstance(m.get("content"), str):
                     continue  # a missing or null text is skipped, never sent as the word "None"
                 past.append(ChatMessage(role=m["role"], content=m["content"][:message_max]))
-            except (KeyError, TypeError, ValueError, AttributeError):  # (pydantic's ValidationError is a ValueError)
+            except (
+                KeyError,
+                TypeError,
+                ValueError,
+                AttributeError,
+            ):  # (pydantic's ValidationError is a ValueError)
                 continue
         # the newest lines that fit the same total as a request from the browser, starting with the visitor
         room = chat_max - len(question.content)
@@ -59,11 +66,20 @@ async def koko_chat(data: KokoIn, request: Request, db: AsyncSession = Depends(g
             messages.pop(0)
     # Only decides the catalogue card: first = no Koko line saved (a retried answer was just taken off, so a
     # reply that never arrived still gets its card) and none in the browser either
-    first = not any(m.get("role") == "assistant" for m in stored) and not any(m.role == "assistant" for m in data.messages)
+    first = not any(m.get("role") == "assistant" for m in stored) and not any(
+        m.role == "assistant" for m in data.messages
+    )
     reply, suggest, card = await koko_service.reply(db, messages, data.page, first=first)
     # Keep the transcript (Admin > Koko): appended under a row lock, never another visitor's chat (append_chat)
     if data.chat_id:
         saved_question = {**question.model_dump(), **({"turn": data.turn_id} if data.turn_id else {})}
-        await content_service.append_chat(db, data.chat_id, data.page, saved_question,
-                                          {"role": "assistant", "content": reply}, suggest, ip_hash)
+        await content_service.append_chat(
+            db,
+            data.chat_id,
+            data.page,
+            saved_question,
+            {"role": "assistant", "content": reply},
+            suggest,
+            ip_hash,
+        )
     return KokoOut(reply=reply, suggest_enquiry=suggest, catalogue=card)

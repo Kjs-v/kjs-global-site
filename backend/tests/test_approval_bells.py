@@ -4,6 +4,7 @@ changed rule is noticed here. (Laptop unlocks come from the monitoring server: t
 
 The page rules are the portal's (frontend/src/shells/portal/nav.ts, PAGES); they are written out here because a bell
 that opens a page its reader can't open sends them to an empty frame."""
+
 from datetime import timedelta
 from urllib.parse import urlsplit
 
@@ -15,7 +16,7 @@ from app.core.database import AsyncSessionLocal
 from app.models.file import StoredFile
 from app.models.notification import Notification
 from app.models.user import User
-from app.services import attendance_service, auth_service, file_service, leave_service, notification_service
+from app.services import attendance_service, file_service, leave_service, notification_service
 from tests.conftest import HDR, login, make_user
 from tests.test_admin_bell import MONDAY, _signup
 from tests.test_board_people import _create_as_plain_owner, _team
@@ -45,17 +46,31 @@ async def people(client):
         "hr": await _user("hr@kjsindia.com", permissions=["staff.approve"]),
         "boss": await _user("boss@kjsindia.com", permissions=["attendance.manage"]),
         "files": await _user("files@kjsindia.com", permissions=["files.approve"]),
-        "all3": await _user("all3@kjsindia.com", permissions=["staff.approve", "attendance.manage", "files.approve"]),
+        "all3": await _user(
+            "all3@kjsindia.com", permissions=["staff.approve", "attendance.manage", "files.approve"]
+        ),
         "me": await _user("me@kjsindia.com", permissions=["leads.view"]),
         # Holds everything, but must not be rung: switched off, and a sign-up still waiting
-        "off": await _user("off@kjsindia.com", status="disabled", permissions=["staff.approve", "attendance.manage", "files.approve"]),
-        "waiting": await _user("waiting@kjsindia.com", status="pending", permissions=["staff.approve", "attendance.manage", "files.approve"]),
+        "off": await _user(
+            "off@kjsindia.com",
+            status="disabled",
+            permissions=["staff.approve", "attendance.manage", "files.approve"],
+        ),
+        "waiting": await _user(
+            "waiting@kjsindia.com",
+            status="pending",
+            permissions=["staff.approve", "attendance.manage", "files.approve"],
+        ),
     }
 
 
 async def _bells(kind):
     async with AsyncSessionLocal() as db:
-        return (await db.scalars(select(Notification).where(Notification.kind == kind, Notification.team_copy.is_(False)))).all()
+        return (
+            await db.scalars(
+                select(Notification).where(Notification.kind == kind, Notification.team_copy.is_(False))
+            )
+        ).all()
 
 
 async def _do(fn, user, *args):
@@ -65,8 +80,16 @@ async def _do(fn, user, *args):
 
 async def _file_of(user) -> int:
     async with AsyncSessionLocal() as db:
-        f = StoredFile(key=f"t/{user.id}/x.pdf", name="x.pdf", content_type="application/pdf", size=1, sha256="0" * 64,
-                       owner_type="user", owner_id=str(user.id), uploaded_by=user.id)
+        f = StoredFile(
+            key=f"t/{user.id}/x.pdf",
+            name="x.pdf",
+            content_type="application/pdf",
+            size=1,
+            sha256="0" * 64,
+            owner_type="user",
+            owner_id=str(user.id),
+            uploaded_by=user.id,
+        )
         db.add(f)
         await db.commit()
         return f.id
@@ -90,7 +113,14 @@ async def test_a_sign_up_rings_every_sign_up_approver_once(people, monkeypatch):
 
 async def test_a_missed_punch_rings_every_attendance_approver_once(people):
     p = people
-    await _do(attendance_service.request_regularization, p["me"], attendance_service.today_local() - timedelta(days=1), "09:30", None, "x")
+    await _do(
+        attendance_service.request_regularization,
+        p["me"],
+        attendance_service.today_local() - timedelta(days=1),
+        "09:30",
+        None,
+        "x",
+    )
     _check(await _bells("attendance.request"), [p["admin"], p["boss"], p["all3"]], "attendance.manage")
 
 
@@ -112,7 +142,14 @@ async def test_an_approver_asking_for_themselves_is_not_rung(people):
     still is (the request isn't lost)."""
     p = people
     await _do(leave_service.request_leave, p["all3"], "sick", MONDAY, MONDAY, "x")
-    await _do(attendance_service.request_regularization, p["boss"], attendance_service.today_local() - timedelta(days=1), "09:30", None, "x")
+    await _do(
+        attendance_service.request_regularization,
+        p["boss"],
+        attendance_service.today_local() - timedelta(days=1),
+        "09:30",
+        None,
+        "x",
+    )
     fid = await _file_of(p["files"])
     await _do(file_service.request_delete, p["files"], fid, "mine")
     _check(await _bells("leave.request"), [p["admin"], p["boss"]], "attendance.manage")
@@ -126,13 +163,22 @@ async def test_attendance_switched_off_rings_nobody_for_leaves_or_punches(people
     ini.reload_now()
     p = people
     await _do(leave_service.request_leave, p["me"], "sick", MONDAY, MONDAY, "x")
-    await _do(attendance_service.request_regularization, p["me"], attendance_service.today_local() - timedelta(days=1), "09:30", None, "x")
+    await _do(
+        attendance_service.request_regularization,
+        p["me"],
+        attendance_service.today_local() - timedelta(days=1),
+        "09:30",
+        None,
+        "x",
+    )
     assert await _bells("leave.request") == []
     assert await _bells("attendance.request") == []
 
 
 async def test_long_and_odd_names_still_ring_once_with_one_line_titles(people, monkeypatch):
-    name = ("Ana\tMaría  O'Brien-Ñúñez 😀 " + "x" * 100)[:100]  # the longest the sign-up form takes (schemas/auth.py)
+    name = ("Ana\tMaría  O'Brien-Ñúñez 😀 " + "x" * 100)[
+        :100
+    ]  # the longest the sign-up form takes (schemas/auth.py)
     await _signup(monkeypatch, email="odd@x.test", name=name)
     bells = await _bells("staff.signup")
     assert len(bells) == 3 and len({b.user_id for b in bells}) == 3
@@ -158,15 +204,28 @@ async def test_a_board_file_delete_rings_its_owner_only_while_they_can_act(clien
 
     async def ask(name):
         await login(client, "pack@kjsindia.com")
-        fid = (await client.post("/api/v1/files", data={"owner_type": "board", "owner_id": "ABC117-3"},
-                                 files={"file": (name, b"%PDF-1.4 %%EOF", "application/pdf")}, headers=HDR)).json()["id"]
-        r = await client.post(f"/api/v1/files/{fid}/delete-request", json={"reason": "wrong version"}, headers=HDR)
+        fid = (
+            await client.post(
+                "/api/v1/files",
+                data={"owner_type": "board", "owner_id": "ABC117-3"},
+                files={"file": (name, b"%PDF-1.4 %%EOF", "application/pdf")},
+                headers=HDR,
+            )
+        ).json()["id"]
+        r = await client.post(
+            f"/api/v1/files/{fid}/delete-request", json={"reason": "wrong version"}, headers=HDR
+        )
         assert r.status_code == 200, r.text
 
     async def owner_bells():
         async with AsyncSessionLocal() as db:
-            return (await db.scalars(select(Notification).where(Notification.kind == "file.delete_request",
-                                                                Notification.user_id == ids["owner"]))).all()
+            return (
+                await db.scalars(
+                    select(Notification).where(
+                        Notification.kind == "file.delete_request", Notification.user_id == ids["owner"]
+                    )
+                )
+            ).all()
 
     async def owner_may_decide():
         async with AsyncSessionLocal() as db:
@@ -174,7 +233,9 @@ async def test_a_board_file_delete_rings_its_owner_only_while_they_can_act(clien
 
     await ask("one.pdf")
     bells = await owner_bells()
-    assert len(bells) == 1 and bells[0].link.startswith("/employee/order-boards/ABC117-3?file=")  # active owner: once
+    assert len(bells) == 1 and bells[0].link.startswith(
+        "/employee/order-boards/ABC117-3?file="
+    )  # active owner: once
     assert await owner_may_decide()
 
     async with AsyncSessionLocal() as db:  # the owner's account is switched off
@@ -200,8 +261,16 @@ async def test_deciding_a_file_delete_clears_its_bells_but_not_another_files(peo
     p = people
     one, two = await _file_of(p["me"]), None
     async with AsyncSessionLocal() as db:
-        f = StoredFile(key="t/two.pdf", name="two.pdf", content_type="application/pdf", size=1, sha256="1" * 64,
-                       owner_type="user", owner_id=str(p["me"].id), uploaded_by=p["me"].id)
+        f = StoredFile(
+            key="t/two.pdf",
+            name="two.pdf",
+            content_type="application/pdf",
+            size=1,
+            sha256="1" * 64,
+            owner_type="user",
+            owner_id=str(p["me"].id),
+            uploaded_by=p["me"].id,
+        )
         db.add(f)
         await db.commit()
         two = f.id
@@ -224,8 +293,16 @@ async def test_a_board_file_delete_skips_approvers_who_cant_see_order_boards(cli
     monkeypatch.setenv("KJS__MODULES__ORDER_BOARDS", "admin")
     ini.reload_now()
     async with AsyncSessionLocal() as db:
-        f = StoredFile(key="b/x.pdf", name="x.pdf", content_type="application/pdf", size=1, sha256="2" * 64,
-                       owner_type="board", owner_id="ABC117-3", uploaded_by=admin.id)
+        f = StoredFile(
+            key="b/x.pdf",
+            name="x.pdf",
+            content_type="application/pdf",
+            size=1,
+            sha256="2" * 64,
+            owner_type="board",
+            owner_id="ABC117-3",
+            uploaded_by=admin.id,
+        )
         db.add(f)
         await db.commit()
         fid = f.id

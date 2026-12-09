@@ -11,6 +11,7 @@ Two layouts are understood:
 Safety: the file must pass `file_check` (real, whole, no zip bomb); only cell values are read, never formulas
 (`data_only`); at most `max_rows` rows, MAX_COLS columns and MAX_CELL characters per cell are read.
 """
+
 import csv
 import io
 import re
@@ -32,24 +33,80 @@ MAX_SCAN = 20_000  # lines looked at, empty ones included (Excel can pad a sheet
 # Our field (a field of InternalLeadIn) -> column names people actually use. Compared after _norm():
 # lower case, punctuation turned into spaces ("Mobile No." -> "mobile no").
 ALIASES = {
-    "name": ("name", "contact", "contact name", "contact person", "person", "customer", "customer name",
-             "buyer name", "full name", "client name"),
-    "company": ("company", "company name", "firm", "firm name", "organisation", "organization", "business",
-                "business name", "brand"),
+    "name": (
+        "name",
+        "contact",
+        "contact name",
+        "contact person",
+        "person",
+        "customer",
+        "customer name",
+        "buyer name",
+        "full name",
+        "client name",
+    ),
+    "company": (
+        "company",
+        "company name",
+        "firm",
+        "firm name",
+        "organisation",
+        "organization",
+        "business",
+        "business name",
+        "brand",
+    ),
     "email": ("email", "e mail", "email id", "email address", "mail", "mail id"),
-    "phone": ("phone", "phone no", "phone number", "mobile", "mobile no", "mobile number", "contact no",
-              "contact number", "whatsapp", "whatsapp no", "whatsapp number", "tel", "telephone", "cell"),
+    "phone": (
+        "phone",
+        "phone no",
+        "phone number",
+        "mobile",
+        "mobile no",
+        "mobile number",
+        "contact no",
+        "contact number",
+        "whatsapp",
+        "whatsapp no",
+        "whatsapp number",
+        "tel",
+        "telephone",
+        "cell",
+    ),
     "country": ("country",),
     "buyer_type": ("buyer type", "type", "customer type", "business type", "buyer"),
     "category": ("category", "interested in", "product", "products", "product category"),
     "quantity": ("quantity", "qty", "volume", "order quantity", "moq"),
-    "message": ("message", "requirement", "requirements", "what they need", "need", "needs", "notes", "note",
-                "remarks", "remark", "comments", "comment", "details"),
+    "message": (
+        "message",
+        "requirement",
+        "requirements",
+        "what they need",
+        "need",
+        "needs",
+        "notes",
+        "note",
+        "remarks",
+        "remark",
+        "comments",
+        "comment",
+        "details",
+    ),
 }
 FIELD_OF = {alias: field for field, names in ALIASES.items() for alias in names}
 # Same choices as the form's "Buyer type" list (internal-leads/page.tsx)
 BUYER_TYPES = ("Distributor", "Retailer", "Importer", "Brand (private label)", "Other")
-FIELDS = ("name", "company", "email", "phone", "country", "buyer_type", "category_slug", "quantity", "message")
+FIELDS = (
+    "name",
+    "company",
+    "email",
+    "phone",
+    "country",
+    "buyer_type",
+    "category_slug",
+    "quantity",
+    "message",
+)
 
 
 def _max_len(field: str) -> int:
@@ -93,7 +150,9 @@ def _filled(rows, max_rows: int) -> tuple[list[list[str]], bool]:
 def _table(filename: str, data: bytes, max_rows: int) -> tuple[list[list[str]], bool]:
     ext = filename.lower().rsplit(".", 1)[-1] if "." in filename else ""
     if ext == "xls":
-        raise AppError(422, "file_type", "Old Excel files (.xls) can't be read. In Excel, use Save As > .xlsx.")
+        raise AppError(
+            422, "file_type", "Old Excel files (.xls) can't be read. In Excel, use Save As > .xlsx."
+        )
     if ext not in ("xlsx", "csv"):
         raise AppError(422, "file_type", "Please choose an Excel (.xlsx) or CSV file.")
     max_mb = cfg().leads.file_max_mb  # read once: the check and the message use the same value
@@ -103,9 +162,13 @@ def _table(filename: str, data: bytes, max_rows: int) -> tuple[list[list[str]], 
         raise AppError(422, "file_broken", f"This file looks damaged, or isn't really a .{ext} file.")
     if ext == "xlsx":
         try:
-            ws = load_workbook(io.BytesIO(data), read_only=True, data_only=True).active  # values, never formulas
-            return _filled(([_text(c) for c in row]
-                            for row in ws.iter_rows(max_col=MAX_COLS, values_only=True)), max_rows)
+            ws = load_workbook(
+                io.BytesIO(data), read_only=True, data_only=True
+            ).active  # values, never formulas
+            return _filled(
+                ([_text(c) for c in row] for row in ws.iter_rows(max_col=MAX_COLS, values_only=True)),
+                max_rows,
+            )
         except Exception as e:  # noqa: BLE001 - openpyxl raises many kinds of error for a bad file
             raise AppError(422, "bad_file", "Could not read this Excel file.") from e
     else:
@@ -147,7 +210,7 @@ def _lead(pairs: list[tuple[str, str]], categories: dict[str, str]) -> dict:
             fields["buyer_type"] = fields["buyer_type"] or kind
         elif field and field not in ("category", "buyer_type") and not fields[field]:
             one_line = field != "message"
-            fields[field] = (" ".join(value.split()) if one_line else value)[:_max_len(field)]
+            fields[field] = (" ".join(value.split()) if one_line else value)[: _max_len(field)]
         else:  # no field for it, a value we couldn't match (an unknown category) or a second phone column
             extra[header[:100] or "(no name)"] = value[:MAX_CELL]
     return {"fields": fields, "extra": extra}
@@ -179,6 +242,8 @@ def read(filename: str, data: bytes, categories: dict[str, str], max_rows: int |
         body = table[1:]
         if not body:
             raise AppError(422, "empty", "This file has column names but no rows under them.")
-        more = len(body) > max_rows or unsure  # unsure: too many empty lines to look past, so never promise "all"
+        more = (
+            len(body) > max_rows or unsure
+        )  # unsure: too many empty lines to look past, so never promise "all"
         leads = [_lead(list(zip(headers, r)), categories) for r in body[:max_rows]]
     return {"leads": leads, "more_rows": more}

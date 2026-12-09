@@ -5,6 +5,7 @@ Who may see/upload depends on the owner (an order board, a product…). Each own
 registers a check with `register_owner(...)`, so this module doesn't need to know about
 boards or products. Deleting a file is a request that an approver (`files.approve`) accepts.
 """
+
 import asyncio
 import hashlib
 import logging
@@ -52,24 +53,45 @@ OWNER_TYPES: dict[str, set[str]] = {}
 SHRINK: set[str] = set()
 SHRINK_PUBLIC: set[str] = set()
 
-TYPES = {"pdf": "application/pdf", "png": "image/png", "jpg": "image/jpeg", "jpeg": "image/jpeg",
-         "webp": "image/webp", "xlsx": "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
-         "xls": "application/vnd.ms-excel", "docx": "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
-         "doc": "application/msword", "csv": "text/csv", "txt": "text/plain", "zip": "application/zip",
-         "pptx": "application/vnd.openxmlformats-officedocument.presentationml.presentation",
-         "ppt": "application/vnd.ms-powerpoint", "gif": "image/gif", "heic": "image/heic",
-         "mp4": "video/mp4", "mov": "video/quicktime"}
+TYPES = {
+    "pdf": "application/pdf",
+    "png": "image/png",
+    "jpg": "image/jpeg",
+    "jpeg": "image/jpeg",
+    "webp": "image/webp",
+    "xlsx": "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+    "xls": "application/vnd.ms-excel",
+    "docx": "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+    "doc": "application/msword",
+    "csv": "text/csv",
+    "txt": "text/plain",
+    "zip": "application/zip",
+    "pptx": "application/vnd.openxmlformats-officedocument.presentationml.presentation",
+    "ppt": "application/vnd.ms-powerpoint",
+    "gif": "image/gif",
+    "heic": "image/heic",
+    "mp4": "video/mp4",
+    "mov": "video/quicktime",
+}
 # Types only some owners may use. Chrome and Firefox can't show HEIC (iPhone photos): fine as a lead
 # attachment people download, but a profile photo or product image would show up broken.
 ONLY_FOR = {"heic": {"lead"}}
 
 
-def register_owner(owner_type: str, check: AccessCheck, public: PublicCheck | None = None,
-                   approvers: Approvers | None = None, clean: Cleaner | None = None,
-                   types: set[str] | None = None, shrink: bool | Literal["public"] = False) -> None:
+def register_owner(
+    owner_type: str,
+    check: AccessCheck,
+    public: PublicCheck | None = None,
+    approvers: Approvers | None = None,
+    clean: Cleaner | None = None,
+    types: set[str] | None = None,
+    shrink: bool | Literal["public"] = False,
+) -> None:
     """shrink: True = every picture, "public" = only pictures marked to show on the website."""
     if isinstance(shrink, str) and shrink != "public":
-        raise ValueError(f"shrink must be True, False or 'public', not {shrink!r}")  # a typo must not shrink all
+        raise ValueError(
+            f"shrink must be True, False or 'public', not {shrink!r}"
+        )  # a typo must not shrink all
     OWNERS[owner_type] = check
     if shrink == "public":
         SHRINK_PUBLIC.add(owner_type)
@@ -126,7 +148,9 @@ async def _check_or_not_found(db: AsyncSession, user: User, f: StoredFile) -> No
     try:
         await _check(db, user, f.owner_type, f.owner_id, "read")
     except AppError as e:
-        if e.status_code == 403 or e.code == "module_off":  # a switched-off area also looks like "no such file"
+        if (
+            e.status_code == 403 or e.code == "module_off"
+        ):  # a switched-off area also looks like "no such file"
             raise AppError(404, "not_found", "File not found.") from e
         raise
 
@@ -137,14 +161,29 @@ def safe_name(name: str) -> str:
 
 
 def out(f: StoredFile, names: dict[int, str] | None = None) -> dict:
-    return {"id": f.id, "name": f.name, "content_type": f.content_type, "size": f.size,
-            "owner_type": f.owner_type, "owner_id": f.owner_id, "is_public": f.is_public,
-            "uploaded_by_name": (names or {}).get(f.uploaded_by or 0, ""), "created_at": f.created_at,
-            "delete_status": f.delete_status, "delete_reason": f.delete_reason}
+    return {
+        "id": f.id,
+        "name": f.name,
+        "content_type": f.content_type,
+        "size": f.size,
+        "owner_type": f.owner_type,
+        "owner_id": f.owner_id,
+        "is_public": f.is_public,
+        "uploaded_by_name": (names or {}).get(f.uploaded_by or 0, ""),
+        "created_at": f.created_at,
+        "delete_status": f.delete_status,
+        "delete_reason": f.delete_reason,
+    }
 
 
-async def upload(db: AsyncSession, user: User, upload_file: UploadFile, owner_type: str, owner_id: str,
-                 is_public: bool = False) -> dict:
+async def upload(
+    db: AsyncSession,
+    user: User,
+    upload_file: UploadFile,
+    owner_type: str,
+    owner_id: str,
+    is_public: bool = False,
+) -> dict:
     owner_id = _clean_id(owner_type, owner_id)
     await _check(db, user, owner_type, owner_id, "write")
     if is_public and owner_type not in PUBLIC_OWNERS:
@@ -152,11 +191,19 @@ async def upload(db: AsyncSession, user: User, upload_file: UploadFile, owner_ty
         raise AppError(422, "not_public", "Only product files can be shown on the website.")
     name = upload_file.filename or "file"
     ext = name.rsplit(".", 1)[-1].lower() if "." in name else ""
-    if ext not in cfg().storage.allowed_types or ext not in TYPES or owner_type not in ONLY_FOR.get(ext, {owner_type}) \
-            or ext not in OWNER_TYPES.get(owner_type, {ext}):
+    if (
+        ext not in cfg().storage.allowed_types
+        or ext not in TYPES
+        or owner_type not in ONLY_FOR.get(ext, {owner_type})
+        or ext not in OWNER_TYPES.get(owner_type, {ext})
+    ):
         owner_types = OWNER_TYPES.get(owner_type)  # e.g. a complaint takes pictures only: show that list
-        raise AppError(422, "file_type", f"Files of type .{ext or '?'} are not allowed.",
-                       {"allowed": sorted(owner_types) if owner_types else cfg().storage.allowed_types})
+        raise AppError(
+            422,
+            "file_type",
+            f"Files of type .{ext or '?'} are not allowed.",
+            {"allowed": sorted(owner_types) if owner_types else cfg().storage.allowed_types},
+        )
     limit = cfg().storage.max_upload_mb * 1024 * 1024
     data = await upload_file.read(limit + 1)
     if len(data) > limit:
@@ -165,27 +212,49 @@ async def upload(db: AsyncSession, user: User, upload_file: UploadFile, owner_ty
         raise AppError(422, "empty", "The file is empty.")
     # Checked off the main thread: testing every part of a big zip or Excel file takes a moment
     if not await asyncio.to_thread(file_check.is_valid, ext, data):
-        raise AppError(422, "file_broken", f"This file looks damaged, or isn't really a .{ext} file. "
-                       "Please check it and try again.")
+        raise AppError(
+            422,
+            "file_broken",
+            f"This file looks damaged, or isn't really a .{ext} file. Please check it and try again.",
+        )
     if owner_type in SHRINK or (is_public and owner_type in SHRINK_PUBLIC):
         try:
             data = await asyncio.to_thread(image_shrink.shrink, ext, data)
         except image_shrink.NotAPicture as e:
-            raise AppError(422, "file_broken", "This picture can't be opened. Please save it again as JPG, PNG or "
-                           "WebP and try again.") from e
+            raise AppError(
+                422,
+                "file_broken",
+                "This picture can't be opened. Please save it again as JPG, PNG or WebP and try again.",
+            ) from e
     key = f"{owner_type}/{safe_name(owner_id)}/{uuid.uuid4().hex[:12]}-{safe_name(name)}"
     try:
         await asyncio.to_thread(storage().put, key, data, TYPES[ext])
     except StorageError as e:
         raise AppError(502, "storage", "Could not save the file. Please try again.") from e
     try:
-        f = StoredFile(key=key, name=name[:200], content_type=TYPES[ext], size=len(data),
-                       sha256=hashlib.sha256(data).hexdigest(), owner_type=owner_type, owner_id=owner_id,
-                       is_public=is_public, uploaded_by=user.id, delete_status="none", delete_reason="")
+        f = StoredFile(
+            key=key,
+            name=name[:200],
+            content_type=TYPES[ext],
+            size=len(data),
+            sha256=hashlib.sha256(data).hexdigest(),
+            owner_type=owner_type,
+            owner_id=owner_id,
+            is_public=is_public,
+            uploaded_by=user.id,
+            delete_status="none",
+            delete_reason="",
+        )
         db.add(f)
         await db.flush()
-        audit_service.record(db, actor=user, action="file.uploaded", entity_type="file", entity_id=f.id,
-                             after={"name": f.name, "owner": f"{owner_type}:{owner_id}", "size": f.size})
+        audit_service.record(
+            db,
+            actor=user,
+            action="file.uploaded",
+            entity_type="file",
+            entity_id=f.id,
+            after={"name": f.name, "owner": f"{owner_type}:{owner_id}", "size": f.size},
+        )
     except Exception:
         # Failed before the save: no row will point to the stored copy, so remove it ("deleted" must mean
         # deleted, and nothing else would ever find it). If even that fails, it is logged for a clean-up.
@@ -203,22 +272,44 @@ async def upload(db: AsyncSession, user: User, upload_file: UploadFile, owner_ty
 async def list_files(db: AsyncSession, user: User, owner_type: str, owner_id: str) -> list[dict]:
     owner_id = _clean_id(owner_type, owner_id)
     await _check(db, user, owner_type, owner_id, "read")
-    rows = (await db.scalars(select(StoredFile).where(
-        StoredFile.owner_type == owner_type, StoredFile.owner_id == owner_id, StoredFile.deleted_at.is_(None))
-        .order_by(StoredFile.id.desc()))).all()
+    rows = (
+        await db.scalars(
+            select(StoredFile)
+            .where(
+                StoredFile.owner_type == owner_type,
+                StoredFile.owner_id == owner_id,
+                StoredFile.deleted_at.is_(None),
+            )
+            .order_by(StoredFile.id.desc())
+        )
+    ).all()
     names = dict((await db.execute(select(User.id, User.name))).all())
     # own_request: this person asked for the delete, so someone else must decide it (admins excepted)
-    return [out(f, names) | {"own_request": f.delete_requested_by == user.id and user.role != "admin"} for f in rows]
+    return [
+        out(f, names) | {"own_request": f.delete_requested_by == user.id and user.role != "admin"}
+        for f in rows
+    ]
 
 
 async def public_files(db: AsyncSession, owner_type: str, owner_id: str) -> list[dict]:
     if not await _publicly_visible(db, owner_type, owner_id):
         return []
-    rows = (await db.scalars(select(StoredFile).where(
-        StoredFile.owner_type == owner_type, StoredFile.owner_id == owner_id, StoredFile.is_public.is_(True),
-        StoredFile.deleted_at.is_(None)).order_by(StoredFile.id))).all()
-    return [{"id": f.id, "name": f.name, "content_type": f.content_type, "url": f"/api/v1/public/files/{f.id}"}
-            for f in rows]
+    rows = (
+        await db.scalars(
+            select(StoredFile)
+            .where(
+                StoredFile.owner_type == owner_type,
+                StoredFile.owner_id == owner_id,
+                StoredFile.is_public.is_(True),
+                StoredFile.deleted_at.is_(None),
+            )
+            .order_by(StoredFile.id)
+        )
+    ).all()
+    return [
+        {"id": f.id, "name": f.name, "content_type": f.content_type, "url": f"/api/v1/public/files/{f.id}"}
+        for f in rows
+    ]
 
 
 async def _get(db: AsyncSession, file_id: int, lock: bool = False) -> StoredFile:
@@ -229,8 +320,9 @@ async def _get(db: AsyncSession, file_id: int, lock: bool = False) -> StoredFile
     return f
 
 
-async def download(db: AsyncSession, user: User | None, file_id: int,
-                   inline: bool = False) -> tuple[StoredFile, str | None, Path | bytes | None]:
+async def download(
+    db: AsyncSession, user: User | None, file_id: int, inline: bool = False
+) -> tuple[StoredFile, str | None, Path | bytes | None]:
     """Returns (file, redirect_url, content). R2 gives a 5-minute link (except public photos, R44); local
     storage gives the path on disk, so the file is streamed instead of loaded into memory."""
     f = await _get(db, file_id)
@@ -242,9 +334,14 @@ async def download(db: AsyncSession, user: User | None, file_id: int,
     # Small public web PHOTOS are sent by us, so browsers can keep them (send_file), instead of a new 5-minute
     # R2 link on every view that nothing could cache (R44). Only JPG/PNG/WebP up to PUBLIC_PHOTO_MAX bytes: each
     # one is read from R2 into memory, so big files (spec PDFs, big or odd pictures) keep the link.
-    public_photo = (user is None and f.content_type in ("image/jpeg", "image/png", "image/webp")
-                    and f.size <= PUBLIC_PHOTO_MAX)
-    url = None if public_photo else storage().url(f.key, safe_name(f.name), inline=inline)  # safe_name: quotes or non-Latin names would break the header
+    public_photo = (
+        user is None
+        and f.content_type in ("image/jpeg", "image/png", "image/webp")
+        and f.size <= PUBLIC_PHOTO_MAX
+    )
+    url = (
+        None if public_photo else storage().url(f.key, safe_name(f.name), inline=inline)
+    )  # safe_name: quotes or non-Latin names would break the header
     if url:
         return f, url, None
     store = storage()
@@ -284,30 +381,60 @@ async def _delete_bells(db: AsyncSession, f: StoredFile) -> tuple[str, str, set[
 async def request_delete(db: AsyncSession, user: User, file_id: int, reason: str) -> dict:
     f = await _get(db, file_id, lock=True)
     await _check_or_not_found(db, user, f)  # can't even see it: 404, like a missing file (TC-FILE-11)
-    await _check(db, user, f.owner_type, f.owner_id, "write")  # seeing a file isn't enough to ask to delete it
+    await _check(
+        db, user, f.owner_type, f.owner_id, "write"
+    )  # seeing a file isn't enough to ask to delete it
     if f.delete_status == "requested":
         raise AppError(409, "already_requested", "Deletion was already requested.")
     f.delete_status, f.delete_reason, f.delete_requested_by = "requested", reason.strip(), user.id
-    audit_service.record(db, actor=user, action="file.delete_requested", entity_type="file", entity_id=f.id,
-                         after={"name": f.name, "reason": f.delete_reason})
+    audit_service.record(
+        db,
+        actor=user,
+        action="file.delete_requested",
+        entity_type="file",
+        entity_id=f.id,
+        after={"name": f.name, "reason": f.delete_reason},
+    )
     # Only approvers who see the file's area (its request isn't listed for the others, and they couldn't decide it)
-    approvers = set(await notification_service.users_with(db, "files.approve", area_of_file(f.owner_type, f.owner_id))) - {user.id}
+    approvers = set(
+        await notification_service.users_with(db, "files.approve", area_of_file(f.owner_type, f.owner_id))
+    ) - {user.id}
     link, owner_link, owners = await _delete_bells(db, f)
-    notification_service.notify(db, approvers, "file.delete_request",
-                                f"Delete request: {f.name}", f"{user.name}: {f.delete_reason}", link)
-    notification_service.notify(db, owners - approvers - {user.id}, "file.delete_request",
-                                f"Delete request: {f.name}", f"{user.name}: {f.delete_reason}", owner_link)
+    notification_service.notify(
+        db,
+        approvers,
+        "file.delete_request",
+        f"Delete request: {f.name}",
+        f"{user.name}: {f.delete_reason}",
+        link,
+    )
+    notification_service.notify(
+        db,
+        owners - approvers - {user.id},
+        "file.delete_request",
+        f"Delete request: {f.name}",
+        f"{user.name}: {f.delete_reason}",
+        owner_link,
+    )
     await db.commit()
     return out(f)
 
 
 async def delete_requests(db: AsyncSession, user: User) -> list[dict]:
     """Open delete requests, without files of areas hidden from this person (config/modules.ini)."""
-    rows = (await db.execute(select(StoredFile, User.name).join(User, User.id == StoredFile.delete_requested_by)
-                             .where(StoredFile.delete_status == "requested", StoredFile.deleted_at.is_(None))
-                             .order_by(StoredFile.updated_at))).all()
-    return [out(f) | {"requested_by_name": n} for f, n in rows
-            if visible(user, area_of_file(f.owner_type, f.owner_id))]
+    rows = (
+        await db.execute(
+            select(StoredFile, User.name)
+            .join(User, User.id == StoredFile.delete_requested_by)
+            .where(StoredFile.delete_status == "requested", StoredFile.deleted_at.is_(None))
+            .order_by(StoredFile.updated_at)
+        )
+    ).all()
+    return [
+        out(f) | {"requested_by_name": n}
+        for f, n in rows
+        if visible(user, area_of_file(f.owner_type, f.owner_id))
+    ]
 
 
 async def decide_delete(db: AsyncSession, approver: User, file_id: int, approve: bool) -> dict:
@@ -326,17 +453,31 @@ async def decide_delete(db: AsyncSession, approver: User, file_id: int, approve:
     f.delete_status = "approved" if approve else "rejected"
     if approve:
         f.deleted_at = datetime.now(timezone.utc)
-    audit_service.record(db, actor=approver, action=f"file.delete_{f.delete_status}", entity_type="file",
-                         entity_id=f.id, before={"name": f.name})
+    audit_service.record(
+        db,
+        actor=approver,
+        action=f"file.delete_{f.delete_status}",
+        entity_type="file",
+        entity_id=f.id,
+        before={"name": f.name},
+    )
     # Decided: the request's bells go for everyone who got them, and emails not sent yet are not sent
     link, owner_link, _ = await _delete_bells(db, f)
     for each in filter(None, (link, owner_link)):
         await notification_service.settle(db, "file.delete_request", each)
     if f.delete_requested_by:
-        notification_service.notify(db, [f.delete_requested_by], "file.delete_decided",
-                                    f"Delete {f.delete_status}: {f.name}", "", "")
-        await notification_service.copy_to_admins(db, "file.delete_decided", f"Delete {f.delete_status}: {f.name}", f"By {approver.name}.",
-                                                  "", actor=approver.id, told=[f.delete_requested_by])
+        notification_service.notify(
+            db, [f.delete_requested_by], "file.delete_decided", f"Delete {f.delete_status}: {f.name}", "", ""
+        )
+        await notification_service.copy_to_admins(
+            db,
+            "file.delete_decided",
+            f"Delete {f.delete_status}: {f.name}",
+            f"By {approver.name}.",
+            "",
+            actor=approver.id,
+            told=[f.delete_requested_by],
+        )
     await db.commit()
     if approve:  # only after the decision is saved: a failed commit must not lose the file
         try:
@@ -352,8 +493,13 @@ async def decide_delete(db: AsyncSession, approver: User, file_id: int, approve:
 async def purge_deleted_files(db: AsyncSession) -> dict:
     """Approved deletes whose stored copy couldn't be removed at the time (storage was down).
     "Deleted" must really mean deleted (personal data, DPDP)."""
-    rows = (await db.scalars(select(StoredFile).where(StoredFile.deleted_at.is_not(None),
-                                                      StoredFile.purged_at.is_(None)).limit(50))).all()
+    rows = (
+        await db.scalars(
+            select(StoredFile)
+            .where(StoredFile.deleted_at.is_not(None), StoredFile.purged_at.is_(None))
+            .limit(50)
+        )
+    ).all()
     purged = 0
     for f in rows:
         try:

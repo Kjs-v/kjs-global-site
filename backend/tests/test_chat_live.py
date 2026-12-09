@@ -5,6 +5,7 @@ login = closed with 4401; logging out or being disabled closes the live connecti
 Starlette's TestClient runs the app on its own event loop in a thread. Everything in one scenario
 (HTTP calls and WebSockets) goes through ONE TestClient, so the hub and the sockets share that loop.
 Tests use NullPool, so the database works from that thread too."""
+
 import asyncio
 import threading
 import time
@@ -62,11 +63,14 @@ async def test_a_sends_b_sees_it_live_and_outsiders_see_nothing():
                     _hello(meena)
                     _login(tc, "asha")
 
-                    cid = tc.post(f"{C}/channels", json={"name": "sales", "member_ids": [ids["ravi"]]},
-                                  headers=HDR).json()["id"]
+                    cid = tc.post(
+                        f"{C}/channels", json={"name": "sales", "member_ids": [ids["ravi"]]}, headers=HDR
+                    ).json()["id"]
                     assert ravi.receive_json() == {"channel_id": cid, "type": "channel.changed"}
 
-                    sent = tc.post(f"{C}/channels/{cid}/messages", json={"body": "hi ravi"}, headers=HDR).json()
+                    sent = tc.post(
+                        f"{C}/channels/{cid}/messages", json={"body": "hi ravi"}, headers=HDR
+                    ).json()
                     ev = ravi.receive_json()
                     assert ev["type"] == "message.new" and ev["message"] == sent and ev["channel_id"] == cid
 
@@ -75,8 +79,11 @@ async def test_a_sends_b_sees_it_live_and_outsiders_see_nothing():
                     assert ev["type"] == "message.edited" and ev["message"]["body"] == "hi Ravi"
 
                     tc.delete(f"{C}/messages/{sent['id']}", headers=HDR)
-                    assert ravi.receive_json() == {"channel_id": cid, "type": "message.deleted",
-                                                   "message_id": sent["id"]}
+                    assert ravi.receive_json() == {
+                        "channel_id": cid,
+                        "type": "message.deleted",
+                        "message_id": sent["id"],
+                    }
 
                     # meena got none of that: the first thing she receives is her own new DM
                     dm = tc.post(f"{C}/dm/{ids['meena']}", headers=HDR).json()["id"]
@@ -85,7 +92,11 @@ async def test_a_sends_b_sees_it_live_and_outsiders_see_nothing():
                     # reading in one tab tells my other tabs (and nobody else)
                     _login(tc, "ravi")
                     tc.post(f"{C}/channels/{cid}/read", headers=HDR)
-                    assert ravi.receive_json() == {"type": "read", "channel_id": cid, "message_id": sent["id"]}
+                    assert ravi.receive_json() == {
+                        "type": "read",
+                        "channel_id": cid,
+                        "message_id": sent["id"],
+                    }
         assert chat_hub.hub.count() == 0  # closed sockets are forgotten
 
     await asyncio.to_thread(scenario)
@@ -137,7 +148,9 @@ async def test_disabling_someone_closes_their_chat_at_once(monkeypatch):
                 _hello(ws)
                 _login(tc, "boss")
                 started = time.monotonic()
-                r = tc.post(f"/api/v1/admin/users/{ids['asha']}/status", json={"status": "disabled"}, headers=HDR)
+                r = tc.post(
+                    f"/api/v1/admin/users/{ids['asha']}/status", json={"status": "disabled"}, headers=HDR
+                )
                 assert r.status_code == 200, r.text
                 assert _closed_with(ws) == chat_hub.CLOSE_LOGGED_OUT
                 assert time.monotonic() - started < 5
@@ -146,6 +159,7 @@ async def test_disabling_someone_closes_their_chat_at_once(monkeypatch):
 
 
 # ---------- PR #55 review fixes ----------
+
 
 class FakeSocket:
     """Stands in for a browser tab: `hang_send` / `hang_close` make it never answer."""
@@ -229,6 +243,7 @@ async def test_read_event_only_when_the_read_position_moved():
 
 # ---------- PR #55 second review ----------
 
+
 async def test_a_chatty_client_is_still_rechecked_and_closed_after_logout(monkeypatch):
     await _team("asha")
     monkeypatch.setattr(chat_hub, "PING_SECONDS", 0.5)
@@ -290,7 +305,9 @@ async def test_a_change_that_changes_nothing_sends_no_event():
     def scenario():
         with TestClient(app) as tc:
             _login(tc, "asha")
-            cid = tc.post(f"{C}/channels", json={"name": "sales", "member_ids": [ids["ravi"]]}, headers=HDR).json()["id"]
+            cid = tc.post(
+                f"{C}/channels", json={"name": "sales", "member_ids": [ids["ravi"]]}, headers=HDR
+            ).json()["id"]
             _login(tc, "ravi")
             with tc.websocket_connect(WS, headers=OURS) as ravi:
                 _hello(ravi)

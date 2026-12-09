@@ -15,10 +15,11 @@ No waiting, both ways:
   still rings the bell) and the page reloads every page_refresh_seconds anyway.
 The API key never reaches a browser: every call to the monitoring server is made from here.
 """
+
 import asyncio
 import json
-import re
 import logging
+import re
 from collections.abc import AsyncIterator
 from datetime import date, datetime, timedelta, timezone
 
@@ -42,11 +43,18 @@ from app.services import audit_service, monitoring_link_service, notification_se
 log = logging.getLogger(__name__)
 
 VIEW, APPROVE = "monitoring.view", "monitoring.approve"
-STREAM_MAX = timedelta(minutes=30)  # a live stream ends after this and the browser reconnects (re-checks the login)
+STREAM_MAX = timedelta(
+    minutes=30
+)  # a live stream ends after this and the browser reconnects (re-checks the login)
 PAGE, MY_PAGE = "/admin/monitoring", "/employee/monitoring"
 ANSWER_KIND = "monitoring.unlock_answer"
-ANSWERS = {"approved": ("Your laptop unlock was approved", "You can go on working."),
-           "rejected": ("Your laptop unlock was rejected", "Talk to your manager, or ask again from the lock screen.")}
+ANSWERS = {
+    "approved": ("Your laptop unlock was approved", "You can go on working."),
+    "rejected": (
+        "Your laptop unlock was rejected",
+        "Talk to your manager, or ask again from the lock screen.",
+    ),
+}
 # Alert types that ring a bell (for the person's manager and the admins), with its title. The rest
 # (agent.offline, browser.other, crm.sync_failed) show on the page only.
 TITLES = {
@@ -62,48 +70,84 @@ def perms(user: User) -> set[str]:
 
 
 # ---------- Calling the monitoring server ----------
-async def call(method: str, path: str, *, params: dict | None = None, body: dict | None = None,
-               actor: User | None = None, timeout: float | None = None) -> dict:
+async def call(
+    method: str,
+    path: str,
+    *,
+    params: dict | None = None,
+    body: dict | None = None,
+    actor: User | None = None,
+    timeout: float | None = None,
+) -> dict:
     if not settings.MONITORING_BASE_URL or not settings.MONITORING_API_KEY:
-        raise AppError(503, "monitoring_not_set_up", "Employee Monitoring is not connected on this server yet.")
+        raise AppError(
+            503, "monitoring_not_set_up", "Employee Monitoring is not connected on this server yet."
+        )
     headers = {"X-Actor": str(actor.id)} if actor else {}
     try:
         r = await monitoring_link_service.http().request(
-            method, path, params=params, json=body, headers=headers, timeout=timeout or cfg().monitoring_link.call_timeout_seconds)
+            method,
+            path,
+            params=params,
+            json=body,
+            headers=headers,
+            timeout=timeout or cfg().monitoring_link.call_timeout_seconds,
+        )
     except httpx.HTTPError as e:
         log.warning("monitoring.unreachable", extra={"path": path, "error": type(e).__name__})
-        raise AppError(503, "monitoring_unreachable", "The monitoring server is not answering. Try again in a minute.")
-    if r.status_code >= 500 or r.status_code == 401:  # 401: our key is wrong (a setup problem, not the user's)
+        raise AppError(
+            503, "monitoring_unreachable", "The monitoring server is not answering. Try again in a minute."
+        )
+    if (
+        r.status_code >= 500 or r.status_code == 401
+    ):  # 401: our key is wrong (a setup problem, not the user's)
         log.warning("monitoring.error", extra={"path": path, "status": r.status_code})
-        raise AppError(503, "monitoring_unreachable", "The monitoring server is not answering. Try again in a minute.")
+        raise AppError(
+            503, "monitoring_unreachable", "The monitoring server is not answering. Try again in a minute."
+        )
     if r.status_code >= 400:
         try:
             detail = str(r.json().get("detail", ""))
         except ValueError:
             detail = ""
         code = {403: "monitoring_forbidden", 404: "monitoring_not_found", 409: "monitoring_conflict"}.get(
-            r.status_code, "monitoring_refused")
-        raise AppError(r.status_code if r.status_code in (403, 404, 409) else 422, code,
-                       detail or "The monitoring server refused this.")
+            r.status_code, "monitoring_refused"
+        )
+        raise AppError(
+            r.status_code if r.status_code in (403, 404, 409) else 422,
+            code,
+            detail or "The monitoring server refused this.",
+        )
     return r.json()
 
 
 async def call_bytes(path: str, *, params: dict, actor: User) -> bytes:
     """A picture from the monitoring server."""
     if not settings.MONITORING_BASE_URL or not settings.MONITORING_API_KEY:
-        raise AppError(503, "monitoring_not_set_up", "Employee Monitoring is not connected on this server yet.")
+        raise AppError(
+            503, "monitoring_not_set_up", "Employee Monitoring is not connected on this server yet."
+        )
     try:
         r = await monitoring_link_service.http().request(
-            "GET", path, params=params, headers={"X-Actor": str(actor.id)}, timeout=cfg().monitoring_link.team_timeout_seconds)
+            "GET",
+            path,
+            params=params,
+            headers={"X-Actor": str(actor.id)},
+            timeout=cfg().monitoring_link.team_timeout_seconds,
+        )
     except httpx.HTTPError as e:
         log.warning("monitoring.unreachable", extra={"path": path, "error": type(e).__name__})
-        raise AppError(503, "monitoring_unreachable", "The monitoring server is not answering. Try again in a minute.")
+        raise AppError(
+            503, "monitoring_unreachable", "The monitoring server is not answering. Try again in a minute."
+        )
     if r.status_code == 403:
         raise AppError(403, "not_linked", "Your admin account is not linked to a monitoring account yet.")
     if r.status_code == 404:
         raise AppError(404, "not_found", "No such picture, or it is no longer kept.")
     if r.status_code != 200 or not r.headers.get("content-type", "").startswith("image/"):
-        raise AppError(503, "monitoring_unreachable", "The monitoring server is not answering. Try again in a minute.")
+        raise AppError(
+            503, "monitoring_unreachable", "The monitoring server is not answering. Try again in a minute."
+        )
     return r.content
 
 
@@ -162,7 +206,9 @@ async def summary(db: AsyncSession, user: User) -> dict:
         await _let_go(db)
     if VIEW in mine:
         rows = (await call("GET", "/api/crm/alerts", params={"open_only": "true"})).get("alerts", [])
-        alerts_ = len([a for a in _mine(rows, allowed) if a.get("type") not in ("lock.requested", "lock.escalated")])
+        alerts_ = len(
+            [a for a in _mine(rows, allowed) if a.get("type") not in ("lock.requested", "lock.escalated")]
+        )
     return {"waiting": waiting, "alerts": alerts_}
 
 
@@ -175,22 +221,43 @@ async def decide(db: AsyncSession, user: User, request_id: int, decision: str, c
         waiting = await call("GET", "/api/crm/unlock-requests", params={"status": "pending"})
         req = next((r for r in waiting.get("requests", []) if r.get("id") == request_id), None)
         if req is None or req.get("employee_id") not in allowed:
-            raise AppError(403, "not_your_team", "You can only decide unlock requests for people who report to you.")
+            raise AppError(
+                403, "not_your_team", "You can only decide unlock requests for people who report to you."
+            )
     # Recorded BEFORE it is sent: the answer can be lost after the laptop is already unlocked
-    audit_service.record(db, actor=user, action=f"monitoring.unlock_{decision}_sent", entity_type="unlock_request",
-                         entity_id=request_id, after={"comment": comment})
+    audit_service.record(
+        db,
+        actor=user,
+        action=f"monitoring.unlock_{decision}_sent",
+        entity_type="unlock_request",
+        entity_id=request_id,
+        after={"comment": comment},
+    )
     await db.commit()
     try:
-        out = await call("POST", f"/api/crm/unlock-requests/{request_id}/decision",
-                         body={"decision": decision, "comment": comment}, actor=user)
+        out = await call(
+            "POST",
+            f"/api/crm/unlock-requests/{request_id}/decision",
+            body={"decision": decision, "comment": comment},
+            actor=user,
+        )
     except AppError as e:
         if e.code == "monitoring_forbidden":
-            raise AppError(403, "not_your_approval",
-                           "The monitoring server says you are not this person's approver. An admin needs a "
-                           "linked monitoring account to decide for anyone.") from e
+            raise AppError(
+                403,
+                "not_your_approval",
+                "The monitoring server says you are not this person's approver. An admin needs a "
+                "linked monitoring account to decide for anyone.",
+            ) from e
         raise
-    audit_service.record(db, actor=user, action=f"monitoring.unlock_{decision}", entity_type="unlock_request",
-                         entity_id=request_id, after={"comment": comment})
+    audit_service.record(
+        db,
+        actor=user,
+        action=f"monitoring.unlock_{decision}",
+        entity_type="unlock_request",
+        entity_id=request_id,
+        after={"comment": comment},
+    )
     await db.commit()
     return out
 
@@ -203,7 +270,9 @@ async def daily(db: AsyncSession, user: User, employee_id: str, day: date) -> di
         if allowed is not None and employee_id not in allowed:
             raise AppError(403, "not_your_team", "You can only see people who report to you.")
     await _let_go(db)
-    return await call("GET", "/api/crm/reports/daily", params={"employee_id": employee_id, "date": day.isoformat()})
+    return await call(
+        "GET", "/api/crm/reports/daily", params={"employee_id": employee_id, "date": day.isoformat()}
+    )
 
 
 # ---------- Pushes from the monitoring server ----------
@@ -231,9 +300,18 @@ async def _clear(db: AsyncSession, alert: dict) -> int:
     """Settled (decided, checked out, working again): its bell is read for everyone who got it, and an email
     not sent yet is not sent."""
     this = (Notification.kind == f"monitoring.{alert.get('type')}", Notification.link == _link(alert))
-    await db.execute(update(Notification).where(*this, Notification.email_status == "pending").values(email_status="skipped"))
-    return (await db.execute(update(Notification).where(*this, Notification.read_at.is_(None))
-                             .values(read_at=datetime.now(timezone.utc)))).rowcount
+    await db.execute(
+        update(Notification)
+        .where(*this, Notification.email_status == "pending")
+        .values(email_status="skipped")
+    )
+    return (
+        await db.execute(
+            update(Notification)
+            .where(*this, Notification.read_at.is_(None))
+            .values(read_at=datetime.now(timezone.utc))
+        )
+    ).rowcount
 
 
 async def _tell_employee(db: AsyncSession, request: dict) -> bool:
@@ -245,8 +323,11 @@ async def _tell_employee(db: AsyncSession, request: dict) -> bool:
     link = f"{MY_PAGE}?request={rid}"
     if user is None or user.status != "active" or not visible(user, "monitoring"):
         return False
-    if await db.scalar(select(Notification.id).where(Notification.user_id == user.id, Notification.kind == ANSWER_KIND,
-                                                     Notification.link == link)):
+    if await db.scalar(
+        select(Notification.id).where(
+            Notification.user_id == user.id, Notification.kind == ANSWER_KIND, Notification.link == link
+        )
+    ):
         return False
     title, body = ANSWERS[decision]
     notification_service.notify(db, [user.id], ANSWER_KIND, title, body, link)
@@ -259,8 +340,12 @@ async def _ring(db: AsyncSession, alerts_in: list[dict]) -> int:
     for a in alerts_in:
         if not isinstance(a.get("id"), int):
             continue
-        new = await db.scalar(pg_insert(MonitoringAlertSeen).values(alert_id=a["id"])
-                              .on_conflict_do_nothing(index_elements=["alert_id"]).returning(MonitoringAlertSeen.alert_id))
+        new = await db.scalar(
+            pg_insert(MonitoringAlertSeen)
+            .values(alert_id=a["id"])
+            .on_conflict_do_nothing(index_elements=["alert_id"])
+            .returning(MonitoringAlertSeen.alert_id)
+        )
         if a.get("resolved_at"):  # settled: no bell (a late catch-up), and an earlier one goes
             rung += await _clear(db, a) > 0
             continue
@@ -269,9 +354,16 @@ async def _ring(db: AsyncSession, alerts_in: list[dict]) -> int:
         who = await _recipients(db, a)
         if who and a.get("type") in TITLES:
             name = a.get("name") or "Someone"
-            notification_service.notify(db, who, f"monitoring.{a['type']}", TITLES[a["type"]].format(name=name),
-                                        "Open Employee Monitoring to see it and decide." if a["type"].startswith("lock.")
-                                        else "Open Employee Monitoring to see it, and check the laptop.", _link(a))
+            notification_service.notify(
+                db,
+                who,
+                f"monitoring.{a['type']}",
+                TITLES[a["type"]].format(name=name),
+                "Open Employee Monitoring to see it and decide."
+                if a["type"].startswith("lock.")
+                else "Open Employee Monitoring to see it, and check the laptop.",
+                _link(a),
+            )
             rung += 1
     return rung
 

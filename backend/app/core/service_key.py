@@ -5,6 +5,7 @@ check is done here too (require_module needs a logged-in person and would refuse
 The key lives only in .env. Nginx also refuses /api/v1/integrations/ from outside (deploy/nginx/default.conf):
 the key is the second wall, not the only one.
 """
+
 import hmac
 import logging
 
@@ -37,7 +38,9 @@ def require_monitoring_key():
             log.warning("service_key.refused", extra={"area": area})
             raise AppError(401, "bad_service_key", "Missing or wrong API key.")
         if not running(area):
-            raise AppError(404, "module_off", "This part of the portal isn't available yet.", {"module": area})
+            raise AppError(
+                404, "module_off", "This part of the portal isn't available yet.", {"module": area}
+            )
 
     checker.module = area  # read by the route map test (tests/test_modules.py)
     return checker

@@ -4,6 +4,7 @@ No active number: the home page leaves its numbers section out. The banner slide
 (hero_slides) and pictures (owner "website", id "hero") stay until a later clean-up after a backup.
 Limits in config/site_ui.ini.
 """
+
 from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -42,7 +43,13 @@ def image_url(file_id: int) -> str:
 
 # ---------- Read ----------
 def stat_out(s: HeroStat) -> dict:
-    return {"id": s.id, "number": s.number, "label": s.label, "is_active": s.is_active, "sort_order": s.sort_order}
+    return {
+        "id": s.id,
+        "number": s.number,
+        "label": s.label,
+        "is_active": s.is_active,
+        "sort_order": s.sort_order,
+    }
 
 
 async def for_admin(db: AsyncSession) -> dict:
@@ -52,8 +59,14 @@ async def for_admin(db: AsyncSession) -> dict:
 
 async def public(db: AsyncSession) -> dict:
     """What the home page shows: the active numbers, within the limit. None: the home page leaves the section out."""
-    stats = (await db.scalars(select(HeroStat).where(HeroStat.is_active)
-                              .order_by(HeroStat.sort_order, HeroStat.id).limit(cfg().site_ui.hero_max_stats))).all()
+    stats = (
+        await db.scalars(
+            select(HeroStat)
+            .where(HeroStat.is_active)
+            .order_by(HeroStat.sort_order, HeroStat.id)
+            .limit(cfg().site_ui.hero_max_stats)
+        )
+    ).all()
     return {"stats": [{"number": x.number, "label": x.label} for x in stats]}
 
 
@@ -76,7 +89,9 @@ def _switching_on(row, row_id: int | None, data: dict) -> bool:
 def _need(data: dict, field: str, min_len: int, what: str) -> None:
     """Lengths checked after the text is cleaned: "   " passes a min_length check, then becomes ""."""
     if field in data and len(data[field]) < min_len:
-        raise AppError(422, "too_short", f"The {what} needs at least {min_len} character{'s' if min_len > 1 else ''}.")
+        raise AppError(
+            422, "too_short", f"The {what} needs at least {min_len} character{'s' if min_len > 1 else ''}."
+        )
 
 
 async def save_stat(db: AsyncSession, user: User, stat_id: int | None, data: dict) -> dict:
@@ -95,8 +110,15 @@ async def save_stat(db: AsyncSession, user: User, stat_id: int | None, data: dic
     if stat_id is None:
         db.add(s)
     await db.flush()
-    audit_service.record(db, actor=user, action="hero_stat.saved", entity_type="hero_stat", entity_id=s.id,
-                         before=before, after={k: getattr(s, k) for k in data})
+    audit_service.record(
+        db,
+        actor=user,
+        action="hero_stat.saved",
+        entity_type="hero_stat",
+        entity_id=s.id,
+        before=before,
+        after={k: getattr(s, k) for k in data},
+    )
     await db.commit()
     return stat_out(s)
 
@@ -105,7 +127,13 @@ async def delete_stat(db: AsyncSession, user: User, stat_id: int) -> None:
     s = await db.get(HeroStat, stat_id)
     if s is None:
         raise AppError(404, "not_found", "Number not found.")
-    audit_service.record(db, actor=user, action="hero_stat.deleted", entity_type="hero_stat", entity_id=s.id,
-                         before={"number": s.number, "label": s.label})
+    audit_service.record(
+        db,
+        actor=user,
+        action="hero_stat.deleted",
+        entity_type="hero_stat",
+        entity_id=s.id,
+        before={"number": s.number, "label": s.label},
+    )
     await db.delete(s)
     await db.commit()

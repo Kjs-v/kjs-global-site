@@ -1,5 +1,5 @@
 """Tasks. Own tasks: any logged-in staff member. Other people's: `tasks.assign`."""
-from datetime import datetime
+
 from typing import Literal
 
 from fastapi import APIRouter, Depends
@@ -31,18 +31,29 @@ class TaskPatch(BaseModel):
     @model_validator(mode="after")
     def no_empty_required(self):
         # Leaving a field out = don't change it. Sending null is only allowed for the due date.
-        nulls = [f for f in ("title", "notes", "status", "outcome") if f in self.model_fields_set and getattr(self, f) is None]
+        nulls = [
+            f
+            for f in ("title", "notes", "status", "outcome")
+            if f in self.model_fields_set and getattr(self, f) is None
+        ]
         if nulls:
             raise ValueError(f"These can't be empty: {', '.join(nulls)}")
         return self
 
 
 @router.get("")
-async def list_tasks(status: str | None = None, source: str | None = None, due: str | None = None,
-                     assignee_id: int | None = None, user: User = Depends(current_user),
-                     db: AsyncSession = Depends(get_db)):
+async def list_tasks(
+    status: str | None = None,
+    source: str | None = None,
+    due: str | None = None,
+    assignee_id: int | None = None,
+    user: User = Depends(current_user),
+    db: AsyncSession = Depends(get_db),
+):
     """assignee_id: empty = mine, 0 = everyone's (tasks.assign), N = that person's (tasks.assign)."""
-    return await task_service.list_tasks(db, user, status=status, source=source, due=due, assignee_id=assignee_id)
+    return await task_service.list_tasks(
+        db, user, status=status, source=source, due=due, assignee_id=assignee_id
+    )
 
 
 @router.get("/stats")
@@ -56,6 +67,7 @@ async def create_task(data: TaskIn, user: User = Depends(current_user), db: Asyn
 
 
 @router.patch("/{task_id}")
-async def update_task(task_id: int, data: TaskPatch, user: User = Depends(current_user),
-                      db: AsyncSession = Depends(get_db)):
+async def update_task(
+    task_id: int, data: TaskPatch, user: User = Depends(current_user), db: AsyncSession = Depends(get_db)
+):
     return await task_service.update(db, user, task_id, data.model_dump(exclude_unset=True))

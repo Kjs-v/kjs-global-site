@@ -1,8 +1,9 @@
 """Website insights: the website's tracker (no login) and Reports > Website insights (insights.view)."""
+
 from datetime import datetime, timedelta, timezone
 
 import pytest
-from sqlalchemy import func, select, update
+from sqlalchemy import select, update
 
 from app.core.config import ini
 from app.core.database import AsyncSessionLocal
@@ -22,8 +23,12 @@ async def setup():
     svc._last_cleanup = 0.0  # every test starts as if the API just started
     async with AsyncSessionLocal() as db:  # conftest adds the "coffee" category
         cat = await db.scalar(select(Category.id).where(Category.slug == "coffee"))
-        db.add_all([Product(category_id=cat, slug=s, name=n) for s, n in
-                    (("instant-coffee", "Instant Coffee"), ("wafer", "Wafer"))])
+        db.add_all(
+            [
+                Product(category_id=cat, slug=s, name=n)
+                for s, n in (("instant-coffee", "Instant Coffee"), ("wafer", "Wafer"))
+            ]
+        )
         await db.commit()
 
 
@@ -49,47 +54,72 @@ async def as_admin(client):
 
 # ---------- The tracker ----------
 async def test_page_search_click_are_saved(client):
-    r = await send(client, [
-        {"kind": "page", "path": "/products/instant-coffee?x=1", "referrer": "https://www.google.co.in/search?q=a"},
-        {"kind": "search", "path": "/", "query": "  Instant  COFFEE ", "results": 3},
-        {"kind": "click", "path": "/products/instant-coffee", "button": "spec_sheet"},
-    ], ua=PHONE_UA)
+    r = await send(
+        client,
+        [
+            {
+                "kind": "page",
+                "path": "/products/instant-coffee?x=1",
+                "referrer": "https://www.google.co.in/search?q=a",
+            },
+            {"kind": "search", "path": "/", "query": "  Instant  COFFEE ", "results": 3},
+            {"kind": "click", "path": "/products/instant-coffee", "button": "spec_sheet"},
+        ],
+        ua=PHONE_UA,
+    )
     assert r.status_code == 204, r.text
     page, search, click = await saved()
     assert (page.path, page.product_slug, page.source, page.device) == (
-        "/products/instant-coffee", "instant-coffee", "Google", "mobile")
+        "/products/instant-coffee",
+        "instant-coffee",
+        "Google",
+        "mobile",
+    )
     assert (search.query, search.results) == ("instant coffee", 3)
     assert (click.button, click.product_slug) == ("spec_sheet", "instant-coffee")
 
 
 async def test_unknown_addresses_are_saved_as_other(client):
-    await send(client, [
-        {"kind": "page", "path": "/products/someone@example.com"},  # not a real product
-        {"kind": "page", "path": "/categories/coffee"},
-        {"kind": "page", "path": "/ai"},  # a two-letter page is not a language
-        {"kind": "page", "path": "/contact/"},
-    ])
+    await send(
+        client,
+        [
+            {"kind": "page", "path": "/products/someone@example.com"},  # not a real product
+            {"kind": "page", "path": "/categories/coffee"},
+            {"kind": "page", "path": "/ai"},  # a two-letter page is not a language
+            {"kind": "page", "path": "/contact/"},
+        ],
+    )
     rows = await saved()
     assert [(r.path, r.product_slug, r.category_slug) for r in rows] == [
-        ("other", None, None), ("/categories/coffee", None, "coffee"), ("other", None, None), ("/contact", None, None)]
+        ("other", None, None),
+        ("/categories/coffee", None, "coffee"),
+        ("other", None, None),
+        ("/contact", None, None),
+    ]
 
 
 async def test_phone_numbers_and_emails_are_hidden(client):
-    await send(client, [
-        {"kind": "search", "path": "/", "query": "call me +91 98765-43210", "results": 0},
-        {"kind": "search", "path": "/", "query": "buyer@example.com wafers", "results": 0},
-        {"kind": "search", "path": "/", "query": "801", "results": 1},  # an item number stays
-    ])
+    await send(
+        client,
+        [
+            {"kind": "search", "path": "/", "query": "call me +91 98765-43210", "results": 0},
+            {"kind": "search", "path": "/", "query": "buyer@example.com wafers", "results": 0},
+            {"kind": "search", "path": "/", "query": "801", "results": 1},  # an item number stays
+        ],
+    )
     assert [r.query for r in await saved()] == ["call me ***", "*** wafers", "801"]
 
 
 async def test_dropped_events_do_not_sink_the_batch(client):
-    r = await send(client, [
-        {"kind": "click", "path": "/", "button": "made_up"},  # not a counted button
-        {"kind": "search", "path": "/", "query": "a", "results": 0},  # shorter than min_search_chars
-        {"kind": "search", "path": "/", "query": "wa\x00fer", "results": 1},  # NUL: Postgres refuses it
-        {"kind": "page", "path": "/"},
-    ])
+    r = await send(
+        client,
+        [
+            {"kind": "click", "path": "/", "button": "made_up"},  # not a counted button
+            {"kind": "search", "path": "/", "query": "a", "results": 0},  # shorter than min_search_chars
+            {"kind": "search", "path": "/", "query": "wa\x00fer", "results": 1},  # NUL: Postgres refuses it
+            {"kind": "page", "path": "/"},
+        ],
+    )
     assert r.status_code == 204
     rows = await saved()
     assert [(x.kind, x.path, x.query) for x in rows] == [("search", "/", "wafer"), ("page", "/", None)]
@@ -131,7 +161,9 @@ async def test_rate_limits_drop_quietly(client, monkeypatch):
         assert (await send(client, [{"kind": "page", "path": "/"}])).status_code == 204
     assert len(await saved()) == 5
     for i in range(30):  # many visits on one network (a mobile network): only the network cap stops them
-        assert (await send(client, [{"kind": "page", "path": "/"}], visit=f"other-visit-{i}")).status_code == 204
+        assert (
+            await send(client, [{"kind": "page", "path": "/"}], visit=f"other-visit-{i}")
+        ).status_code == 204
     assert len(await saved()) == 5 + 25  # the network had 5 sends already
 
 
@@ -162,6 +194,7 @@ async def test_failed_cleanup_is_tried_again(monkeypatch):
 
 async def test_cleanup_job_runs_with_the_area_off(monkeypatch):
     from app.jobs.runner import run_job, should_run
+
     monkeypatch.setenv("KJS__MODULES__SITE_INSIGHTS", "off")
     ini.reload_now()
     assert should_run("site_events_cleanup", working=False)  # any time, whatever the switch says
@@ -186,7 +219,9 @@ def test_ranges_must_fit_the_days_kept(monkeypatch):
     # breaks the rule is refused (#113: one bad env value never cancels the good ones)
     setting(monkeypatch, keep_days=30, default_days=60)
     s = ini.cfg().site_insights
-    assert s.keep_days == 30 and s.default_days <= s.keep_days  # default_days=60 refused, never a broken range
+    assert (
+        s.keep_days == 30 and s.default_days <= s.keep_days
+    )  # default_days=60 refused, never a broken range
     setting(monkeypatch, keep_days=30, default_days=30, day_choices=90)
     s = ini.cfg().site_insights
     assert s.keep_days == 30 and any(d <= s.keep_days for d in s.day_choices)  # day_choices=90 refused
@@ -203,23 +238,42 @@ def test_insights_needs_analytics(monkeypatch):
 
 # ---------- The report ----------
 async def test_report_counts(client):
-    await send(client, [
-        {"kind": "page", "path": "/products/wafer", "referrer": "https://www.bing.com/"},
-        {"kind": "click", "path": "/products/wafer", "button": "spec_sheet"},
-        {"kind": "click", "path": "/contact", "button": "send_enquiry"},
-        {"kind": "search", "path": "/", "query": "matcha", "results": 0},
-    ], visit="visit-aaaa1", ua=PHONE_UA)
-    await send(client, [
-        {"kind": "page", "path": "/products/wafer"},
-        {"kind": "page", "path": "/", "referrer": "https://www.google.com/"},  # not its first page: not a source
-        {"kind": "search", "path": "/", "query": "matcha", "results": 0},
-    ], visit="visit-bbbb2")
+    await send(
+        client,
+        [
+            {"kind": "page", "path": "/products/wafer", "referrer": "https://www.bing.com/"},
+            {"kind": "click", "path": "/products/wafer", "button": "spec_sheet"},
+            {"kind": "click", "path": "/contact", "button": "send_enquiry"},
+            {"kind": "search", "path": "/", "query": "matcha", "results": 0},
+        ],
+        visit="visit-aaaa1",
+        ua=PHONE_UA,
+    )
+    await send(
+        client,
+        [
+            {"kind": "page", "path": "/products/wafer"},
+            {
+                "kind": "page",
+                "path": "/",
+                "referrer": "https://www.google.com/",
+            },  # not its first page: not a source
+            {"kind": "search", "path": "/", "query": "matcha", "results": 0},
+        ],
+        visit="visit-bbbb2",
+    )
     await as_admin(client)
     r = await client.get(REPORT, params={"days": 7})
     assert r.status_code == 200, r.text
     d = r.json()
-    assert d["totals"] == {"visits": 2, "page_views": 3, "product_views": 2, "searches": 2,
-                           "searches_no_results": 2, "enquiries_sent": 1}
+    assert d["totals"] == {
+        "visits": 2,
+        "page_views": 3,
+        "product_views": 2,
+        "searches": 2,
+        "searches_no_results": 2,
+        "enquiries_sent": 1,
+    }
     assert d["top_products"] == [{"slug": "wafer", "name": "Wafer", "views": 2, "visits": 2}]
     assert d["no_results"] == [{"query": "matcha", "count": 2}]
     assert d["buttons"][0]["clicks"] == 1 and len(d["buttons"]) == 6  # every counted button, zeros too
@@ -231,8 +285,14 @@ async def test_report_counts(client):
 async def test_totals_not_cut_by_top_n(client, monkeypatch):
     setting(monkeypatch, top_n=3)
     for i in range(5):
-        await send(client, [{"kind": "page", "path": "/", "referrer": f"https://site{i}.example/"},
-                            {"kind": "search", "path": "/", "query": f"thing {i}", "results": 0}], visit=f"visit-{i:05}")
+        await send(
+            client,
+            [
+                {"kind": "page", "path": "/", "referrer": f"https://site{i}.example/"},
+                {"kind": "search", "path": "/", "query": f"thing {i}", "results": 0},
+            ],
+            visit=f"visit-{i:05}",
+        )
     await as_admin(client)
     d = (await client.get(REPORT)).json()
     assert d["totals"]["searches_no_results"] == 5 and len(d["no_results"]) == 3
@@ -247,8 +307,12 @@ async def test_days_are_whole_ist_days(client):
     assert start.isoformat() == "2026-11-12T00:00:00+05:30"
     await send(client, [{"kind": "page", "path": "/"}, {"kind": "page", "path": "/contact"}])
     async with AsyncSessionLocal() as db:
-        await db.execute(update(SiteEvent).where(SiteEvent.path == "/").values(at=start + timedelta(minutes=1)))
-        await db.execute(update(SiteEvent).where(SiteEvent.path == "/contact").values(at=start - timedelta(minutes=1)))
+        await db.execute(
+            update(SiteEvent).where(SiteEvent.path == "/").values(at=start + timedelta(minutes=1))
+        )
+        await db.execute(
+            update(SiteEvent).where(SiteEvent.path == "/contact").values(at=start - timedelta(minutes=1))
+        )
         await db.commit()
         d = await svc.report(db, 7, now=now)
     assert [x["day"] for x in d["per_day"]][0] == "2026-11-12" and len(d["per_day"]) == 7

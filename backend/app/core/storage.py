@@ -12,6 +12,7 @@ Pick with STORAGE_DRIVER in .env. The database only keeps the key, never the byt
 R2 speaks the S3 API. Instead of the large boto3 package we sign requests ourselves with
 AWS Signature V4 (standard library hmac/hashlib; see sigv4_presign / _sign_headers).
 """
+
 import hashlib
 import hmac
 import xml.etree.ElementTree as ET
@@ -86,8 +87,18 @@ def _canonical_query(params: dict[str, str]) -> str:
     return "&".join(f"{quote(k, safe='-_.~')}={quote(v, safe='-_.~')}" for k, v in sorted(params.items()))
 
 
-def sigv4_presign(*, method: str, host: str, path: str, access_key: str, secret_key: str, region: str,
-                  expires: int, now: datetime, extra_query: dict[str, str] | None = None) -> str:
+def sigv4_presign(
+    *,
+    method: str,
+    host: str,
+    path: str,
+    access_key: str,
+    secret_key: str,
+    region: str,
+    expires: int,
+    now: datetime,
+    extra_query: dict[str, str] | None = None,
+) -> str:
     """A URL that works for `expires` seconds without any headers (used for downloads)."""
     stamp, day = now.strftime("%Y%m%dT%H%M%SZ"), now.strftime("%Y%m%d")
     scope = f"{day}/{region}/s3/aws4_request"
@@ -99,15 +110,34 @@ def sigv4_presign(*, method: str, host: str, path: str, access_key: str, secret_
         "X-Amz-SignedHeaders": "host",
         **(extra_query or {}),
     }
-    canonical = "\n".join([method, quote(path, safe="/-_.~"), _canonical_query(params),
-                           f"host:{host}\n", "host", "UNSIGNED-PAYLOAD"])
+    canonical = "\n".join(
+        [
+            method,
+            quote(path, safe="/-_.~"),
+            _canonical_query(params),
+            f"host:{host}\n",
+            "host",
+            "UNSIGNED-PAYLOAD",
+        ]
+    )
     to_sign = "\n".join(["AWS4-HMAC-SHA256", stamp, scope, hashlib.sha256(canonical.encode()).hexdigest()])
     sig = hmac.new(_signing_key(secret_key, day, region), to_sign.encode(), hashlib.sha256).hexdigest()
     return f"https://{host}{quote(path, safe='/-_.~')}?{_canonical_query(params)}&X-Amz-Signature={sig}"
 
 
-def _sign_headers(*, method: str, host: str, path: str, body: bytes, access_key: str, secret_key: str,
-                  region: str, now: datetime, content_type: str = "", query: dict[str, str] | None = None) -> dict[str, str]:
+def _sign_headers(
+    *,
+    method: str,
+    host: str,
+    path: str,
+    body: bytes,
+    access_key: str,
+    secret_key: str,
+    region: str,
+    now: datetime,
+    content_type: str = "",
+    query: dict[str, str] | None = None,
+) -> dict[str, str]:
     """Headers for a normal signed request (upload / delete / list). `query`: the URL's ?a=b part."""
     stamp, day = now.strftime("%Y%m%dT%H%M%SZ"), now.strftime("%Y%m%d")
     payload_hash = hashlib.sha256(body).hexdigest()
@@ -115,13 +145,22 @@ def _sign_headers(*, method: str, host: str, path: str, body: bytes, access_key:
     if content_type:
         headers["content-type"] = content_type
     names = sorted(headers)
-    canonical = "\n".join([method, quote(path, safe="/-_.~"), _canonical_query(query or {}),
-                           "".join(f"{n}:{headers[n]}\n" for n in names), ";".join(names), payload_hash])
+    canonical = "\n".join(
+        [
+            method,
+            quote(path, safe="/-_.~"),
+            _canonical_query(query or {}),
+            "".join(f"{n}:{headers[n]}\n" for n in names),
+            ";".join(names),
+            payload_hash,
+        ]
+    )
     scope = f"{day}/{region}/s3/aws4_request"
     to_sign = "\n".join(["AWS4-HMAC-SHA256", stamp, scope, hashlib.sha256(canonical.encode()).hexdigest()])
     sig = hmac.new(_signing_key(secret_key, day, region), to_sign.encode(), hashlib.sha256).hexdigest()
-    headers["authorization"] = (f"AWS4-HMAC-SHA256 Credential={access_key}/{scope}, "
-                                f"SignedHeaders={';'.join(names)}, Signature={sig}")
+    headers["authorization"] = (
+        f"AWS4-HMAC-SHA256 Credential={access_key}/{scope}, SignedHeaders={';'.join(names)}, Signature={sig}"
+    )
     del headers["host"]  # httpx sets it
     return headers
 
@@ -131,9 +170,14 @@ def parse_list(xml: bytes) -> tuple[list[dict], str | None]:
     root = ET.fromstring(xml)
     ns = {"s": root.tag.split("}")[0].strip("{")} if root.tag.startswith("{") else {}
     p = "s:" if ns else ""
-    items = [{"key": c.findtext(f"{p}Key", namespaces=ns), "size": int(c.findtext(f"{p}Size", "0", namespaces=ns)),
-              "etag": (c.findtext(f"{p}ETag", "", namespaces=ns) or "").strip('"')}
-             for c in root.findall(f"{p}Contents", namespaces=ns)]
+    items = [
+        {
+            "key": c.findtext(f"{p}Key", namespaces=ns),
+            "size": int(c.findtext(f"{p}Size", "0", namespaces=ns)),
+            "etag": (c.findtext(f"{p}ETag", "", namespaces=ns) or "").strip('"'),
+        }
+        for c in root.findall(f"{p}Contents", namespaces=ns)
+    ]
     more = (root.findtext(f"{p}IsTruncated", "false", namespaces=ns) or "").lower() == "true"
     return items, (root.findtext(f"{p}NextContinuationToken", namespaces=ns) if more else None)
 
@@ -157,12 +201,27 @@ class R2Storage:
             raise StorageError("empty file key")
         return f"/{self.bucket}/{key}"
 
-    def _request(self, method: str, key: str, body: bytes = b"", content_type: str = "",
-                 query: dict[str, str] | None = None) -> httpx.Response:
+    def _request(
+        self,
+        method: str,
+        key: str,
+        body: bytes = b"",
+        content_type: str = "",
+        query: dict[str, str] | None = None,
+    ) -> httpx.Response:
         path = f"/{self.bucket}" if key is None else self._path(key)  # None = the bucket (listing only)
-        headers = _sign_headers(method=method, host=self.host, path=path, body=body,
-                                access_key=self.access_key, secret_key=self.secret_key, query=query,
-                                region=self.region, now=datetime.now(timezone.utc), content_type=content_type)
+        headers = _sign_headers(
+            method=method,
+            host=self.host,
+            path=path,
+            body=body,
+            access_key=self.access_key,
+            secret_key=self.secret_key,
+            query=query,
+            region=self.region,
+            now=datetime.now(timezone.utc),
+            content_type=content_type,
+        )
         url = f"https://{self.host}{quote(path, safe='/-_.~')}"
         if query:
             url += "?" + _canonical_query(query)
@@ -197,9 +256,17 @@ class R2Storage:
         # inline: the browser opens it (a public spec sheet), else it downloads (CR22)
         how = "inline" if inline else "attachment"
         extra = {"response-content-disposition": f'{how}; filename="{filename}"'} if filename else None
-        return sigv4_presign(method="GET", host=self.host, path=self._path(key),
-                             access_key=self.access_key, secret_key=self.secret_key,
-                             region=self.region, expires=300, now=datetime.now(timezone.utc), extra_query=extra)
+        return sigv4_presign(
+            method="GET",
+            host=self.host,
+            path=self._path(key),
+            access_key=self.access_key,
+            secret_key=self.secret_key,
+            region=self.region,
+            expires=300,
+            now=datetime.now(timezone.utc),
+            extra_query=extra,
+        )
 
 
 _store: LocalStorage | R2Storage | None = None

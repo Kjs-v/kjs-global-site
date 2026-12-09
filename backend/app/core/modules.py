@@ -9,6 +9,7 @@ have no switch.
 - Jobs:    `@job("board_alerts", module="order_boards")` is skipped only when the area is `off`.
 - Links:   `area_of_link("/employee/order-boards/X")` -> "order_boards" (notifications, emails).
 """
+
 import logging
 
 from fastapi import Depends

@@ -3,6 +3,7 @@
 Starting needs the `breaks` area and an open check-in. Ending never does: nobody may get stuck on a break.
 Lock order, always: the attendance row, then the break, then monitoring_link_service's per-person lock.
 """
+
 from datetime import datetime, timedelta, timezone
 from zoneinfo import ZoneInfo
 
@@ -28,7 +29,9 @@ async def open_break(db: AsyncSession, user_id: int, lock: bool = False) -> Brea
     return await db.scalar(q)
 
 
-async def _last_punch(db: AsyncSession, attendance_id: int, kind: str | None = None) -> AttendancePunch | None:
+async def _last_punch(
+    db: AsyncSession, attendance_id: int, kind: str | None = None
+) -> AttendancePunch | None:
     q = select(AttendancePunch).where(AttendancePunch.attendance_id == attendance_id)
     if kind:
         q = q.where(AttendancePunch.punch_type == kind)
@@ -58,13 +61,26 @@ async def _open_day(db: AsyncSession, user_id: int, now: datetime, lock: bool = 
 async def _forgotten_end(db: AsyncSession, b: Break, now: datetime) -> datetime:
     """When a break nobody ended stops: at the check-out after it, or the auto check-out time of its check-in; never
     before it started."""
-    punches = (await db.scalars(select(AttendancePunch).where(AttendancePunch.attendance_id == b.attendance_id)
-                                .order_by(AttendancePunch.punched_at, AttendancePunch.id))).all()
-    came = next((p.punched_at for p in reversed(punches) if p.punch_type == "in" and p.punched_at <= b.started_at), None)
+    punches = (
+        await db.scalars(
+            select(AttendancePunch)
+            .where(AttendancePunch.attendance_id == b.attendance_id)
+            .order_by(AttendancePunch.punched_at, AttendancePunch.id)
+        )
+    ).all()
+    came = next(
+        (p.punched_at for p in reversed(punches) if p.punch_type == "in" and p.punched_at <= b.started_at),
+        None,
+    )
     if came is None:  # an older row without punches, or a fix moved the check-in past the break
-        came = await db.scalar(select(Attendance.check_in_at).where(Attendance.id == b.attendance_id)) or b.started_at
+        came = (
+            await db.scalar(select(Attendance.check_in_at).where(Attendance.id == b.attendance_id))
+            or b.started_at
+        )
         came = min(came, b.started_at)
-    left = next((p.punched_at for p in punches if p.punch_type == "out" and p.punched_at >= b.started_at), now)
+    left = next(
+        (p.punched_at for p in punches if p.punch_type == "out" and p.punched_at >= b.started_at), now
+    )
     shift_id = await db.scalar(select(User.shift_id).where(User.id == b.user_id))
     shift = await db.get(Shift, shift_id) if shift_id else None
     return max(b.started_at, min(now, left, monitoring_link_service.auto_out_at(came, shift)))
@@ -92,8 +108,14 @@ async def _still_at_work(db: AsyncSession, b: Break, now: datetime) -> bool:
 
 def close(db: AsyncSession, b: Break, at: datetime, source: str, actor: User | None) -> None:
     b.ended_at, b.end_source = max(at, b.started_at), source
-    audit_service.record(db, actor=actor, action="attendance.break_end", entity_type="attendance",
-                         entity_id=b.attendance_id, after={"at": b.ended_at.isoformat(), "source": source})
+    audit_service.record(
+        db,
+        actor=actor,
+        action="attendance.break_end",
+        entity_type="attendance",
+        entity_id=b.attendance_id,
+        after={"at": b.ended_at.isoformat(), "source": source},
+    )
 
 
 def _wait(since: datetime | None, now: datetime) -> None:
@@ -112,16 +134,31 @@ async def start(db: AsyncSession, user: User, now: datetime | None = None) -> No
             raise AppError(409, "already_on_break", "You are already on a break.")
         close(db, b, await _forgotten_end(db, b, now), "auto", user)  # left open on an earlier day
         await db.flush()
-    _wait(await db.scalar(select(Break.ended_at).where(Break.user_id == user.id, Break.attendance_id == row.id)
-                          .order_by(Break.started_at.desc(), Break.id.desc()).limit(1)), now)
+    _wait(
+        await db.scalar(
+            select(Break.ended_at)
+            .where(Break.user_id == user.id, Break.attendance_id == row.id)
+            .order_by(Break.started_at.desc(), Break.id.desc())
+            .limit(1)
+        ),
+        now,
+    )
     try:
         async with db.begin_nested():
             db.add(Break(user_id=user.id, attendance_id=row.id, started_at=now))
     except IntegrityError:  # uq_breaks_one_open: another tab was a moment faster
         raise AppError(409, "already_on_break", "You are already on a break.")
-    await monitoring_link_service.on_break_start(db, user.id, now)  # same transaction: no break without its event
-    audit_service.record(db, actor=user, action="attendance.break_start", entity_type="attendance",
-                         entity_id=row.id, after={"at": now.isoformat()})
+    await monitoring_link_service.on_break_start(
+        db, user.id, now
+    )  # same transaction: no break without its event
+    audit_service.record(
+        db,
+        actor=user,
+        action="attendance.break_start",
+        entity_type="attendance",
+        entity_id=row.id,
+        after={"at": now.isoformat()},
+    )
     await db.commit()
 
 
@@ -169,14 +206,20 @@ async def lock_open_break(db: AsyncSession, user_id: int) -> Break | None:
     return await open_break(db, user_id, lock=True)
 
 
-async def on_regularization(db: AsyncSession, row: Attendance, actor: User, now: datetime | None = None) -> None:
+async def on_regularization(
+    db: AsyncSession, row: Attendance, actor: User, now: datetime | None = None
+) -> None:
     """Called when a fix is approved (the row is locked): a day it closes has no open break. Saved times are never
     changed: a wrong fix can be fixed again (views count only the part inside the corrected times)."""
     now = now or datetime.now(timezone.utc)
     if row.check_out_at is None or row.check_out_at > now:
         return
-    b = await db.scalar(select(Break).where(Break.attendance_id == row.id, Break.ended_at.is_(None))
-                        .with_for_update().execution_options(populate_existing=True))
+    b = await db.scalar(
+        select(Break)
+        .where(Break.attendance_id == row.id, Break.ended_at.is_(None))
+        .with_for_update()
+        .execution_options(populate_existing=True)
+    )
     if b is not None:
         close(db, b, row.check_out_at, "auto", actor)
 
@@ -191,7 +234,9 @@ async def minutes(db: AsyncSession, rows: list[Attendance], now: datetime | None
     by_id = {r.id: r for r in rows}
     ids, total = list(by_id), {}
     for i in range(0, len(ids), IDS_PER_QUERY):
-        for b in (await db.scalars(select(Break).where(Break.attendance_id.in_(ids[i:i + IDS_PER_QUERY])))).all():
+        for b in (
+            await db.scalars(select(Break).where(Break.attendance_id.in_(ids[i : i + IDS_PER_QUERY])))
+        ).all():
             row, end = by_id[b.attendance_id], b.ended_at
             if end is None:
                 on_now = await current(db, b.user_id, now)
@@ -209,12 +254,18 @@ async def remind(db: AsyncSession, now: datetime | None = None) -> dict:
     break. Tracking never restarts by itself. A break older than a shift is a forgotten day, not a long break."""
     now = now or datetime.now(timezone.utc)
     c, out = cfg().breaks, {"reminded": 0, "managers_told": 0}
-    rows = (await db.scalars(
-        select(Break).where(Break.ended_at.is_(None), Break.started_at <= now - timedelta(
-            minutes=min(c.remind_minutes, c.manager_minutes)),
-            Break.started_at > now - timedelta(hours=cfg().attendance.max_shift_hours),
-            (Break.reminded_at.is_(None)) | (Break.manager_told_at.is_(None)))
-        .with_for_update(skip_locked=True))).all()
+    rows = (
+        await db.scalars(
+            select(Break)
+            .where(
+                Break.ended_at.is_(None),
+                Break.started_at <= now - timedelta(minutes=min(c.remind_minutes, c.manager_minutes)),
+                Break.started_at > now - timedelta(hours=cfg().attendance.max_shift_hours),
+                (Break.reminded_at.is_(None)) | (Break.manager_told_at.is_(None)),
+            )
+            .with_for_update(skip_locked=True)
+        )
+    ).all()
     for b in rows:
         user = await db.get(User, b.user_id)
         if user is None or user.status != "active" or not visible(user, "attendance"):
@@ -224,9 +275,14 @@ async def remind(db: AsyncSession, now: datetime | None = None) -> dict:
         mins = int((now - b.started_at).total_seconds() // 60)
         if b.reminded_at is None and mins >= c.remind_minutes:
             b.reminded_at = now
-            notification_service.notify(db, [user.id], "attendance.break_long", f"You have been on a break for {mins} minutes",
-                                        "Back at work? End the break on the Attendance page.",
-                                        "/employee/attendance")
+            notification_service.notify(
+                db,
+                [user.id],
+                "attendance.break_long",
+                f"You have been on a break for {mins} minutes",
+                "Back at work? End the break on the Attendance page.",
+                "/employee/attendance",
+            )
             out["reminded"] += 1
         if b.manager_told_at is None and mins >= c.manager_minutes:
             b.manager_told_at = now
@@ -234,14 +290,29 @@ async def remind(db: AsyncSession, now: datetime | None = None) -> dict:
             if boss is not None and boss.status == "active":
                 told = [boss.id]
             else:
-                told = list((await db.scalars(select(User.id).where(User.role == "admin", User.status == "active"))).all())
+                told = list(
+                    (
+                        await db.scalars(select(User.id).where(User.role == "admin", User.status == "active"))
+                    ).all()
+                )
             told = [i for i in told if i != user.id]
             if told:
-                notification_service.notify(db, told, "attendance.break_long", f"{user.name} has been on a break for {mins} minutes",
-                                            "They may have forgotten to end it.")
+                notification_service.notify(
+                    db,
+                    told,
+                    "attendance.break_long",
+                    f"{user.name} has been on a break for {mins} minutes",
+                    "They may have forgotten to end it.",
+                )
                 out["managers_told"] += 1
             await notification_service.copy_to_admins(
-                db, "attendance.break_long", f"{user.name} has been on a break for {mins} minutes",
-                "Their manager was told.", "/admin/team-attendance", actor=user.id, told=told)
+                db,
+                "attendance.break_long",
+                f"{user.name} has been on a break for {mins} minutes",
+                "Their manager was told.",
+                "/admin/team-attendance",
+                actor=user.id,
+                told=told,
+            )
     await db.commit()
     return out

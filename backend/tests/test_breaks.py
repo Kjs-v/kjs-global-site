@@ -1,4 +1,5 @@
 """Breaks: saved, closed when forgotten, and nobody can get stuck on one. Most tests try to break it on purpose."""
+
 import asyncio
 from datetime import date, datetime, time, timedelta
 
@@ -53,6 +54,7 @@ def switch(monkeypatch):
     def set_(level: str):
         monkeypatch.setenv("KJS__MODULES__BREAKS", level)
         ini.reload_now()
+
     yield set_
     monkeypatch.undo()
     ini.reload_now()
@@ -86,8 +88,11 @@ async def test_each_start_and_end_is_audited():
     await _do(u, br.start, DAY, "13:00")
     await _do(u, br.end, DAY, "13:45")
     async with AsyncSessionLocal() as db:
-        actions = (await db.scalars(select(AuditLog.action).where(AuditLog.action.like("attendance.break%"))
-                                    .order_by(AuditLog.id))).all()
+        actions = (
+            await db.scalars(
+                select(AuditLog.action).where(AuditLog.action.like("attendance.break%")).order_by(AuditLog.id)
+            )
+        ).all()
     assert actions == ["attendance.break_start", "attendance.break_end"]
 
 
@@ -152,7 +157,9 @@ async def test_check_out_and_end_at_once_never_fail_badly(n):
     u = await _user()
     await _do(u, att.check_in, DAY, "09:30")
     await _do(u, br.start, DAY, "13:00")
-    res = await asyncio.gather(_do(u, att.check_out, DAY, "13:45"), _do(u, br.end, DAY, "13:45"), return_exceptions=True)
+    res = await asyncio.gather(
+        _do(u, att.check_out, DAY, "13:45"), _do(u, br.end, DAY, "13:45"), return_exceptions=True
+    )
     assert not isinstance(res[0], Exception)
     assert getattr(res[1], "code", "ok") in ("ok", "not_on_break")
     assert (await _breaks(u))[0][1] == ist(DAY, "13:45")
@@ -208,8 +215,10 @@ async def test_break_across_midnight_on_a_night_shift():
     await _do(u, br.end, NEXT, "00:20")
     await _do(u, br.start, NEXT, "02:00")  # still the same shift
     await _do(u, att.check_out, NEXT, "02:30")
-    assert await _breaks(u) == [(ist(DAY, "23:50"), ist(NEXT, "00:20"), "button"),
-                                (ist(NEXT, "02:00"), ist(NEXT, "02:30"), "check_out")]
+    assert await _breaks(u) == [
+        (ist(DAY, "23:50"), ist(NEXT, "00:20"), "button"),
+        (ist(NEXT, "02:00"), ist(NEXT, "02:30"), "check_out"),
+    ]
 
 
 async def test_a_check_in_forgotten_yesterday_does_not_count_as_checked_in():

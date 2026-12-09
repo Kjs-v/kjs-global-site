@@ -5,6 +5,7 @@ event id once and never edits history, so the events here are append-only and, p
 go punch_in -> (break_start -> break_end)* -> punch_out; punch_out may also come straight after break_start
 (services/monitoring_link_service.py keeps that rule).
 """
+
 from datetime import datetime
 
 from sqlalchemy import BigInteger, DateTime, ForeignKey, Index, String, func
@@ -17,8 +18,10 @@ class AttendanceEvent(Base):
     """One start or stop of working time, as the monitoring server sees it."""
 
     __tablename__ = "attendance_events"
-    __table_args__ = (Index("ix_attendance_events_created", "created_at", "id"),
-                      Index("ix_attendance_events_user_at", "user_id", "at"))
+    __table_args__ = (
+        Index("ix_attendance_events_created", "created_at", "id"),
+        Index("ix_attendance_events_user_at", "user_id", "at"),
+    )
 
     id: Mapped[int] = mapped_column(BigInteger, primary_key=True, autoincrement=True)
     user_id: Mapped[int] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"))
@@ -28,7 +31,9 @@ class AttendanceEvent(Base):
     ref: Mapped[str] = mapped_column(String(60), default="", server_default="")  # e.g. reg:12, shift_end
     # When it was written: the feed's cursor. clock_timestamp() (the moment of the insert), not now() (the
     # transaction's start); a row still commits a moment later, so the feed reads back feed_overlap_seconds.
-    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.clock_timestamp())
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), server_default=func.clock_timestamp()
+    )
 
 
 class MonitoringAlertSeen(Base):
@@ -47,5 +52,6 @@ class MonitoringLinkState(Base):
 
     key: Mapped[str] = mapped_column(String(40), primary_key=True)
     value: Mapped[str] = mapped_column(String(200), default="")
-    updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now(),
-                                                 onupdate=func.now())
+    updated_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), server_default=func.now(), onupdate=func.now()
+    )

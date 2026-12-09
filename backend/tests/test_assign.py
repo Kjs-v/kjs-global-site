@@ -1,4 +1,5 @@
 """Auto-assign: import rules, who is eligible, one open batch, daily cap, working a batch."""
+
 import io
 from datetime import datetime, timezone
 
@@ -25,7 +26,9 @@ async def _boss(client):
 
 
 async def _import(client, text=CSV, name="buyers.csv"):
-    return await client.post("/api/v1/assign/import", files={"file": (name, text.encode(), "text/csv")}, headers=HDR)
+    return await client.post(
+        "/api/v1/assign/import", files={"file": (name, text.encode(), "text/csv")}, headers=HDR
+    )
 
 
 async def _uid(email):
@@ -49,8 +52,12 @@ async def test_import_xlsx(client):
     wb.active.append(["Dubai Mart", "+971 50 000 0000", "Met at Gulfood"])
     buf = io.BytesIO()
     wb.save(buf)
-    r = await client.post("/api/v1/assign/import", data={"default_category": "coffee"},
-                          files={"file": ("list.xlsx", buf.getvalue(), "application/octet-stream")}, headers=HDR)
+    r = await client.post(
+        "/api/v1/assign/import",
+        data={"default_category": "coffee"},
+        files={"file": ("list.xlsx", buf.getvalue(), "application/octet-stream")},
+        headers=HDR,
+    )
     assert r.json()["added"] == 1
 
 
@@ -68,7 +75,9 @@ async def test_only_checked_in_available_staff_with_categories_get_batches(clien
     a, b = await _uid("a@kjsindia.com"), await _uid("b@kjsindia.com")
     # categories for both; only a checks in
     for uid in (a, b):
-        r = await client.post(f"/api/v1/assign/staff/{uid}/categories", json={"categories": ["coffee"]}, headers=HDR)
+        r = await client.post(
+            f"/api/v1/assign/staff/{uid}/categories", json={"categories": ["coffee"]}, headers=HDR
+        )
         assert r.status_code == 204
     assert (await client.get("/api/v1/assign/preview")).json() == []  # nobody checked in yet
 
@@ -97,9 +106,17 @@ async def test_work_through_batch(client):
     batch = (await client.get("/api/v1/assign/my-batches")).json()[0]
     assert batch["status"] == "open" and batch["size"] == 2
     first, second = batch["records"]
-    r = await client.patch(f"/api/v1/assign/records/{first['id']}", json={"status": "done", "outcome": "Wants samples"}, headers=HDR)
+    r = await client.patch(
+        f"/api/v1/assign/records/{first['id']}",
+        json={"status": "done", "outcome": "Wants samples"},
+        headers=HDR,
+    )
     assert r.json()["left"] == 1 and r.json()["batch_status"] == "open"
-    r = await client.patch(f"/api/v1/assign/records/{second['id']}", json={"status": "skipped", "outcome": "Closed down"}, headers=HDR)
+    r = await client.patch(
+        f"/api/v1/assign/records/{second['id']}",
+        json={"status": "skipped", "outcome": "Closed down"},
+        headers=HDR,
+    )
     assert r.json()["batch_status"] == "done"
     assert (await client.get("/api/v1/employee/notifications")).json()["unread"] == 1
 
@@ -137,7 +154,11 @@ async def test_someone_elses_record_is_hidden(client):
 async def test_admin_routes_need_assign_manage(client):
     await make_user("e@kjsindia.com")
     await login(client, "e@kjsindia.com")
-    for method, path in (("get", "/api/v1/assign/overview"), ("get", "/api/v1/assign/preview"), ("post", "/api/v1/assign/run")):
+    for method, path in (
+        ("get", "/api/v1/assign/overview"),
+        ("get", "/api/v1/assign/preview"),
+        ("post", "/api/v1/assign/run"),
+    ):
         assert (await client.request(method, path, headers=HDR)).status_code == 403
     assert (await client.get("/api/v1/assign/my-batches")).json() == []
 
@@ -145,6 +166,7 @@ async def test_admin_routes_need_assign_manage(client):
 async def test_disabling_someone_gives_their_unfinished_buyers_back(client):
     """CR9: a disabled person's open batch used to be stuck for ever, and hidden."""
     from app.models.batch import Batch, BuyerRecord
+
     await make_user("admin@kjsindia.com", role="admin")
     await _boss(client)
     await _import(client)
@@ -156,10 +178,14 @@ async def test_disabling_someone_gives_their_unfinished_buyers_back(client):
     async with AsyncSessionLocal() as db:
         await assign_service.run(db, None, datetime.now(timezone.utc))
     first = (await client.get("/api/v1/assign/my-batches")).json()[0]["records"][0]
-    await client.patch(f"/api/v1/assign/records/{first['id']}", json={"status": "done", "outcome": "Called"}, headers=HDR)
+    await client.patch(
+        f"/api/v1/assign/records/{first['id']}", json={"status": "done", "outcome": "Called"}, headers=HDR
+    )
 
     await login(client, "admin@kjsindia.com")
-    assert (await client.post(f"/api/v1/admin/users/{a}/status", json={"status": "disabled"}, headers=HDR)).status_code == 200
+    assert (
+        await client.post(f"/api/v1/admin/users/{a}/status", json={"status": "disabled"}, headers=HDR)
+    ).status_code == 200
     async with AsyncSessionLocal() as db:
         batch = await db.scalar(select(Batch).where(Batch.user_id == a))
         recs = (await db.scalars(select(BuyerRecord).order_by(BuyerRecord.id))).all()
@@ -170,6 +196,7 @@ async def test_disabling_someone_gives_their_unfinished_buyers_back(client):
 
 async def test_with_batches_on_admin_only_admins_get_batches(client, monkeypatch):  # R55
     from app.core.config import ini
+
     monkeypatch.setenv("KJS__MODULES__BATCHES", "admin")
     ini.reload_now()
     await make_user("root@kjsindia.com", role="admin")
@@ -178,7 +205,9 @@ async def test_with_batches_on_admin_only_admins_get_batches(client, monkeypatch
     await make_user("a@kjsindia.com")
     a, root = await _uid("a@kjsindia.com"), await _uid("root@kjsindia.com")
     for uid in (a, root):
-        await client.post(f"/api/v1/assign/staff/{uid}/categories", json={"categories": ["coffee"]}, headers=HDR)
+        await client.post(
+            f"/api/v1/assign/staff/{uid}/categories", json={"categories": ["coffee"]}, headers=HDR
+        )
     for who in ("a@kjsindia.com", "root@kjsindia.com"):
         await login(client, who)
         await client.post("/api/v1/attendance/check-in", headers=HDR)

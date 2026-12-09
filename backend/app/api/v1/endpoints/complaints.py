@@ -1,5 +1,6 @@
 """Complaints ("Report a problem"): any logged-in staff member files one; admins (staff.approve) list them.
 The screenshot is uploaded after filing, through /files with owner_type "complaint"."""
+
 from typing import Literal
 
 from fastapi import APIRouter, Depends
@@ -42,10 +43,16 @@ class ComplaintIn(BaseModel):
 
 
 @router.post("", status_code=201)
-async def file_complaint(data: ComplaintIn, user: User = Depends(current_user), db: AsyncSession = Depends(get_db)):
-    return await complaint_service.file_complaint(db, user, data.kind, data.title, data.description, data.page_path)
+async def file_complaint(
+    data: ComplaintIn, user: User = Depends(current_user), db: AsyncSession = Depends(get_db)
+):
+    return await complaint_service.file_complaint(
+        db, user, data.kind, data.title, data.description, data.page_path
+    )
 
 
 @router.get("")
-async def list_complaints(_: User = Depends(require_permission("staff.approve")), db: AsyncSession = Depends(get_db)):
+async def list_complaints(
+    _: User = Depends(require_permission("staff.approve")), db: AsyncSession = Depends(get_db)
+):
     return await complaint_service.list_complaints(db)

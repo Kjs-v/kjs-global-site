@@ -1,12 +1,11 @@
 from datetime import date, datetime
-from zoneinfo import ZoneInfo
 from typing import Annotated, Literal
+from zoneinfo import ZoneInfo
 
 from pydantic import AfterValidator, BaseModel, Field
 
 from app.core.config.ini import cfg
 from app.schemas.common import Email, OneLine, RequiredPhone
-
 
 # The browser signs in with Firebase first; it sends the ID token it got (a signed proof of who it is),
 # never the password. The email comes from the token, not from the form.
@@ -36,6 +35,7 @@ class LoginIn(BaseModel):
 
 class PasswordChangedIn(BaseModel):
     """Sent right after the browser changed the password in Firebase (with a fresh sign-in)."""
+
     id_token: IdToken
 
 
@@ -47,7 +47,9 @@ class MeOut(BaseModel):
     role_name: str | None = None  # the person's role (roles table, Part 3); None: no role yet (the old rule)
     permissions: list[str]
     modules: dict[str, bool] = {}  # portal area -> can this person use it (config/modules.ini)
-    limits: dict[str, int] = {}  # limits the portal checks as you type, from config/*.ini (no copies in the frontend)
+    limits: dict[
+        str, int
+    ] = {}  # limits the portal checks as you type, from config/*.ini (no copies in the frontend)
 
 
 class UserOut(BaseModel):
@@ -91,6 +93,7 @@ class JobTitleIn(BaseModel):
 
 class StaffDetailsIn(BaseModel):
     """What the admin sets on the User Creation Form (and can change later)."""
+
     employee_code: OneLine = Field(min_length=1, max_length=40)
     branch: OneLine = Field(min_length=1, max_length=80)  # "Department" on screen
     role: Literal["admin", "employee"]  # "Admin access" on screen
@@ -108,6 +111,7 @@ class UserCreateIn(StaffDetailsIn):
 class UserPatchIn(BaseModel):
     """Edit an account: only the fields sent change (two admins editing different fields don't undo
     each other). The result is checked as a whole (UserUpdateIn)."""
+
     name: OneLine | None = Field(default=None, min_length=2, max_length=100)
     phone: RequiredPhone | None = Field(default=None, max_length=20)
     employee_code: OneLine | None = Field(default=None, min_length=1, max_length=40)

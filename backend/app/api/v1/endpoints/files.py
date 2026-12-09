@@ -1,9 +1,10 @@
 """Files: upload, list, download, request delete. Who may do what depends on the owner
 (order board, product); approving deletes needs `files.approve` or the owner's approvers (a board's owner)."""
+
 import asyncio
-from fastapi import APIRouter, Depends, File, Form, UploadFile
 from pathlib import Path
 
+from fastapi import APIRouter, Depends, File, Form, UploadFile
 from fastapi.responses import FileResponse, RedirectResponse, Response
 from pydantic import BaseModel, Field
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -17,14 +18,21 @@ router = APIRouter()
 
 
 @router.post("", status_code=201)
-async def upload(owner_type: str = Form(...), owner_id: str = Form(...), is_public: bool = Form(False),
-                 file: UploadFile = File(...), user: User = Depends(current_user), db: AsyncSession = Depends(get_db)):
+async def upload(
+    owner_type: str = Form(...),
+    owner_id: str = Form(...),
+    is_public: bool = Form(False),
+    file: UploadFile = File(...),
+    user: User = Depends(current_user),
+    db: AsyncSession = Depends(get_db),
+):
     return await file_service.upload(db, user, file, owner_type, owner_id, is_public)
 
 
 @router.get("")
-async def list_files(owner_type: str, owner_id: str, user: User = Depends(current_user),
-                     db: AsyncSession = Depends(get_db)):
+async def list_files(
+    owner_type: str, owner_id: str, user: User = Depends(current_user), db: AsyncSession = Depends(get_db)
+):
     return await file_service.list_files(db, user, owner_type, owner_id)
 
 
@@ -35,8 +43,11 @@ def send_file(f, url: str | None, data: Path | bytes | None, inline: bool = Fals
     name = file_service.safe_name(f.name)
     disposition = f'inline; filename="{name}"' if inline else f'attachment; filename="{name}"'
     # sandbox: even if an uploaded PDF carries scripts, they can't run as our website
-    headers = {"content-disposition": disposition, "x-content-type-options": "nosniff",
-               "content-security-policy": "sandbox"}
+    headers = {
+        "content-disposition": disposition,
+        "x-content-type-options": "nosniff",
+        "content-security-policy": "sandbox",
+    }
     # Public website files (product photos) may be kept by browsers for 10 minutes (a photo taken down
     # disappears within that); staff files never are.
     headers["cache-control"] = "public, max-age=600" if inline else "private, no-store"
@@ -78,8 +89,11 @@ async def view(file_id: int, user: User = Depends(current_user), db: AsyncSessio
     Chrome's PDF viewer refuses to open a sandboxed PDF, so PDFs go without it: a PDF opens in the
     browser's own viewer, not as our website."""
     f, data = await file_service.view(db, user, file_id)
-    headers = {"content-disposition": "inline", "x-content-type-options": "nosniff",
-               "cache-control": "private, no-store"}
+    headers = {
+        "content-disposition": "inline",
+        "x-content-type-options": "nosniff",
+        "cache-control": "private, no-store",
+    }
     headers["content-security-policy"] = await pdf_policy(f, data)
     if isinstance(data, Path):
         return FileResponse(data, media_type=f.content_type, headers=headers)
@@ -91,13 +105,19 @@ class DeleteRequestIn(BaseModel):
 
 
 @router.post("/{file_id}/delete-request")
-async def request_delete(file_id: int, data: DeleteRequestIn, user: User = Depends(current_user),
-                         db: AsyncSession = Depends(get_db)):
+async def request_delete(
+    file_id: int,
+    data: DeleteRequestIn,
+    user: User = Depends(current_user),
+    db: AsyncSession = Depends(get_db),
+):
     return await file_service.request_delete(db, user, file_id, data.reason)
 
 
 @router.get("/delete-requests")
-async def delete_requests(user: User = Depends(require_permission("files.approve")), db: AsyncSession = Depends(get_db)):
+async def delete_requests(
+    user: User = Depends(require_permission("files.approve")), db: AsyncSession = Depends(get_db)
+):
     return await file_service.delete_requests(db, user)
 
 
@@ -106,6 +126,8 @@ class DecideIn(BaseModel):
 
 
 @router.post("/{file_id}/delete-decision")
-async def decide(file_id: int, data: DecideIn, user: User = Depends(current_user), db: AsyncSession = Depends(get_db)):
+async def decide(
+    file_id: int, data: DecideIn, user: User = Depends(current_user), db: AsyncSession = Depends(get_db)
+):
     # files.approve, or the owner's own approvers (e.g. an order board's owner): checked in the service
     return await file_service.decide_delete(db, user, file_id, data.approve)

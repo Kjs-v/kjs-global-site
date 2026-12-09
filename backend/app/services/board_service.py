@@ -24,6 +24,7 @@ Running:
 - The `board_alerts` job tells the step members and board managers when a running step has
   used 50 / 85 / 100 % of its planned time (thresholds in config/alerts.ini), once each.
 """
+
 import hashlib
 import json
 import logging
@@ -62,7 +63,9 @@ def working_days(start: date, count_at_least: int, until: date, holidays: set[da
     return out
 
 
-def plan_steps(start: date, deadline: date, mode: str, sizes: list[int], holidays: set[date]) -> tuple[list[tuple[date, date]], bool]:
+def plan_steps(
+    start: date, deadline: date, mode: str, sizes: list[int], holidays: set[date]
+) -> tuple[list[tuple[date, date]], bool]:
     """sizes = percents (percent mode) or working days (days mode). Returns ([(start, end)], plan_late)."""
     if deadline < start:
         raise AppError(422, "bad_dates", "The deadline is before the start.")
@@ -150,8 +153,15 @@ async def _people_ids(db: AsyncSession, board_id: int) -> set[int]:
 
 
 async def _heads(db: AsyncSession, step_id: int) -> set[int]:
-    return set((await db.scalars(select(BoardMember.user_id).where(
-        BoardMember.step_id == step_id, BoardMember.is_head.is_(True)))).all())
+    return set(
+        (
+            await db.scalars(
+                select(BoardMember.user_id).where(
+                    BoardMember.step_id == step_id, BoardMember.is_head.is_(True)
+                )
+            )
+        ).all()
+    )
 
 
 async def _visible_board(db: AsyncSession, user: User, code: str, lock: bool = False) -> OrderBoard:
@@ -191,13 +201,18 @@ async def _files_approvers(db: AsyncSession, owner_id: str) -> tuple[set[int], s
     """The board's owner may approve deletes of its files (files.approve holders always can), and is told about them:
     only while their account is active and order boards are open to them (a switched-off owner, or one the area is
     hidden from, is neither rung nor asked)."""
-    owner = await db.scalar(select(User).join(OrderBoard, OrderBoard.created_by == User.id)
-                            .where(OrderBoard.code == owner_id.upper()))
+    owner = await db.scalar(
+        select(User)
+        .join(OrderBoard, OrderBoard.created_by == User.id)
+        .where(OrderBoard.code == owner_id.upper())
+    )
     ok = owner is not None and owner.status == "active" and visible(owner, "order_boards")
     return ({owner.id} if ok else set()), f"/employee/order-boards/{owner_id.upper()}"
 
 
-file_service.register_owner("board", _files_access, approvers=_files_approvers, clean=str.upper)  # codes are upper case
+file_service.register_owner(
+    "board", _files_access, approvers=_files_approvers, clean=str.upper
+)  # codes are upper case
 
 
 # ---------- Create ----------
@@ -220,16 +235,34 @@ async def create(db: AsyncSession, user: User, data) -> dict:
     await _active_staff(db, member_ids)
 
     c = cfg().app
-    board = OrderBoard(code=code, name=data.name.strip(), client=data.client.strip(), priority=data.priority,
-                       start_at=to_utc(data.start, c.shift_start), deadline_at=to_utc(data.deadline, c.shift_end),
-                       split_mode=data.split_mode, status="active", notes=data.notes, created_by=user.id)
+    board = OrderBoard(
+        code=code,
+        name=data.name.strip(),
+        client=data.client.strip(),
+        priority=data.priority,
+        start_at=to_utc(data.start, c.shift_start),
+        deadline_at=to_utc(data.deadline, c.shift_end),
+        split_mode=data.split_mode,
+        status="active",
+        notes=data.notes,
+        created_by=user.id,
+    )
     db.add(board)
     await db.flush()
     for i, (s, (p_start, p_end)) in enumerate(zip(data.steps, plan), start=1):
-        step = BoardStep(board_id=board.id, position=i, name=s.name.strip(), percent=s.percent if data.split_mode == "percent" else None,
-                         days=s.days if data.split_mode == "days" else None, planned_start=p_start, planned_end=p_end,
-                         status="pending", task_templates=[t.strip() for t in s.task_templates if t.strip()],
-                         checklist=[{"text": t.strip(), "done": False} for t in s.checklist if t.strip()], alerted_pct=0)
+        step = BoardStep(
+            board_id=board.id,
+            position=i,
+            name=s.name.strip(),
+            percent=s.percent if data.split_mode == "percent" else None,
+            days=s.days if data.split_mode == "days" else None,
+            planned_start=p_start,
+            planned_end=p_end,
+            status="pending",
+            task_templates=[t.strip() for t in s.task_templates if t.strip()],
+            checklist=[{"text": t.strip(), "done": False} for t in s.checklist if t.strip()],
+            alerted_pct=0,
+        )
         db.add(step)
         await db.flush()
         for uid in set(s.member_ids):
@@ -239,15 +272,33 @@ async def create(db: AsyncSession, user: User, data) -> dict:
     await db.flush()
     first = await db.scalar(select(BoardStep).where(BoardStep.board_id == board.id, BoardStep.position == 1))
     await _start_step(db, board, first, user)
-    audit_service.record(db, actor=user, action="board.created", entity_type="board", entity_id=code,
-                         after={"steps": len(plan), "deadline": data.deadline.isoformat(), "plan_late": plan_late})
+    audit_service.record(
+        db,
+        actor=user,
+        action="board.created",
+        entity_type="board",
+        entity_id=code,
+        after={"steps": len(plan), "deadline": data.deadline.isoformat(), "plan_late": plan_late},
+    )
     # Step 1's people already got "step started" for this same moment: one message, not two (CR24.ii)
     first_step_people = set(data.steps[0].member_ids) if data.steps else set()
-    notification_service.notify(db, member_ids - {user.id} - first_step_people, "board.added", f"You are on order board {code}",
-                                f"{board.name} for {board.client}.", f"/employee/order-boards/{code}")
-    await notification_service.copy_to_admins(db, "board.added", f"{user.name} made order board {code}",
-                                              f"{board.name} for {board.client}. People: {await notification_service.names_of(db, member_ids)}.",
-                                              f"/admin/order-boards/{code}", actor=user.id, told=member_ids)
+    notification_service.notify(
+        db,
+        member_ids - {user.id} - first_step_people,
+        "board.added",
+        f"You are on order board {code}",
+        f"{board.name} for {board.client}.",
+        f"/employee/order-boards/{code}",
+    )
+    await notification_service.copy_to_admins(
+        db,
+        "board.added",
+        f"{user.name} made order board {code}",
+        f"{board.name} for {board.client}. People: {await notification_service.names_of(db, member_ids)}.",
+        f"/admin/order-boards/{code}",
+        actor=user.id,
+        told=member_ids,
+    )
     await db.commit()
     return await detail(db, user, code)
 
@@ -257,55 +308,105 @@ async def _start_step(db: AsyncSession, board: OrderBoard, step: BoardStep, acto
     due = to_utc(step.planned_end, cfg().app.shift_end)
     for uid in await _member_ids(db, board.id, step.id):
         for title in step.task_templates:
-            task_service.add(db, assignee_id=uid, title=f"{board.code} · {step.name}: {title}", source="board",
-                             source_ref=f"board:{board.code}:step:{step.position}", due_at=due,
-                             created_by=None)  # made by the board: nobody may edit them as "creator" (CR16)
+            task_service.add(
+                db,
+                assignee_id=uid,
+                title=f"{board.code} · {step.name}: {title}",
+                source="board",
+                source_ref=f"board:{board.code}:step:{step.position}",
+                due_at=due,
+                created_by=None,
+            )  # made by the board: nobody may edit them as "creator" (CR16)
         # The order and client too: for step-1 people this is the only message about a new board (CR24.ii)
-        notification_service.notify(db, [uid], "board.step_started", f"{board.code}: step '{step.name}' started",
-                                    f"{board.name} for {board.client}. Planned until {step.planned_end:%d %b}.",
-                                    f"/employee/order-boards/{board.code}")
+        notification_service.notify(
+            db,
+            [uid],
+            "board.step_started",
+            f"{board.code}: step '{step.name}' started",
+            f"{board.name} for {board.client}. Planned until {step.planned_end:%d %b}.",
+            f"/employee/order-boards/{board.code}",
+        )
     if step.position > 1:  # step 1 starts with the board, and that is told already
         people = await _member_ids(db, board.id, step.id)
         await notification_service.copy_to_admins(
-            db, "board.step_started", f"{board.code}: step '{step.name}' started",
+            db,
+            "board.step_started",
+            f"{board.code}: step '{step.name}' started",
             f"{board.name} for {board.client}. People: {await notification_service.names_of(db, people)}.",
-            f"/admin/order-boards/{board.code}", actor=actor.id, told=people)
+            f"/admin/order-boards/{board.code}",
+            actor=actor.id,
+            told=people,
+        )
 
 
 # ---------- Read ----------
-async def _step_out(db: AsyncSession, s: BoardStep, today: date, holidays: set[date], names: dict[int, str]) -> dict:
+async def _step_out(
+    db: AsyncSession, s: BoardStep, today: date, holidays: set[date], names: dict[int, str]
+) -> dict:
     members = await _member_ids(db, s.board_id, s.id)
     heads = await _heads(db, s.id)
-    return {"id": s.id, "position": s.position, "name": s.name, "percent": s.percent, "days": s.days,
-            "planned_start": s.planned_start, "planned_end": s.planned_end, "status": s.status,
-            "started_at": s.started_at, "done_at": s.done_at, "used_pct": used_pct(s, today, holidays),
-            "task_templates": s.task_templates, "checklist": s.checklist,
-            "members": [{"id": m, "name": names.get(m, ""), "is_head": m in heads}
-                        for m in sorted(members, key=lambda m: (m not in heads, names.get(m, "")))]}
+    return {
+        "id": s.id,
+        "position": s.position,
+        "name": s.name,
+        "percent": s.percent,
+        "days": s.days,
+        "planned_start": s.planned_start,
+        "planned_end": s.planned_end,
+        "status": s.status,
+        "started_at": s.started_at,
+        "done_at": s.done_at,
+        "used_pct": used_pct(s, today, holidays),
+        "task_templates": s.task_templates,
+        "checklist": s.checklist,
+        "members": [
+            {"id": m, "name": names.get(m, ""), "is_head": m in heads}
+            for m in sorted(members, key=lambda m: (m not in heads, names.get(m, "")))
+        ],
+    }
 
 
-async def _board_out(db: AsyncSession, b: OrderBoard, steps: list[BoardStep], today: date, holidays: set[date]) -> dict:
+async def _board_out(
+    db: AsyncSession, b: OrderBoard, steps: list[BoardStep], today: date, holidays: set[date]
+) -> dict:
     done = sum(1 for s in steps if s.status == "done")
     current = next((s for s in steps if s.status == "active"), None)
-    return {"code": b.code, "name": b.name, "client": b.client, "priority": b.priority,
-            "start": local_day(b.start_at), "deadline": local_day(b.deadline_at), "split_mode": b.split_mode,
-            "status": b.status, "final_status": b.final_status, "notes": b.notes,
-            "state": board_state(b, steps, today, holidays), "steps_done": done, "steps_total": len(steps),
-            "current_step": current.name if current else None,
-            "current_used_pct": used_pct(current, today, holidays) if current else None}
+    return {
+        "code": b.code,
+        "name": b.name,
+        "client": b.client,
+        "priority": b.priority,
+        "start": local_day(b.start_at),
+        "deadline": local_day(b.deadline_at),
+        "split_mode": b.split_mode,
+        "status": b.status,
+        "final_status": b.final_status,
+        "notes": b.notes,
+        "state": board_state(b, steps, today, holidays),
+        "steps_done": done,
+        "steps_total": len(steps),
+        "current_step": current.name if current else None,
+        "current_used_pct": used_pct(current, today, holidays) if current else None,
+    }
 
 
 async def list_boards(db: AsyncSession, user: User, include_finished: bool = False) -> list[dict]:
     # Running boards first (nearest deadline first), then finished ones (newest first), at most 300:
     # finished boards pile up over the years.
-    q = (select(OrderBoard)
-         .order_by(OrderBoard.status != "active",
-                   case((OrderBoard.status == "active", OrderBoard.deadline_at)).asc(),
-                   OrderBoard.deadline_at.desc())
-         .limit(300))
+    q = (
+        select(OrderBoard)
+        .order_by(
+            OrderBoard.status != "active",
+            case((OrderBoard.status == "active", OrderBoard.deadline_at)).asc(),
+            OrderBoard.deadline_at.desc(),
+        )
+        .limit(300)
+    )
     if not can_manage(user):
-        q = q.where(OrderBoard.id.in_(select(BoardPerson.board_id).where(BoardPerson.user_id == user.id))
-                    | (OrderBoard.created_by == user.id))
+        q = q.where(
+            OrderBoard.id.in_(select(BoardPerson.board_id).where(BoardPerson.user_id == user.id))
+            | (OrderBoard.created_by == user.id)
+        )
     if not include_finished:
         q = q.where(OrderBoard.status == "active")
     boards = (await db.scalars(q)).all()
@@ -313,14 +414,20 @@ async def list_boards(db: AsyncSession, user: User, include_finished: bool = Fal
     holidays = await holiday_set(db, today.year - 1, today.year + 1)
     out = []
     for b in boards:
-        steps = (await db.scalars(select(BoardStep).where(BoardStep.board_id == b.id).order_by(BoardStep.position))).all()
+        steps = (
+            await db.scalars(select(BoardStep).where(BoardStep.board_id == b.id).order_by(BoardStep.position))
+        ).all()
         out.append(await _board_out(db, b, list(steps), today, holidays))
     return out
 
 
 async def detail(db: AsyncSession, user: User, code: str) -> dict:
     b = await _visible_board(db, user, code)
-    steps = list((await db.scalars(select(BoardStep).where(BoardStep.board_id == b.id).order_by(BoardStep.position))).all())
+    steps = list(
+        (
+            await db.scalars(select(BoardStep).where(BoardStep.board_id == b.id).order_by(BoardStep.position))
+        ).all()
+    )
     today = local_day(datetime.now(timezone.utc))
     holidays = await holiday_set(db, today.year - 1, today.year + 1)
     names = dict((await db.execute(select(User.id, User.name))).all())
@@ -330,22 +437,32 @@ async def detail(db: AsyncSession, user: User, code: str) -> dict:
     for st in step_rows:
         for m in st["members"]:
             on_steps.setdefault(m["id"], []).append(st["position"])
-    people = sorted(await _people_ids(db, b.id) | ({b.created_by} if b.created_by else set()),
-                    key=lambda p: (p != b.created_by, names.get(p, "")))
+    people = sorted(
+        await _people_ids(db, b.id) | ({b.created_by} if b.created_by else set()),
+        key=lambda p: (p != b.created_by, names.get(p, "")),
+    )
     return await _board_out(db, b, steps, today, holidays) | {
-        "steps": step_rows, "my_step_ids": my_steps, "can_manage": can_manage(user),
+        "steps": step_rows,
+        "my_step_ids": my_steps,
+        "can_manage": can_manage(user),
         "owner": {"id": b.created_by, "name": names.get(b.created_by or 0, "")},
-        "people": [{"id": p, "name": names.get(p, ""), "is_owner": p == b.created_by, "steps": on_steps.get(p, [])}
-                   for p in people],
+        "people": [
+            {"id": p, "name": names.get(p, ""), "is_owner": p == b.created_by, "steps": on_steps.get(p, [])}
+            for p in people
+        ],
         # can_edit: people, assignees, finishing. can_decide_deletes: approve / reject file delete requests.
-        "can_edit": can_admin(user, b), "can_decide_deletes": await file_service.can_decide(db, user, "board", b.code),
-        "plan_locked": b.plan_locked, "can_edit_plan": b.status == "active" and (can_admin(user, b) or not b.plan_locked),
-        "plan_version": _plan_version(b, steps)}
+        "can_edit": can_admin(user, b),
+        "can_decide_deletes": await file_service.can_decide(db, user, "board", b.code),
+        "plan_locked": b.plan_locked,
+        "can_edit_plan": b.status == "active" and (can_admin(user, b) or not b.plan_locked),
+        "plan_version": _plan_version(b, steps),
+    }
 
 
 # ---------- Run ----------
-async def _step_for_action(db: AsyncSession, user: User, code: str, step_id: int,
-                           assignees_only: bool = False) -> tuple[OrderBoard, BoardStep]:
+async def _step_for_action(
+    db: AsyncSession, user: User, code: str, step_id: int, assignees_only: bool = False
+) -> tuple[OrderBoard, BoardStep]:
     """Anyone on the board may update a step; with assignees_only, only its assignees (head
     included), the owner or boards.manage may (marking it done)."""
     # Marking done locks the board too (like the people changes), so removing someone can't
@@ -368,18 +485,30 @@ async def complete_step(db: AsyncSession, user: User, code: str, step_id: int) -
     if step.status != "active":
         raise AppError(409, "not_active", "Only the running step can be marked done.")
     step.status, step.done_at = "done", datetime.now(timezone.utc)
-    nxt = await db.scalar(select(BoardStep).where(BoardStep.board_id == b.id, BoardStep.position == step.position + 1))
+    nxt = await db.scalar(
+        select(BoardStep).where(BoardStep.board_id == b.id, BoardStep.position == step.position + 1)
+    )
     if nxt:
         await _start_step(db, b, nxt, user)
     managers = set(await notification_service.users_with(db, "boards.manage"))
     title = f"{b.code}: '{step.name}' done"
     body = f"By {user.name}." + (f" Next: {nxt.name}." if nxt else " All steps done.")
     # Managers open the admin page; a creator without boards.manage can't (PR 3), so they get the employee page
-    notification_service.notify(db, managers - {user.id, None}, "board.step_done", title, body, f"/admin/order-boards/{b.code}")
+    notification_service.notify(
+        db, managers - {user.id, None}, "board.step_done", title, body, f"/admin/order-boards/{b.code}"
+    )
     if b.created_by and b.created_by not in managers and b.created_by != user.id:
-        notification_service.notify(db, {b.created_by}, "board.step_done", title, body, f"/employee/order-boards/{b.code}")
-    audit_service.record(db, actor=user, action="board.step_done", entity_type="board", entity_id=b.code,
-                         after={"step": step.position, "name": step.name})
+        notification_service.notify(
+            db, {b.created_by}, "board.step_done", title, body, f"/employee/order-boards/{b.code}"
+        )
+    audit_service.record(
+        db,
+        actor=user,
+        action="board.step_done",
+        entity_type="board",
+        entity_id=b.code,
+        after={"step": step.position, "name": step.name},
+    )
     await db.commit()
     return await detail(db, user, code)
 
@@ -391,9 +520,14 @@ async def toggle_check(db: AsyncSession, user: User, code: str, step_id: int, in
     items = [dict(i) for i in step.checklist]
     items[index]["done"] = done
     step.checklist = items  # new list so SQLAlchemy sees the change
-    audit_service.record(db, actor=user, action="board.check_ticked" if done else "board.check_unticked",
-                         entity_type="board", entity_id=b.code,
-                         after={"step": step.position, "item": items[index].get("text", ""), "done": done})
+    audit_service.record(
+        db,
+        actor=user,
+        action="board.check_ticked" if done else "board.check_unticked",
+        entity_type="board",
+        entity_id=b.code,
+        after={"step": step.position, "item": items[index].get("text", ""), "done": done},
+    )
     await db.commit()
     return await detail(db, user, code)
 
@@ -409,14 +543,22 @@ async def finish(db: AsyncSession, user: User, code: str, final_status: str) -> 
     b.status, b.final_status = "finished", final_status
     # Its open tasks would otherwise show as overdue on people's lists forever.
     closed = await _close_tasks(db, b.code, f"board finished as {final_status}")
-    audit_service.record(db, actor=user, action="board.finished", entity_type="board", entity_id=b.code,
-                         before=before, after={"final_status": final_status, "tasks_closed": closed})
+    audit_service.record(
+        db,
+        actor=user,
+        action="board.finished",
+        entity_type="board",
+        entity_id=b.code,
+        before=before,
+        after={"final_status": final_status, "tasks_closed": closed},
+    )
     await db.commit()
     return await detail(db, user, code)
 
 
-async def _close_tasks(db: AsyncSession, code: str, why: str, user_id: int | None = None,
-                       step_position: int | None = None) -> int:
+async def _close_tasks(
+    db: AsyncSession, code: str, why: str, user_id: int | None = None, step_position: int | None = None
+) -> int:
     """Close open board tasks (all of a board, one person's, or one step's) so they don't show as
     overdue forever. Marked done with a note saying why; never deleted."""
     q = update(Task).where(Task.source == "board", Task.status != "done")
@@ -437,12 +579,31 @@ async def add_person(db: AsyncSession, user: User, code: str, person_id: int) ->
         raise AppError(409, "already_on_board", "This person is already on the board.")
     db.add(BoardPerson(board_id=b.id, user_id=person_id, added_by=user.id))
     name = await db.scalar(select(User.name).where(User.id == person_id))
-    audit_service.record(db, actor=user, action="board.person_added", entity_type="board", entity_id=b.code,
-                         after={"user_id": person_id, "name": name})
-    notification_service.notify(db, {person_id} - {user.id}, "board.added", f"You are on order board {b.code}",
-                                f"{b.name} for {b.client}.", f"/employee/order-boards/{b.code}")
-    await notification_service.copy_to_admins(db, "board.added", f"{b.code}: {name} was added", f"By {user.name}.",
-                                              f"/admin/order-boards/{b.code}", actor=user.id, told=[person_id])
+    audit_service.record(
+        db,
+        actor=user,
+        action="board.person_added",
+        entity_type="board",
+        entity_id=b.code,
+        after={"user_id": person_id, "name": name},
+    )
+    notification_service.notify(
+        db,
+        {person_id} - {user.id},
+        "board.added",
+        f"You are on order board {b.code}",
+        f"{b.name} for {b.client}.",
+        f"/employee/order-boards/{b.code}",
+    )
+    await notification_service.copy_to_admins(
+        db,
+        "board.added",
+        f"{b.code}: {name} was added",
+        f"By {user.name}.",
+        f"/admin/order-boards/{b.code}",
+        actor=user.id,
+        told=[person_id],
+    )
     await db.commit()
     return await detail(db, user, code)
 
@@ -455,31 +616,64 @@ async def remove_person(db: AsyncSession, user: User, code: str, person_id: int)
         raise AppError(409, "owner", "The board's owner can't be removed.")
     if person_id not in await _people_ids(db, b.id):
         raise AppError(404, "not_found", "This person is not on the board.")
-    open_steps = (await db.scalars(select(BoardStep).where(BoardStep.board_id == b.id, BoardStep.status != "done")
-                                   .order_by(BoardStep.position))).all()
+    open_steps = (
+        await db.scalars(
+            select(BoardStep)
+            .where(BoardStep.board_id == b.id, BoardStep.status != "done")
+            .order_by(BoardStep.position)
+        )
+    ).all()
     theirs = [s for s in open_steps if person_id in await _member_ids(db, b.id, s.id)]
     alone = [s.name for s in theirs if await _member_ids(db, b.id, s.id) == {person_id}]
     if alone:
-        raise AppError(409, "last_assignee", f"Give these steps to someone else first: {', '.join(alone)}.",
-                       {"steps": alone})
+        raise AppError(
+            409,
+            "last_assignee",
+            f"Give these steps to someone else first: {', '.join(alone)}.",
+            {"steps": alone},
+        )
     for s in theirs:  # done steps keep them: that's who did the work
-        await db.execute(delete(BoardMember).where(BoardMember.step_id == s.id, BoardMember.user_id == person_id))
-    await db.execute(delete(BoardPerson).where(BoardPerson.board_id == b.id, BoardPerson.user_id == person_id))
+        await db.execute(
+            delete(BoardMember).where(BoardMember.step_id == s.id, BoardMember.user_id == person_id)
+        )
+    await db.execute(
+        delete(BoardPerson).where(BoardPerson.board_id == b.id, BoardPerson.user_id == person_id)
+    )
     closed = await _close_tasks(db, b.code, "removed from the board", user_id=person_id)
     name = await db.scalar(select(User.name).where(User.id == person_id))
-    audit_service.record(db, actor=user, action="board.person_removed", entity_type="board", entity_id=b.code,
-                         before={"user_id": person_id, "name": name, "steps": [s.position for s in theirs]},
-                         after={"tasks_closed": closed})
-    notification_service.notify(db, {person_id} - {user.id}, "board.removed", f"You were removed from {b.code}",
-                                f"By {user.name}.", "")
-    await notification_service.copy_to_admins(db, "board.removed", f"{b.code}: {name} was removed", f"By {user.name}.",
-                                              f"/admin/order-boards/{b.code}", actor=user.id, told=[person_id])
+    audit_service.record(
+        db,
+        actor=user,
+        action="board.person_removed",
+        entity_type="board",
+        entity_id=b.code,
+        before={"user_id": person_id, "name": name, "steps": [s.position for s in theirs]},
+        after={"tasks_closed": closed},
+    )
+    notification_service.notify(
+        db,
+        {person_id} - {user.id},
+        "board.removed",
+        f"You were removed from {b.code}",
+        f"By {user.name}.",
+        "",
+    )
+    await notification_service.copy_to_admins(
+        db,
+        "board.removed",
+        f"{b.code}: {name} was removed",
+        f"By {user.name}.",
+        f"/admin/order-boards/{b.code}",
+        actor=user.id,
+        told=[person_id],
+    )
     await db.commit()
     return await detail(db, user, code)
 
 
-async def set_assignees(db: AsyncSession, user: User, code: str, step_id: int, member_ids: list[int],
-                        head_ids: list[int]) -> dict:
+async def set_assignees(
+    db: AsyncSession, user: User, code: str, step_id: int, member_ids: list[int], head_ids: list[int]
+) -> dict:
     """Who works on a step, and who heads it. New people are added to the board too; on a running
     step they get its tasks, and people taken off it have their open tasks for it closed."""
     b = await _admin_board(db, user, code)
@@ -494,12 +688,19 @@ async def set_assignees(db: AsyncSession, user: User, code: str, step_id: int, m
     if heads - new:
         raise AppError(422, "bad_head", "The head must be one of the step's people.")
     old, old_heads = await _member_ids(db, b.id, step.id), await _heads(db, step.id)
-    await _active_staff(db, new - old)  # only people being added must be active; leavers can stay till changed
+    await _active_staff(
+        db, new - old
+    )  # only people being added must be active; leavers can stay till changed
     if (new, heads) == (old, old_heads):
         return await detail(db, user, code)
-    await db.execute(delete(BoardMember).where(BoardMember.step_id == step.id, BoardMember.user_id.in_(old - new)))
-    await db.execute(update(BoardMember).where(BoardMember.step_id == step.id)
-                     .values(is_head=BoardMember.user_id.in_(heads)))
+    await db.execute(
+        delete(BoardMember).where(BoardMember.step_id == step.id, BoardMember.user_id.in_(old - new))
+    )
+    await db.execute(
+        update(BoardMember)
+        .where(BoardMember.step_id == step.id)
+        .values(is_head=BoardMember.user_id.in_(heads))
+    )
     for uid in new - old:
         db.add(BoardMember(board_id=b.id, step_id=step.id, user_id=uid, is_head=uid in heads))
     for uid in new - await _people_ids(db, b.id):
@@ -509,23 +710,46 @@ async def set_assignees(db: AsyncSession, user: User, code: str, step_id: int, m
         due = to_utc(step.planned_end, cfg().app.shift_end)
         for uid in new - old:
             for title in step.task_templates:
-                task_service.add(db, assignee_id=uid, title=f"{b.code} · {step.name}: {title}", source="board",
-                                 source_ref=f"board:{b.code}:step:{step.position}", due_at=due, created_by=None)  # CR16
+                task_service.add(
+                    db,
+                    assignee_id=uid,
+                    title=f"{b.code} · {step.name}: {title}",
+                    source="board",
+                    source_ref=f"board:{b.code}:step:{step.position}",
+                    due_at=due,
+                    created_by=None,
+                )  # CR16
         for uid in old - new:
-            closed += await _close_tasks(db, b.code, f"taken off step '{step.name}'", user_id=uid,
-                                         step_position=step.position)
-    notification_service.notify(db, (new - old) - {user.id}, "board.step_assigned",
-                                f"{b.code}: you are on step '{step.name}'",
-                                f"Planned {step.planned_start:%d %b}–{step.planned_end:%d %b}.",
-                                f"/employee/order-boards/{b.code}")
+            closed += await _close_tasks(
+                db, b.code, f"taken off step '{step.name}'", user_id=uid, step_position=step.position
+            )
+    notification_service.notify(
+        db,
+        (new - old) - {user.id},
+        "board.step_assigned",
+        f"{b.code}: you are on step '{step.name}'",
+        f"Planned {step.planned_start:%d %b}–{step.planned_end:%d %b}.",
+        f"/employee/order-boards/{b.code}",
+    )
     if new - old:
         await notification_service.copy_to_admins(
-            db, "board.step_assigned", f"{b.code}: new people on step '{step.name}'",
-            f"{await notification_service.names_of(db, new - old)}. By {user.name}.", f"/admin/order-boards/{b.code}", actor=user.id, told=new - old)
-    audit_service.record(db, actor=user, action="board.step_people_changed", entity_type="board", entity_id=b.code,
-                         before={"step": step.position, "people": sorted(old), "heads": sorted(old_heads)},
-                         after={"step": step.position, "people": sorted(new), "heads": sorted(heads),
-                                "tasks_closed": closed})
+            db,
+            "board.step_assigned",
+            f"{b.code}: new people on step '{step.name}'",
+            f"{await notification_service.names_of(db, new - old)}. By {user.name}.",
+            f"/admin/order-boards/{b.code}",
+            actor=user.id,
+            told=new - old,
+        )
+    audit_service.record(
+        db,
+        actor=user,
+        action="board.step_people_changed",
+        entity_type="board",
+        entity_id=b.code,
+        before={"step": step.position, "people": sorted(old), "heads": sorted(old_heads)},
+        after={"step": step.position, "people": sorted(new), "heads": sorted(heads), "tasks_closed": closed},
+    )
     await db.commit()
     return await detail(db, user, code)
 
@@ -535,8 +759,13 @@ async def set_plan_lock(db: AsyncSession, user: User, code: str, locked: bool) -
     b = await _admin_board(db, user, code)  # owner or boards.manage, running board
     if b.plan_locked != locked:
         b.plan_locked = locked
-        audit_service.record(db, actor=user, action="board.plan_locked" if locked else "board.plan_unlocked",
-                             entity_type="board", entity_id=b.code)
+        audit_service.record(
+            db,
+            actor=user,
+            action="board.plan_locked" if locked else "board.plan_unlocked",
+            entity_type="board",
+            entity_id=b.code,
+        )
         await db.commit()
     return await detail(db, user, code)
 
@@ -548,8 +777,12 @@ def _size(s: BoardStep, mode: str) -> int | None:
 def _plan_version(b: OrderBoard, steps: list[BoardStep]) -> str:
     """A short fingerprint of the plan as it is now. The editor sends back the one it started from;
     if the plan changed in between, the save is refused instead of silently undoing someone's change."""
-    plan = [b.start_at.isoformat(), b.deadline_at.isoformat(), b.split_mode,
-            [[s.id, s.position, s.name, s.percent, s.days, s.status] for s in steps]]
+    plan = [
+        b.start_at.isoformat(),
+        b.deadline_at.isoformat(),
+        b.split_mode,
+        [[s.id, s.position, s.name, s.percent, s.days, s.status] for s in steps],
+    ]
     return hashlib.sha1(json.dumps(plan).encode()).hexdigest()[:12]
 
 
@@ -564,18 +797,32 @@ async def edit_plan(db: AsyncSession, user: User, code: str, data) -> dict:
         raise AppError(409, "finished", "This board is finished.")
     if b.plan_locked and not can_admin(user, b):
         raise AppError(403, "plan_locked", "The owner has locked the plan.")
-    old = list((await db.scalars(select(BoardStep).where(BoardStep.board_id == b.id)
-                                 .order_by(BoardStep.position).with_for_update())).all())
+    old = list(
+        (
+            await db.scalars(
+                select(BoardStep)
+                .where(BoardStep.board_id == b.id)
+                .order_by(BoardStep.position)
+                .with_for_update()
+            )
+        ).all()
+    )
     if data.version and data.version != _plan_version(b, old):
-        raise AppError(409, "plan_changed", "Someone changed the plan while you were editing it. "
-                       "Copy your changes, reload the page and try again.")
+        raise AppError(
+            409,
+            "plan_changed",
+            "Someone changed the plan while you were editing it. "
+            "Copy your changes, reload the page and try again.",
+        )
     by_id = {s.id: s for s in old}
     wanted = [x.id for x in data.steps if x.id is not None]
     if len(wanted) != len(set(wanted)) or set(wanted) - set(by_id):
         raise AppError(422, "bad_steps", "The step list doesn't match this board. Reload and try again.")
     started = [s.id for s in old if s.status != "pending"]
-    if [x.id for x in data.steps[:len(started)]] != started:
-        raise AppError(422, "started_steps", "Steps that are running or done stay where they are, first in the list.")
+    if [x.id for x in data.steps[: len(started)]] != started:
+        raise AppError(
+            422, "started_steps", "Steps that are running or done stay where they are, first in the list."
+        )
     removed = [s for s in old if s.id not in wanted]
     if any(s.status != "pending" for s in removed):
         raise AppError(422, "started_steps", "Only steps that haven't started can be removed.")
@@ -590,13 +837,19 @@ async def edit_plan(db: AsyncSession, user: User, code: str, data) -> dict:
     people_before = await _people_ids(db, b.id) | ({b.created_by} if b.created_by else set())
     joining = new_people - people_before
     if joining and not can_admin(user, b):  # adding people to the board is the owner's call
-        raise AppError(403, "owner_adds_people", "Only the board's owner can bring new people onto the board. "
-                       "Pick people who are already on it, or ask the owner.")
+        raise AppError(
+            403,
+            "owner_adds_people",
+            "Only the board's owner can bring new people onto the board. "
+            "Pick people who are already on it, or ask the owner.",
+        )
     if new_people:
         await _active_staff(db, new_people)
 
     holidays = await holiday_set(db, data.start.year, data.deadline.year + 1)
-    plan, plan_late = plan_steps(data.start, data.deadline, data.split_mode, [x.size for x in data.steps], holidays)
+    plan, plan_late = plan_steps(
+        data.start, data.deadline, data.split_mode, [x.size for x in data.steps], holidays
+    )
     names = dict((await db.execute(select(User.id, User.name))).all())
 
     # What changed, in words, for the history
@@ -607,7 +860,9 @@ async def edit_plan(db: AsyncSession, user: User, code: str, data) -> dict:
     if data.deadline != old_deadline:
         summary.append(f"deadline {old_deadline:%d %b} → {data.deadline:%d %b}")
     if data.split_mode != b.split_mode:
-        summary.append("split by " + ("% of the time" if data.split_mode == "percent" else "fixed working days"))
+        summary.append(
+            "split by " + ("% of the time" if data.split_mode == "percent" else "fixed working days")
+        )
     unit = "%" if data.split_mode == "percent" else " days"
     for x in data.steps:
         if x.id is None:
@@ -629,9 +884,20 @@ async def edit_plan(db: AsyncSession, user: User, code: str, data) -> dict:
     for s in removed:
         members = sorted(await _member_ids(db, b.id, s.id))
         await _close_tasks(db, b.code, f"step '{s.name}' removed", step_position=s.position)
-        audit_service.record(db, actor=user, action="board.step_removed", entity_type="board", entity_id=b.code,
-                             before={"step": s.position, "name": s.name, "checklist": s.checklist,
-                                     "task_templates": s.task_templates, "people": members})
+        audit_service.record(
+            db,
+            actor=user,
+            action="board.step_removed",
+            entity_type="board",
+            entity_id=b.code,
+            before={
+                "step": s.position,
+                "name": s.name,
+                "checklist": s.checklist,
+                "task_templates": s.task_templates,
+                "people": members,
+            },
+        )
         await db.delete(s)
     await db.flush()
 
@@ -646,9 +912,15 @@ async def edit_plan(db: AsyncSession, user: User, code: str, data) -> dict:
     today = local_day(datetime.now(timezone.utc))
     for pos, (x, (p_start, p_end)) in enumerate(zip(data.steps, plan), start=1):
         if x.id is None:
-            st = BoardStep(board_id=b.id, position=pos, name=x.name.strip(), status="pending", alerted_pct=0,
-                           task_templates=[t.strip() for t in x.task_templates if t.strip()],
-                           checklist=[{"text": t.strip(), "done": False} for t in x.checklist if t.strip()])
+            st = BoardStep(
+                board_id=b.id,
+                position=pos,
+                name=x.name.strip(),
+                status="pending",
+                alerted_pct=0,
+                task_templates=[t.strip() for t in x.task_templates if t.strip()],
+                checklist=[{"text": t.strip(), "done": False} for t in x.checklist if t.strip()],
+            )
             db.add(st)
         else:
             st = by_id[x.id]
@@ -662,42 +934,94 @@ async def edit_plan(db: AsyncSession, user: User, code: str, data) -> dict:
                 db.add(BoardMember(board_id=b.id, step_id=st.id, user_id=uid, is_head=uid in x.head_ids))
     for uid in joining:  # the owner brought new people in with a new step: same record as adding them
         db.add(BoardPerson(board_id=b.id, user_id=uid, added_by=user.id))
-        audit_service.record(db, actor=user, action="board.person_added", entity_type="board", entity_id=b.code,
-                             after={"user_id": uid, "name": names.get(uid, "")})
-        notification_service.notify(db, {uid} - {user.id}, "board.added", f"You are on order board {b.code}",
-                                    f"{b.name} for {b.client}.", f"/employee/order-boards/{b.code}")
+        audit_service.record(
+            db,
+            actor=user,
+            action="board.person_added",
+            entity_type="board",
+            entity_id=b.code,
+            after={"user_id": uid, "name": names.get(uid, "")},
+        )
+        notification_service.notify(
+            db,
+            {uid} - {user.id},
+            "board.added",
+            f"You are on order board {b.code}",
+            f"{b.name} for {b.client}.",
+            f"/employee/order-boards/{b.code}",
+        )
     if joining:  # one copy, however many
-        await notification_service.copy_to_admins(db, "board.added", f"{b.code}: people were added",
-                                                  f"{await notification_service.names_of(db, joining)}. By {user.name}.",
-                                                  f"/admin/order-boards/{b.code}", actor=user.id, told=joining)
+        await notification_service.copy_to_admins(
+            db,
+            "board.added",
+            f"{b.code}: people were added",
+            f"{await notification_service.names_of(db, joining)}. By {user.name}.",
+            f"/admin/order-boards/{b.code}",
+            actor=user.id,
+            told=joining,
+        )
 
     c = cfg().app
-    b.start_at, b.deadline_at, b.split_mode = to_utc(data.start, c.shift_start), to_utc(data.deadline, c.shift_end), data.split_mode
+    b.start_at, b.deadline_at, b.split_mode = (
+        to_utc(data.start, c.shift_start),
+        to_utc(data.deadline, c.shift_end),
+        data.split_mode,
+    )
     await db.flush()
 
     if active is not None:
         if active.planned_end != old_active_end:  # its open tasks follow the new planned end
-            await db.execute(update(Task).where(Task.source == "board", Task.status != "done",
-                                                Task.source_ref == f"board:{b.code}:step:{active.position}")
-                             .values(due_at=to_utc(active.planned_end, c.shift_end)))
+            await db.execute(
+                update(Task)
+                .where(
+                    Task.source == "board",
+                    Task.status != "done",
+                    Task.source_ref == f"board:{b.code}:step:{active.position}",
+                )
+                .values(due_at=to_utc(active.planned_end, c.shift_end))
+            )
         # More time: alerts can fire again later. Less time: a newly crossed level is still sent.
-        crossed = max((t for t in cfg().alerts.thresholds if used_pct(active, today, holidays) >= t), default=0)
+        crossed = max(
+            (t for t in cfg().alerts.thresholds if used_pct(active, today, holidays) >= t), default=0
+        )
         active.alerted_pct = min(active.alerted_pct, crossed)
     else:
         # Everything before was done (e.g. a step added after the last one): start the first new one
-        first = await db.scalar(select(BoardStep).where(BoardStep.board_id == b.id, BoardStep.status == "pending")
-                                .order_by(BoardStep.position))
+        first = await db.scalar(
+            select(BoardStep)
+            .where(BoardStep.board_id == b.id, BoardStep.status == "pending")
+            .order_by(BoardStep.position)
+        )
         if first is not None:
             await _start_step(db, b, first, user)
 
-    audit_service.record(db, actor=user, action="board.plan_changed", entity_type="board", entity_id=b.code,
-                         after={"summary": summary, "plan_late": plan_late})
+    audit_service.record(
+        db,
+        actor=user,
+        action="board.plan_changed",
+        entity_type="board",
+        entity_id=b.code,
+        after={"summary": summary, "plan_late": plan_late},
+    )
     who = people_before - {user.id}  # people who just joined got "You are on order board" instead
     if summary:
-        notification_service.notify(db, who, "board.plan_changed", f"{b.code}: plan changed by {user.name}",
-                                    "; ".join(summary)[:500], f"/employee/order-boards/{b.code}")
-        await notification_service.copy_to_admins(db, "board.plan_changed", f"{b.code}: plan changed by {user.name}", "; ".join(summary)[:500],
-                                                  f"/admin/order-boards/{b.code}", actor=user.id, told=who)
+        notification_service.notify(
+            db,
+            who,
+            "board.plan_changed",
+            f"{b.code}: plan changed by {user.name}",
+            "; ".join(summary)[:500],
+            f"/employee/order-boards/{b.code}",
+        )
+        await notification_service.copy_to_admins(
+            db,
+            "board.plan_changed",
+            f"{b.code}: plan changed by {user.name}",
+            "; ".join(summary)[:500],
+            f"/admin/order-boards/{b.code}",
+            actor=user.id,
+            told=who,
+        )
     await db.commit()
     return await detail(db, user, code)
 
@@ -732,15 +1056,16 @@ def _describe(action: str, before: dict | None, after: dict | None, names: dict[
             deadline = a.get("deadline") or "?"
         return f"created the board ({a.get('steps')} steps, deadline {deadline})"
     if action == "board.step_done":
-        return f"marked step {a.get('step')} \"{a.get('name')}\" done"
+        return f'marked step {a.get("step")} "{a.get("name")}" done'
     if action in ("board.check_ticked", "board.check_unticked"):
         verb = "ticked" if action == "board.check_ticked" else "unticked"
-        return f"{verb} \"{a.get('item')}\" on {step}"
+        return f'{verb} "{a.get("item")}" on {step}'
     if action == "board.finished":
         return f"closed the board as {a.get('final_status')}" + (
-            f" ({a['tasks_closed']} open tasks closed)" if a.get("tasks_closed") else "")
+            f" ({a['tasks_closed']} open tasks closed)" if a.get("tasks_closed") else ""
+        )
     if action == "board.step_removed":
-        return f"removed step {b.get('step')} \"{b.get('name')}\" (it hadn't started)"
+        return f'removed step {b.get("step")} "{b.get("name")}" (it hadn\'t started)'
     if action == "board.person_added":
         return f"added {a.get('name')} to the board"
     if action == "board.person_removed":
@@ -765,7 +1090,7 @@ def _describe(action: str, before: dict | None, after: dict | None, names: dict[
     if action == "file.uploaded":
         return f"uploaded {a.get('name')}"
     if action == "file.delete_requested":
-        return f"asked to delete {a.get('name')}: \"{a.get('reason')}\""
+        return f'asked to delete {a.get("name")}: "{a.get("reason")}"'
     if action == "file.delete_approved":
         return f"approved deleting {b.get('name')}"
     if action == "file.delete_rejected":
@@ -773,23 +1098,40 @@ def _describe(action: str, before: dict | None, after: dict | None, names: dict[
     return action  # a new kind of change still shows, by its name
 
 
-async def history(db: AsyncSession, user: User, code: str, before_id: int | None = None, limit: int = 50) -> dict:
+async def history(
+    db: AsyncSession, user: User, code: str, before_id: int | None = None, limit: int = 50
+) -> dict:
     """The board's changes, newest first, read from the audit log (which nobody can edit or delete:
     a database trigger blocks it). Everyone on the board may read it. Includes its files' uploads and
     delete decisions, also of files deleted since. `before_id` pages back to older lines."""
     b = await _visible_board(db, user, code)
-    file_ids = [str(i) for i in (await db.scalars(select(StoredFile.id).where(
-        StoredFile.owner_type == "board", StoredFile.owner_id == b.code))).all()]
+    file_ids = [
+        str(i)
+        for i in (
+            await db.scalars(
+                select(StoredFile.id).where(StoredFile.owner_type == "board", StoredFile.owner_id == b.code)
+            )
+        ).all()
+    ]
     q = select(AuditLog).where(
         ((AuditLog.entity_type == "board") & (AuditLog.entity_id == b.code))
-        | ((AuditLog.entity_type == "file") & AuditLog.entity_id.in_(file_ids)))
+        | ((AuditLog.entity_type == "file") & AuditLog.entity_id.in_(file_ids))
+    )
     if before_id:
         q = q.where(AuditLog.id < before_id)
     rows = (await db.scalars(q.order_by(AuditLog.id.desc()).limit(limit + 1))).all()
     names = dict((await db.execute(select(User.id, User.name))).all())
     return {
-        "items": [{"id": r.id, "at": r.at, "who": names.get(r.actor_id or 0) or _actor(r.actor_label), "action": r.action,
-                   "text": describe(r.action, r.before, r.after, names)} for r in rows[:limit]],
+        "items": [
+            {
+                "id": r.id,
+                "at": r.at,
+                "who": names.get(r.actor_id or 0) or _actor(r.actor_label),
+                "action": r.action,
+                "text": describe(r.action, r.before, r.after, names),
+            }
+            for r in rows[:limit]
+        ],
         "more": len(rows) > limit,  # older lines exist: ask again with before_id = the last id
     }
 
@@ -801,8 +1143,13 @@ async def board_alerts(db: AsyncSession, today: date | None = None) -> dict:
     holidays = await holiday_set(db, today.year - 1, today.year + 1)
     thresholds = sorted(cfg().alerts.thresholds)
     managers = await notification_service.users_with(db, "boards.manage")
-    rows = (await db.execute(select(BoardStep, OrderBoard).join(OrderBoard, OrderBoard.id == BoardStep.board_id)
-                             .where(BoardStep.status == "active", OrderBoard.status == "active"))).all()
+    rows = (
+        await db.execute(
+            select(BoardStep, OrderBoard)
+            .join(OrderBoard, OrderBoard.id == BoardStep.board_id)
+            .where(BoardStep.status == "active", OrderBoard.status == "active")
+        )
+    ).all()
     sent = 0
     for step, board in rows:
         pct = used_pct(step, today, holidays)
@@ -811,10 +1158,15 @@ async def board_alerts(db: AsyncSession, today: date | None = None) -> dict:
             continue
         # Lock just this step and look again before alerting: it may have been marked done this very moment
         # (CR15). A step being saved right now is skipped and checked fresh next run.
-        step = await db.scalar(select(BoardStep).where(BoardStep.id == step.id).with_for_update(skip_locked=True)
-                               .execution_options(populate_existing=True))
-        board = await db.scalar(select(OrderBoard).where(OrderBoard.id == board.id)
-                                .execution_options(populate_existing=True))  # finished meanwhile? (its own lock)
+        step = await db.scalar(
+            select(BoardStep)
+            .where(BoardStep.id == step.id)
+            .with_for_update(skip_locked=True)
+            .execution_options(populate_existing=True)
+        )
+        board = await db.scalar(
+            select(OrderBoard).where(OrderBoard.id == board.id).execution_options(populate_existing=True)
+        )  # finished meanwhile? (its own lock)
         if step is None or step.status != "active" or board.status != "active":
             continue
         pct = used_pct(step, today, holidays)  # from the fresh plan: a re-plan may have just moved its dates
@@ -824,9 +1176,14 @@ async def board_alerts(db: AsyncSession, today: date | None = None) -> dict:
         step.alerted_pct = crossed
         who = (await _member_ids(db, board.id, step.id) | set(managers) | {board.created_by}) - {None}
         word = "is out of time" if crossed >= 100 else f"has used {crossed}% of its time"
-        notification_service.notify(db, who, "board.alert", f"{board.code}: '{step.name}' {word}",
-                                    f"Planned {step.planned_start:%d %b}–{step.planned_end:%d %b}. Deadline {local_day(board.deadline_at):%d %b}.",
-                                    f"/employee/order-boards/{board.code}")
+        notification_service.notify(
+            db,
+            who,
+            "board.alert",
+            f"{board.code}: '{step.name}' {word}",
+            f"Planned {step.planned_start:%d %b}–{step.planned_end:%d %b}. Deadline {local_day(board.deadline_at):%d %b}.",
+            f"/employee/order-boards/{board.code}",
+        )
         log.warning("board.alert", extra={"board": board.code, "step": step.position, "pct": crossed})
         sent += 1
     return {"active_steps": len(rows), "alerts": sent}

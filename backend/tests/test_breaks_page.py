@@ -1,4 +1,5 @@
 """Break minutes in the attendance views and the export, and reminders for a break nobody ended."""
+
 import asyncio
 from datetime import date, datetime, timedelta
 
@@ -52,8 +53,13 @@ async def _remind(d: str, hhmm: str) -> dict:
 
 async def _told() -> list[tuple[int, str]]:
     async with AsyncSessionLocal() as db:
-        rows = (await db.scalars(select(Notification).where(Notification.kind == "attendance.break_long")
-                                 .order_by(Notification.id))).all()
+        rows = (
+            await db.scalars(
+                select(Notification)
+                .where(Notification.kind == "attendance.break_long")
+                .order_by(Notification.id)
+            )
+        ).all()
         return [(n.user_id, n.title) for n in rows]
 
 
@@ -68,7 +74,9 @@ async def test_minutes_in_week_month_and_export_and_hours_unchanged():
     async with AsyncSessionLocal() as db:
         w = await att.week(db, u.id, date.fromisoformat(DAY), now=ist(DAY, "19:00"))
         m = await att.month(db, u.id, 2026, 10, now=ist(DAY, "19:00"))
-        x = load_workbook(await att.export_excel(db, date.fromisoformat(DAY), date.fromisoformat(NEXT), user_id=u.id))
+        x = load_workbook(
+            await att.export_excel(db, date.fromisoformat(DAY), date.fromisoformat(NEXT), user_id=u.id)
+        )
     by_day = {str(d["day"]): d for d in w["days"]}
     assert (by_day[DAY]["break_minutes"], by_day[DAY]["hours"]) == (60, 9.0)
     assert by_day[NEXT]["break_minutes"] == 0
@@ -76,7 +84,11 @@ async def test_minutes_in_week_month_and_export_and_hours_unchanged():
     assert (md[DAY]["break_minutes"], md[DAY]["hours"], md[NEXT]["break_minutes"]) == (60, 9.0, 0)
     ws = x["Detailed Attendance"]
     rows = list(ws.iter_rows(values_only=True))
-    assert rows[0][-1] == "Break (min)" and rows[0][8:11] == ("Hours Worked", "Status", "Source")  # old columns stay put
+    assert rows[0][-1] == "Break (min)" and rows[0][8:11] == (
+        "Hours Worked",
+        "Status",
+        "Source",
+    )  # old columns stay put
     assert (rows[1][8], rows[1][11]) == (9, 60) and rows[2][11] == "—"
 
 
@@ -87,7 +99,9 @@ async def test_an_open_break_counts_until_now_and_never_for_days():
         w = await att.week(db, u.id, date.fromisoformat(DAY), now=ist(DAY, "13:20"))
         assert w["days"][0]["break_minutes"] == 20
         w = await att.week(db, u.id, date.fromisoformat(DAY), now=ist("2026-10-31", "13:00"))
-        assert w["days"][0]["break_minutes"] == 6 * 60 + 30  # until the auto check-out (19:30), like when it is closed
+        assert (
+            w["days"][0]["break_minutes"] == 6 * 60 + 30
+        )  # until the auto check-out (19:30), like when it is closed
 
 
 async def test_one_persons_minutes_never_show_for_another():
@@ -109,8 +123,10 @@ async def test_person_at_60_manager_at_90_once_each():
     assert await _remind(DAY, "14:05") == {"reminded": 0, "managers_told": 0}
     assert await _remind(DAY, "14:30") == {"reminded": 0, "managers_told": 1}
     assert await _remind(DAY, "15:30") == {"reminded": 0, "managers_told": 0}
-    assert await _told() == [(u.id, "You have been on a break for 60 minutes"),
-                             (boss.id, "e has been on a break for 90 minutes")]
+    assert await _told() == [
+        (u.id, "You have been on a break for 60 minutes"),
+        (boss.id, "e has been on a break for 90 minutes"),
+    ]
 
 
 async def test_jobs_that_were_off_tell_both_at_once_but_once():
@@ -194,8 +210,9 @@ async def test_the_job_runs_while_breaks_are_off(monkeypatch):
 async def test_a_reminder_never_blocks_ending_the_break():
     u = await _user()
     await _on_break(u)
-    res = await asyncio.wait_for(asyncio.gather(_remind(DAY, "14:10"), _do(u, br.end, DAY, "14:10"),
-                                                return_exceptions=True), 20)
+    res = await asyncio.wait_for(
+        asyncio.gather(_remind(DAY, "14:10"), _do(u, br.end, DAY, "14:10"), return_exceptions=True), 20
+    )
     assert not any(isinstance(r, Exception) for r in res), res
     async with AsyncSessionLocal() as db:
         assert (await db.scalar(select(Break.ended_at))) == ist(DAY, "14:10") + timedelta()
@@ -221,6 +238,7 @@ async def test_review_only_the_part_inside_a_corrected_day_counts_and_comes_back
             await db.commit()
             w = await att.week(db, u.id, date.fromisoformat(DAY), now=ist(DAY, "20:00"))
             return w["days"][0]["break_minutes"]
+
     assert await minutes_with("09:30", "13:20") == 20
     assert await minutes_with("09:30", "12:00") == 0
     assert await minutes_with("09:30", "18:30") == 45

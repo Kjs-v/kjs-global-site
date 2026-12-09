@@ -1,4 +1,5 @@
 """The rollback script: after it, every open session ends in a check-in, the only kind the old code can close."""
+
 from datetime import timedelta
 
 import pytest
@@ -135,6 +136,7 @@ async def test_review_a_break_open_only_in_the_crm_is_reported():
 
 async def test_review_a_look_never_makes_anyone_wait():
     import asyncio
+
     u = await _after_a_break()
     async with AsyncSessionLocal() as db:
         await rollback_breaks.svc._lock(db, u.id)  # someone is checking out right now

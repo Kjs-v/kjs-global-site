@@ -1,4 +1,5 @@
 """Edge cases for R72 (Koko's daily AI budget counted in the database)."""
+
 import asyncio
 from datetime import date, datetime, timezone
 
@@ -16,6 +17,7 @@ def limit(monkeypatch):
     def set_to(n: int):
         monkeypatch.setenv("KJS__KOKO__DAILY_LIMIT", str(n))
         ini.reload_now()
+
     yield set_to
     monkeypatch.undo()
     ini.reload_now()
@@ -26,6 +28,7 @@ def _clock(monkeypatch, utc: datetime):
         @classmethod
         def now(cls, tz=None):
             return utc.astimezone(tz) if tz else utc.replace(tzinfo=None)
+
     monkeypatch.setattr(koko_service, "datetime", Fixed)
 
 
@@ -42,7 +45,9 @@ async def test_the_day_turns_at_india_midnight_not_utc(limit, monkeypatch):
     _clock(monkeypatch, datetime(2026, 11, 27, 18, 29, tzinfo=timezone.utc))  # 23:59 IST, 27 Nov
     assert await koko_service._within_daily_budget() is True
     assert await koko_service._within_daily_budget() is False
-    _clock(monkeypatch, datetime(2026, 11, 27, 18, 31, tzinfo=timezone.utc))  # 00:01 IST, 28 Nov: a new budget
+    _clock(
+        monkeypatch, datetime(2026, 11, 27, 18, 31, tzinfo=timezone.utc)
+    )  # 00:01 IST, 28 Nov: a new budget
     assert await koko_service._within_daily_budget() is True
     async with AsyncSessionLocal() as db:
         days = dict((await db.execute(select(KokoUsage.day, KokoUsage.calls))).all())
@@ -70,5 +75,6 @@ async def test_no_database_means_no_ai_call(limit, monkeypatch):
 
         async def __aexit__(self, *a):
             return False
+
     monkeypatch.setattr(koko_service, "AsyncSessionLocal", lambda: Broken())
     assert await koko_service._within_daily_budget() is False  # never an uncounted (unbudgeted) AI call

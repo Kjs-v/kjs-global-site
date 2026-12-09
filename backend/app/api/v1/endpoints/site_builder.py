@@ -2,6 +2,7 @@
 the public routes are what the website reads (no login; they work with the module off: default order, no packs
 hidden). Pack photos are uploaded with the normal files route (POST /files, owner_type "website", owner_id
 "client-packs", is_public true)."""
+
 from fastapi import APIRouter, Depends, Path
 from pydantic import BaseModel, Field
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -44,13 +45,17 @@ async def pages(_: User = Depends(builder), db: AsyncSession = Depends(get_db)):
 
 
 @router.put("/pages/{page}")
-async def save_page(page: str, data: PageIn, user: User = Depends(builder), db: AsyncSession = Depends(get_db)):
+async def save_page(
+    page: str, data: PageIn, user: User = Depends(builder), db: AsyncSession = Depends(get_db)
+):
     return await site_builder_service.save_page(db, user, page, [s.model_dump() for s in data.sections])
 
 
 # ---------- Client packs ----------
 class PackIn(BaseModel):
-    name: OneLine  # lengths are checked by the service after trimming (pack_name_max; the client column's size)
+    name: (
+        OneLine  # lengths are checked by the service after trimming (pack_name_max; the client column's size)
+    )
     client: OneLine = ""
     photo_file_id: int | None = None
     category_id: int | None = None  # None = general (shown on the home ring)
@@ -78,10 +83,17 @@ async def add_pack(data: PackIn, user: User = Depends(builder), db: AsyncSession
 
 
 @router.patch("/packs/{pack_id}")
-async def edit_pack(data: PackPatchIn, pack_id: int = Path(ge=1), user: User = Depends(builder), db: AsyncSession = Depends(get_db)):
+async def edit_pack(
+    data: PackPatchIn,
+    pack_id: int = Path(ge=1),
+    user: User = Depends(builder),
+    db: AsyncSession = Depends(get_db),
+):
     return await site_builder_service.save_pack(db, user, pack_id, data.model_dump(exclude_unset=True))
 
 
 @router.delete("/packs/{pack_id}", status_code=204)
-async def remove_pack(pack_id: int = Path(ge=1), user: User = Depends(builder), db: AsyncSession = Depends(get_db)):
+async def remove_pack(
+    pack_id: int = Path(ge=1), user: User = Depends(builder), db: AsyncSession = Depends(get_db)
+):
     await site_builder_service.delete_pack(db, user, pack_id)

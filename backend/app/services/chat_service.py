@@ -21,13 +21,13 @@ Rules (docs/tempV.md, KJS Chat plan):
 12. Sending is rate-limited per person: 30 messages a minute.
 13. After each save, the live hub pushes an event to the members who are online (day 3, chat_hub.py).
 """
+
 from datetime import datetime, timezone
 
 from sqlalchemy import and_, func, select, update
 from sqlalchemy.dialects.postgresql import insert as pg_insert
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.core.config.ini import cfg
 from app.core.errors import AppError
 from app.core.rate_limit import chat_send_limiter
 from app.models.chat import ChatChannel, ChatMember, ChatMessage
@@ -47,11 +47,13 @@ def _not_found() -> AppError:
 
 async def _membership(db: AsyncSession, channel_id: int, user_id: int) -> tuple[ChatChannel, ChatMember]:
     """The channel and my row in it, or 404 (also when the channel doesn't exist at all)."""
-    row = (await db.execute(
-        select(ChatChannel, ChatMember)
-        .join(ChatMember, ChatMember.channel_id == ChatChannel.id)
-        .where(ChatChannel.id == channel_id, ChatMember.user_id == user_id)
-    )).first()
+    row = (
+        await db.execute(
+            select(ChatChannel, ChatMember)
+            .join(ChatMember, ChatMember.channel_id == ChatChannel.id)
+            .where(ChatChannel.id == channel_id, ChatMember.user_id == user_id)
+        )
+    ).first()
     if row is None:
         raise _not_found()
     return row[0], row[1]
@@ -64,7 +66,9 @@ def _not_archived(ch: ChatChannel) -> None:
 
 def _not_dm(ch: ChatChannel) -> None:
     if ch.kind == "dm":
-        raise AppError(422, "not_for_dm", "A direct message always has exactly two people. Start a group chat instead.")
+        raise AppError(
+            422, "not_for_dm", "A direct message always has exactly two people. Start a group chat instead."
+        )
 
 
 def _must_own(me: ChatMember) -> None:
@@ -106,7 +110,9 @@ async def _newest_id(db: AsyncSession, channel_id: int) -> int:
 
 
 async def _member_ids(db: AsyncSession, channel_id: int) -> list[int]:
-    return list((await db.scalars(select(ChatMember.user_id).where(ChatMember.channel_id == channel_id))).all())
+    return list(
+        (await db.scalars(select(ChatMember.user_id).where(ChatMember.channel_id == channel_id))).all()
+    )
 
 
 async def _push(db: AsyncSession, channel_id: int, event: dict, *, also: tuple[int, ...] = ()) -> None:
@@ -127,27 +133,45 @@ def _title(ch: ChatChannel, members: list[dict], my_id: int) -> str:
 def _out(ch: ChatChannel, me: ChatMember, members: list[dict], my_id: int) -> dict:
     other = next((m for m in members if m["id"] != my_id), None) if ch.kind == "dm" else None
     return {
-        "id": ch.id, "kind": ch.kind, "title": _title(ch, members, my_id), "name": ch.name,
-        "description": ch.description, "is_private": ch.is_private,
-        "archived": ch.archived_at is not None, "my_role": me.role, "muted": me.muted,
-        "member_count": len(members), "dm_user": {"id": other["id"], "name": other["name"]} if other else None,
+        "id": ch.id,
+        "kind": ch.kind,
+        "title": _title(ch, members, my_id),
+        "name": ch.name,
+        "description": ch.description,
+        "is_private": ch.is_private,
+        "archived": ch.archived_at is not None,
+        "my_role": me.role,
+        "muted": me.muted,
+        "member_count": len(members),
+        "dm_user": {"id": other["id"], "name": other["name"]} if other else None,
         "created_at": ch.created_at,
     }
 
 
 # ---------- Reading ----------
 
+
 async def _unread(db: AsyncSession, user_id: int) -> dict[int, tuple[int, int, bool]]:
     """channel id -> (my unread count, newest message id, muted), for every chat I'm in. One query.
     Per chat it reads only what it needs through the (channel_id, id) index: the messages after my
     read position, and the newest id. It never scans a chat's whole history (PR #55 review)."""
-    unread = (select(func.count()).where(ChatMessage.channel_id == ChatMember.channel_id,
-                                         ChatMessage.id > ChatMember.last_read_message_id,
-                                         ChatMessage.deleted_at.is_(None),
-                                         ChatMessage.sender_id != user_id)
-              .correlate(ChatMember).scalar_subquery())
-    newest = (select(func.max(ChatMessage.id)).where(ChatMessage.channel_id == ChatMember.channel_id)
-              .correlate(ChatMember).scalar_subquery())
+    unread = (
+        select(func.count())
+        .where(
+            ChatMessage.channel_id == ChatMember.channel_id,
+            ChatMessage.id > ChatMember.last_read_message_id,
+            ChatMessage.deleted_at.is_(None),
+            ChatMessage.sender_id != user_id,
+        )
+        .correlate(ChatMember)
+        .scalar_subquery()
+    )
+    newest = (
+        select(func.max(ChatMessage.id))
+        .where(ChatMessage.channel_id == ChatMember.channel_id)
+        .correlate(ChatMember)
+        .scalar_subquery()
+    )
     rows = await db.execute(
         select(ChatMember.channel_id, unread, newest, ChatMember.muted).where(ChatMember.user_id == user_id)
     )
@@ -156,19 +180,26 @@ async def _unread(db: AsyncSession, user_id: int) -> dict[int, tuple[int, int, b
 
 async def my_channels(db: AsyncSession, user: User) -> list[dict]:
     """Channels first (A to Z), then group chats and DMs (latest message first). Archived at the end."""
-    rows = (await db.execute(
-        select(ChatChannel, ChatMember)
-        .join(ChatMember, ChatMember.channel_id == ChatChannel.id)
-        .where(ChatMember.user_id == user.id)
-    )).all()
+    rows = (
+        await db.execute(
+            select(ChatChannel, ChatMember)
+            .join(ChatMember, ChatMember.channel_id == ChatChannel.id)
+            .where(ChatMember.user_id == user.id)
+        )
+    ).all()
     members = await _members_of(db, [ch.id for ch, _ in rows])
     counts = await _unread(db, user.id)
     out = []
     for ch, me in rows:
         n, last, _ = counts.get(ch.id, (0, 0, False))
         out.append(_out(ch, me, members[ch.id], user.id) | {"unread": n, "last_message_id": last})
-    out.sort(key=lambda c: (c["archived"], c["kind"] != "channel",
-                            c["title"].lower() if c["kind"] == "channel" else -c["last_message_id"]))
+    out.sort(
+        key=lambda c: (
+            c["archived"],
+            c["kind"] != "channel",
+            c["title"].lower() if c["kind"] == "channel" else -c["last_message_id"],
+        )
+    )
     return out
 
 
@@ -186,17 +217,35 @@ async def get_channel(db: AsyncSession, user: User, channel_id: int) -> dict:
 
 # ---------- Creating ----------
 
-async def create_channel(db: AsyncSession, user: User, *, kind: str, name: str, description: str,
-                         is_private: bool, member_ids: list[int]) -> dict:
+
+async def create_channel(
+    db: AsyncSession,
+    user: User,
+    *,
+    kind: str,
+    name: str,
+    description: str,
+    is_private: bool,
+    member_ids: list[int],
+) -> dict:
     """A channel (needs a name) or a group chat (needs at least 2 other people). I become the owner."""
     name, description = name.strip(), description.strip()
     others = await _active_users(db, member_ids, exclude=user.id)
     if kind == "channel" and len(name) < 2:
         raise AppError(422, "name_required", "Give the channel a name (at least 2 characters).")
     if kind == "group" and len(others) < 2:
-        raise AppError(422, "too_few_people", "A group chat needs at least 2 other people. For one person, open a direct message.")
-    ch = ChatChannel(kind=kind, name=name, description=description,
-                     is_private=is_private if kind == "channel" else True, created_by=user.id)
+        raise AppError(
+            422,
+            "too_few_people",
+            "A group chat needs at least 2 other people. For one person, open a direct message.",
+        )
+    ch = ChatChannel(
+        kind=kind,
+        name=name,
+        description=description,
+        is_private=is_private if kind == "channel" else True,
+        created_by=user.id,
+    )
     db.add(ch)
     await db.flush()  # gives ch.id
     db.add(ChatMember(channel_id=ch.id, user_id=user.id, role="owner"))
@@ -234,6 +283,7 @@ async def open_dm(db: AsyncSession, user: User, other_id: int) -> dict:
 
 # ---------- Changing ----------
 
+
 async def update_channel(db: AsyncSession, user: User, channel_id: int, changes: dict) -> dict:
     """Rename, change the description, archive or un-archive. Archiving and un-archiving: owner only.
     Renaming is refused only for a chat that is archived and stays archived: "archive + rename" and
@@ -265,11 +315,16 @@ async def update_channel(db: AsyncSession, user: User, channel_id: int, changes:
     after = {"name": ch.name, "description": ch.description, "archived": ch.archived_at is not None}
     if after == before:
         return await get_channel(db, user, ch.id)  # nothing changed: no save, no audit, no push
-    action = ("chat.channel_archived" if after["archived"] and not before["archived"]
-              else "chat.channel_unarchived" if before["archived"] and not after["archived"]
-              else "chat.channel_updated")
-    audit_service.record(db, actor=user, action=action, entity_type="chat_channel", entity_id=ch.id,
-                         before=before, after=after)
+    action = (
+        "chat.channel_archived"
+        if after["archived"] and not before["archived"]
+        else "chat.channel_unarchived"
+        if before["archived"] and not after["archived"]
+        else "chat.channel_updated"
+    )
+    audit_service.record(
+        db, actor=user, action=action, entity_type="chat_channel", entity_id=ch.id, before=before, after=after
+    )
     await db.commit()
     await _push(db, ch.id, {"type": "channel.changed"})
     return await get_channel(db, user, ch.id)
@@ -288,8 +343,12 @@ async def add_members(db: AsyncSession, user: User, channel_id: int, user_ids: l
         newest = await _newest_id(db, ch.id)
         await db.execute(
             pg_insert(ChatMember)
-            .values([{"channel_id": ch.id, "user_id": uid, "role": "member", "last_read_message_id": newest}
-                     for uid in new])
+            .values(
+                [
+                    {"channel_id": ch.id, "user_id": uid, "role": "member", "last_read_message_id": newest}
+                    for uid in new
+                ]
+            )
             .on_conflict_do_nothing(constraint="uq_chat_members_channel_user")
         )
     await db.commit()
@@ -305,35 +364,55 @@ async def remove_member(db: AsyncSession, user: User, channel_id: int, user_id: 
     leaving = user_id == user.id
     if not leaving:
         _must_own(me)
-    target = me if leaving else await db.scalar(
-        select(ChatMember).where(ChatMember.channel_id == ch.id, ChatMember.user_id == user_id))
+    target = (
+        me
+        if leaving
+        else await db.scalar(
+            select(ChatMember).where(ChatMember.channel_id == ch.id, ChatMember.user_id == user_id)
+        )
+    )
     if target is None:
         raise AppError(404, "not_a_member", "That person isn't in this chat.")
 
     await db.delete(target)
     await db.flush()
-    left = (await db.scalars(
-        select(ChatMember).where(ChatMember.channel_id == ch.id).order_by(ChatMember.id))).all()
+    left = (
+        await db.scalars(select(ChatMember).where(ChatMember.channel_id == ch.id).order_by(ChatMember.id))
+    ).all()
     if not left:
         ch.archived_at = datetime.now(timezone.utc)
     elif target.role == "owner" and not any(m.role == "owner" for m in left):
         left[0].role = "owner"  # the longest-standing member takes over
 
-    audit_service.record(db, actor=user, action="chat.member_left" if leaving else "chat.member_removed",
-                         entity_type="chat_channel", entity_id=ch.id,
-                         before={"user_id": target.user_id, "role": target.role},
-                         after={"members_left": len(left)})
+    audit_service.record(
+        db,
+        actor=user,
+        action="chat.member_left" if leaving else "chat.member_removed",
+        entity_type="chat_channel",
+        entity_id=ch.id,
+        before={"user_id": target.user_id, "role": target.role},
+        after={"members_left": len(left)},
+    )
     await db.commit()
     await _push(db, ch.id, {"type": "channel.changed"}, also=(target.user_id,))
 
 
 # ---------- Messages (day 2) ----------
 
+
 def _msg_out(m: ChatMessage, sender_name: str) -> dict:
     deleted = m.deleted_at is not None
-    return {"id": m.id, "channel_id": m.channel_id, "sender_id": m.sender_id, "sender_name": sender_name,
-            "body": "" if deleted else m.body, "mentions": [] if deleted else m.mentions,
-            "deleted": deleted, "edited_at": m.edited_at, "created_at": m.created_at}
+    return {
+        "id": m.id,
+        "channel_id": m.channel_id,
+        "sender_id": m.sender_id,
+        "sender_name": sender_name,
+        "body": "" if deleted else m.body,
+        "mentions": [] if deleted else m.mentions,
+        "deleted": deleted,
+        "edited_at": m.edited_at,
+        "created_at": m.created_at,
+    }
 
 
 def _clean_body(body: str) -> str:
@@ -348,8 +427,9 @@ async def _valid_mentions(db: AsyncSession, channel_id: int, ids: list[int], me:
     wanted = {i for i in ids if i != me}
     if not wanted:
         return []
-    found = await db.scalars(select(ChatMember.user_id).where(
-        ChatMember.channel_id == channel_id, ChatMember.user_id.in_(wanted)))
+    found = await db.scalars(
+        select(ChatMember.user_id).where(ChatMember.channel_id == channel_id, ChatMember.user_id.in_(wanted))
+    )
     return sorted(found.all())
 
 
@@ -369,12 +449,25 @@ async def _notify_mentions(db: AsyncSession, user: User, ch: ChatChannel, ids: l
         return
     members = (await _members_of(db, [ch.id]))[ch.id]
     for uid in ids:
-        notification_service.notify(db, [uid], "chat.mention", f"{user.name} mentioned you in {_where(ch, members, uid)}",
-                                    body=body[:200], link=f"/employee/chat?c={ch.id}")
+        notification_service.notify(
+            db,
+            [uid],
+            "chat.mention",
+            f"{user.name} mentioned you in {_where(ch, members, uid)}",
+            body=body[:200],
+            link=f"/employee/chat?c={ch.id}",
+        )
 
 
-async def list_messages(db: AsyncSession, user: User, channel_id: int, *, before: int | None = None,
-                        after: int | None = None, limit: int = 50) -> dict:
+async def list_messages(
+    db: AsyncSession,
+    user: User,
+    channel_id: int,
+    *,
+    before: int | None = None,
+    after: int | None = None,
+    limit: int = 50,
+) -> dict:
     """Oldest first, `limit` at a time (cursor pagination: ids, not page numbers, so new messages
     arriving meanwhile never shift what you get).
     1. Neither: the newest messages (opening a chat).
@@ -383,8 +476,11 @@ async def list_messages(db: AsyncSession, user: User, channel_id: int, *, before
     has_more: there are more in that direction."""
     await _membership(db, channel_id, user.id)
     limit = max(1, limit)  # the route already keeps it at most chat.ini page_max
-    q = (select(ChatMessage, User.name).join(User, User.id == ChatMessage.sender_id)
-         .where(ChatMessage.channel_id == channel_id))
+    q = (
+        select(ChatMessage, User.name)
+        .join(User, User.id == ChatMessage.sender_id)
+        .where(ChatMessage.channel_id == channel_id)
+    )
     if after is not None:
         q = q.where(ChatMessage.id > after).order_by(ChatMessage.id)
     else:
@@ -399,14 +495,23 @@ async def list_messages(db: AsyncSession, user: User, channel_id: int, *, before
     return {"messages": [_msg_out(m, name) for m, name in rows], "has_more": has_more}
 
 
-async def send_message(db: AsyncSession, user: User, channel_id: int, body: str, mention_ids: list[int]) -> dict:
+async def send_message(
+    db: AsyncSession, user: User, channel_id: int, body: str, mention_ids: list[int]
+) -> dict:
     ch, me = await _membership(db, channel_id, user.id)
     _not_archived(ch)
     body = _clean_body(body)
-    chat_send_limiter.check(f"user:{user.id}", "You're sending messages too fast. Wait a moment and try again.")
+    chat_send_limiter.check(
+        f"user:{user.id}", "You're sending messages too fast. Wait a moment and try again."
+    )
 
-    m = ChatMessage(channel_id=ch.id, sender_id=user.id, body=body, created_at=datetime.now(timezone.utc),
-                    mentions=await _valid_mentions(db, ch.id, mention_ids, user.id))
+    m = ChatMessage(
+        channel_id=ch.id,
+        sender_id=user.id,
+        body=body,
+        created_at=datetime.now(timezone.utc),
+        mentions=await _valid_mentions(db, ch.id, mention_ids, user.id),
+    )
     db.add(m)
     await db.flush()  # gives m.id
     me.last_read_message_id = m.id  # my own message is never unread for me
@@ -419,18 +524,22 @@ async def send_message(db: AsyncSession, user: User, channel_id: int, body: str,
 
 async def _my_message(db: AsyncSession, user: User, message_id: int) -> tuple[ChatMessage, ChatChannel]:
     """My own message in a chat I'm still in, or 404 (someone else's looks the same as a missing one)."""
-    row = (await db.execute(
-        select(ChatMessage, ChatChannel)
-        .join(ChatChannel, ChatChannel.id == ChatMessage.channel_id)
-        .join(ChatMember, and_(ChatMember.channel_id == ChatChannel.id, ChatMember.user_id == user.id))
-        .where(ChatMessage.id == message_id, ChatMessage.sender_id == user.id)
-    )).first()
+    row = (
+        await db.execute(
+            select(ChatMessage, ChatChannel)
+            .join(ChatChannel, ChatChannel.id == ChatMessage.channel_id)
+            .join(ChatMember, and_(ChatMember.channel_id == ChatChannel.id, ChatMember.user_id == user.id))
+            .where(ChatMessage.id == message_id, ChatMessage.sender_id == user.id)
+        )
+    ).first()
     if row is None:
         raise AppError(404, "not_found", "Message not found.")
     return row[0], row[1]
 
 
-async def edit_message(db: AsyncSession, user: User, message_id: int, body: str, mention_ids: list[int]) -> dict:
+async def edit_message(
+    db: AsyncSession, user: User, message_id: int, body: str, mention_ids: list[int]
+) -> dict:
     """Only people newly @mentioned by the edit get a notification."""
     m, ch = await _my_message(db, user, message_id)
     _not_archived(ch)
@@ -462,11 +571,15 @@ async def mark_read(db: AsyncSession, user: User, channel_id: int, message_id: i
     ch, me = await _membership(db, channel_id, user.id)
     newest = await _newest_id(db, ch.id)
     target = min(message_id if message_id is not None else newest, newest)
-    moved = (await db.execute(
-        update(ChatMember)
-        .where(ChatMember.id == me.id, ChatMember.last_read_message_id < target)
-        .values(last_read_message_id=target)
-    )).rowcount
+    moved = (
+        await db.execute(
+            update(ChatMember)
+            .where(ChatMember.id == me.id, ChatMember.last_read_message_id < target)
+            .values(last_read_message_id=target)
+        )
+    ).rowcount
     await db.commit()
-    if moved:  # tell my other tabs only when something changed (each event makes them re-count: PR #55 review)
+    if (
+        moved
+    ):  # tell my other tabs only when something changed (each event makes them re-count: PR #55 review)
         await hub.push([user.id], {"type": "read", "channel_id": ch.id, "message_id": target})

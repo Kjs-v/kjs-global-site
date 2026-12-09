@@ -16,6 +16,7 @@ already past its auto check-out time is only closed: the person has left.
 
 Safe to run twice: a session already sent again ends in a check-in and is left alone.
 """
+
 import asyncio
 import sys
 from datetime import datetime, timedelta, timezone
@@ -32,7 +33,9 @@ from app.services import break_service
 from app.services import monitoring_link_service as svc
 
 
-async def run(db: AsyncSession, apply: bool = False, now: datetime | None = None, close_breaks: bool = False) -> dict:
+async def run(
+    db: AsyncSession, apply: bool = False, now: datetime | None = None, close_breaks: bool = False
+) -> dict:
     cfg()  # loads the files, so REFUSED is up to date
     out = {"refused": "", "on_break": [], "resent": 0, "closed": 0, "crm_only": 0}
     if "modules" in ini.REFUSED:  # the server may still run with its last good values (breaks on)
@@ -41,7 +44,9 @@ async def run(db: AsyncSession, apply: bool = False, now: datetime | None = None
         return out | {"refused": "Set breaks = off in config/modules.ini first, and wait 2 minutes."}
     now = now or datetime.now(timezone.utc)
     known: set[int] = set()  # people on a break, or closed by this run
-    todo: list[tuple[int, datetime, datetime, bool]] = []  # decided first, written after, so the commit comes at once
+    todo: list[
+        tuple[int, datetime, datetime, bool]
+    ] = []  # decided first, written after, so the commit comes at once
     for _, user_id, _ in sorted(await svc._open_sessions(db), key=lambda s: s[1]):
         if apply:
             await break_service.lock_open_break(db, user_id)  # lock order; a look takes no locks
@@ -66,7 +71,11 @@ async def run(db: AsyncSession, apply: bool = False, now: datetime | None = None
     out["crm_only"] = len(open_now - known)
     if apply and out["on_break"]:
         await db.rollback()
-        return out | {"refused": "People are still on a break: ask them to check out first.", "resent": 0, "closed": 0}
+        return out | {
+            "refused": "People are still on a break: ask them to check out first.",
+            "resent": 0,
+            "closed": 0,
+        }
     if apply:
         for user_id, planned, last_at, gone in todo:
             # A pair right after the last event: the auto check-out time and later fixes work as if it was never there
@@ -93,8 +102,10 @@ async def main(apply: bool, close_breaks: bool = False) -> int:
         print("On a break now:", ", ".join(out["on_break"]))
     if not out["refused"]:
         did = "" if apply else "would be "
-        print(f"{out['resent']} session(s) {did}sent again, {out['closed']} forgotten one(s) {did}closed, "
-              f"{out['crm_only']} break(s) open only in the CRM (harmless: the next check-in with the new code ends them).")
+        print(
+            f"{out['resent']} session(s) {did}sent again, {out['closed']} forgotten one(s) {did}closed, "
+            f"{out['crm_only']} break(s) open only in the CRM (harmless: the next check-in with the new code ends them)."
+        )
         if not apply and out["on_break"]:
             print("Nothing was changed. --apply is refused until they check out.")
         elif not apply:

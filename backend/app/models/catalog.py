@@ -1,5 +1,5 @@
-from sqlalchemy.dialects.postgresql import JSONB
 from sqlalchemy import Boolean, CheckConstraint, ForeignKey, Integer, String, Text
+from sqlalchemy.dialects.postgresql import JSONB
 from sqlalchemy.orm import Mapped, mapped_column
 
 from app.models.base import Base, TimestampMixin
@@ -20,7 +20,9 @@ class Product(Base, TimestampMixin):
 
     __tablename__ = "products"
     __table_args__ = (
-        CheckConstraint("offer_percent IS NULL OR offer_percent BETWEEN 1 AND 90", name="ck_products_offer_percent"),
+        CheckConstraint(
+            "offer_percent IS NULL OR offer_percent BETWEEN 1 AND 90", name="ck_products_offer_percent"
+        ),
     )
 
     category_id: Mapped[int] = mapped_column(ForeignKey("categories.id"), index=True)

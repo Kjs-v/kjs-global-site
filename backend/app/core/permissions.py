@@ -50,7 +50,12 @@ def effective_permissions(user_or_role, extra: list[str] | None = None) -> set[s
         role, role_id, from_role = user_or_role, None, None
     else:
         u = user_or_role
-        role, role_id, from_role, extra = u.role, getattr(u, "role_id", None), getattr(u, "role_permissions", None), u.permissions
+        role, role_id, from_role, extra = (
+            u.role,
+            getattr(u, "role_id", None),
+            getattr(u, "role_permissions", None),
+            u.permissions,
+        )
     if role_id is not None:
         base = set(from_role or [])
     elif role == "admin":

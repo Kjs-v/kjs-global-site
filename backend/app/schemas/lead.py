@@ -1,7 +1,15 @@
 from datetime import datetime
 from typing import Annotated, Literal
 
-from pydantic import BaseModel, BeforeValidator, Field, StringConstraints, ValidationInfo, field_validator, model_validator
+from pydantic import (
+    BaseModel,
+    BeforeValidator,
+    Field,
+    StringConstraints,
+    ValidationInfo,
+    field_validator,
+    model_validator,
+)
 
 from app.core.config.ini import KokoIni, cfg
 from app.schemas.common import Email, OneLine, RequiredPhone
@@ -29,9 +37,12 @@ def _newest_lines(v):
         while v and isinstance(v[0], dict) and v[0].get("role") == "assistant":
             v = v[1:]
     # cut, never refused: a long Koko answer the browser sends back must not lock the visitor out
-    return [{**m, "content": m["content"][:CHAT_LINE_CEILING]}
-            if isinstance(m, dict) and isinstance(m.get("content"), str) and len(m["content"]) > CHAT_LINE_CEILING
-            else m for m in v]
+    return [
+        {**m, "content": m["content"][:CHAT_LINE_CEILING]}
+        if isinstance(m, dict) and isinstance(m.get("content"), str) and len(m["content"]) > CHAT_LINE_CEILING
+        else m
+        for m in v
+    ]
 
 
 class ChatMessage(BaseModel):
@@ -45,7 +56,7 @@ class ChatMessage(BaseModel):
         # Every line is cut to message_max, never refused here: the browser sends the whole chat again each time,
         # so refusing an old line (e.g. after message_max was lowered) would block the chat for good. Only a new
         # question that is too long is refused (KokoIn.question_not_too_long).
-        return v[:cfg().koko.message_max]
+        return v[: cfg().koko.message_max]
 
 
 class LeadIn(BaseModel):
@@ -76,7 +87,7 @@ class LeadIn(BaseModel):
     def chat_not_too_long(cls, v: list[ChatMessage]) -> list[ChatMessage]:
         # Only the newest lines are kept, never a refusal: the visitor can't send the form without the chat,
         # and the summary comes from the saved transcript anyway
-        return v[-cfg().koko.request_lines:]
+        return v[-cfg().koko.request_lines :]
 
     @model_validator(mode="after")
     def need_contact(self):
@@ -127,6 +138,7 @@ MAX_EXTRA = 30  # Extra Info columns on one lead
 
 class InternalLeadIn(BaseModel):
     """A lead staff type in by hand (a phone call, a trade fair, a walk-in). It is theirs from the start."""
+
     name: OneLine = Field(min_length=2, max_length=120)
     company: OneLine = Field(default="", max_length=200)
     email: Email | None = None
@@ -142,11 +154,13 @@ class InternalLeadIn(BaseModel):
 
 class InternalLeadFormIn(InternalLeadIn):
     """The New internal lead form: also says which file columns were rejected (names only, for the audit log)."""
+
     extra_rejected: list[ExtraName] = Field(default_factory=list, max_length=MAX_EXTRA)
 
 
 class Contact(BaseModel):
     """One person who sent us enquiries (leads with the same phone number, or email, are one contact)."""
+
     lead_id: int  # their newest enquiry: the contact page opens on it
     name: str
     email: str
@@ -158,7 +172,9 @@ class Contact(BaseModel):
 
 
 class KokoIn(BaseModel):
-    messages: Annotated[list[ChatMessage], BeforeValidator(_newest_lines)] = Field(min_length=1)  # cut below too
+    messages: Annotated[list[ChatMessage], BeforeValidator(_newest_lines)] = Field(
+        min_length=1
+    )  # cut below too
     page: str = Field(default="", max_length=255)
     chat_id: str = Field(default="", max_length=40, pattern=r"^[A-Za-z0-9-]*$")  # random id from the browser
     # A new random id per question; the same one when the widget repeats a request (so a retry is told apart)
@@ -182,7 +198,7 @@ class KokoIn(BaseModel):
             raise ValueError("The conversation must start and end with a visitor message.")
         # A long chat is never refused (the visitor would be stuck): only its newest request_lines are kept (the
         # server sends the AI its own saved copy cut to chat_max anyway); a Koko line our cut leaves first goes too
-        self.messages = self.messages[-cfg().koko.request_lines:]
+        self.messages = self.messages[-cfg().koko.request_lines :]
         while self.messages[0].role != "user":
             self.messages = self.messages[1:]
         return self
@@ -196,6 +212,7 @@ class KokoCardProduct(BaseModel):
 
 class KokoCatalogue(BaseModel):
     """The catalogue card on Koko's first reply on a product or category page (from the database, not the AI)."""
+
     category_name: str
     category_slug: str
     products: list[KokoCardProduct]
