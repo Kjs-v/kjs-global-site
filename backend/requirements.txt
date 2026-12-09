@@ -5,7 +5,7 @@
 # ==============================================================================
 
 # Core Web Framework & ASGI (fastapi 0.129 brings starlette 0.52: fixes multipart/Range DoS advisories)
-fastapi==0.129.2
+fastapi==0.165.2
 uvicorn[standard]==0.30.1
 pydantic==2.7.4
 pydantic-settings==2.3.4
