@@ -1,5 +1,6 @@
 """Extra Info: file columns we have no field for, kept on the lead when the person chooses Add.
 Every Add / Reject is in the audit log (column names only, never the customer's values)."""
+
 from sqlalchemy import select
 
 from app.core.database import AsyncSessionLocal
@@ -51,10 +52,17 @@ async def test_extra_limits(client):
 
 async def test_import_keeps_added_columns_and_audits_once(client):
     await _staff(client)
-    leads = [LEAD | {"extra": {"GST No": "36A"}}, {"name": "Neha", "phone": "+91 90000 22222", "extra": {"GST No": "36B"}}]
-    r = await client.post("/api/v1/employee/leads/import", json={"leads": leads, "extra_rejected": ["Fax"]}, headers=HDR)
+    leads = [
+        LEAD | {"extra": {"GST No": "36A"}},
+        {"name": "Neha", "phone": "+91 90000 22222", "extra": {"GST No": "36B"}},
+    ]
+    r = await client.post(
+        "/api/v1/employee/leads/import", json={"leads": leads, "extra_rejected": ["Fax"]}, headers=HDR
+    )
     assert r.status_code == 201, r.text
-    mine = {x["name"]: x["extra"] for x in (await client.get("/api/v1/employee/leads?source=internal")).json()}
+    mine = {
+        x["name"]: x["extra"] for x in (await client.get("/api/v1/employee/leads?source=internal")).json()
+    }
     assert mine == {"Ravi": {"GST No": "36A"}, "Neha": {"GST No": "36B"}}
     rows = await _audit("lead.extra_columns")
     assert len(rows) == 1 and rows[0].after["added"] == ["GST No"] and rows[0].after["rejected"] == ["Fax"]

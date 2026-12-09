@@ -1,4 +1,5 @@
 """Admin console routes. Every number here comes from the database (backlog D6: no fake stats)."""
+
 from datetime import date, datetime
 from typing import Literal
 
@@ -15,17 +16,36 @@ from app.core.permissions import PERMISSIONS, effective_permissions
 from app.models.audit import AuditLog
 from app.models.catalog import Category, Product
 from app.models.user import User
-from app.schemas.auth import ApproveIn, JobTitleIn, PermissionsIn, RejectIn, UserCreateIn, UserOut, UserPatchIn
+from app.schemas.auth import (
+    ApproveIn,
+    JobTitleIn,
+    PermissionsIn,
+    RejectIn,
+    UserCreateIn,
+    UserOut,
+    UserPatchIn,
+)
 from app.schemas.catalog import AdminCategoryOut, CategoryPatchIn, ProductIn, ProductOut, ProductPatchIn
 from app.schemas.lead import LeadOut
-from app.services import (analytics_service, attendance_service, audit_service, auth_service, calendar_service,
-                          catalog_service, file_service, job_title_service, lead_service)
+from app.services import (
+    analytics_service,
+    attendance_service,
+    audit_service,
+    auth_service,
+    calendar_service,
+    catalog_service,
+    file_service,
+    job_title_service,
+    lead_service,
+)
 
 router = APIRouter()
 
 
 @router.get("/stats")
-async def stats(user: User = Depends(require_permission("staff.approve")), db: AsyncSession = Depends(get_db)):
+async def stats(
+    user: User = Depends(require_permission("staff.approve")), db: AsyncSession = Depends(get_db)
+):
     users = dict((await db.execute(select(User.status, func.count()).group_by(User.status))).all())
     shop = visible(user, "website_admin")  # null = that area is hidden (config/modules.ini)
     # Company-wide lead numbers only for people who may see every lead; null = the tiles are hidden
@@ -40,9 +60,11 @@ async def stats(user: User = Depends(require_permission("staff.approve")), db: A
         "staff_pending": users.get("pending", 0),
         "staff_active": users.get("active", 0),
         "products": await db.scalar(select(func.count()).select_from(Product).where(Product.is_active))
-        if shop else None,
+        if shop
+        else None,
         "categories": await db.scalar(select(func.count()).select_from(Category).where(Category.is_active))
-        if shop else None,
+        if shop
+        else None,
     }
 
 
@@ -62,7 +84,8 @@ async def users(
 
 @router.post("/users/{user_id}/approve", response_model=UserOut)
 async def approve_user(
-    user_id: int, data: ApproveIn,
+    user_id: int,
+    data: ApproveIn,
     admin: User = Depends(require_permission("staff.approve")),
     db: AsyncSession = Depends(get_db),
 ):
@@ -70,16 +93,23 @@ async def approve_user(
 
 
 @router.post("/users", status_code=201)
-async def create_user(data: UserCreateIn, admin: User = Depends(require_permission("staff.approve")),
-                      db: AsyncSession = Depends(get_db)):
+async def create_user(
+    data: UserCreateIn,
+    admin: User = Depends(require_permission("staff.approve")),
+    db: AsyncSession = Depends(get_db),
+):
     """User Creation Form. The one-time password is shown to the admin once, never stored readable."""
     user, temp_password = await auth_service.create_user(db, admin, data)
     return {"user": UserOut.model_validate(user).model_dump(), "temp_password": temp_password}
 
 
 @router.patch("/users/{user_id}", response_model=UserOut)
-async def update_user(user_id: int, data: UserPatchIn, admin: User = Depends(require_permission("staff.approve")),
-                      db: AsyncSession = Depends(get_db)):
+async def update_user(
+    user_id: int,
+    data: UserPatchIn,
+    admin: User = Depends(require_permission("staff.approve")),
+    db: AsyncSession = Depends(get_db),
+):
     return await auth_service.update_user(db, admin, user_id, data.model_dump(exclude_unset=True))
 
 
@@ -89,7 +119,8 @@ class StatusIn(BaseModel):
 
 @router.post("/users/{user_id}/status", response_model=UserOut)
 async def set_user_status(
-    user_id: int, data: StatusIn,
+    user_id: int,
+    data: StatusIn,
     admin: User = Depends(require_permission("staff.approve")),
     db: AsyncSession = Depends(get_db),
 ):
@@ -98,7 +129,8 @@ async def set_user_status(
 
 @router.post("/users/{user_id}/reject", response_model=UserOut)
 async def reject_user(
-    user_id: int, data: RejectIn,
+    user_id: int,
+    data: RejectIn,
     approver: User = Depends(require_permission("staff.approve")),
     db: AsyncSession = Depends(get_db),
 ):
@@ -107,7 +139,8 @@ async def reject_user(
 
 @router.put("/users/{user_id}/permissions", response_model=UserOut)
 async def set_user_permissions(
-    user_id: int, data: PermissionsIn,
+    user_id: int,
+    data: PermissionsIn,
     admin: User = Depends(require_permission("staff.approve")),  # and admin only (auth_service)
     db: AsyncSession = Depends(get_db),
 ):
@@ -115,13 +148,18 @@ async def set_user_permissions(
 
 
 @router.get("/job-titles")
-async def job_titles(_: User = Depends(require_permission("staff.approve")), db: AsyncSession = Depends(get_db)):
+async def job_titles(
+    _: User = Depends(require_permission("staff.approve")), db: AsyncSession = Depends(get_db)
+):
     return await job_title_service.list_titles(db)
 
 
 @router.post("/job-titles", status_code=201)
-async def add_job_title(data: JobTitleIn, admin: User = Depends(require_permission("staff.approve")),
-                        db: AsyncSession = Depends(get_db)):
+async def add_job_title(
+    data: JobTitleIn,
+    admin: User = Depends(require_permission("staff.approve")),
+    db: AsyncSession = Depends(get_db),
+):
     """Admin only (job_title_service). An existing title (any case) comes back as it is spelled."""
     return {"name": await job_title_service.add(db, admin, data.name)}
 
@@ -136,13 +174,18 @@ async def create_product(
 
 
 @router.get("/categories", response_model=list[AdminCategoryOut], dependencies=area("website_admin"))
-async def all_categories(_: User = Depends(require_permission("catalog.edit")), db: AsyncSession = Depends(get_db)):
+async def all_categories(
+    _: User = Depends(require_permission("catalog.edit")), db: AsyncSession = Depends(get_db)
+):
     return await catalog_service.admin_categories(db)
 
 
-@router.patch("/categories/{category_id}", response_model=AdminCategoryOut, dependencies=area("website_admin"))
+@router.patch(
+    "/categories/{category_id}", response_model=AdminCategoryOut, dependencies=area("website_admin")
+)
 async def switch_category(
-    category_id: int, data: CategoryPatchIn,
+    category_id: int,
+    data: CategoryPatchIn,
     user: User = Depends(require_permission("catalog.edit")),
     db: AsyncSession = Depends(get_db),
 ):
@@ -151,13 +194,16 @@ async def switch_category(
 
 
 @router.get("/products", response_model=list[ProductOut], dependencies=area("website_admin"))
-async def all_products(_: User = Depends(require_permission("catalog.edit")), db: AsyncSession = Depends(get_db)):
+async def all_products(
+    _: User = Depends(require_permission("catalog.edit")), db: AsyncSession = Depends(get_db)
+):
     return await catalog_service.list_products(db, include_hidden=True)
 
 
 @router.patch("/products/{product_id}", response_model=ProductOut, dependencies=area("website_admin"))
 async def update_product(
-    product_id: int, data: ProductPatchIn,
+    product_id: int,
+    data: ProductPatchIn,
     user: User = Depends(require_permission("catalog.edit")),
     db: AsyncSession = Depends(get_db),
 ):
@@ -167,14 +213,25 @@ async def update_product(
 
 @router.get("/leads", response_model=list[LeadOut])
 async def all_leads(
-    status: str | None = None, owner: int | None = None, sla: str | None = None,
+    status: str | None = None,
+    owner: int | None = None,
+    sla: str | None = None,
     source: str | None = Query(None, max_length=30),  # e.g. "koko", "internal"
     offset: int = Query(0, ge=0),  # next page: offset = leads already shown (page size: config/leads.ini)
     user: User = Depends(require_permission("leads.view_all")),
     db: AsyncSession = Depends(get_db),
 ):
-    return await lead_service.list_for(db, user, status, owner, sla, all_leads=True, limit=cfg().leads.admin_page_size, offset=offset,
-                                       source=source)
+    return await lead_service.list_for(
+        db,
+        user,
+        status,
+        owner,
+        sla,
+        all_leads=True,
+        limit=cfg().leads.admin_page_size,
+        offset=offset,
+        source=source,
+    )
 
 
 class AssignIn(BaseModel):
@@ -182,8 +239,12 @@ class AssignIn(BaseModel):
 
 
 @router.post("/leads/{lead_id}/assign", status_code=204)
-async def assign_lead(lead_id: int, data: AssignIn, user: User = Depends(require_permission("leads.view_all")),
-                      db: AsyncSession = Depends(get_db)):
+async def assign_lead(
+    lead_id: int,
+    data: AssignIn,
+    user: User = Depends(require_permission("leads.view_all")),
+    db: AsyncSession = Depends(get_db),
+):
     await lead_service.assign(db, user, lead_id, data.user_id)
 
 
@@ -205,7 +266,8 @@ async def approvals(user: User = Depends(current_user), db: AsyncSession = Depen
         "approved": await auth_service.decided(db, "approved") if staff else None,
         "rejected": await auth_service.decided(db, "rejected") if staff else None,
         "regularizations": await attendance_service.list_regularizations(db, status="pending")
-        if "attendance.manage" in perms and visible(user, "attendance") else None,
+        if "attendance.manage" in perms and visible(user, "attendance")
+        else None,
         "file_deletes": await file_service.delete_requests(db, user) if "files.approve" in perms else None,
         # config/app.ini require_verified_email = false: a sign-up's email is NOT proven to be theirs
         "email_checks_off": (not cfg().app.require_verified_email) if staff else None,
@@ -213,7 +275,9 @@ async def approvals(user: User = Depends(current_user), db: AsyncSession = Depen
 
 
 @router.get("/analytics", dependencies=area("analytics"))
-async def analytics(user: User = Depends(require_permission("staff.approve")), db: AsyncSession = Depends(get_db)):
+async def analytics(
+    user: User = Depends(require_permission("staff.approve")), db: AsyncSession = Depends(get_db)
+):
     out = await analytics_service.summary(db)
     # Sections of hidden areas are null (config/modules.ini)
     if not visible(user, "attendance"):
@@ -224,12 +288,22 @@ async def analytics(user: User = Depends(require_permission("staff.approve")), d
 
 
 @router.get("/alerts", dependencies=area("alerts"))
-async def alerts(user: User = Depends(require_permission("staff.approve")), db: AsyncSession = Depends(get_db)):
+async def alerts(
+    user: User = Depends(require_permission("staff.approve")), db: AsyncSession = Depends(get_db)
+):
     c = cfg()
-    return {"rules": {"board_thresholds": c.alerts.thresholds, "channels": c.alerts.channels,
-                      "sla": c.sla.model_dump()},
-            "log": [a for a in await analytics_service.alert_log(db)
-                    if a["kind"] != "board.alert" or visible(user, "order_boards")]}
+    return {
+        "rules": {
+            "board_thresholds": c.alerts.thresholds,
+            "channels": c.alerts.channels,
+            "sla": c.sla.model_dump(),
+        },
+        "log": [
+            a
+            for a in await analytics_service.alert_log(db)
+            if a["kind"] != "board.alert" or visible(user, "order_boards")
+        ],
+    }
 
 
 @router.get("/config")
@@ -239,8 +313,9 @@ async def config_view(_: User = Depends(require_permission("staff.approve"))):
 
 
 @router.post("/config/reload")
-async def config_reload(user: User = Depends(require_permission("staff.approve")),
-                        db: AsyncSession = Depends(get_db)):
+async def config_reload(
+    user: User = Depends(require_permission("staff.approve")), db: AsyncSession = Depends(get_db)
+):
     reload_now()
     audit_service.record(db, actor=user, action="config.reloaded", entity_type="config")
     await db.commit()
@@ -289,15 +364,25 @@ class HolidayOut(BaseModel):  # not HolidayIn: an old 1-letter holiday must stil
 
 # Holidays: no module switch. Lead SLA deadlines skip them, so they stay editable when attendance is off.
 @router.get("/holidays", response_model=list[HolidayOut])
-async def holidays(year: int, _: User = Depends(require_permission("calendar.edit")), db: AsyncSession = Depends(get_db)):
+async def holidays(
+    year: int, _: User = Depends(require_permission("calendar.edit")), db: AsyncSession = Depends(get_db)
+):
     return await calendar_service.list_holidays(db, year)
 
 
 @router.post("/holidays", response_model=HolidayOut, status_code=201)
-async def add_holiday(data: HolidayIn, user: User = Depends(require_permission("calendar.edit")), db: AsyncSession = Depends(get_db)):
+async def add_holiday(
+    data: HolidayIn,
+    user: User = Depends(require_permission("calendar.edit")),
+    db: AsyncSession = Depends(get_db),
+):
     return await calendar_service.add_holiday(db, user, data.day, data.name)
 
 
 @router.delete("/holidays/{holiday_id}", status_code=204)
-async def remove_holiday(holiday_id: int, user: User = Depends(require_permission("calendar.edit")), db: AsyncSession = Depends(get_db)):
+async def remove_holiday(
+    holiday_id: int,
+    user: User = Depends(require_permission("calendar.edit")),
+    db: AsyncSession = Depends(get_db),
+):
     await calendar_service.remove_holiday(db, user, holiday_id)

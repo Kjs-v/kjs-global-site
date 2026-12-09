@@ -1,4 +1,5 @@
 """app/clean_test_data.py: every record and every employee goes (once, ever), admins and the website stay."""
+
 from datetime import datetime, timezone
 
 import pytest
@@ -31,8 +32,16 @@ async def _user(email: str) -> User | None:
 
 async def _lead(**fields) -> None:
     async with AsyncSessionLocal() as db:
-        db.add(Lead(source="enquiry_form", name="Buyer", consent=True, consent_at=datetime.now(timezone.utc),
-                    status="new", **fields))
+        db.add(
+            Lead(
+                source="enquiry_form",
+                name="Buyer",
+                consent=True,
+                consent_at=datetime.now(timezone.utc),
+                status="new",
+                **fields,
+            )
+        )
         await db.commit()
 
 
@@ -46,15 +55,35 @@ async def _setup(client) -> None:
         quiet, boss, admin = ids["quiet@kjsindia.com"], ids["boss@kjsindia.com"], ids["admin@kjsindia.com"]
         quiet.reporting_to = boss.id
         admin.reporting_to = boss.id  # an admin may report to someone who goes
-        lead = Lead(source="enquiry_form", name="Buyer", consent=True, consent_at=datetime.now(timezone.utc),
-                    status="new", assigned_to=quiet.id)
+        lead = Lead(
+            source="enquiry_form",
+            name="Buyer",
+            consent=True,
+            consent_at=datetime.now(timezone.utc),
+            status="new",
+            assigned_to=quiet.id,
+        )
         db.add(lead)
         await db.flush()
         db.add(LeadNote(lead_id=lead.id, user_id=quiet.id, kind="note", text="x"))
         db.add(Notification(user_id=admin.id, kind="x", title="t"))
-        for owner_type, owner_id in (("lead", str(lead.id)), ("user", str(quiet.id)), ("user", str(admin.id)), ("product", "p")):
-            db.add(StoredFile(key=f"{owner_type}/{owner_id}", name="f.png", content_type="image/png", size=1, sha256="0" * 64,
-                              owner_type=owner_type, owner_id=owner_id))
+        for owner_type, owner_id in (
+            ("lead", str(lead.id)),
+            ("user", str(quiet.id)),
+            ("user", str(admin.id)),
+            ("product", "p"),
+        ):
+            db.add(
+                StoredFile(
+                    key=f"{owner_type}/{owner_id}",
+                    name="f.png",
+                    content_type="image/png",
+                    size=1,
+                    sha256="0" * 64,
+                    owner_type=owner_type,
+                    owner_id=owner_id,
+                )
+            )
         await db.commit()
         await att.check_in(db, await db.merge(quiet))
 
@@ -79,8 +108,17 @@ async def test_check_only_changes_nothing(client, fake_firebase):
     await _nothing_changed(fake_firebase)
 
 
-@pytest.mark.parametrize("over", [{"site": "https://other.example"}, {"site": ""}, {"employees": 2}, {"employees": None},
-                                  {"records": 0}, {"records": None}])
+@pytest.mark.parametrize(
+    "over",
+    [
+        {"site": "https://other.example"},
+        {"site": ""},
+        {"employees": 2},
+        {"employees": None},
+        {"records": 0},
+        {"records": None},
+    ],
+)
 async def test_a_wrong_site_or_count_stops_it(client, fake_firebase, over):
     await _setup(client)
     assert (await _apply(**over))["failed"] == ["mismatch"]
@@ -112,6 +150,7 @@ async def test_without_firebase_nothing_happens(client, fake_firebase, monkeypat
 
     async def down(email):
         raise AppError(503, "firebase_down", "Google is down")
+
     if broken == "off":
         monkeypatch.setattr(firebase, "enabled", lambda: False)
     else:
@@ -132,10 +171,19 @@ async def test_apply_removes_records_and_employees_and_keeps_the_rest(client, fa
     assert admin.status == "active" and admin.reporting_to is None
     async with AsyncSessionLocal() as db:
         left = (await db.scalars(select(User).where(User.role != "admin"))).all()
-        files = {(f.owner_type, f.deleted_at is not None) for f in (await db.scalars(select(StoredFile))).all()}
-    assert [u.name for u in left] == ["Removed user"] * 2  # logged in / checked in: the activity log names them
+        files = {
+            (f.owner_type, f.deleted_at is not None) for f in (await db.scalars(select(StoredFile))).all()
+        }
+    assert [u.name for u in left] == [
+        "Removed user"
+    ] * 2  # logged in / checked in: the activity log names them
     assert all(u.email.endswith("@invalid") and u.phone is None and u.firebase_uid is None for u in left)
-    assert ("lead", True) in files and ("product", False) in files and ("user", False) in files and ("user", True) in files
+    assert (
+        ("lead", True) in files
+        and ("product", False) in files
+        and ("user", False) in files
+        and ("user", True) in files
+    )
 
 
 async def test_the_admin_still_works_and_the_same_email_signs_up_again(client, fake_firebase):
@@ -160,11 +208,14 @@ async def test_records_go_once_ever_and_new_people_are_safe(client, fake_firebas
     assert real.status == "active" and uid_of("real@kjsindia.com") not in fake_firebase.deleted
 
 
-async def test_a_failed_person_is_finished_by_a_second_run_without_touching_new_data(client, fake_firebase, monkeypatch):
+async def test_a_failed_person_is_finished_by_a_second_run_without_touching_new_data(
+    client, fake_firebase, monkeypatch
+):
     await _setup(client)
 
     async def down(uid):
         raise AppError(503, "firebase_down", "Google is down")
+
     with monkeypatch.context() as m:
         m.setattr(firebase, "delete_user", down)
         r = await _apply()
@@ -183,6 +234,7 @@ async def test_records_are_all_or_nothing(client, fake_firebase, monkeypatch):
 
     def boom(*a, **k):
         raise RuntimeError("boom")
+
     monkeypatch.setattr(clean.audit_service, "record", boom)
     with pytest.raises(RuntimeError):
         await _apply()
@@ -204,6 +256,7 @@ async def test_nobody_can_write_while_it_counts_and_deletes(client, fake_firebas
                 seen.append("blocked")
             await other.rollback()
         return await real(db)
+
     c = (await clean.run(**QUIET))["counts"]
     monkeypatch.setattr(clean, "counts", counting)
     await clean.run(apply=True, site=c["site"], employees=c["employees"], records=c["records"], **QUIET)
@@ -212,12 +265,31 @@ async def test_nobody_can_write_while_it_counts_and_deletes(client, fake_firebas
 
 async def test_every_table_that_names_a_person_is_decided():
     """A new table with a link to users must be added to EMPTIED or to this list of kept ones."""
-    kept = {"audit_log", "files", "users", "user_sessions", "activity_lines", "brand_partners", "hero_slides", "hero_stats",
-            "site_texts", "job_titles",
-            "site_sections", "client_packs",  # website builder content: kept, like the partner logos and hero
-            "roles"}  # the roles (Part 3) stay: they only name who made or last changed them (SET NULL)
+    kept = {
+        "audit_log",
+        "files",
+        "users",
+        "user_sessions",
+        "activity_lines",
+        "brand_partners",
+        "hero_slides",
+        "hero_stats",
+        "site_texts",
+        "job_titles",
+        "site_sections",
+        "client_packs",  # website builder content: kept, like the partner logos and hero
+        "roles",
+    }  # the roles (Part 3) stay: they only name who made or last changed them (SET NULL)
     async with AsyncSessionLocal() as db:
-        refs = set((await db.scalars(text("SELECT DISTINCT conrelid::regclass::text FROM pg_constraint "
-                                          "WHERE contype = 'f' AND confrelid = 'users'::regclass"))).all())
+        refs = set(
+            (
+                await db.scalars(
+                    text(
+                        "SELECT DISTINCT conrelid::regclass::text FROM pg_constraint "
+                        "WHERE contype = 'f' AND confrelid = 'users'::regclass"
+                    )
+                )
+            ).all()
+        )
     assert refs - kept - set(clean.EMPTIED) == set()
     assert settings.PUBLIC_BASE_URL

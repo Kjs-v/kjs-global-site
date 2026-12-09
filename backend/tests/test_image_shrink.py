@@ -1,6 +1,7 @@
 """image_shrink (R43): the odd pictures real people upload. Product photos from a designer (CMYK, colour
 profiles), phone photos (turned sideways in EXIF, with GPS), transparent logos, 16-bit PNGs, animations,
 broken files and "picture bombs" that claim billions of pixels."""
+
 import io
 import struct
 import zlib
@@ -27,7 +28,11 @@ def _open(data: bytes) -> Image.Image:
 def test_a_big_photo_is_made_smaller_keeping_its_shape():
     big = cfg().site_ui.image_max_px * 2
     out = _open(image_shrink.shrink("jpg", _save(Image.new("RGB", (big, big // 2), "red"), "JPEG")))
-    assert out.format == "JPEG" and max(out.size) == cfg().site_ui.image_max_px and out.size[0] == 2 * out.size[1]
+    assert (
+        out.format == "JPEG"
+        and max(out.size) == cfg().site_ui.image_max_px
+        and out.size[0] == 2 * out.size[1]
+    )
 
 
 def test_a_small_photo_is_not_made_bigger():
@@ -55,7 +60,9 @@ def test_a_colour_profile_is_kept_so_colours_do_not_change():
     numbers as plain sRGB and the photo looks dull or wrong."""
     icc = ImageCms.ImageCmsProfile(ImageCms.createProfile("sRGB")).tobytes()
     for ext, fmt in [("jpg", "JPEG"), ("png", "PNG"), ("webp", "WEBP")]:
-        out = _open(image_shrink.shrink(ext, _save(Image.new("RGB", (20, 20), "green"), fmt, icc_profile=icc)))
+        out = _open(
+            image_shrink.shrink(ext, _save(Image.new("RGB", (20, 20), "green"), fmt, icc_profile=icc))
+        )
         assert out.info.get("icc_profile") == icc, ext
 
 
@@ -89,7 +96,9 @@ def test_an_animation_is_refused():
         image_shrink.shrink("webp", data)
 
 
-@pytest.mark.parametrize("data", [b"", b"not a picture", b"\xff\xd8\xff\xe0" + b"\x00" * 20, b"\x89PNG\r\n\x1a\n..IEND\xaeB`\x82"])
+@pytest.mark.parametrize(
+    "data", [b"", b"not a picture", b"\xff\xd8\xff\xe0" + b"\x00" * 20, b"\x89PNG\r\n\x1a\n..IEND\xaeB`\x82"]
+)
 def test_broken_or_fake_pictures_are_refused(data):
     with pytest.raises(image_shrink.NotAPicture):
         image_shrink.shrink("jpg", data)
@@ -103,10 +112,16 @@ def test_a_cut_off_jpeg_is_refused():
 
 def test_a_picture_bomb_is_refused_before_it_is_unpacked():
     """A tiny PNG whose header says 100 000 x 100 000 pixels (10 billion): refused from the header alone."""
+
     def chunk(kind: bytes, body: bytes) -> bytes:
         return struct.pack(">I", len(body)) + kind + body + struct.pack(">I", zlib.crc32(kind + body))
-    data = (b"\x89PNG\r\n\x1a\n" + chunk(b"IHDR", struct.pack(">IIBBBBB", 100_000, 100_000, 8, 2, 0, 0, 0))
-            + chunk(b"IDAT", zlib.compress(b"\x00" * 1000)) + chunk(b"IEND", b""))
+
+    data = (
+        b"\x89PNG\r\n\x1a\n"
+        + chunk(b"IHDR", struct.pack(">IIBBBBB", 100_000, 100_000, 8, 2, 0, 0, 0))
+        + chunk(b"IDAT", zlib.compress(b"\x00" * 1000))
+        + chunk(b"IEND", b"")
+    )
     assert len(data) < 200
     with pytest.raises(image_shrink.NotAPicture):
         image_shrink.shrink("png", data)
@@ -119,8 +134,11 @@ def test_other_files_are_left_alone():
 
 def test_a_palette_picture_saved_as_jpeg_keeps_its_rgb_profile():
     import io
+
     from PIL import Image, ImageCms
+
     from app.services import image_shrink
+
     srgb = ImageCms.ImageCmsProfile(ImageCms.createProfile("sRGB")).tobytes()
     b = io.BytesIO()
     Image.new("P", (10, 10)).save(b, "PNG", icc_profile=srgb)
@@ -130,6 +148,8 @@ def test_a_palette_picture_saved_as_jpeg_keeps_its_rgb_profile():
 
 def test_a_typo_in_shrink_is_refused():
     import pytest
+
     from app.services import file_service
+
     with pytest.raises(ValueError):
         file_service.register_owner("typo-owner", lambda *a: True, shrink="Public")

@@ -11,13 +11,18 @@ from app.api.v1.router import api_router
 from app.core.config import production_problems, settings
 from app.core.config.ini import env_problems, public_config
 from app.core.database import engine, get_db
-from app.core.errors import AppError
-from app.core.errors import install_error_handlers
+from app.core.errors import AppError, install_error_handlers
 from app.core.logs import RequestContextMiddleware, setup_logging
 from app.jobs import runner
 from app.services import (  # noqa: F401  (importing them registers their background jobs)
-    assign_service, board_service, file_service, lead_service, monitoring_link_service, monitoring_service,
-    notification_service, site_insights_service,
+    assign_service,
+    board_service,
+    file_service,
+    lead_service,
+    monitoring_link_service,
+    monitoring_service,
+    notification_service,
+    site_insights_service,
 )
 
 setup_logging()

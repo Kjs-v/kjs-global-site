@@ -1,4 +1,5 @@
 """Bulk import: each row of an Excel / CSV file becomes an internal lead (preview first, then import)."""
+
 from sqlalchemy import func, select
 
 from app.core.database import AsyncSessionLocal
@@ -8,11 +9,13 @@ from tests.conftest import HDR, login, make_user
 
 PREVIEW = "/api/v1/employee/leads/import/preview"
 IMPORT = "/api/v1/employee/leads/import"
-CSV = (b"Name,Mobile,Company,Email\n"
-       b"Ravi,+91 90000 11111,Ravi Traders,ravi@x.in\n"
-       b"Neha,+91 90000 22222,Neha Foods,not-an-email\n"  # bad email
-       b",+91 90000 33333,No Name Ltd,\n"  # no name
-       b"Ravi again,+91 9000011111,Ravi Traders,\n")  # same phone as row 1
+CSV = (
+    b"Name,Mobile,Company,Email\n"
+    b"Ravi,+91 90000 11111,Ravi Traders,ravi@x.in\n"
+    b"Neha,+91 90000 22222,Neha Foods,not-an-email\n"  # bad email
+    b",+91 90000 33333,No Name Ltd,\n"  # no name
+    b"Ravi again,+91 9000011111,Ravi Traders,\n"
+)  # same phone as row 1
 
 
 async def _staff(client, email="a@kjs.in"):
@@ -42,14 +45,18 @@ async def test_preview_marks_people_already_in_our_leads(client):
     await _staff(client)
     lead = {"name": "Ravi", "phone": "+91 90000 11111"}
     assert (await client.post("/api/v1/employee/leads", json=lead, headers=HDR)).status_code == 201
-    rows = (await client.post(PREVIEW, files={"file": ("b.csv", CSV, "text/csv")}, headers=HDR)).json()["rows"]
+    rows = (await client.post(PREVIEW, files={"file": ("b.csv", CSV, "text/csv")}, headers=HDR)).json()[
+        "rows"
+    ]
     assert rows[0]["duplicate"] == "existing"
 
 
 async def test_import_creates_every_lead_mine_and_audited(client):
     await _staff(client)
-    leads = [{"name": "Ravi", "phone": "+91 90000 11111", "category_slug": "coffee"},
-             {"name": "Neha", "phone": "+91 90000 22222", "email": "neha@x.in"}]
+    leads = [
+        {"name": "Ravi", "phone": "+91 90000 11111", "category_slug": "coffee"},
+        {"name": "Neha", "phone": "+91 90000 22222", "email": "neha@x.in"},
+    ]
     r = await client.post(IMPORT, json={"leads": leads}, headers=HDR)
     assert r.status_code == 201 and r.json()["created"] == 2
     mine = (await client.get("/api/v1/employee/leads?source=internal")).json()
@@ -62,7 +69,10 @@ async def test_import_creates_every_lead_mine_and_audited(client):
 
 async def test_import_is_all_or_nothing(client):
     await _staff(client)
-    leads = [{"name": "Ravi", "phone": "+91 90000 11111"}, {"name": "X", "phone": "+91 90000 22222"}]  # name too short
+    leads = [
+        {"name": "Ravi", "phone": "+91 90000 11111"},
+        {"name": "X", "phone": "+91 90000 22222"},
+    ]  # name too short
     r = await client.post(IMPORT, json={"leads": leads}, headers=HDR)
     assert r.status_code == 422
     assert await _count(Lead) == 0

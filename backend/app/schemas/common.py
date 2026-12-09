@@ -1,4 +1,5 @@
 """Small shared validators (no extra packages)."""
+
 import re
 from typing import Annotated
 

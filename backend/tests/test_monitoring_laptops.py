@@ -1,4 +1,5 @@
 """Employee Monitoring, Laptops and alerts: who sees and who may change, and what is recorded."""
+
 import json
 
 import httpx
@@ -33,8 +34,15 @@ class FakeMonitoring:
         if r.url.path.endswith("/devices"):
             return httpx.Response(200, json={"devices": self.devices, "screenshot_interval_min": 10})
         if r.url.path.endswith("/enroll-tokens"):
-            return httpx.Response(200, json={"enroll_token": TOKEN, "install_command": f"install {TOKEN}",
-                                             "expires_at": "2026-12-04T00:00:00Z", "crm_employee_id": json.loads(r.content)["crm_employee_id"]})
+            return httpx.Response(
+                200,
+                json={
+                    "enroll_token": TOKEN,
+                    "install_command": f"install {TOKEN}",
+                    "expires_at": "2026-12-04T00:00:00Z",
+                    "crm_employee_id": json.loads(r.content)["crm_employee_id"],
+                },
+            )
         return httpx.Response(200, json={"ok": True})
 
 
@@ -43,7 +51,11 @@ def mon(monkeypatch):
     fake = FakeMonitoring()
     monkeypatch.setattr(settings, "MONITORING_BASE_URL", "http://mon-api:8000")
     monkeypatch.setattr(settings, "MONITORING_API_KEY", "mon-key")
-    monkeypatch.setattr(link, "_client", httpx.AsyncClient(transport=httpx.MockTransport(fake), base_url="http://mon-api:8000"))
+    monkeypatch.setattr(
+        link,
+        "_client",
+        httpx.AsyncClient(transport=httpx.MockTransport(fake), base_url="http://mon-api:8000"),
+    )
     yield fake
 
 
@@ -56,23 +68,45 @@ async def _admin_in(client) -> int:
 
 async def _log():
     async with AsyncSessionLocal() as db:
-        return (await db.scalars(select(AuditLog).where(AuditLog.action.like("monitoring.%")).order_by(AuditLog.id))).all()
+        return (
+            await db.scalars(
+                select(AuditLog).where(AuditLog.action.like("monitoring.%")).order_by(AuditLog.id)
+            )
+        ).all()
 
 
 def _device(u, **over):
-    return {"id": 1, "employee_id": str(u.id), "name": u.name, "hostname": "LAP", "state": "WORKING", "online": True, "revoked_at": None, **over}
+    return {
+        "id": 1,
+        "employee_id": str(u.id),
+        "name": u.name,
+        "hostname": "LAP",
+        "state": "WORKING",
+        "online": True,
+        "revoked_at": None,
+        **over,
+    }
 
 
 async def test_admins_see_all_managers_only_their_people(client, mon):
-    boss = await _person("boss@kjsindia.com", permissions=["leads.view", "monitoring.view", "monitoring.approve"])
-    mine, other = await _person("mine@kjsindia.com", reporting_to=boss.id), await _person("other@kjsindia.com")
+    boss = await _person(
+        "boss@kjsindia.com", permissions=["leads.view", "monitoring.view", "monitoring.approve"]
+    )
+    mine, other = (
+        await _person("mine@kjsindia.com", reporting_to=boss.id),
+        await _person("other@kjsindia.com"),
+    )
     mon.devices = [_device(mine), _device(other, id=2)]
     await login(client, "boss@kjsindia.com")
     b = (await client.get(URL)).json()
     assert [x["id"] for x in b["laptops"]] == [1] and b["may_change"] is False
     await _admin_in(client)
     b = (await client.get(URL)).json()
-    assert [x["id"] for x in b["laptops"]] == [1, 2] and b["may_change"] is True and b["screenshot_interval_min"] == 10
+    assert (
+        [x["id"] for x in b["laptops"]] == [1, 2]
+        and b["may_change"] is True
+        and b["screenshot_interval_min"] == 10
+    )
 
 
 @pytest.mark.parametrize("status", [0, 500])
@@ -83,7 +117,10 @@ async def test_the_page_says_when_the_server_is_down(client, mon, status):
     assert b["link"] == "down" and b["laptops"] == []
 
 
-@pytest.mark.parametrize("path, body", [(f"{URL}/5/remove", None), ("/api/v1/monitoring/alerts/5/done", None), (URL, {"user_id": 1})])
+@pytest.mark.parametrize(
+    "path, body",
+    [(f"{URL}/5/remove", None), ("/api/v1/monitoring/alerts/5/done", None), (URL, {"user_id": 1})],
+)
 async def test_only_admins_change_anything(client, mon, path, body):
     await _person("boss@kjsindia.com", permissions=["leads.view", "monitoring.view", "monitoring.approve"])
     me = await _person("me@kjsindia.com")
@@ -105,14 +142,23 @@ async def test_changes_are_sent_for_the_logged_in_admin_and_recorded(client, mon
     assert r.status_code == 200 and TOKEN in r.json()["install_command"]
     assert "no-store" in r.headers["cache-control"]
     assert [(c.url.path, c.headers["x-actor"]) for c in mon.calls] == [
-        ("/api/crm/devices/5/revoke", str(admin)), ("/api/crm/alerts/6/resolve", str(admin)), ("/api/crm/enroll-tokens", str(admin))]
+        ("/api/crm/devices/5/revoke", str(admin)),
+        ("/api/crm/alerts/6/resolve", str(admin)),
+        ("/api/crm/enroll-tokens", str(admin)),
+    ]
     rows = await _log()
-    assert [(a.action, a.entity_id) for a in rows] == [(f"monitoring.{n}{end}", i) for n, i in (
-        ("laptop_removed", "5"), ("alert_done", "6"), ("laptop_added", str(me.id))) for end in ("_sent", "")]
+    assert [(a.action, a.entity_id) for a in rows] == [
+        (f"monitoring.{n}{end}", i)
+        for n, i in (("laptop_removed", "5"), ("alert_done", "6"), ("laptop_added", str(me.id)))
+        for end in ("_sent", "")
+    ]
     assert TOKEN not in str([(a.before, a.after) for a in rows])
 
 
-@pytest.mark.parametrize("status, code, expect", [(403, "not_linked", 403), (404, "not_known_yet", 409), (500, "monitoring_unreachable", 503)])
+@pytest.mark.parametrize(
+    "status, code, expect",
+    [(403, "not_linked", 403), (404, "not_known_yet", 409), (500, "monitoring_unreachable", 503)],
+)
 async def test_a_refusal_is_explained(client, mon, status, code, expect):
     me = await _person("me@kjsindia.com")
     await _admin_in(client)
@@ -125,8 +171,14 @@ async def test_a_refusal_is_explained(client, mon, status, code, expect):
 @pytest.mark.parametrize("body", [b"<html>", b'{"devices": null}', b'{"devices": ["x"]}', b"[]"])
 async def test_a_wrong_answer_never_breaks_anything(client, mon, monkeypatch, body):
     await _admin_in(client)
-    monkeypatch.setattr(link, "_client", httpx.AsyncClient(transport=httpx.MockTransport(lambda r: httpx.Response(200, content=body)),
-                                                           base_url="http://mon-api:8000"))
+    monkeypatch.setattr(
+        link,
+        "_client",
+        httpx.AsyncClient(
+            transport=httpx.MockTransport(lambda r: httpx.Response(200, content=body)),
+            base_url="http://mon-api:8000",
+        ),
+    )
     b = (await client.get(URL)).json()
     assert b["link"] == "down" and b["laptops"] == []
     if body == b"<html>":

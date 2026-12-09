@@ -1,5 +1,6 @@
 """Job titles ("Sales Executive"): the list admins pick from on the user form, and add to from it.
 A title is a label only: everyone is an employee, and permissions decide what they may do."""
+
 from sqlalchemy import func, select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -32,6 +33,8 @@ async def add(db: AsyncSession, admin: User, name: str) -> str:
     except IntegrityError:  # the same title added at the same moment by another admin
         await db.rollback()
         return await find(db, name) or name
-    audit_service.record(db, actor=admin, action="job_title.added", entity_type="job_title", after={"name": name})
+    audit_service.record(
+        db, actor=admin, action="job_title.added", entity_type="job_title", after={"name": name}
+    )
     await db.commit()
     return name

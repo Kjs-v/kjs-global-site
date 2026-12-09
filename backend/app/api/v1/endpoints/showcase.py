@@ -1,6 +1,7 @@
 """Website showcase: partner logos (sliding strip) and activity lines (pop-ups). Admin routes need `content.edit`
 (Admin > Website); the public routes are what the website reads (no login). Logos are uploaded with the normal
 files route (POST /files, owner_type "website", owner_id "partners", is_public true)."""
+
 from fastapi import APIRouter, Depends
 from pydantic import AwareDatetime, BaseModel, Field
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -61,7 +62,9 @@ async def add_partner(data: PartnerIn, user: User = Depends(editor), db: AsyncSe
 
 
 @router.patch("/partners/{partner_id}")
-async def edit_partner(partner_id: int, data: PartnerPatchIn, user: User = Depends(editor), db: AsyncSession = Depends(get_db)):
+async def edit_partner(
+    partner_id: int, data: PartnerPatchIn, user: User = Depends(editor), db: AsyncSession = Depends(get_db)
+):
     changes = _no_nulls(data.model_dump(exclude_unset=True), may_be_null=("logo_file_id",))
     return await showcase_service.save_partner(db, user, partner_id, changes)
 
@@ -97,7 +100,9 @@ async def add_line(data: LineIn, user: User = Depends(editor), db: AsyncSession 
 
 
 @router.patch("/activity/{line_id}")
-async def edit_line(line_id: int, data: LinePatchIn, user: User = Depends(editor), db: AsyncSession = Depends(get_db)):
+async def edit_line(
+    line_id: int, data: LinePatchIn, user: User = Depends(editor), db: AsyncSession = Depends(get_db)
+):
     return await showcase_service.save_line(db, user, line_id, _no_nulls(data.model_dump(exclude_unset=True)))
 
 

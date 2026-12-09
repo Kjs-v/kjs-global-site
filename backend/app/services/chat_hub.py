@@ -15,6 +15,7 @@ The hub is a list in this process's memory: user id -> that person's open WebSoc
 5. Deploys: uvicorn itself closes every WebSocket with code 1012 ("restarting") when it stops, so the
    hub doesn't need its own shutdown step. Browsers reconnect to the new API and fetch what they missed.
 """
+
 import asyncio
 import logging
 from collections import defaultdict

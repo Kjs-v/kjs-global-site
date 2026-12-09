@@ -1,5 +1,6 @@
 """Login through Firebase: verified emails only, accounts from before Firebase are linked safely, admin-made
 accounts get a Firebase account, and disabling reaches Firebase. Firebase itself is faked (conftest.py)."""
+
 import asyncio
 import time
 from types import SimpleNamespace
@@ -33,6 +34,7 @@ def verified_rule(monkeypatch):
     def set_(on: bool):
         monkeypatch.setenv("KJS__APP__REQUIRE_VERIFIED_EMAIL", "true" if on else "false")
         ini.reload_now()
+
     set_(True)  # the safe default (conftest also sets it for every test)
     yield set_
     monkeypatch.undo()
@@ -62,10 +64,21 @@ async def test_switch_off_never_links_an_old_account_without_a_verified_email(cl
     old (pre-Firebase) admin account, even with the switch off."""
     verified_rule(False)
     async with AsyncSessionLocal() as db:  # the first admin, made before Firebase (no firebase_uid yet)
-        db.add(User(name="Boss", email="boss@kjsindia.com", password_hash=None, firebase_uid=None,
-                    role="admin", status="active", permissions=[]))
+        db.add(
+            User(
+                name="Boss",
+                email="boss@kjsindia.com",
+                password_hash=None,
+                firebase_uid=None,
+                role="admin",
+                status="active",
+                permissions=[],
+            )
+        )
         await db.commit()
-    r = await client.post(LOGIN, json={"id_token": id_token("boss@kjsindia.com", verified=False)}, headers=HDR)
+    r = await client.post(
+        LOGIN, json={"id_token": id_token("boss@kjsindia.com", verified=False)}, headers=HDR
+    )
     assert r.status_code == 403 and r.json()["code"] == "email_not_verified"
     assert (await _user("boss@kjsindia.com")).firebase_uid is None
 
@@ -76,8 +89,12 @@ async def test_firebase_account_without_staff_account_is_told_to_sign_up(client)
 
 
 async def test_signup_takes_the_email_from_the_token_not_the_form(client):
-    body = {"id_token": id_token("real@kjsindia.com"), "name": "Real", "phone": "+91 98765 43210",
-            "email": "boss@kjsindia.com"}  # an extra field is ignored
+    body = {
+        "id_token": id_token("real@kjsindia.com"),
+        "name": "Real",
+        "phone": "+91 98765 43210",
+        "email": "boss@kjsindia.com",
+    }  # an extra field is ignored
     assert (await client.post(SIGNUP, json=body, headers=HDR)).status_code == 201
     u = await _user("real@kjsindia.com")
     assert u.status == "pending" and u.firebase_uid == uid_of("real@kjsindia.com") and u.password_hash is None
@@ -87,8 +104,11 @@ async def test_signup_takes_the_email_from_the_token_not_the_form(client):
 async def test_old_employee_account_is_linked_then_approved_again(client, verified_rule):
     await make_user("old@kjsindia.com", linked=False, permissions=["leads.view", "leads.view_all"])
     # Signing up again with the same email doesn't make a second account
-    r = await client.post(SIGNUP, json={"id_token": id_token("old@kjsindia.com"), "name": "Old", "phone": "+91 98765 43210"},
-                          headers=HDR)
+    r = await client.post(
+        SIGNUP,
+        json={"id_token": id_token("old@kjsindia.com"), "name": "Old", "phone": "+91 98765 43210"},
+        headers=HDR,
+    )
     assert r.status_code == 201
     async with AsyncSessionLocal() as db:
         assert len((await db.scalars(select(User).where(User.email == "old@kjsindia.com"))).all()) == 1
@@ -101,11 +121,16 @@ async def test_old_employee_account_is_linked_then_approved_again(client, verifi
     u = await _user("old@kjsindia.com")
     assert u.firebase_uid == uid_of("old@kjsindia.com") and u.status == "pending"
     async with engine.connect() as conn:
-        assert "user.linked_firebase" in (await conn.execute(text("SELECT action FROM audit_log"))).scalars().all()
+        assert (
+            "user.linked_firebase"
+            in (await conn.execute(text("SELECT action FROM audit_log"))).scalars().all()
+        )
     # An admin approves: now they get in
     await make_user("admin@kjsindia.com", role="admin")
     await login(client, "admin@kjsindia.com")
-    r = await client.post(f"/api/v1/admin/users/{u.id}/approve", json={"permissions": ["leads.view_all"]}, headers=HDR)
+    r = await client.post(
+        f"/api/v1/admin/users/{u.id}/approve", json={"permissions": ["leads.view_all"]}, headers=HDR
+    )
     assert r.status_code == 200
     await client.post("/api/v1/auth/logout", headers=HDR)
     await login(client, "old@kjsindia.com")
@@ -114,8 +139,17 @@ async def test_old_employee_account_is_linked_then_approved_again(client, verifi
 async def test_old_admin_account_stays_active_when_linked(client, verified_rule):
     # Nobody could approve the first admin, so an admin keeps working after linking
     async with AsyncSessionLocal() as db:
-        db.add(User(name="Boss", email="boss@kjsindia.com", password_hash="old", firebase_uid=None,
-                    role="admin", status="active", permissions=[]))
+        db.add(
+            User(
+                name="Boss",
+                email="boss@kjsindia.com",
+                password_hash="old",
+                firebase_uid=None,
+                role="admin",
+                status="active",
+                permissions=[],
+            )
+        )
         await db.commit()
     await login(client, "boss@kjsindia.com")
     assert (await _user("boss@kjsindia.com")).status == "active"
@@ -123,17 +157,29 @@ async def test_old_admin_account_stays_active_when_linked(client, verified_rule)
 
 async def test_signup_with_an_email_already_on_firebase_is_refused(client):
     await make_user("e@kjsindia.com")
-    r = await client.post(SIGNUP, json={"id_token": id_token("e@kjsindia.com"), "name": "Copy", "phone": "+91 98765 43210"},
-                          headers=HDR)
+    r = await client.post(
+        SIGNUP,
+        json={"id_token": id_token("e@kjsindia.com"), "name": "Copy", "phone": "+91 98765 43210"},
+        headers=HDR,
+    )
     assert r.status_code == 409
 
 
 async def test_admin_made_account_gets_a_firebase_account(client, fake_firebase):
     await make_user("admin@kjsindia.com", role="admin")
     await login(client, "admin@kjsindia.com")
-    r = await client.post("/api/v1/admin/users", headers=HDR, json={
-        "name": "Neha", "email": "neha@kjsindia.com", "phone": "+91 98765 43210", "role": "employee",
-        "employee_code": "KJS-020", "branch": "Mumbai"})
+    r = await client.post(
+        "/api/v1/admin/users",
+        headers=HDR,
+        json={
+            "name": "Neha",
+            "email": "neha@kjsindia.com",
+            "phone": "+91 98765 43210",
+            "role": "employee",
+            "employee_code": "KJS-020",
+            "branch": "Mumbai",
+        },
+    )
     assert r.status_code == 201, r.text
     assert len(r.json()["temp_password"]) >= 10
     assert uid_of("neha@kjsindia.com") in fake_firebase.created
@@ -155,17 +201,24 @@ async def test_turning_an_account_back_on_reaches_firebase(client, fake_firebase
 
 async def test_password_changed_logs_out_other_browsers_only(client):
     from httpx import ASGITransport, AsyncClient
+
     from app.main import app
+
     await make_user("e@kjsindia.com")
     async with AsyncClient(transport=ASGITransport(app=app), base_url="http://test") as phone:
         await login(phone, "e@kjsindia.com")  # another browser of the same person
         await login(client, "e@kjsindia.com")
-        r = await client.post("/api/v1/auth/password", json={"id_token": id_token("e@kjsindia.com")}, headers=HDR)
+        r = await client.post(
+            "/api/v1/auth/password", json={"id_token": id_token("e@kjsindia.com")}, headers=HDR
+        )
         assert r.status_code == 204
         assert (await client.get("/api/v1/auth/me")).status_code == 200
         assert (await phone.get("/api/v1/auth/me")).status_code == 401
     async with engine.connect() as conn:
-        assert "user.password_changed" in (await conn.execute(text("SELECT action FROM audit_log"))).scalars().all()
+        assert (
+            "user.password_changed"
+            in (await conn.execute(text("SELECT action FROM audit_log"))).scalars().all()
+        )
 
 
 # ---------- Review of #77: fixes ----------
@@ -179,6 +232,7 @@ ME = "/api/v1/auth/me"
 def _raises(error: Exception):
     def fail(*args, **kwargs):
         raise error
+
     return fail
 
 
@@ -198,20 +252,35 @@ async def test_approving_a_disabled_account_switches_firebase_back_on(client, fa
     assert fake_firebase.disabled[uid_of("e@kjsindia.com")] is False  # Firebase lets them sign in again
 
 
-@pytest.mark.parametrize("step, error, status", [
-    ("verify", fb_auth.InvalidIdTokenError("forged"), 401),
-    ("verify", fb_auth.CertificateFetchError("Google's keys didn't load", None), 503),
-    ("get_user", fb_auth.UserNotFoundError("account deleted in Firebase"), 401),
-    ("get_user", firebase_errors.UnavailableError("Google is down"), 503),
-])
+@pytest.mark.parametrize(
+    "step, error, status",
+    [
+        ("verify", fb_auth.InvalidIdTokenError("forged"), 401),
+        ("verify", fb_auth.CertificateFetchError("Google's keys didn't load", None), 503),
+        ("get_user", fb_auth.UserNotFoundError("account deleted in Firebase"), 401),
+        ("get_user", firebase_errors.UnavailableError("Google is down"), 503),
+    ],
+)
 async def test_firebase_errors_are_401_or_503_never_500(client, monkeypatch, step, error, status):
     await make_user("e@kjsindia.com")
     monkeypatch.setattr(firebase, "verify_token", REAL_VERIFY)
     monkeypatch.setattr(firebase, "app", lambda: object())
-    good = {"uid": uid_of("e@kjsindia.com"), "email": "e@kjsindia.com", "email_verified": True, "iat": int(time.time())}
-    monkeypatch.setattr(firebase.fb_auth, "verify_id_token", _raises(error) if step == "verify" else lambda t, app, **kw: good)
-    monkeypatch.setattr(firebase.fb_auth, "get_user", _raises(error) if step == "get_user" else
-                        lambda uid, app: SimpleNamespace(disabled=False, tokens_valid_after_timestamp=0))
+    good = {
+        "uid": uid_of("e@kjsindia.com"),
+        "email": "e@kjsindia.com",
+        "email_verified": True,
+        "iat": int(time.time()),
+    }
+    monkeypatch.setattr(
+        firebase.fb_auth, "verify_id_token", _raises(error) if step == "verify" else lambda t, app, **kw: good
+    )
+    monkeypatch.setattr(
+        firebase.fb_auth,
+        "get_user",
+        _raises(error)
+        if step == "get_user"
+        else lambda uid, app: SimpleNamespace(disabled=False, tokens_valid_after_timestamp=0),
+    )
     r = await client.post(LOGIN, json={"id_token": "a-real-looking-firebase-token"}, headers=HDR)
     assert r.status_code == status, r.text
 
@@ -222,11 +291,25 @@ async def test_disabled_or_revoked_firebase_account_is_refused(client, monkeypat
     now = int(time.time())
     monkeypatch.setattr(firebase, "verify_token", REAL_VERIFY)
     monkeypatch.setattr(firebase, "app", lambda: object())
-    monkeypatch.setattr(firebase.fb_auth, "verify_id_token", lambda t, app, **kw: {
-        "uid": uid_of("e@kjsindia.com"), "email": "e@kjsindia.com", "email_verified": True, "iat": now})
+    monkeypatch.setattr(
+        firebase.fb_auth,
+        "verify_id_token",
+        lambda t, app, **kw: {
+            "uid": uid_of("e@kjsindia.com"),
+            "email": "e@kjsindia.com",
+            "email_verified": True,
+            "iat": now,
+        },
+    )
     # valid_after 60 s after the token was made = the password changed since: the token is revoked
-    monkeypatch.setattr(firebase.fb_auth, "get_user", lambda uid, app: SimpleNamespace(
-        disabled=disabled, tokens_valid_after_timestamp=(now + valid_after_s) * 1000 if valid_after_s else 0))
+    monkeypatch.setattr(
+        firebase.fb_auth,
+        "get_user",
+        lambda uid, app: SimpleNamespace(
+            disabled=disabled,
+            tokens_valid_after_timestamp=(now + valid_after_s) * 1000 if valid_after_s else 0,
+        ),
+    )
     r = await client.post(LOGIN, json={"id_token": "a-real-looking-firebase-token"}, headers=HDR)
     assert r.status_code == 401
 
@@ -234,6 +317,7 @@ async def test_disabled_or_revoked_firebase_account_is_refused(client, monkeypat
 @pytest.mark.parametrize("key", ["{this is not json", '{"type": "not a service account"}'])
 async def test_broken_key_is_a_setup_error_and_never_locks_the_office_out(client, monkeypatch, key):
     from app.core.config.ini import cfg
+
     monkeypatch.setattr(firebase, "verify_token", REAL_VERIFY)
     monkeypatch.setattr(firebase, "app", REAL_APP)
     monkeypatch.setattr(settings, "FIREBASE_SERVICE_ACCOUNT", key)
@@ -242,8 +326,14 @@ async def test_broken_key_is_a_setup_error_and_never_locks_the_office_out(client
         assert r.status_code == 503 and r.json()["code"] == "login_not_set_up"
 
 
-NEHA = {"name": "Neha", "email": "neha@kjsindia.com", "phone": "+91 98765 43210", "role": "employee",
-        "employee_code": "KJS-020", "branch": "Mumbai"}
+NEHA = {
+    "name": "Neha",
+    "email": "neha@kjsindia.com",
+    "phone": "+91 98765 43210",
+    "role": "employee",
+    "employee_code": "KJS-020",
+    "branch": "Mumbai",
+}
 
 
 async def test_create_employee_reuses_a_half_finished_firebase_account(client, fake_firebase):
@@ -258,8 +348,16 @@ async def test_create_employee_reuses_a_half_finished_firebase_account(client, f
 async def test_create_employee_never_takes_over_another_accounts_login(client, fake_firebase):
     fake_firebase.created[uid_of("neha@kjsindia.com")] = "neha@kjsindia.com"
     async with AsyncSessionLocal() as db:  # that Firebase login already belongs to another row
-        db.add(User(name="Other", email="other@kjsindia.com", firebase_uid=uid_of("neha@kjsindia.com"),
-                    role="employee", status="active", permissions=["leads.view"]))
+        db.add(
+            User(
+                name="Other",
+                email="other@kjsindia.com",
+                firebase_uid=uid_of("neha@kjsindia.com"),
+                role="employee",
+                status="active",
+                permissions=["leads.view"],
+            )
+        )
         await db.commit()
     await _admin_logged_in(client)
     r = await client.post("/api/v1/admin/users", json=NEHA, headers=HDR)
@@ -279,12 +377,16 @@ async def test_two_logins_at_once_both_find_the_linked_account(client):
 
 async def test_login_after_a_password_reset_ends_the_older_sessions(client, fake_firebase):
     from httpx import ASGITransport, AsyncClient
+
     from app.main import app
+
     await make_user("e@kjsindia.com")
     async with AsyncClient(transport=ASGITransport(app=app), base_url="http://test") as old_laptop:
         await login(old_laptop, "e@kjsindia.com")
         await asyncio.sleep(0.01)
-        fake_firebase.valid_after_ms[uid_of("e@kjsindia.com")] = int(time.time() * 1000)  # "Forgot password?" now
+        fake_firebase.valid_after_ms[uid_of("e@kjsindia.com")] = int(
+            time.time() * 1000
+        )  # "Forgot password?" now
         await login(client, "e@kjsindia.com")  # the next login, with the new password
         assert (await old_laptop.get(ME)).status_code == 401
     assert (await client.get(ME)).status_code == 200
@@ -292,7 +394,9 @@ async def test_login_after_a_password_reset_ends_the_older_sessions(client, fake
 
 async def test_changing_your_own_password_keeps_this_browser_logged_in(client, fake_firebase):
     from httpx import ASGITransport, AsyncClient
+
     from app.main import app
+
     await make_user("e@kjsindia.com")
     await login(client, "e@kjsindia.com")
     fake_firebase.valid_after_ms[uid_of("e@kjsindia.com")] = int(time.time() * 1000)  # Firebase: changed now
@@ -313,17 +417,32 @@ async def test_token_check_allows_a_little_clock_difference(client, monkeypatch)
 
     def verify(token, app, **kw):
         seen.update(kw)
-        return {"uid": uid_of("e@kjsindia.com"), "email": "e@kjsindia.com", "email_verified": True, "iat": int(time.time())}
+        return {
+            "uid": uid_of("e@kjsindia.com"),
+            "email": "e@kjsindia.com",
+            "email_verified": True,
+            "iat": int(time.time()),
+        }
+
     monkeypatch.setattr(firebase.fb_auth, "verify_id_token", verify)
-    monkeypatch.setattr(firebase.fb_auth, "get_user", lambda uid, app: SimpleNamespace(disabled=False, tokens_valid_after_timestamp=0))
-    assert (await client.post(LOGIN, json={"id_token": "a-real-looking-firebase-token"}, headers=HDR)).status_code == 200
+    monkeypatch.setattr(
+        firebase.fb_auth,
+        "get_user",
+        lambda uid, app: SimpleNamespace(disabled=False, tokens_valid_after_timestamp=0),
+    )
+    assert (
+        await client.post(LOGIN, json={"id_token": "a-real-looking-firebase-token"}, headers=HDR)
+    ).status_code == 200
     assert seen["clock_skew_seconds"] == firebase.CLOCK_SKEW_SECONDS > 0
 
 
-@pytest.mark.parametrize("error, status", [
-    (firebase_errors.UnavailableError("Google is down"), 503),
-    (ValueError("Google doesn't accept this email"), 422),
-])
+@pytest.mark.parametrize(
+    "error, status",
+    [
+        (firebase_errors.UnavailableError("Google is down"), 503),
+        (ValueError("Google doesn't accept this email"), 422),
+    ],
+)
 async def test_create_employee_when_google_fails_is_never_a_500(client, monkeypatch, error, status):
     await _admin_logged_in(client)
     monkeypatch.setattr(firebase, "uid_by_email", REAL_UID_BY_EMAIL)
@@ -338,7 +457,9 @@ async def test_create_employee_still_says_email_taken_from_firebase(client, monk
     await _admin_logged_in(client)
     monkeypatch.setattr(firebase, "create_user", REAL_CREATE_USER)
     monkeypatch.setattr(firebase, "app", lambda: object())
-    monkeypatch.setattr(firebase.fb_auth, "create_user", _raises(fb_auth.EmailAlreadyExistsError("taken", None, None)))
+    monkeypatch.setattr(
+        firebase.fb_auth, "create_user", _raises(fb_auth.EmailAlreadyExistsError("taken", None, None))
+    )
     r = await client.post("/api/v1/admin/users", json=NEHA, headers=HDR)
     assert r.status_code == 409 and r.json()["code"] == "email_taken"
 
@@ -353,8 +474,11 @@ async def test_signing_up_twice_with_the_same_login_is_fine(client):
 
 async def test_signing_up_again_after_a_decision_is_still_refused(client):
     await make_user("e@kjsindia.com", status="rejected")
-    r = await client.post(SIGNUP, json={"id_token": id_token("e@kjsindia.com"), "name": "Eee", "phone": "+91 98765 43210"},
-                          headers=HDR)
+    r = await client.post(
+        SIGNUP,
+        json={"id_token": id_token("e@kjsindia.com"), "name": "Eee", "phone": "+91 98765 43210"},
+        headers=HDR,
+    )
     assert r.status_code == 409
 
 
@@ -370,7 +494,9 @@ async def test_approving_a_new_signup_makes_no_firebase_call(client, fake_fireba
 # ---------- Step 2: a password reset ends the other sessions at once ----------
 def _check_every_request(monkeypatch):
     from datetime import timedelta
+
     from app.core import deps
+
     monkeypatch.setattr(deps, "FIREBASE_CHECK_EVERY", timedelta(0))  # don't wait 5 minutes in a test
 
 
@@ -395,6 +521,7 @@ async def test_firebase_is_asked_at_most_every_few_minutes(client, fake_firebase
     async def counted(uid):
         calls.append(uid)
         return 0
+
     monkeypatch.setattr(firebase, "tokens_valid_after_ms", counted)
     for _ in range(3):
         assert (await client.get(ME)).status_code == 200
@@ -403,11 +530,13 @@ async def test_firebase_is_asked_at_most_every_few_minutes(client, fake_firebase
 
 async def test_google_down_never_logs_anyone_out(client, monkeypatch):
     from app.core.errors import AppError
+
     await make_user("e@kjsindia.com")
     await login(client, "e@kjsindia.com")
 
     async def down(uid):
         raise AppError(503, "login_unavailable", firebase.UNAVAILABLE)
+
     monkeypatch.setattr(firebase, "tokens_valid_after_ms", down)
     _check_every_request(monkeypatch)
     assert (await client.get(ME)).status_code == 200
@@ -424,7 +553,9 @@ async def test_deleted_firebase_account_ends_the_session(client, fake_firebase, 
 async def test_real_firebase_lookup_answers(monkeypatch):
     monkeypatch.setattr(firebase, "tokens_valid_after_ms", REAL_VALID_AFTER)
     monkeypatch.setattr(firebase, "app", lambda: object())
-    monkeypatch.setattr(firebase.fb_auth, "get_user", lambda uid, app: SimpleNamespace(tokens_valid_after_timestamp=5000))
+    monkeypatch.setattr(
+        firebase.fb_auth, "get_user", lambda uid, app: SimpleNamespace(tokens_valid_after_timestamp=5000)
+    )
     assert await firebase.tokens_valid_after_ms("u") == 5000
     monkeypatch.setattr(firebase.fb_auth, "get_user", _raises(fb_auth.UserNotFoundError("gone")))
     assert await firebase.tokens_valid_after_ms("u") is None
@@ -433,7 +564,16 @@ async def test_real_firebase_lookup_answers(monkeypatch):
 # ---------- Step 3: a deleted Firebase login made again with the same email ----------
 async def _row_with_login(email: str, uid: str, status: str = "active"):
     async with AsyncSessionLocal() as db:
-        db.add(User(name="Neha", email=email, firebase_uid=uid, role="employee", status=status, permissions=["leads.view"]))
+        db.add(
+            User(
+                name="Neha",
+                email=email,
+                firebase_uid=uid,
+                role="employee",
+                status=status,
+                permissions=["leads.view"],
+            )
+        )
         await db.commit()
 
 
@@ -445,7 +585,10 @@ async def test_account_whose_firebase_login_was_deleted_is_linked_to_the_new_one
     u = await _user("neha@kjsindia.com")
     assert u.firebase_uid == uid_of("neha@kjsindia.com") and u.status == "pending"
     async with engine.connect() as conn:
-        assert "user.linked_firebase" in (await conn.execute(text("SELECT action FROM audit_log"))).scalars().all()
+        assert (
+            "user.linked_firebase"
+            in (await conn.execute(text("SELECT action FROM audit_log"))).scalars().all()
+        )
 
 
 async def test_a_firebase_login_that_still_exists_is_never_taken_over(client, fake_firebase):
@@ -482,7 +625,9 @@ async def test_password_change_after_5_minutes_on_profile_keeps_this_browser_in(
 async def test_password_change_needs_a_fresh_sign_in(client):
     await make_user("e@kjsindia.com")
     await login(client, "e@kjsindia.com")
-    r = await client.post(PASSWORD, json={"id_token": id_token("e@kjsindia.com", signed_in_seconds_ago=600)}, headers=HDR)
+    r = await client.post(
+        PASSWORD, json={"id_token": id_token("e@kjsindia.com", signed_in_seconds_ago=600)}, headers=HDR
+    )
     assert r.status_code == 401
 
 
@@ -500,7 +645,11 @@ async def test_password_change_needs_the_request_header(client):
 
 
 async def test_signup_and_approvals_say_whether_email_checks_are_on(client, verified_rule):
-    body = {"id_token": id_token("a@kjsindia.com", verified=False), "name": "Asha", "phone": "+91 98765 43210"}
+    body = {
+        "id_token": id_token("a@kjsindia.com", verified=False),
+        "name": "Asha",
+        "phone": "+91 98765 43210",
+    }
     r = await client.post(SIGNUP, json=body, headers=HDR)
     assert r.status_code == 201 and r.json()["verify_email"] is True
     await make_user("admin@kjsindia.com", role="admin")
@@ -508,5 +657,9 @@ async def test_signup_and_approvals_say_whether_email_checks_are_on(client, veri
     assert (await client.get("/api/v1/admin/approvals")).json()["email_checks_off"] is False
     verified_rule(False)
     assert (await client.get("/api/v1/admin/approvals")).json()["email_checks_off"] is True
-    body = {"id_token": id_token("b@kjsindia.com", verified=False), "name": "Bina", "phone": "+91 98765 43211"}
+    body = {
+        "id_token": id_token("b@kjsindia.com", verified=False),
+        "name": "Bina",
+        "phone": "+91 98765 43211",
+    }
     assert (await client.post(SIGNUP, json=body, headers=HDR)).json()["verify_email"] is False

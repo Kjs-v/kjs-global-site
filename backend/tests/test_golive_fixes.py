@@ -1,5 +1,6 @@
 """Go-live review fixes (18 Nov): who may create accounts, who sees company-wide lead numbers, and the
 "forbidden" cases for lead and auto-assign routes that had only an "allowed" test."""
+
 from sqlalchemy import select
 
 from app.core.database import AsyncSessionLocal
@@ -7,9 +8,21 @@ from app.models.lead import Lead
 from app.models.user import User
 from tests.conftest import HDR, login, make_user
 
-ENQ = {"name": "Omar", "email": "omar@alnoor.ae", "consent": True, "phone": "+91 98765 43210", "message": "Need sticks"}
-NEHA = {"name": "Neha", "email": "neha@kjsindia.com", "phone": "+91 98765 43210", "role": "employee",
-        "employee_code": "KJS-020", "branch": "Mumbai"}
+ENQ = {
+    "name": "Omar",
+    "email": "omar@alnoor.ae",
+    "consent": True,
+    "phone": "+91 98765 43210",
+    "message": "Need sticks",
+}
+NEHA = {
+    "name": "Neha",
+    "email": "neha@kjsindia.com",
+    "phone": "+91 98765 43210",
+    "role": "employee",
+    "employee_code": "KJS-020",
+    "branch": "Mumbai",
+}
 
 
 async def _uid(email: str) -> int:
@@ -72,7 +85,9 @@ async def _lead_owned_by_b(client) -> int:
 
 async def test_employee_cannot_change_status_of_anothers_lead(client):
     lead_id = await _lead_owned_by_b(client)
-    r = await client.patch(f"/api/v1/employee/leads/{lead_id}", json={"status": "closed", "outcome": "spam"}, headers=HDR)
+    r = await client.patch(
+        f"/api/v1/employee/leads/{lead_id}", json={"status": "closed", "outcome": "spam"}, headers=HDR
+    )
     assert r.status_code == 404
     async with AsyncSessionLocal() as db:
         assert (await db.get(Lead, lead_id)).status == "contacted"
@@ -80,14 +95,19 @@ async def test_employee_cannot_change_status_of_anothers_lead(client):
 
 async def test_employee_cannot_add_note_to_anothers_lead(client):
     lead_id = await _lead_owned_by_b(client)
-    r = await client.post(f"/api/v1/employee/leads/{lead_id}/notes", json={"kind": "note", "text": "hi"}, headers=HDR)
+    r = await client.post(
+        f"/api/v1/employee/leads/{lead_id}/notes", json={"kind": "note", "text": "hi"}, headers=HDR
+    )
     assert r.status_code == 404
 
 
 async def test_employee_cannot_hand_over_anothers_lead(client):
     lead_id = await _lead_owned_by_b(client)
-    r = await client.post(f"/api/v1/employee/leads/{lead_id}/handover", json={"user_id": await _uid("a@kjsindia.com")},
-                          headers=HDR)
+    r = await client.post(
+        f"/api/v1/employee/leads/{lead_id}/handover",
+        json={"user_id": await _uid("a@kjsindia.com")},
+        headers=HDR,
+    )
     assert r.status_code == 404
     assert await _leads_of("b@kjsindia.com") == 1  # still B's
 
@@ -105,23 +125,35 @@ async def test_assign_categories_needs_assign_manage(client):
     await make_user("e@kjsindia.com")
     await login(client, "e@kjsindia.com")
     me = await _uid("e@kjsindia.com")
-    r = await client.post(f"/api/v1/assign/staff/{me}/categories", json={"categories": ["coffee"]}, headers=HDR)
+    r = await client.post(
+        f"/api/v1/assign/staff/{me}/categories", json={"categories": ["coffee"]}, headers=HDR
+    )
     assert r.status_code == 403 and r.json()["details"]["needs"] == "assign.manage"
 
 
 # ---------- Lead lists: pages (config/leads.ini employee_page_size / admin_page_size) ----------
 async def _many_leads(n: int) -> None:
     from datetime import datetime, timedelta, timezone
+
     now = datetime.now(timezone.utc)
     async with AsyncSessionLocal() as db:
         for i in range(n):  # lead 0 is the newest
-            db.add(Lead(source="enquiry_form", name=f"Buyer {i}", phone=f"+91 90000 {i:05d}", consent=True,
-                        consent_at=now, created_at=now - timedelta(minutes=i)))
+            db.add(
+                Lead(
+                    source="enquiry_form",
+                    name=f"Buyer {i}",
+                    phone=f"+91 90000 {i:05d}",
+                    consent=True,
+                    consent_at=now,
+                    created_at=now - timedelta(minutes=i),
+                )
+            )
         await db.commit()
 
 
 def _page_size(monkeypatch, key: str, value: int) -> None:
     from app.core.config import ini
+
     monkeypatch.setenv(f"KJS__LEADS__{key.upper()}", str(value))
     ini.reload_now()
 
@@ -150,6 +182,7 @@ async def test_admin_page_size_comes_from_config(client, monkeypatch):
 
 def test_page_size_out_of_bounds_is_refused(monkeypatch):
     from app.core.config import ini
+
     monkeypatch.setenv("KJS__LEADS__EMPLOYEE_PAGE_SIZE", "5")  # below 50
     c = ini.reload_now()
     assert c.leads.employee_page_size == 200  # refused: the last good value stays

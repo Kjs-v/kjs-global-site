@@ -3,6 +3,7 @@
 The rule that matters most: per person, events alternate punch_in -> punch_out with `at` going forward
 (the monitoring server ignores a punch_in while a session is open and never edits history).
 """
+
 from datetime import date, datetime, time, timedelta, timezone
 from pathlib import Path
 
@@ -53,24 +54,41 @@ async def _punch(u: User, fn, d: str, hhmm: str):
 
 async def _events(user_id: int) -> list[AttendanceEvent]:
     async with AsyncSessionLocal() as db:
-        return list((await db.scalars(select(AttendanceEvent).where(AttendanceEvent.user_id == user_id)
-                                      .order_by(AttendanceEvent.at, AttendanceEvent.id))).all())
+        return list(
+            (
+                await db.scalars(
+                    select(AttendanceEvent)
+                    .where(AttendanceEvent.user_id == user_id)
+                    .order_by(AttendanceEvent.at, AttendanceEvent.id)
+                )
+            ).all()
+        )
 
 
 def _alternates(events: list[AttendanceEvent]) -> bool:
     kinds = [e.event for e in events]
     times = [e.at for e in events]
-    return (all(k == ("punch_in" if i % 2 == 0 else "punch_out") for i, k in enumerate(kinds))
-            and times == sorted(times) and len(set(times)) == len(times))
+    return (
+        all(k == ("punch_in" if i % 2 == 0 else "punch_out") for i, k in enumerate(kinds))
+        and times == sorted(times)
+        and len(set(times)) == len(times)
+    )
 
 
 async def _approve_fix(u: User, day: str, check_in: str, check_out: str | None):
     from app.models.attendance import Regularization
+
     async with AsyncSessionLocal() as db:
         if not await db.scalar(select(User.id).where(User.email == "boss@kjsindia.com")):
             await make_user("boss@kjsindia.com", permissions=["attendance.manage"])
-        reg = Regularization(user_id=u.id, day=date.fromisoformat(day), check_in_at=ist(day, check_in),
-                             check_out_at=ist(day, check_out) if check_out else None, reason="fix", status="pending")
+        reg = Regularization(
+            user_id=u.id,
+            day=date.fromisoformat(day),
+            check_in_at=ist(day, check_in),
+            check_out_at=ist(day, check_out) if check_out else None,
+            reason="fix",
+            status="pending",
+        )
         db.add(reg)
         await db.commit()
         boss = await db.scalar(select(User).where(User.email == "boss@kjsindia.com"))
@@ -140,15 +158,18 @@ async def test_wrong_key_does_not_reveal_the_module_state(client, monkeypatch):
 
 
 def test_nginx_refuses_the_feed_from_outside():
-    conf = (Path(__file__).resolve().parents[2] / "deploy" / "nginx" / "default.conf").read_text(encoding="utf-8")
+    conf = (Path(__file__).resolve().parents[2] / "deploy" / "nginx" / "default.conf").read_text(
+        encoding="utf-8"
+    )
     block = conf.index("location ^~ /api/v1/integrations/")
-    assert "return 404;" in conf[block:block + 80]
+    assert "return 404;" in conf[block : block + 80]
     assert block < conf.index("location /api/ {")  # before the catch-all, so it wins
 
 
 def test_module_needs_attendance():
     """The agent only runs while someone is checked in: monitoring can't be wider than attendance."""
     from pydantic import ValidationError
+
     with pytest.raises(ValidationError, match="monitoring = on needs attendance"):
         ini.ModulesIni(attendance="admin", batches="off", monitoring="on")
     assert ini.ModulesIni(attendance="admin", batches="off", monitoring="admin").monitoring == "admin"
@@ -167,7 +188,9 @@ async def test_employee_list_maps_the_fields_and_leaves_out_sign_ups(client):
     e = people["e@kjsindia.com"]
     assert e["manager_id"] == str(boss.id) and e["department"] == "Sales" and e["status"] == "active"
     assert e["employee_id"].isdigit() and e["backup_approver_id"] is None
-    assert people["gone@kjsindia.com"]["status"] == "disabled"  # never "inactive": that revoked laptops for good
+    assert (
+        people["gone@kjsindia.com"]["status"] == "disabled"
+    )  # never "inactive": that revoked laptops for good
     assert people["boss2@kjsindia.com"]["manager_id"] is None
 
 
@@ -178,8 +201,9 @@ async def test_check_in_and_out_write_events_the_feed_returns(client):
     await _punch(u, att.check_in, "2026-10-26", "09:00")
     await _punch(u, att.check_out, "2026-10-26", "13:00")
     await _punch(u, att.check_in, "2026-10-26", "14:00")
-    r = await client.get(f"{BASE}/api/attendance/changes", params={"since": since.isoformat()},
-                         headers={"x-api-key": KEY})
+    r = await client.get(
+        f"{BASE}/api/attendance/changes", params={"since": since.isoformat()}, headers={"x-api-key": KEY}
+    )
     body = r.json()
     assert [c["event"] for c in body["changes"]] == ["punch_in", "punch_out", "punch_in"]
     assert all(c["employee_id"] == str(u.id) and c["at"].endswith("+00:00") for c in body["changes"])
@@ -190,11 +214,20 @@ async def test_check_in_and_out_write_events_the_feed_returns(client):
 async def test_the_overlap_returns_recent_rows_again_and_misses_none(client):
     u = await _user()
     await _punch(u, att.check_in, "2026-10-26", "09:00")
-    first = (await client.get(f"{BASE}/api/attendance/changes",
-                              params={"since": (datetime.now(timezone.utc) - timedelta(hours=1)).isoformat()},
-                              headers={"x-api-key": KEY})).json()
-    again = (await client.get(f"{BASE}/api/attendance/changes", params={"since": first["server_time"]},
-                              headers={"x-api-key": KEY})).json()
+    first = (
+        await client.get(
+            f"{BASE}/api/attendance/changes",
+            params={"since": (datetime.now(timezone.utc) - timedelta(hours=1)).isoformat()},
+            headers={"x-api-key": KEY},
+        )
+    ).json()
+    again = (
+        await client.get(
+            f"{BASE}/api/attendance/changes",
+            params={"since": first["server_time"]},
+            headers={"x-api-key": KEY},
+        )
+    ).json()
     assert [c["id"] for c in again["changes"]] == [c["id"] for c in first["changes"]]  # repeats are fine
 
 
@@ -259,7 +292,9 @@ async def test_a_night_shift_checked_into_after_midnight_ends_that_morning():
 async def test_a_fix_closes_a_night_shift_checked_into_after_midnight():
     u = await _user(shift_id=await _night_shift())
     await _punch(u, att.check_in, "2026-10-27", "00:30")
-    async with AsyncSessionLocal() as db:  # a fix of "the shift of the 26th": reg.day is the shift's start day
+    async with (
+        AsyncSessionLocal() as db
+    ):  # a fix of "the shift of the 26th": reg.day is the shift's start day
         await svc.on_regularization(db, u.id, date(2026, 10, 26), ist("2026-10-27", "05:00"), 999)
         await db.commit()
     ev = await _events(u.id)
@@ -326,10 +361,14 @@ async def test_a_fix_after_auto_out_sends_nothing_more():
 
 async def test_everything_mixed_still_alternates():
     u = await _user()
-    steps = [(att.check_in, "2026-10-26", "09:00"), (att.check_out, "2026-10-26", "13:00"),
-             (att.check_in, "2026-10-26", "14:00"),  # forgets to check out
-             (att.check_in, "2026-10-27", "09:00"), (att.check_out, "2026-10-27", "18:00"),
-             (att.check_in, "2026-10-28", "09:00")]
+    steps = [
+        (att.check_in, "2026-10-26", "09:00"),
+        (att.check_out, "2026-10-26", "13:00"),
+        (att.check_in, "2026-10-26", "14:00"),  # forgets to check out
+        (att.check_in, "2026-10-27", "09:00"),
+        (att.check_out, "2026-10-27", "18:00"),
+        (att.check_in, "2026-10-28", "09:00"),
+    ]
     for fn, d, t in steps:
         await _punch(u, fn, d, t)
     await _auto_out(ist("2026-10-28", "20:00"))
@@ -345,20 +384,41 @@ async def test_events_for_one_person_in_a_range(client):
     await _punch(u, att.check_in, "2026-10-24", "09:00")  # Saturday
     await _punch(u, att.check_out, "2026-10-24", "18:00")
     await _punch(other, att.check_in, "2026-10-24", "09:00")
-    r = await client.get(f"{BASE}/api/attendance/events", headers={"x-api-key": KEY}, params={
-        "employee_id": str(u.id), "from": ist("2026-10-21", "18:00").isoformat(),
-        "to": ist("2026-10-26", "09:00").isoformat()})  # 4.6 days: v1's 3-day cap would have refused it
+    r = await client.get(
+        f"{BASE}/api/attendance/events",
+        headers={"x-api-key": KEY},
+        params={
+            "employee_id": str(u.id),
+            "from": ist("2026-10-21", "18:00").isoformat(),
+            "to": ist("2026-10-26", "09:00").isoformat(),
+        },
+    )  # 4.6 days: v1's 3-day cap would have refused it
     assert r.status_code == 200
     assert [c["event"] for c in r.json()["changes"]] == ["punch_in", "punch_out"]
 
 
-@pytest.mark.parametrize("params", [
-    {"employee_id": "1", "from": "2026-10-02T00:00:00+00:00", "to": "2026-10-01T00:00:00+00:00"},  # backwards
-    {"employee_id": "1", "from": "2026-10-01T00:00:00", "to": "2026-10-02T00:00:00"},  # no offset
-    {"employee_id": "abc", "from": "2026-10-01T00:00:00+00:00", "to": "2026-10-02T00:00:00+00:00"},
-    {"employee_id": "\u00b2", "from": "2026-10-01T00:00:00+00:00", "to": "2026-10-02T00:00:00+00:00"},  # "²"
-    {"employee_id": "99999999999", "from": "2026-10-01T00:00:00+00:00", "to": "2026-10-02T00:00:00+00:00"},
-])
+@pytest.mark.parametrize(
+    "params",
+    [
+        {
+            "employee_id": "1",
+            "from": "2026-10-02T00:00:00+00:00",
+            "to": "2026-10-01T00:00:00+00:00",
+        },  # backwards
+        {"employee_id": "1", "from": "2026-10-01T00:00:00", "to": "2026-10-02T00:00:00"},  # no offset
+        {"employee_id": "abc", "from": "2026-10-01T00:00:00+00:00", "to": "2026-10-02T00:00:00+00:00"},
+        {
+            "employee_id": "\u00b2",
+            "from": "2026-10-01T00:00:00+00:00",
+            "to": "2026-10-02T00:00:00+00:00",
+        },  # "²"
+        {
+            "employee_id": "99999999999",
+            "from": "2026-10-01T00:00:00+00:00",
+            "to": "2026-10-02T00:00:00+00:00",
+        },
+    ],
+)
 async def test_bad_event_queries_are_422(client, params):
     r = await client.get(f"{BASE}/api/attendance/events", headers={"x-api-key": KEY}, params=params)
     assert r.status_code == 422
@@ -368,15 +428,22 @@ async def test_a_range_over_31_days_is_shortened_not_refused(client):
     """Review finding: after a 35-day leave the lock check got 422, which monitoring reads as 'CRM down'."""
     u = await _user()
     await _punch(u, att.check_in, "2026-10-26", "09:00")
-    r = await client.get(f"{BASE}/api/attendance/events", headers={"x-api-key": KEY}, params={
-        "employee_id": str(u.id), "from": ist("2026-09-20", "09:00").isoformat(),
-        "to": ist("2026-10-27", "09:00").isoformat()})  # 37 days
+    r = await client.get(
+        f"{BASE}/api/attendance/events",
+        headers={"x-api-key": KEY},
+        params={
+            "employee_id": str(u.id),
+            "from": ist("2026-09-20", "09:00").isoformat(),
+            "to": ist("2026-10-27", "09:00").isoformat(),
+        },
+    )  # 37 days
     assert r.status_code == 200 and [c["event"] for c in r.json()["changes"]] == ["punch_in"]
 
 
 async def test_changes_needs_an_offset(client):
-    r = await client.get(f"{BASE}/api/attendance/changes", headers={"x-api-key": KEY},
-                         params={"since": "2026-10-01T00:00:00"})
+    r = await client.get(
+        f"{BASE}/api/attendance/changes", headers={"x-api-key": KEY}, params={"since": "2026-10-01T00:00:00"}
+    )
     assert r.status_code == 422
 
 
@@ -389,17 +456,34 @@ async def test_a_big_backlog_pages_forward_even_when_one_write_is_bigger_than_a_
     t2 = t1 + timedelta(minutes=30)
     async with AsyncSessionLocal() as db:
         for i in range(120):  # one transaction: one created_at for all 120
-            db.add(AttendanceEvent(user_id=u.id, event="punch_in" if i % 2 == 0 else "punch_out",
-                                   at=t1 + timedelta(seconds=i), source="backfill", created_at=t1))
+            db.add(
+                AttendanceEvent(
+                    user_id=u.id,
+                    event="punch_in" if i % 2 == 0 else "punch_out",
+                    at=t1 + timedelta(seconds=i),
+                    source="backfill",
+                    created_at=t1,
+                )
+            )
         for i in range(30):
-            db.add(AttendanceEvent(user_id=u.id, event="punch_in" if i % 2 == 0 else "punch_out",
-                                   at=t2 + timedelta(seconds=i), source="backfill", created_at=t2))
+            db.add(
+                AttendanceEvent(
+                    user_id=u.id,
+                    event="punch_in" if i % 2 == 0 else "punch_out",
+                    at=t2 + timedelta(seconds=i),
+                    source="backfill",
+                    created_at=t2,
+                )
+            )
         await db.commit()
     seen: set[str] = set()
     since = (t1 - timedelta(hours=1)).isoformat()
     for _ in range(3):
-        body = (await client.get(f"{BASE}/api/attendance/changes", params={"since": since},
-                                 headers={"x-api-key": KEY})).json()
+        body = (
+            await client.get(
+                f"{BASE}/api/attendance/changes", params={"since": since}, headers={"x-api-key": KEY}
+            )
+        ).json()
         seen |= {c["id"] for c in body["changes"]}
         since = body["server_time"]
     assert len(seen) == 150
@@ -409,10 +493,24 @@ async def test_a_big_backlog_pages_forward_even_when_one_write_is_bigger_than_a_
 async def test_old_events_are_deleted():
     u = await _user()
     async with AsyncSessionLocal() as db:
-        db.add(AttendanceEvent(user_id=u.id, event="punch_in", at=ist("2026-01-05", "09:00"), source="punch",
-                               created_at=datetime.now(timezone.utc) - timedelta(days=100)))
-        db.add(AttendanceEvent(user_id=u.id, event="punch_out", at=ist("2026-01-05", "18:00"), source="punch",
-                               created_at=datetime.now(timezone.utc) - timedelta(days=100)))
+        db.add(
+            AttendanceEvent(
+                user_id=u.id,
+                event="punch_in",
+                at=ist("2026-01-05", "09:00"),
+                source="punch",
+                created_at=datetime.now(timezone.utc) - timedelta(days=100),
+            )
+        )
+        db.add(
+            AttendanceEvent(
+                user_id=u.id,
+                event="punch_out",
+                at=ist("2026-01-05", "18:00"),
+                source="punch",
+                created_at=datetime.now(timezone.utc) - timedelta(days=100),
+            )
+        )
         await db.commit()
     async with AsyncSessionLocal() as db:
         assert (await svc.purge_events(db))["purged"] == 2
@@ -421,6 +519,7 @@ async def test_old_events_are_deleted():
 def test_purge_runs_while_monitoring_is_off(monkeypatch):
     """Punches write events while the area is off, so the clean-up must run then too."""
     from app.jobs.runner import should_run
+
     monkeypatch.setenv("KJS__MODULES__MONITORING", "off")
     ini.reload_now()
     assert should_run("monitoring_events_purge", working=False)
@@ -434,11 +533,23 @@ async def test_a_recent_backlog_keeps_the_overlap_and_server_time_is_never_in_th
     t = datetime.now(timezone.utc) - timedelta(seconds=5)
     async with AsyncSessionLocal() as db:
         for i in range(101):
-            db.add(AttendanceEvent(user_id=u.id, event="punch_in" if i % 2 == 0 else "punch_out",
-                                   at=t + timedelta(seconds=i), source="backfill", created_at=t + timedelta(microseconds=i)))
+            db.add(
+                AttendanceEvent(
+                    user_id=u.id,
+                    event="punch_in" if i % 2 == 0 else "punch_out",
+                    at=t + timedelta(seconds=i),
+                    source="backfill",
+                    created_at=t + timedelta(microseconds=i),
+                )
+            )
         await db.commit()
-    body = (await client.get(f"{BASE}/api/attendance/changes", params={"since": (t - timedelta(hours=1)).isoformat()},
-                             headers={"x-api-key": KEY})).json()
+    body = (
+        await client.get(
+            f"{BASE}/api/attendance/changes",
+            params={"since": (t - timedelta(hours=1)).isoformat()},
+            headers={"x-api-key": KEY},
+        )
+    ).json()
     server_time = datetime.fromisoformat(body["server_time"])
     assert server_time <= datetime.now(timezone.utc)
     # next start = server_time - overlap: still before the last row read, so a slow commit is not skipped
@@ -452,10 +563,15 @@ async def test_every_poll_also_lists_who_is_checked_in_now(client):
         await att.check_in(db, await db.merge(u))  # real time: an open check-in right now
     # A poll whose cursor is long past that event still names it, by its own id
     later = (datetime.now(timezone.utc) + timedelta(hours=1)).isoformat()
-    body = (await client.get(f"{BASE}/api/attendance/changes", params={"since": later},
-                             headers={"x-api-key": KEY})).json()
+    body = (
+        await client.get(
+            f"{BASE}/api/attendance/changes", params={"since": later}, headers={"x-api-key": KEY}
+        )
+    ).json()
     ev = await _events(u.id)
-    assert [c["id"] for c in body["changes"]] == [str(ev[-1].id)] and body["changes"][0]["event"] == "punch_in"
+    assert [c["id"] for c in body["changes"]] == [str(ev[-1].id)] and body["changes"][0][
+        "event"
+    ] == "punch_in"
 
 
 # ---------- Push: no polling wait ----------
@@ -466,6 +582,7 @@ class _Recorder:
 
     def __call__(self, request: httpx.Request) -> httpx.Response:
         import json
+
         if self.fail:
             raise httpx.ConnectError("monitoring down")
         self.calls.append((request.url.path, json.loads(request.content)))
@@ -479,10 +596,17 @@ def monitoring_server(monkeypatch):
         rec = _Recorder(fail)
         monkeypatch.setattr(settings, "MONITORING_BASE_URL", "http://mon-api:8000")
         monkeypatch.setattr(settings, "MONITORING_API_KEY", "push-key")
-        monkeypatch.setattr(svc, "_client", httpx.AsyncClient(transport=httpx.MockTransport(rec),
-                                                              base_url="http://mon-api:8000",
-                                                              headers={"X-Api-Key": "push-key"}))
+        monkeypatch.setattr(
+            svc,
+            "_client",
+            httpx.AsyncClient(
+                transport=httpx.MockTransport(rec),
+                base_url="http://mon-api:8000",
+                headers={"X-Api-Key": "push-key"},
+            ),
+        )
         return rec
+
     yield start
 
 
@@ -548,9 +672,24 @@ async def test_employee_changes_are_pushed_but_other_columns_are_not(monitoring_
         row.status = "disabled"
         await db.commit()
     await svc.wait_for_pushes()
-    assert rec.calls == [("/api/crm/employees/push", {"employees": [
-        {"employee_id": str(u.id), "name": u.name, "email": u.email, "department": None,
-         "manager_id": None, "backup_approver_id": None, "status": "disabled"}]})]
+    assert rec.calls == [
+        (
+            "/api/crm/employees/push",
+            {
+                "employees": [
+                    {
+                        "employee_id": str(u.id),
+                        "name": u.name,
+                        "email": u.email,
+                        "department": None,
+                        "manager_id": None,
+                        "backup_approver_id": None,
+                        "status": "disabled",
+                    }
+                ]
+            },
+        )
+    ]
 
 
 async def test_no_push_while_the_module_is_off(monitoring_server, monkeypatch):
@@ -572,8 +711,13 @@ async def test_an_old_open_check_in_is_closed_and_the_feed_never_calls_it_at_wor
     async with AsyncSessionLocal() as db:
         db.add(AttendanceEvent(user_id=u.id, event="punch_in", at=old, source="backfill", created_at=old))
         await db.commit()
-    body = (await client.get(f"{BASE}/api/attendance/changes", headers={"x-api-key": KEY},
-                             params={"since": datetime.now(timezone.utc).isoformat()})).json()
+    body = (
+        await client.get(
+            f"{BASE}/api/attendance/changes",
+            headers={"x-api-key": KEY},
+            params={"since": datetime.now(timezone.utc).isoformat()},
+        )
+    ).json()
     assert body["changes"] == []  # too old to be "at work now"
     assert (await _auto_out(datetime.now(timezone.utc)))["closed"] == 1
     ev = await _events(u.id)
@@ -589,12 +733,15 @@ async def test_a_check_in_long_before_the_shift_gets_the_overtime_hours():
     assert (await _events(u.id))[-1].at == ist("2026-10-26", "14:00")
 
 
-@pytest.mark.parametrize("check_in, closes", [
-    (("2026-10-26", "20:00"), ("2026-10-27", "07:00")),  # an hour early: the shift
-    (("2026-10-26", "17:00"), ("2026-10-27", "07:00")),  # its 4 hours reach the shift start: the shift
-    (("2026-10-26", "16:59"), ("2026-10-26", "20:59")),  # they don't: off-shift work
-    (("2026-10-27", "07:30"), ("2026-10-27", "11:30")),  # overtime after the night shift
-])
+@pytest.mark.parametrize(
+    "check_in, closes",
+    [
+        (("2026-10-26", "20:00"), ("2026-10-27", "07:00")),  # an hour early: the shift
+        (("2026-10-26", "17:00"), ("2026-10-27", "07:00")),  # its 4 hours reach the shift start: the shift
+        (("2026-10-26", "16:59"), ("2026-10-26", "20:59")),  # they don't: off-shift work
+        (("2026-10-27", "07:30"), ("2026-10-27", "11:30")),  # overtime after the night shift
+    ],
+)
 def test_early_check_ins_around_a_night_shift(check_in, closes):
     s = Shift(name="Night", code="N", start_time=time(21, 0), end_time=time(6, 0), is_night_shift=True)
     assert svc.auto_out_at(ist(*check_in), s) == ist(*closes)
@@ -605,8 +752,9 @@ def test_early_check_ins_with_the_default_hours():
     assert svc.auto_out_at(ist("2026-10-26", "00:30"), None) == ist("2026-10-26", "04:30")  # late-night work
 
 
-@pytest.mark.parametrize("level, role, told", [
-    ("on", "employee", True), ("admin", "admin", True), ("admin", "employee", False)])
+@pytest.mark.parametrize(
+    "level, role, told", [("on", "employee", True), ("admin", "admin", True), ("admin", "employee", False)]
+)
 async def test_auto_out_tells_only_people_who_can_see_monitoring(monkeypatch, level, role, told):
     u = await _user(role=role)
     await _punch(u, att.check_in, "2026-10-26", "09:00")
@@ -614,8 +762,11 @@ async def test_auto_out_tells_only_people_who_can_see_monitoring(monkeypatch, le
     ini.reload_now()
     assert (await _auto_out(ist("2026-10-26", "19:31")))["closed"] == 1  # closed either way
     async with AsyncSessionLocal() as db:
-        n = await db.scalar(select(Notification).where(Notification.user_id == u.id,
-                                                       Notification.kind == "monitoring.auto_out"))
+        n = await db.scalar(
+            select(Notification).where(
+                Notification.user_id == u.id, Notification.kind == "monitoring.auto_out"
+            )
+        )
     assert (n is not None) == told
 
 
@@ -630,15 +781,21 @@ async def test_an_old_auto_out_is_closed_quietly(now, told):
     assert (n is not None) == told
 
 
-@pytest.mark.parametrize("at", ["0001-01-01T00:00:00+00:00", "0001-01-01T00:00:00+05:30",
-                                "9999-12-31T23:59:59-05:30"])
+@pytest.mark.parametrize(
+    "at", ["0001-01-01T00:00:00+00:00", "0001-01-01T00:00:00+05:30", "9999-12-31T23:59:59-05:30"]
+)
 async def test_extreme_dates_never_give_a_500(client, at):
     u = await _user()
     h = {"x-api-key": KEY}
-    assert (await client.get(f"{BASE}/api/attendance/changes", headers=h, params={"since": at})).status_code == 200
+    assert (
+        await client.get(f"{BASE}/api/attendance/changes", headers=h, params={"since": at})
+    ).status_code == 200
     for frm, to in ((at, at), ("2026-10-01T00:00:00+00:00", "9999-12-31T23:59:59-05:30")):
-        r = await client.get(f"{BASE}/api/attendance/events", headers=h,
-                             params={"employee_id": str(u.id), "from": frm, "to": to})
+        r = await client.get(
+            f"{BASE}/api/attendance/events",
+            headers=h,
+            params={"employee_id": str(u.id), "from": frm, "to": to},
+        )
         assert r.status_code == 200, r.text
 
 
@@ -650,9 +807,15 @@ async def test_a_burst_bigger_than_a_page_is_delivered_in_full(client, monkeypat
     t = datetime.now(timezone.utc) - timedelta(minutes=30)
     async with AsyncSessionLocal() as db:
         for i in range(150):
-            db.add(AttendanceEvent(user_id=u.id, event="punch_in" if i % 2 == 0 else "punch_out",
-                                   at=t + timedelta(milliseconds=100 * i), source="backfill",
-                                   created_at=t + timedelta(milliseconds=100 * i)))
+            db.add(
+                AttendanceEvent(
+                    user_id=u.id,
+                    event="punch_in" if i % 2 == 0 else "punch_out",
+                    at=t + timedelta(milliseconds=100 * i),
+                    source="backfill",
+                    created_at=t + timedelta(milliseconds=100 * i),
+                )
+            )
         await db.commit()
         want = {str(e.id) for e in await _events(u.id)}
         seen, since = set(), t - timedelta(minutes=5)

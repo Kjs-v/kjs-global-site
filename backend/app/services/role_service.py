@@ -14,6 +14,7 @@ The safety rules (7.3), all checked here on the server:
 Each person keeps a copy of their role's permissions (users.role_permissions) and users.role ("admin" = the role gives
 every permission but roles.manage, else "employee"); both are refreshed here, in the same transaction, whenever a
 person's role or a role's permissions change."""
+
 from sqlalchemy import func, select, text, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -35,9 +36,26 @@ def starting_roles() -> list[tuple[str, list[str], bool, bool]]:
     return [
         (SUPER, sorted(PERMISSIONS), True, False),
         ("Admin", sorted(ADMIN_BASE), False, False),
-        ("HR", ["attendance.manage", "audit.view", "calendar.edit", "staff.approve", "tasks.assign"], False, False),
-        ("Manager", ["assign.manage", "boards.manage", "leads.view", "leads.view_all", "monitoring.approve",
-                     "monitoring.view", "tasks.assign"], False, False),
+        (
+            "HR",
+            ["attendance.manage", "audit.view", "calendar.edit", "staff.approve", "tasks.assign"],
+            False,
+            False,
+        ),
+        (
+            "Manager",
+            [
+                "assign.manage",
+                "boards.manage",
+                "leads.view",
+                "leads.view_all",
+                "monitoring.approve",
+                "monitoring.view",
+                "tasks.assign",
+            ],
+            False,
+            False,
+        ),
         ("Staff", ["leads.view"], False, True),
     ]
 
@@ -54,10 +72,26 @@ async def ensure_starting_roles(db: AsyncSession) -> None:
 
 # What an admin had when roles came (migration 0044), frozen: users.role says "admin" when a role gives all of these.
 # A permission added to the code later doesn't change who is "admin" (else Admin people would turn "employee").
-LEGACY_ADMIN_CORE = frozenset({
-    "leads.view", "leads.view_all", "catalog.edit", "staff.approve", "audit.view", "calendar.edit", "attendance.manage",
-    "boards.manage", "assign.manage", "content.edit", "website.layout", "tasks.assign", "files.approve",
-    "insights.view", "monitoring.view", "monitoring.approve"})
+LEGACY_ADMIN_CORE = frozenset(
+    {
+        "leads.view",
+        "leads.view_all",
+        "catalog.edit",
+        "staff.approve",
+        "audit.view",
+        "calendar.edit",
+        "attendance.manage",
+        "boards.manage",
+        "assign.manage",
+        "content.edit",
+        "website.layout",
+        "tasks.assign",
+        "files.approve",
+        "insights.view",
+        "monitoring.view",
+        "monitoring.approve",
+    }
+)
 
 
 def legacy_role(perms) -> str:
@@ -105,8 +139,11 @@ async def new_account_role(db: AsyncSession, email: str, admin: bool = False) ->
     if admin:
         role = await by_name(db, "Admin")
         if role is None and await db.scalar(select(func.count()).select_from(Role)):
-            raise AppError(409, "no_admin_role",
-                           "There's no role named Admin any more: give this person a role in Settings > Roles instead.")
+            raise AppError(
+                409,
+                "no_admin_role",
+                "There's no role named Admin any more: give this person a role in Settings > Roles instead.",
+            )
         return role
     return await default_role(db)
 
@@ -139,8 +176,15 @@ async def at_login(db: AsyncSession, user: User) -> None:
         return
     before = {"role_id": user.role_id}
     apply_role(user, role)
-    audit_service.record(db, actor=None, action="user.role_changed", entity_type="user", entity_id=user.id,
-                         before=before, after={"role_id": role.id, "role_name": role.name, "why": "first super admin"})
+    audit_service.record(
+        db,
+        actor=None,
+        action="user.role_changed",
+        entity_type="user",
+        entity_id=user.id,
+        before=before,
+        after={"role_id": role.id, "role_name": role.name, "why": "first super admin"},
+    )
 
 
 def is_super_admin(user: User) -> bool:
@@ -163,8 +207,11 @@ def check_can_change(actor: User, target: User) -> None:
         return
     mine, theirs = effective_permissions(actor) - BASELINE, effective_permissions(target) - BASELINE
     if not theirs < mine:
-        raise AppError(403, "not_below_you",
-                       "You can only change people whose access is less than yours (not an equal or higher role).")
+        raise AppError(
+            403,
+            "not_below_you",
+            "You can only change people whose access is less than yours (not an equal or higher role).",
+        )
 
 
 GIVE_EQUAL = "roles.give_equal"  # decision 18: may give a role equal to your own
@@ -179,9 +226,19 @@ def check_can_give(actor: User, permissions, extras: bool = False, role: bool = 
     if MANAGE in asked and (extras or not is_super_admin(actor)):
         raise AppError(403, "forbidden", "Managing roles comes only with the Super admin role.")
     mine = effective_permissions(actor)
-    if role and not is_super_admin(actor) and GIVE_EQUAL not in mine and asked <= mine and asked == mine - BASELINE:
-        raise AppError(403, "equal_role", "You may give only roles below your own: giving your own role needs the "
-                                          "\"May give a role equal to their own\" permission.")
+    if (
+        role
+        and not is_super_admin(actor)
+        and GIVE_EQUAL not in mine
+        and asked <= mine
+        and asked == mine - BASELINE
+    ):
+        raise AppError(
+            403,
+            "equal_role",
+            "You may give only roles below your own: giving your own role needs the "
+            '"May give a role equal to their own" permission.',
+        )
     missing = sorted(asked - mine)
     if missing:
         raise AppError(403, "forbidden", "You can't give permissions you don't have.", {"not_yours": missing})
@@ -189,8 +246,14 @@ def check_can_give(actor: User, permissions, extras: bool = False, role: bool = 
 
 async def active_super_admins(db: AsyncSession) -> int:
     """Rule 5: how many active people have the Super admin role (roles.manage comes only from it)."""
-    return await db.scalar(select(func.count()).select_from(User).where(
-        User.status == "active", User.role_permissions.contains([MANAGE]))) or 0
+    return (
+        await db.scalar(
+            select(func.count())
+            .select_from(User)
+            .where(User.status == "active", User.role_permissions.contains([MANAGE]))
+        )
+        or 0
+    )
 
 
 async def check_not_last_super_admin(db: AsyncSession, target: User) -> None:
@@ -200,10 +263,13 @@ async def check_not_last_super_admin(db: AsyncSession, target: User) -> None:
         return
     await _lock_roles(db)
     if await active_super_admins(db) <= 1:
-        raise AppError(409, "last_super_admin", "This is the only super admin: make someone else super admin first.")
+        raise AppError(
+            409, "last_super_admin", "This is the only super admin: make someone else super admin first."
+        )
 
 
 # ---------- Roles (rules 1, 6, 7) ----------
+
 
 def _clean_permissions(perms, locked: bool) -> list[str]:
     unknown = sorted(p for p in perms if p not in PERMISSIONS)
@@ -229,13 +295,25 @@ async def _name_taken(db: AsyncSession, name: str, other_than: int | None = None
 
 
 def role_out(role: Role, people: int) -> dict:
-    return {"id": role.id, "name": role.name, "permissions": sorted(role.permissions), "is_locked": role.is_locked,
-            "is_default": role.is_default, "version": role.version, "people": people}
+    return {
+        "id": role.id,
+        "name": role.name,
+        "permissions": sorted(role.permissions),
+        "is_locked": role.is_locked,
+        "is_default": role.is_default,
+        "version": role.version,
+        "people": people,
+    }
 
 
 async def list_roles(db: AsyncSession) -> list[dict]:
-    counts = dict((await db.execute(select(User.role_id, func.count()).where(User.role_id.is_not(None))
-                                    .group_by(User.role_id))).all())
+    counts = dict(
+        (
+            await db.execute(
+                select(User.role_id, func.count()).where(User.role_id.is_not(None)).group_by(User.role_id)
+            )
+        ).all()
+    )
     rows = (await db.scalars(select(Role).order_by(Role.is_locked.desc(), Role.id))).all()
     return [role_out(r, counts.get(r.id, 0)) for r in rows]
 
@@ -254,7 +332,9 @@ async def _lock_roles(db: AsyncSession) -> None:
 async def _refresh_people(db: AsyncSession, role: Role) -> None:
     """Rule 7's other half: everyone with this role gets its new permissions in the same transaction."""
     perms = role_permissions(role)
-    await db.execute(update(User).where(User.role_id == role.id).values(role_permissions=perms, role=legacy_role(perms)))
+    await db.execute(
+        update(User).where(User.role_id == role.id).values(role_permissions=perms, role=legacy_role(perms))
+    )
 
 
 async def create_role(db: AsyncSession, actor: User, name: str, permissions: list[str]) -> dict:
@@ -268,8 +348,14 @@ async def create_role(db: AsyncSession, actor: User, name: str, permissions: lis
     role = Role(name=name, permissions=perms, created_by=actor.id, updated_by=actor.id)
     db.add(role)
     await db.flush()
-    audit_service.record(db, actor=actor, action="role.created", entity_type="role", entity_id=role.id,
-                         after={"name": name, "permissions": perms})
+    audit_service.record(
+        db,
+        actor=actor,
+        action="role.created",
+        entity_type="role",
+        entity_id=role.id,
+        after={"name": name, "permissions": perms},
+    )
     await db.commit()
     return role_out(role, 0)
 
@@ -284,7 +370,9 @@ async def update_role(db: AsyncSession, actor: User, role_id: int, version: int,
     if role.is_locked:
         raise AppError(422, "locked", "The Super admin role can't be changed.")
     if role.version != version:
-        raise AppError(409, "stale", "Someone else saved this role meanwhile. Reload it, then make your change again.")
+        raise AppError(
+            409, "stale", "Someone else saved this role meanwhile. Reload it, then make your change again."
+        )
     before = {"name": role.name, "permissions": sorted(role.permissions), "is_default": role.is_default}
     if "name" in changes:
         name = _clean_name(changes["name"])
@@ -295,24 +383,37 @@ async def update_role(db: AsyncSession, actor: User, role_id: int, version: int,
         new = _clean_permissions(changes["permissions"], locked=False)
         if legacy_role(role.permissions) == "admin" and legacy_role(new) != "admin":
             dropped = sorted(LEGACY_ADMIN_CORE - set(new))
-            raise AppError(422, "would_drop_admins",
-                           "This role gives full admin access: taking these away would take admin powers from all its "
-                           "people. Make a new role with less access and move people to it instead.", {"dropped": dropped})
+            raise AppError(
+                422,
+                "would_drop_admins",
+                "This role gives full admin access: taking these away would take admin powers from all its "
+                "people. Make a new role with less access and move people to it instead.",
+                {"dropped": dropped},
+            )
         role.permissions = new
     if changes.get("is_default") is True and not role.is_default:
         await db.execute(update(Role).where(Role.is_default).values(is_default=False))
         await db.flush()
         role.is_default = True
     elif changes.get("is_default") is False and role.is_default:
-        raise AppError(422, "need_default", "One role must be the default: make another role the default instead.")
+        raise AppError(
+            422, "need_default", "One role must be the default: make another role the default instead."
+        )
     after = {"name": role.name, "permissions": sorted(role.permissions), "is_default": role.is_default}
     if after != before:
         role.version += 1
         role.updated_by = actor.id
         await db.flush()
         await _refresh_people(db, role)
-        audit_service.record(db, actor=actor, action="role.updated", entity_type="role", entity_id=role.id,
-                             before=before, after=after)
+        audit_service.record(
+            db,
+            actor=actor,
+            action="role.updated",
+            entity_type="role",
+            entity_id=role.id,
+            before=before,
+            after=after,
+        )
     await db.commit()
     people = await db.scalar(select(func.count()).select_from(User).where(User.role_id == role.id)) or 0
     return role_out(role, people)
@@ -328,12 +429,18 @@ async def delete_role(db: AsyncSession, actor: User, role_id: int, move_to: int 
     if role.is_locked:
         raise AppError(422, "locked", "The Super admin role can't be deleted.")
     if role.is_default:
-        raise AppError(422, "need_default", "This is the default role for new people: make another role the default first.")
+        raise AppError(
+            422,
+            "need_default",
+            "This is the default role for new people: make another role the default first.",
+        )
     people = list((await db.scalars(select(User).where(User.role_id == role.id).with_for_update())).all())
     moved_to = None
     if people:
         if move_to is None:
-            raise AppError(409, "in_use", "People have this role: pick the role they move to.", {"people": len(people)})
+            raise AppError(
+                409, "in_use", "People have this role: pick the role they move to.", {"people": len(people)}
+            )
         moved_to = await db.get(Role, move_to)
         if moved_to is None or moved_to.id == role.id:
             raise AppError(422, "bad_move_to", "Pick another existing role for its people.")
@@ -343,14 +450,21 @@ async def delete_role(db: AsyncSession, actor: User, role_id: int, move_to: int 
             apply_role(u, moved_to)
             u.permissions = []  # extras given against the deleted role don't come along
         await db.flush()
-    audit_service.record(db, actor=actor, action="role.deleted", entity_type="role", entity_id=role.id,
-                         before={"name": role.name, "permissions": sorted(role.permissions)},
-                         after={"moved_to": moved_to.name if moved_to else None, "people": len(people)})
+    audit_service.record(
+        db,
+        actor=actor,
+        action="role.deleted",
+        entity_type="role",
+        entity_id=role.id,
+        before={"name": role.name, "permissions": sorted(role.permissions)},
+        after={"moved_to": moved_to.name if moved_to else None, "people": len(people)},
+    )
     await db.delete(role)
     await db.commit()
 
 
 # ---------- A person's role ----------
+
 
 async def assign_role(db: AsyncSession, actor: User, user_id: int, role_id: int) -> User:
     """Rules 2-5 and 7: give someone a role."""
@@ -374,7 +488,14 @@ async def assign_role(db: AsyncSession, actor: User, user_id: int, role_id: int)
     before = {"role_id": target.role_id, "role": target.role, "extras": sorted(target.permissions or [])}
     apply_role(target, role)
     target.permissions = []  # their extras were given against the old role: the new role decides (a demotion sticks)
-    audit_service.record(db, actor=actor, action="user.role_changed", entity_type="user", entity_id=target.id,
-                         before=before, after={"role_id": role.id, "role_name": role.name, "extras": []})
+    audit_service.record(
+        db,
+        actor=actor,
+        action="user.role_changed",
+        entity_type="user",
+        entity_id=target.id,
+        before=before,
+        after={"role_id": role.id, "role_name": role.name, "extras": []},
+    )
     await db.commit()
     return target

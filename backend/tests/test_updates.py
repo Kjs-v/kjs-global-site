@@ -1,4 +1,5 @@
 """GET /employee/updates (the portal's 30-second check) and the bell's unread-only list."""
+
 from datetime import datetime, timezone
 
 from httpx import ASGITransport, AsyncClient
@@ -23,8 +24,16 @@ async def _uid(email: str) -> int:
 
 async def _lead(source: str, status: str = "new", assigned_to: int | None = None):
     async with AsyncSessionLocal() as db:
-        db.add(Lead(source=source, name=f"Buyer {source}", consent=True, consent_at=datetime.now(timezone.utc),
-                    status=status, assigned_to=assigned_to))
+        db.add(
+            Lead(
+                source=source,
+                name=f"Buyer {source}",
+                consent=True,
+                consent_at=datetime.now(timezone.utc),
+                status=status,
+                assigned_to=assigned_to,
+            )
+        )
         await db.commit()
 
 
@@ -40,10 +49,10 @@ async def test_counters_for_a_plain_employee(client):
     await make_user("staff@kjs.test")
     await make_user("other@kjs.test")
     me, other = await _uid("staff@kjs.test"), await _uid("other@kjs.test")
-    await _lead("koko")                       # unassigned: I may pick it up -> counts
-    await _lead("internal", assigned_to=me)   # mine -> counts
+    await _lead("koko")  # unassigned: I may pick it up -> counts
+    await _lead("internal", assigned_to=me)  # mine -> counts
     await _lead("enquiry_form", assigned_to=other)  # someone else's -> not mine to see
-    await _lead("koko", status="contacted")   # not new any more -> doesn't count
+    await _lead("koko", status="contacted")  # not new any more -> doesn't count
     await _notify("staff@kjs.test", 2)
     await login(client, "staff@kjs.test")
     r = (await client.get(URL, headers=HDR)).json()
@@ -90,9 +99,26 @@ async def test_leads_changed_moves_on_status_note_and_handover(client):
     seen = [(await changed()).json()["leads"]["changed"]]
     assert seen[0]
     steps = [
-        ("status", client.patch(f"/api/v1/employee/leads/{lead_id}", headers=HDR, json={"status": "contacted"})),
-        ("note", client.post(f"/api/v1/employee/leads/{lead_id}/notes", headers=HDR, json={"kind": "note", "text": "Asked for samples"})),
-        ("handover", client.post(f"/api/v1/employee/leads/{lead_id}/handover", headers=HDR, json={"user_id": await _uid("other@kjs.test")})),
+        (
+            "status",
+            client.patch(f"/api/v1/employee/leads/{lead_id}", headers=HDR, json={"status": "contacted"}),
+        ),
+        (
+            "note",
+            client.post(
+                f"/api/v1/employee/leads/{lead_id}/notes",
+                headers=HDR,
+                json={"kind": "note", "text": "Asked for samples"},
+            ),
+        ),
+        (
+            "handover",
+            client.post(
+                f"/api/v1/employee/leads/{lead_id}/handover",
+                headers=HDR,
+                json={"user_id": await _uid("other@kjs.test")},
+            ),
+        ),
     ]
     for name, request in steps:
         r = await request
@@ -129,20 +155,36 @@ async def test_chat_last_moves_on_a_new_message_even_in_a_muted_chat(client):
     await make_user("b@kjs.test")
     await login(client, "staff@kjs.test")
     ids = [await _uid("a@kjs.test"), await _uid("b@kjs.test")]
-    ch = (await client.post("/api/v1/chat/channels", headers=HDR,
-                            json={"kind": "group", "name": "G", "description": "", "is_private": True, "member_ids": ids})).json()
+    ch = (
+        await client.post(
+            "/api/v1/chat/channels",
+            headers=HDR,
+            json={"kind": "group", "name": "G", "description": "", "is_private": True, "member_ids": ids},
+        )
+    ).json()
     async with AsyncSessionLocal() as db:  # mute it for me
         from app.models.chat import ChatMember
-        m = await db.scalar(select(ChatMember).where(ChatMember.channel_id == ch["id"], ChatMember.user_id == await _uid("staff@kjs.test")))
+
+        m = await db.scalar(
+            select(ChatMember).where(
+                ChatMember.channel_id == ch["id"], ChatMember.user_id == await _uid("staff@kjs.test")
+            )
+        )
         m.muted = True
         await db.commit()
     before = (await client.get(URL, headers=HDR)).json()["chat_last"]
     async with AsyncClient(transport=ASGITransport(app=app), base_url="http://test") as other:
         await login(other, "a@kjs.test")
-        r = await other.post(f"/api/v1/chat/channels/{ch['id']}/messages", headers=HDR, json={"body": "hello", "mention_ids": []})
+        r = await other.post(
+            f"/api/v1/chat/channels/{ch['id']}/messages",
+            headers=HDR,
+            json={"body": "hello", "mention_ids": []},
+        )
         assert r.status_code in (200, 201), r.text
     after = (await client.get(URL, headers=HDR)).json()
-    assert after["chat_last"] != before and after["chat"] == 0  # muted: no unread badge, but the page still catches up
+    assert (
+        after["chat_last"] != before and after["chat"] == 0
+    )  # muted: no unread badge, but the page still catches up
 
 
 # ---------- Pop-ups ----------
@@ -157,8 +199,16 @@ async def test_the_newest_unread_notification_is_in_the_check(client):
         for who in ("e@kjsindia.com", "e@kjsindia.com", "other@kjsindia.com"):
             db.add(Notification(user_id=ids[who], kind="x", title="t"))
         await db.commit()
-        mine = (await db.scalars(select(Notification.id).where(Notification.user_id == ids["e@kjsindia.com"]).order_by(Notification.id))).all()
-    assert (await client.get(URL, headers=HDR)).json()["notification_last"] == mine[-1]  # never someone else's
+        mine = (
+            await db.scalars(
+                select(Notification.id)
+                .where(Notification.user_id == ids["e@kjsindia.com"])
+                .order_by(Notification.id)
+            )
+        ).all()
+    assert (await client.get(URL, headers=HDR)).json()["notification_last"] == mine[
+        -1
+    ]  # never someone else's
     await client.post("/api/v1/employee/notifications/read", headers=HDR, json={"ids": [mine[-1]]})
     assert (await client.get(URL, headers=HDR)).json()["notification_last"] == mine[0]
 

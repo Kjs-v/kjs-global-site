@@ -4,6 +4,7 @@
   nothing is saved (staff, robots, area off, over a rate limit), so the website never shows an error for it.
 - router: Reports > Website insights (permission insights.view, area site_insights).
 """
+
 from typing import Literal
 
 from fastapi import APIRouter, Depends, Query, Request, Response
@@ -46,7 +47,9 @@ class EventsIn(BaseModel):
 @public_router.post("/events", status_code=204)
 async def record_events(data: EventsIn, request: Request, db: AsyncSession = Depends(get_db)):
     await site_insights_service.record(
-        db, data.visit_id, [e.model_dump() for e in data.events],
+        db,
+        data.visit_id,
+        [e.model_dump() for e in data.events],
         user_agent=request.headers.get("user-agent", ""),
         # Logged in to the portal = staff: not counted. Faking the cookie only hides your own visits.
         is_staff=bool(request.cookies.get(settings.SESSION_COOKIE_NAME)),
@@ -56,9 +59,11 @@ async def record_events(data: EventsIn, request: Request, db: AsyncSession = Dep
 
 
 @router.get("")
-async def site_insights(days: int | None = Query(default=None, ge=1),
-                        _: User = Depends(require_permission("insights.view")),
-                        db: AsyncSession = Depends(get_db)):
+async def site_insights(
+    days: int | None = Query(default=None, ge=1),
+    _: User = Depends(require_permission("insights.view")),
+    db: AsyncSession = Depends(get_db),
+):
     s = cfg().site_insights
     days = days or s.default_days
     if days > s.keep_days:

@@ -11,7 +11,9 @@ def signup_body(email: str, name: str = "Priya") -> dict:
 async def test_signup_then_pending_cannot_login(client):
     r = await client.post("/api/v1/auth/signup", headers=HDR, json=signup_body("Priya@KJSindia.com"))
     assert r.status_code == 201
-    r = await client.post("/api/v1/auth/login", headers=HDR, json={"id_token": id_token("priya@kjsindia.com")})
+    r = await client.post(
+        "/api/v1/auth/login", headers=HDR, json={"id_token": id_token("priya@kjsindia.com")}
+    )
     assert r.status_code == 403
     assert r.json()["code"] == "pending_approval"
 
@@ -21,9 +23,18 @@ async def test_duplicate_email_rejected(client):
     # again is fine: test_signing_up_twice_with_the_same_login_is_fine (test_firebase_login.py).
     from app.core.database import AsyncSessionLocal
     from app.models.user import User
+
     async with AsyncSessionLocal() as db:
-        db.add(User(name="A B", email="a@kjsindia.com", firebase_uid="uid-another-person", role="employee",
-                    status="pending", permissions=["leads.view"]))
+        db.add(
+            User(
+                name="A B",
+                email="a@kjsindia.com",
+                firebase_uid="uid-another-person",
+                role="employee",
+                status="pending",
+                permissions=["leads.view"],
+            )
+        )
         await db.commit()
     r = await client.post("/api/v1/auth/signup", json=signup_body("a@kjsindia.com", "A B"), headers=HDR)
     assert r.status_code == 409 and r.json()["code"] == "email_taken"
@@ -31,7 +42,9 @@ async def test_duplicate_email_rejected(client):
 
 async def test_fake_or_expired_token_is_refused(client):
     await make_user("e@kjsindia.com")
-    r = await client.post("/api/v1/auth/login", headers=HDR, json={"id_token": "not-a-real-firebase-token-at-all"})
+    r = await client.post(
+        "/api/v1/auth/login", headers=HDR, json={"id_token": "not-a-real-firebase-token-at-all"}
+    )
     assert r.status_code == 401 and r.json()["code"] == "bad_token"
 
 
@@ -40,8 +53,11 @@ async def test_admin_approves_with_permissions_and_it_is_audited(client):
     await client.post("/api/v1/auth/signup", headers=HDR, json=signup_body("priya@kjsindia.com"))
     await login(client, "admin@kjsindia.com")
     pending = (await client.get("/api/v1/admin/users?status=pending")).json()
-    r = await client.post(f"/api/v1/admin/users/{pending[0]['id']}/approve", headers=HDR,
-                          json={"permissions": ["leads.view_all"]})
+    r = await client.post(
+        f"/api/v1/admin/users/{pending[0]['id']}/approve",
+        headers=HDR,
+        json={"permissions": ["leads.view_all"]},
+    )
     assert r.status_code == 200
     assert r.json()["status"] == "active"
     assert set(r.json()["permissions"]) == {"leads.view", "leads.view_all"}
@@ -81,7 +97,9 @@ async def test_disabled_user_is_logged_out(client, fake_firebase):
 
 async def test_audit_log_cannot_be_deleted():
     async with engine.begin() as conn:
-        await conn.execute(text("INSERT INTO audit_log (actor_label, action, entity_type) VALUES ('t', 't', 't')"))
+        await conn.execute(
+            text("INSERT INTO audit_log (actor_label, action, entity_type) VALUES ('t', 't', 't')")
+        )
     try:
         async with engine.begin() as conn:
             await conn.execute(text("DELETE FROM audit_log"))

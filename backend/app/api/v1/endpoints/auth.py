@@ -21,19 +21,32 @@ router = APIRouter()
 async def _me(db: AsyncSession, user: User) -> MeOut:
     # The frontend checks permissions, never role names: the role's name is only shown
     role = await db.get(Role, user.role_id) if user.role_id is not None else None
-    return MeOut(id=user.id, name=user.name, email=user.email, role=user.role, role_name=role.name if role else None,
-                 permissions=sorted(effective_permissions(user)), modules=visible_to(user), limits=portal_limits())
+    return MeOut(
+        id=user.id,
+        name=user.name,
+        email=user.email,
+        role=user.role,
+        role_name=role.name if role else None,
+        permissions=sorted(effective_permissions(user)),
+        modules=visible_to(user),
+        limits=portal_limits(),
+    )
 
 
 def portal_limits() -> dict[str, int]:
     """Limits the portal pages check before sending (the server checks them again)."""
     c = cfg()
-    return {"chat_body_max": c.chat.body_max, "chat_page_max": c.chat.page_max,
-            "popup_max": c.notifications.popup_max, "popup_seconds": c.notifications.popup_seconds,
-            "confirm_seconds": c.notifications.confirm_seconds,
-            "complaint_min_title_words": c.complaints.min_title_words,
-            "complaint_min_description_words": c.complaints.min_description_words,
-            "leads_page_employee": c.leads.employee_page_size, "leads_page_admin": c.leads.admin_page_size}
+    return {
+        "chat_body_max": c.chat.body_max,
+        "chat_page_max": c.chat.page_max,
+        "popup_max": c.notifications.popup_max,
+        "popup_seconds": c.notifications.popup_seconds,
+        "confirm_seconds": c.notifications.confirm_seconds,
+        "complaint_min_title_words": c.complaints.min_title_words,
+        "complaint_min_description_words": c.complaints.min_description_words,
+        "leads_page_employee": c.leads.employee_page_size,
+        "leads_page_admin": c.leads.admin_page_size,
+    }
 
 
 @router.post("/signup", status_code=201)
@@ -41,9 +54,13 @@ async def signup(data: SignupIn, request: Request, db: AsyncSession = Depends(ge
     """After the browser made the Firebase account (and asked Firebase to send the verify-email link)."""
     await auth_service.signup(db, data.id_token, data.name, data.phone, *visitor_keys(request))
     verify = cfg().app.require_verified_email  # false: no verify email is sent (config/app.ini)
-    return {"status": "pending", "verify_email": verify,
-            "message": "Account created. Verify your email (we sent a link), then an admin will approve it."
-            if verify else "Account created. An admin will approve it."}
+    return {
+        "status": "pending",
+        "verify_email": verify,
+        "message": "Account created. Verify your email (we sent a link), then an admin will approve it."
+        if verify
+        else "Account created. An admin will approve it.",
+    }
 
 
 @router.post("/login", response_model=MeOut)
@@ -55,7 +72,8 @@ async def login(data: LoginIn, request: Request, response: Response, db: AsyncSe
 
 def _set_session_cookie(response: Response, token: str) -> None:
     response.set_cookie(
-        settings.SESSION_COOKIE_NAME, token,
+        settings.SESSION_COOKIE_NAME,
+        token,
         max_age=settings.SESSION_DAYS * 86400,
         httponly=True,  # JavaScript can't read it, so an XSS bug can't steal it
         samesite="lax",  # not sent on cross-site POSTs
@@ -88,13 +106,16 @@ async def profile(user: User = Depends(current_user), db: AsyncSession = Depends
 
 
 @router.patch("/profile")
-async def update_profile(data: ProfileIn, user: User = Depends(current_user), db: AsyncSession = Depends(get_db)):
+async def update_profile(
+    data: ProfileIn, user: User = Depends(current_user), db: AsyncSession = Depends(get_db)
+):
     return await auth_service.update_profile(db, user, data.model_dump(exclude_unset=True, exclude_none=True))
 
 
 @router.post("/password", status_code=204)
-async def password_changed(data: PasswordChangedIn, request: Request, response: Response,
-                           db: AsyncSession = Depends(get_db)):
+async def password_changed(
+    data: PasswordChangedIn, request: Request, response: Response, db: AsyncSession = Depends(get_db)
+):
     """Called right after the browser changed the password in Firebase: logs out every other browser, and
     gives this one a new session cookie.
     No current_user here on purpose: the password has just changed in Firebase, so the session check

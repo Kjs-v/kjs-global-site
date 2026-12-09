@@ -1,4 +1,5 @@
 """Auto-assign. Settings, import, preview, run now: `assign.manage`. Own batches: any staff."""
+
 from typing import Literal
 
 from fastapi import APIRouter, Depends, File, Form, UploadFile
@@ -16,13 +17,19 @@ router = APIRouter()
 
 
 @router.get("/overview")
-async def overview(_: User = Depends(require_permission("assign.manage")), db: AsyncSession = Depends(get_db)):
+async def overview(
+    _: User = Depends(require_permission("assign.manage")), db: AsyncSession = Depends(get_db)
+):
     return await assign_service.overview(db)
 
 
 @router.post("/import", status_code=201)
-async def import_records(file: UploadFile = File(...), default_category: str = Form(""),
-                         user: User = Depends(require_permission("assign.manage")), db: AsyncSession = Depends(get_db)):
+async def import_records(
+    file: UploadFile = File(...),
+    default_category: str = Form(""),
+    user: User = Depends(require_permission("assign.manage")),
+    db: AsyncSession = Depends(get_db),
+):
     max_mb = cfg().assign.import_max_mb  # config/assign.ini
     data = await file.read(max_mb * 1024 * 1024 + 1)
     if len(data) > max_mb * 1024 * 1024:
@@ -36,7 +43,9 @@ async def preview(_: User = Depends(require_permission("assign.manage")), db: As
 
 
 @router.post("/run")
-async def run_now(user: User = Depends(require_permission("assign.manage")), db: AsyncSession = Depends(get_db)):
+async def run_now(
+    user: User = Depends(require_permission("assign.manage")), db: AsyncSession = Depends(get_db)
+):
     return await assign_service.run(db, user)
 
 
@@ -45,8 +54,12 @@ class CategoriesIn(BaseModel):
 
 
 @router.post("/staff/{user_id}/categories", status_code=204)
-async def set_categories(user_id: int, data: CategoriesIn, user: User = Depends(require_permission("assign.manage")),
-                         db: AsyncSession = Depends(get_db)):
+async def set_categories(
+    user_id: int,
+    data: CategoriesIn,
+    user: User = Depends(require_permission("assign.manage")),
+    db: AsyncSession = Depends(get_db),
+):
     await assign_service.set_categories(db, user, user_id, data.categories)
 
 
@@ -62,6 +75,7 @@ class RecordIn(BaseModel):
 
 
 @router.patch("/records/{record_id}")
-async def update_record(record_id: int, data: RecordIn, user: User = Depends(current_user),
-                        db: AsyncSession = Depends(get_db)):
+async def update_record(
+    record_id: int, data: RecordIn, user: User = Depends(current_user), db: AsyncSession = Depends(get_db)
+):
     return await assign_service.update_record(db, user, record_id, data.status, data.outcome)

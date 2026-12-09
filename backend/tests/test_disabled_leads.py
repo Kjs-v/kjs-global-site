@@ -1,4 +1,5 @@
 """R98 (decided 18 Nov): switching an employee off sends their open leads back to unassigned."""
+
 from datetime import datetime, timezone
 
 from sqlalchemy import select
@@ -11,9 +12,16 @@ from tests.conftest import HDR, login, make_user
 
 
 def _lead(owner: int | None, status: str) -> Lead:
-    return Lead(source="enquiry_form", name=f"Buyer {status}", phone="+91 98765 43210", consent=True,
-                consent_at=datetime.now(timezone.utc), status=status, assigned_to=owner,
-                outcome="Won" if status == "closed" else "")
+    return Lead(
+        source="enquiry_form",
+        name=f"Buyer {status}",
+        phone="+91 98765 43210",
+        consent=True,
+        consent_at=datetime.now(timezone.utc),
+        status=status,
+        assigned_to=owner,
+        outcome="Won" if status == "closed" else "",
+    )
 
 
 async def test_disabling_an_employee_returns_their_open_leads(client):
@@ -48,7 +56,9 @@ async def test_turning_an_employee_back_on_leaves_leads_alone(client):
     async with AsyncSessionLocal() as db:
         db.add(_lead(e, "new"))  # owned by e while switched off (e.g. set by hand)
         await db.commit()
-    assert (await client.post(f"/api/v1/admin/users/{e}/status", json={"status": "active"}, headers=HDR)).status_code == 200
+    assert (
+        await client.post(f"/api/v1/admin/users/{e}/status", json={"status": "active"}, headers=HDR)
+    ).status_code == 200
     async with AsyncSessionLocal() as db:
         assert await db.scalar(select(Lead.assigned_to)) == e  # turning back on moves nothing
         assert not (await db.scalars(select(LeadNote))).all()

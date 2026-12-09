@@ -1,4 +1,5 @@
 """Working-day maths. Pure functions first (easy to test), DB helpers at the bottom."""
+
 from datetime import date, timedelta
 
 from sqlalchemy import select
@@ -49,7 +50,9 @@ async def holiday_set(db: AsyncSession, year_from: int, year_to: int) -> set[dat
 
 async def list_holidays(db: AsyncSession, year: int) -> list[Holiday]:
     rows = await db.scalars(
-        select(Holiday).where(Holiday.day >= date(year, 1, 1), Holiday.day <= date(year, 12, 31)).order_by(Holiday.day)
+        select(Holiday)
+        .where(Holiday.day >= date(year, 1, 1), Holiday.day <= date(year, 12, 31))
+        .order_by(Holiday.day)
     )
     return list(rows.all())
 
@@ -60,8 +63,14 @@ async def add_holiday(db: AsyncSession, actor: User, day: date, name: str) -> Ho
     h = Holiday(day=day, name=name.strip())
     db.add(h)
     await db.flush()
-    audit_service.record(db, actor=actor, action="holiday.added", entity_type="holiday",
-                         entity_id=h.id, after={"day": day.isoformat(), "name": h.name})
+    audit_service.record(
+        db,
+        actor=actor,
+        action="holiday.added",
+        entity_type="holiday",
+        entity_id=h.id,
+        after={"day": day.isoformat(), "name": h.name},
+    )
     await db.commit()
     return h
 
@@ -70,7 +79,13 @@ async def remove_holiday(db: AsyncSession, actor: User, holiday_id: int) -> None
     h = await db.get(Holiday, holiday_id)
     if h is None:
         raise AppError(404, "not_found", "Holiday not found.")
-    audit_service.record(db, actor=actor, action="holiday.removed", entity_type="holiday",
-                         entity_id=h.id, before={"day": h.day.isoformat(), "name": h.name})
+    audit_service.record(
+        db,
+        actor=actor,
+        action="holiday.removed",
+        entity_type="holiday",
+        entity_id=h.id,
+        before={"day": h.day.isoformat(), "name": h.name},
+    )
     await db.delete(h)
     await db.commit()

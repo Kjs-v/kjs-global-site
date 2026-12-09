@@ -16,6 +16,7 @@ Already retired rows (…@invalid) are skipped, so running it twice is safe. A p
 or the database) is listed, the rest carry on, and the exit code is 1: run it again to finish them.
 A --keep email that matches no employee stops it before anything changes (a typo must not retire them).
 """
+
 import argparse
 import asyncio
 import sys
@@ -35,7 +36,9 @@ def retired_email(user_id: int) -> str:
     return f"removed-{user_id}{RETIRED_DOMAIN}"
 
 
-async def retire(db, user_id: int, email: str, firebase_uid: str | None, by_id: int | None, out=print) -> bool:
+async def retire(
+    db, user_id: int, email: str, firebase_uid: str | None, by_id: int | None, out=print
+) -> bool:
     """Retire one person (steps 1-4 above), committed on its own. False (and printed) if it failed: run it again."""
     try:
         # The Firebase login first: if Google fails, this person stays as they were (run it again)
@@ -57,10 +60,17 @@ async def retire(db, user_id: int, email: str, firebase_uid: str | None, by_id: 
         user.status = "disabled"
         user.firebase_uid = None
         user.firebase_valid_after = user.firebase_checked_at = None
-        audit_service.record(db, actor=None, action="user.retired", entity_type="user", entity_id=user.id,
-                             before=before, after={"email": user.email, "status": "disabled"}
-                             | ({"buyers_returned": returned} if returned else {})
-                             | ({"leads_unassigned": leads_back} if leads_back else {}))
+        audit_service.record(
+            db,
+            actor=None,
+            action="user.retired",
+            entity_type="user",
+            entity_id=user.id,
+            before=before,
+            after={"email": user.email, "status": "disabled"}
+            | ({"buyers_returned": returned} if returned else {})
+            | ({"leads_unassigned": leads_back} if leads_back else {}),
+        )
         await db.commit()  # one person at a time
     except Exception as e:
         # Their Firebase login may be gone already, but the row is as it was (rolled back): running
@@ -77,10 +87,15 @@ async def run(apply: bool, keep: set[str], out=print) -> dict:
     async with AsyncSessionLocal() as db:
         users = (await db.scalars(select(User).order_by(User.id))).all()
         admins = [u for u in users if u.role == "admin"]
-        by = next((u for u in admins if u.status == "active"), None)  # signs the lead notes ("back to unassigned")
+        by = next(
+            (u for u in admins if u.status == "active"), None
+        )  # signs the lead notes ("back to unassigned")
         kept = [u for u in users if u.role != "admin" and u.email in keep]
-        targets = [u for u in users if u.role != "admin" and u.email not in keep
-                   and not u.email.endswith(RETIRED_DOMAIN)]
+        targets = [
+            u
+            for u in users
+            if u.role != "admin" and u.email not in keep and not u.email.endswith(RETIRED_DOMAIN)
+        ]
         out(f"Admins (never touched): {len(admins)}")
         for u in admins:
             out(f"  {u.email}  ({u.status})")
@@ -90,8 +105,12 @@ async def run(apply: bool, keep: set[str], out=print) -> dict:
         out(f"Employees to retire: {len(targets)}")
         for u in targets:
             out(f"  #{u.id}  {u.email}  ({u.status})")
-        result = {"retire": [u.email for u in targets], "kept": [u.email for u in kept], "failed": [],
-                  "unknown_keep": sorted(keep - {u.email for u in kept})}
+        result = {
+            "retire": [u.email for u in targets],
+            "kept": [u.email for u in kept],
+            "failed": [],
+            "unknown_keep": sorted(keep - {u.email for u in kept}),
+        }
         if result["unknown_keep"]:
             # A typo in --keep must never retire the person it was meant to protect
             out(f"--keep emails that match no employee: {', '.join(result['unknown_keep'])}")
@@ -114,8 +133,10 @@ async def run(apply: bool, keep: set[str], out=print) -> dict:
                 done += 1
             else:
                 result["failed"].append(email)
-        out(f"Retired {done} of {len(targets)}. Failed: {len(result['failed'])}"
-            + (" (run it again to finish them)." if result["failed"] else "."))
+        out(
+            f"Retired {done} of {len(targets)}. Failed: {len(result['failed'])}"
+            + (" (run it again to finish them)." if result["failed"] else ".")
+        )
         return result
 
 

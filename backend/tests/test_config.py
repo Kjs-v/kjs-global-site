@@ -1,4 +1,5 @@
 """config/*.ini: precedence, live reload, bad file keeps the last good values."""
+
 import logging
 import os
 import time
@@ -53,7 +54,10 @@ def test_invalid_file_keeps_last_good(config_dir, caplog):
 
 def test_lists_and_log_levels(config_dir):
     write(config_dir / "alerts.ini", "[alerts]\nthresholds = 40, 90\n")
-    write(config_dir / "logging.ini", "[logging]\nlevel = INFO\n[logging.levels]\napp.services.lead_service = DEBUG\n")
+    write(
+        config_dir / "logging.ini",
+        "[logging]\nlevel = INFO\n[logging.levels]\napp.services.lead_service = DEBUG\n",
+    )
     c = ini.reload_now()
     assert c.alerts.thresholds == [40, 90]
     assert c.logging.levels == {"app.services.lead_service": "DEBUG"}
@@ -72,8 +76,14 @@ async def test_public_config_endpoint_has_no_secrets(client):
     # site_ui: home page display settings only (site_ui.ini)
     assert body["site_ui"]["enabled"] is True and body["site_ui"]["products_page_size"] == 8
     # insights: only the website tracker's timings and button names (site_insights.ini), nothing private
-    assert set(body["insights"]) == {"on", "send_every_seconds", "max_events_per_send", "search_pause_ms",
-                                     "min_search_chars", "buttons"}
+    assert set(body["insights"]) == {
+        "on",
+        "send_every_seconds",
+        "max_events_per_send",
+        "search_pause_ms",
+        "min_search_chars",
+        "buttons",
+    }
 
 
 async def test_site_ui_refuses_a_bad_value_and_keeps_the_last_good_one(client, monkeypatch):
@@ -181,7 +191,9 @@ def test_a_percent_sign_keeps_only_that_file(config_dir):
 def test_a_rule_broken_by_good_files_is_never_waived_and_the_rest_still_applies(config_dir):
     write(config_dir / "app.ini", "[app]\nlead_rate_per_hour = 9\n")
     ini.reload_now()
-    write(config_dir / "app.ini", "[app]\nlead_rate_per_hour = 7\njob_timeout_seconds = 60\n")  # 60 < 120 + 30
+    write(
+        config_dir / "app.ini", "[app]\nlead_rate_per_hour = 7\njob_timeout_seconds = 60\n"
+    )  # 60 < 120 + 30
     write(config_dir / "sla.ini", "[sla]\nrespond_minutes = soon\n")  # bad, but not read by that rule
     c = ini.reload_now()
     # The rule's values go back to their last good ones (300 s); the other new values still apply (re-review
@@ -190,9 +202,14 @@ def test_a_rule_broken_by_good_files_is_never_waived_and_the_rest_still_applies(
 
 
 def test_first_load_with_two_good_files_that_disagree_keeps_the_other_settings(config_dir):
-    write(config_dir / "app.ini", "[app]\njobs_enabled = false\njob_timeout_seconds = 100\n")  # 100 < 120 + 30
+    write(
+        config_dir / "app.ini", "[app]\njobs_enabled = false\njob_timeout_seconds = 100\n"
+    )  # 100 < 120 + 30
     c = ini.reload_now()
-    assert c.app.jobs_enabled is False and c.app.job_timeout_seconds >= c.notifications.email_time_budget_seconds + 30
+    assert (
+        c.app.jobs_enabled is False
+        and c.app.job_timeout_seconds >= c.notifications.email_time_budget_seconds + 30
+    )
 
 
 def test_env_values_still_win_when_their_file_is_broken(config_dir, monkeypatch):
@@ -223,7 +240,9 @@ def test_a_failed_first_load_keeps_trying_but_logs_once(config_dir, monkeypatch,
 
 
 def test_a_deleted_key_goes_back_to_its_default_even_with_a_bad_env_value(config_dir, monkeypatch):
-    monkeypatch.setenv("KJS__APP__TIMEZONE", "Asia/Kolkataa")  # bad: the app section always takes the fallback
+    monkeypatch.setenv(
+        "KJS__APP__TIMEZONE", "Asia/Kolkataa"
+    )  # bad: the app section always takes the fallback
     write(config_dir / "app.ini", "[app]\nlead_rate_per_hour = 9\n")
     assert ini.reload_now().app.lead_rate_per_hour == 9
     write(config_dir / "app.ini", "[app]\n")  # the line is deleted
@@ -253,7 +272,9 @@ def test_one_bad_env_value_drops_only_itself(config_dir, monkeypatch):
     write(config_dir / "app.ini", "[app]\nkoko_rate_per_hour = 7\n")
     c = ini.reload_now()
     assert c.app.jobs_enabled is False and c.app.koko_rate_per_hour == 7
-    assert c.app.lead_rate_per_hour == 5 and c.app.timezone == "Asia/Kolkata"  # the bad ones keep their defaults
+    assert (
+        c.app.lead_rate_per_hour == 5 and c.app.timezone == "Asia/Kolkata"
+    )  # the bad ones keep their defaults
 
 
 def test_a_misspelt_module_env_key_does_not_switch_every_area_on(config_dir, monkeypatch):

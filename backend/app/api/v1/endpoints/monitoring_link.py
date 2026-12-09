@@ -4,6 +4,7 @@ Mounted at /api/v1/integrations/monitoring. The paths below are the ones the mon
 asks for (monitering/backend/app/services/crm_client.py CrmApiClient), so its CRM_BASE_URL is
 http://backend:8000/api/v1/integrations/monitoring. Rules and timing: services/monitoring_link_service.py.
 """
+
 from datetime import datetime
 
 from fastapi import APIRouter, Body, Depends, Query
@@ -30,8 +31,12 @@ async def attendance_changes(since: datetime, db: AsyncSession = Depends(get_db)
 
 
 @router.get("/api/attendance/events")
-async def attendance_events(employee_id: str = Query(max_length=20), from_: datetime = Query(alias="from"),
-                            to: datetime = Query(), db: AsyncSession = Depends(get_db)):
+async def attendance_events(
+    employee_id: str = Query(max_length=20),
+    from_: datetime = Query(alias="from"),
+    to: datetime = Query(),
+    db: AsyncSession = Depends(get_db),
+):
     return await svc.events_for(db, employee_id, from_, to)
 
 
@@ -43,4 +48,3 @@ async def monitoring_push(body: dict = Body(...), db: AsyncSession = Depends(get
         if not isinstance(body.get(key, []), list) or len(body.get(key, [])) > PUSH_MAX_ITEMS:
             raise AppError(422, "bad_push", f"`{key}` must be a list of at most {PUSH_MAX_ITEMS} items.")
     return await monitoring_service.handle_push(db, body)
-

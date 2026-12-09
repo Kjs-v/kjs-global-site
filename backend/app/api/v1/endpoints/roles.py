@@ -3,6 +3,7 @@
 - See the roles, give someone a role (PUT /admin/roles/people/{user_id}): `staff.approve` (who manages people). The rules in role_service still apply:
   only people below you, only roles within your own access, never yourself, never the last super admin.
 - Add, edit and delete roles: `roles.manage` (the super admin only)."""
+
 from fastapi import APIRouter, Depends, Path, Query
 from pydantic import BaseModel, Field
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -46,8 +47,12 @@ async def create(data: RoleIn, user: User = Depends(manager), db: AsyncSession =
 
 
 @router.patch("/roles/{role_id}")
-async def edit(data: RolePatchIn, role_id: int = Path(ge=1), user: User = Depends(manager),
-               db: AsyncSession = Depends(get_db)):
+async def edit(
+    data: RolePatchIn,
+    role_id: int = Path(ge=1),
+    user: User = Depends(manager),
+    db: AsyncSession = Depends(get_db),
+):
     changes = data.model_dump(exclude_unset=True, exclude={"version"})
     if any(v is None for v in changes.values()):
         raise AppError(422, "empty", "Send a value for each field you change.")
@@ -55,12 +60,22 @@ async def edit(data: RolePatchIn, role_id: int = Path(ge=1), user: User = Depend
 
 
 @router.delete("/roles/{role_id}", status_code=204)
-async def remove(role_id: int = Path(ge=1), move_to: int | None = Query(None, ge=1), user: User = Depends(manager),
-                 db: AsyncSession = Depends(get_db)):
+async def remove(
+    role_id: int = Path(ge=1),
+    move_to: int | None = Query(None, ge=1),
+    user: User = Depends(manager),
+    db: AsyncSession = Depends(get_db),
+):
     await role_service.delete_role(db, user, role_id, move_to)
 
 
-@router.put("/roles/people/{user_id}")  # not under /admin/users: that path is always on, this is the roles area
-async def assign(data: AssignIn, user_id: int = Path(ge=1), user: User = Depends(people),
-                 db: AsyncSession = Depends(get_db)):
+@router.put(
+    "/roles/people/{user_id}"
+)  # not under /admin/users: that path is always on, this is the roles area
+async def assign(
+    data: AssignIn,
+    user_id: int = Path(ge=1),
+    user: User = Depends(people),
+    db: AsyncSession = Depends(get_db),
+):
     return UserOut.model_validate(await role_service.assign_role(db, user, user_id, data.role_id))

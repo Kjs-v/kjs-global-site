@@ -1,7 +1,14 @@
 from tests.conftest import HDR, login, make_user
 
-LEAD = {"name": "Lucia F", "email": "lucia@example.com", "company": "Iberia Foods",
-        "category_slug": "coffee", "quantity": "20,000 sachets/month", "consent": True, "phone": "+91 98765 43210"}
+LEAD = {
+    "name": "Lucia F",
+    "email": "lucia@example.com",
+    "company": "Iberia Foods",
+    "category_slug": "coffee",
+    "quantity": "20,000 sachets/month",
+    "consent": True,
+    "phone": "+91 98765 43210",
+}
 
 
 async def test_health(client):
@@ -32,7 +39,9 @@ async def test_lead_saved_and_visible_to_employee(client):
 
 async def test_lead_requires_consent_and_contact(client):
     assert (await client.post("/api/v1/public/leads", json={**LEAD, "consent": False})).status_code == 422
-    assert (await client.post("/api/v1/public/leads", json={**LEAD, "email": None, "phone": ""})).status_code == 422
+    assert (
+        await client.post("/api/v1/public/leads", json={**LEAD, "email": None, "phone": ""})
+    ).status_code == 422
 
 
 async def test_honeypot_pretends_success_but_saves_nothing(client):
@@ -52,8 +61,15 @@ async def test_lead_rate_limit(client):
 async def test_product_created_by_admin_shows_publicly(client):
     await make_user("admin@kjsindia.com", role="admin")
     await login(client, "admin@kjsindia.com")
-    r = await client.post("/api/v1/admin/products", headers=HDR, json={
-        "category_slug": "coffee", "name": "Instant Coffee 3-in-1 Stick", "pack_formats": "Stick pack 18 g"})
+    r = await client.post(
+        "/api/v1/admin/products",
+        headers=HDR,
+        json={
+            "category_slug": "coffee",
+            "name": "Instant Coffee 3-in-1 Stick",
+            "pack_formats": "Stick pack 18 g",
+        },
+    )
     assert r.status_code == 201
     p = (await client.get("/api/v1/public/products/instant-coffee-3-in-1-stick")).json()
     assert p["category_name"] == "Coffee"
@@ -71,8 +87,14 @@ async def test_rate_limit_is_per_visitor_behind_our_proxy(client):
     for _ in range(5):
         r = await client.post("/api/v1/public/leads", json=body, headers=HDR | {"x-forwarded-for": "5.5.5.5"})
         assert r.status_code == 201
-    assert (await client.post("/api/v1/public/leads", json=body, headers=HDR | {"x-forwarded-for": "5.5.5.5"})).status_code == 429
+    assert (
+        await client.post("/api/v1/public/leads", json=body, headers=HDR | {"x-forwarded-for": "5.5.5.5"})
+    ).status_code == 429
     # another visitor is not blocked; a faked first hop doesn't help the blocked one
-    assert (await client.post("/api/v1/public/leads", json=body, headers=HDR | {"x-forwarded-for": "6.6.6.6"})).status_code == 201
-    r = await client.post("/api/v1/public/leads", json=body, headers=HDR | {"x-forwarded-for": "1.2.3.4, 5.5.5.5"})
+    assert (
+        await client.post("/api/v1/public/leads", json=body, headers=HDR | {"x-forwarded-for": "6.6.6.6"})
+    ).status_code == 201
+    r = await client.post(
+        "/api/v1/public/leads", json=body, headers=HDR | {"x-forwarded-for": "1.2.3.4, 5.5.5.5"}
+    )
     assert r.status_code == 429

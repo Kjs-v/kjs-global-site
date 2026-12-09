@@ -1,4 +1,5 @@
 """Fill the New internal lead form from an Excel / CSV file (lead_reader), and the "same person" check."""
+
 import io
 
 from openpyxl import Workbook
@@ -9,8 +10,17 @@ from app.models.lead import Lead
 from tests.conftest import HDR, login, make_user
 
 URL = "/api/v1/employee/leads/read-file"
-EMPTY = {"name": "", "company": "", "email": "", "phone": "", "country": "", "buyer_type": "",
-         "category_slug": "", "quantity": "", "message": ""}
+EMPTY = {
+    "name": "",
+    "company": "",
+    "email": "",
+    "phone": "",
+    "country": "",
+    "buyer_type": "",
+    "category_slug": "",
+    "quantity": "",
+    "message": "",
+}
 
 
 def _xlsx(rows: list[list]) -> bytes:
@@ -37,8 +47,12 @@ async def test_table_csv_matches_column_names_people_use(client):
     r = await _read(client, "card.csv", csv)
     assert r.status_code == 200, r.text
     lead = r.json()["leads"][0]
-    assert lead["fields"] == EMPTY | {"name": "Ravi Kumar", "phone": "+91 90000 11111", "company": "Ravi Traders",
-                                      "email": "ravi@x.in"}
+    assert lead["fields"] == EMPTY | {
+        "name": "Ravi Kumar",
+        "phone": "+91 90000 11111",
+        "company": "Ravi Traders",
+        "email": "ravi@x.in",
+    }
     assert lead["extra"] == {"GST No": "36ABC"}  # no field for it: shown as not saved
     async with AsyncSessionLocal() as db:
         assert await db.scalar(select(func.count(Lead.id))) == 0  # reading never saves
@@ -46,8 +60,16 @@ async def test_table_csv_matches_column_names_people_use(client):
 
 async def test_card_layout_excel_and_numbers_and_formulas(client):
     await _staff(client)  # the "coffee" category comes with the test database
-    data = _xlsx([["Name", "Neha"], ["Phone", 9848012345], ["Interested in", "coffee"], ["Buyer type", "distributors"],
-                  ["Products", "Green tea"], ["Quantity", "=1+1"]])
+    data = _xlsx(
+        [
+            ["Name", "Neha"],
+            ["Phone", 9848012345],
+            ["Interested in", "coffee"],
+            ["Buyer type", "distributors"],
+            ["Products", "Green tea"],
+            ["Quantity", "=1+1"],
+        ]
+    )
     lead = (await _read(client, "card.xlsx", data)).json()["leads"][0]
     assert lead["fields"]["name"] == "Neha"
     assert lead["fields"]["phone"] == "9848012345"  # not "9848012345.0"
@@ -73,9 +95,13 @@ async def test_semicolon_and_windows_csv(client):
 
 async def test_bad_files_refused(client):
     await _staff(client)
-    cases = [("old.xls", b"\xd0\xcf\x11\xe0", "file_type"), ("a.pdf", b"%PDF-1.4 %%EOF", "file_type"),
-             ("a.xlsx", b"PK broken", "file_broken"), ("a.csv", b"Name\x00Phone", "file_broken"),
-             ("a.csv", b"Name,Phone\n", "empty")]
+    cases = [
+        ("old.xls", b"\xd0\xcf\x11\xe0", "file_type"),
+        ("a.pdf", b"%PDF-1.4 %%EOF", "file_type"),
+        ("a.xlsx", b"PK broken", "file_broken"),
+        ("a.csv", b"Name\x00Phone", "file_broken"),
+        ("a.csv", b"Name,Phone\n", "empty"),
+    ]
     for name, data, code in cases:
         r = await _read(client, name, data)
         assert r.status_code == 422 and r.json()["code"] == code, (name, r.text)
@@ -96,10 +122,13 @@ async def test_same_person_counts_only_leads_i_can_see(client):
     assert r["count"] == 1 and r["lead_id"]
     r = (await client.get("/api/v1/employee/leads/same-person", params={"email": "RAVI@x.in"})).json()
     assert r["count"] == 1
-    assert (await client.get("/api/v1/employee/leads/same-person", params={"phone": "+91 1"})).json()["count"] == 0
+    assert (await client.get("/api/v1/employee/leads/same-person", params={"phone": "+91 1"})).json()[
+        "count"
+    ] == 0
     await login(client, "a@kjs.in")  # b's lead: a can't see it, so it isn't counted
-    assert (await client.get("/api/v1/employee/leads/same-person", params={"phone": "+91 90000 11111"})).json() == \
-        {"count": 0, "lead_id": None}
+    assert (
+        await client.get("/api/v1/employee/leads/same-person", params={"phone": "+91 90000 11111"})
+    ).json() == {"count": 0, "lead_id": None}
 
 
 async def test_same_person_follows_phone_then_email_links(client):
@@ -107,9 +136,11 @@ async def test_same_person_follows_phone_then_email_links(client):
     the same way the Contacts page groups them."""
     await make_user("a@kjs.in")
     await login(client, "a@kjs.in")
-    for lead in ({"name": "Ravi", "phone": "+91 90000 11111", "email": "ravi@x.in"},
-                 {"name": "Ravi", "phone": "+91 90000 22222", "email": "ravi@x.in"},
-                 {"name": "Other", "phone": "+91 90000 33333"}):
+    for lead in (
+        {"name": "Ravi", "phone": "+91 90000 11111", "email": "ravi@x.in"},
+        {"name": "Ravi", "phone": "+91 90000 22222", "email": "ravi@x.in"},
+        {"name": "Other", "phone": "+91 90000 33333"},
+    ):
         assert (await client.post("/api/v1/employee/leads", json=lead, headers=HDR)).status_code == 201
     r = (await client.get("/api/v1/employee/leads/same-person", params={"phone": "+91 90000 22222"})).json()
     assert r["count"] == 2
@@ -117,6 +148,7 @@ async def test_same_person_follows_phone_then_email_links(client):
 
 async def test_file_reads_limit_comes_from_app_ini(client, monkeypatch):
     from app.core.config import ini
+
     await _staff(client)
     monkeypatch.setattr(ini.cfg().app, "lead_file_reads_per_hour", 2)
     codes = [(await _read(client, "a.csv", b"Name\nX\n")).status_code for _ in range(3)]

@@ -8,10 +8,12 @@ typed. Logged-in staff and robots are not counted.
 Settings: config/site_insights.ini. Switch: modules.ini site_insights (off stops collecting; old rows are still
 deleted after keep_days).
 """
+
 import logging
 import re
 import time
-from datetime import datetime, time as dtime, timedelta, timezone
+from datetime import datetime, timedelta, timezone
+from datetime import time as dtime
 from urllib.parse import urlsplit
 from zoneinfo import ZoneInfo
 
@@ -40,9 +42,19 @@ DIRECT = "Direct (typed or saved link)"
 # Where a visit came from: the site's name (the part before .com, .co.in, ...) -> a friendly name.
 # Anything else is saved as the site's address without www (example.org).
 KNOWN_SOURCES = {
-    "google": "Google", "bing": "Bing", "yahoo": "Yahoo", "duckduckgo": "DuckDuckGo", "facebook": "Facebook",
-    "instagram": "Instagram", "linkedin": "LinkedIn", "youtube": "YouTube", "whatsapp": "WhatsApp",
-    "twitter": "X (Twitter)", "x": "X (Twitter)", "t": "X (Twitter)", "chatgpt": "ChatGPT",
+    "google": "Google",
+    "bing": "Bing",
+    "yahoo": "Yahoo",
+    "duckduckgo": "DuckDuckGo",
+    "facebook": "Facebook",
+    "instagram": "Instagram",
+    "linkedin": "LinkedIn",
+    "youtube": "YouTube",
+    "whatsapp": "WhatsApp",
+    "twitter": "X (Twitter)",
+    "x": "X (Twitter)",
+    "t": "X (Twitter)",
+    "chatgpt": "ChatGPT",
 }
 # Second-level parts of country endings: google.co.in -> the site's name is "google", not "co"
 SECOND_LEVEL = {"co", "com", "org", "net", "ac", "gov", "edu"}
@@ -122,8 +134,15 @@ async def _known_slugs(db: AsyncSession, model, slugs: set[str]) -> set[str]:
 
 
 # ---------- Saving ----------
-async def record(db: AsyncSession, visit_id: str, events: list[dict], *, user_agent: str, is_staff: bool,
-                 rate_key: str | None) -> int:
+async def record(
+    db: AsyncSession,
+    visit_id: str,
+    events: list[dict],
+    *,
+    user_agent: str,
+    is_staff: bool,
+    rate_key: str | None,
+) -> int:
     """Save one batch from a browser. Returns how many events were saved (0 when nothing is counted: staff,
     robots, area off, or over a rate limit). Never raises for any of those: the website gets 204 either way."""
     if not running("site_insights") or is_staff or is_robot(user_agent):
@@ -228,18 +247,28 @@ async def report(db: AsyncSession, days: int, now: datetime | None = None) -> di
         return (await db.execute(q)).all()
 
     # Totals
-    visits, page_views, product_views, searches, no_result_searches = (await db.execute(select(
-        func.count(visit),
-        func.count().filter(E.kind == "page"),
-        func.count().filter(E.kind == "page", E.product_slug.is_not(None)),
-        func.count().filter(E.kind == "search"),
-        func.count().filter(E.kind == "search", E.results == 0),
-    ).where(in_range))).one()
+    visits, page_views, product_views, searches, no_result_searches = (
+        await db.execute(
+            select(
+                func.count(visit),
+                func.count().filter(E.kind == "page"),
+                func.count().filter(E.kind == "page", E.product_slug.is_not(None)),
+                func.count().filter(E.kind == "search"),
+                func.count().filter(E.kind == "search", E.results == 0),
+            ).where(in_range)
+        )
+    ).one()
 
     # Per day (IST): visits and page views, every day shown (zeros too)
     day = func.date(func.timezone(tz, E.at))
-    by_day = {d.isoformat(): (v, p) for d, v, p in await rows(
-        select(day, func.count(visit), func.count().filter(E.kind == "page")).where(in_range).group_by(day))}
+    by_day = {
+        d.isoformat(): (v, p)
+        for d, v, p in await rows(
+            select(day, func.count(visit), func.count().filter(E.kind == "page"))
+            .where(in_range)
+            .group_by(day)
+        )
+    }
     first = since.date()
     per_day = []
     for i in range(days):
@@ -248,36 +277,84 @@ async def report(db: AsyncSession, days: int, now: datetime | None = None) -> di
         per_day.append({"day": d, "visits": v, "views": p})
 
     # Top products (views, and in how many visits), with today's product names
-    prods = await rows(select(E.product_slug, func.count(), func.count(visit))
-                       .where(in_range, E.kind == "page", E.product_slug.is_not(None))
-                       .group_by(E.product_slug).order_by(func.count().desc(), E.product_slug).limit(top))
-    names = dict((await db.execute(select(Product.slug, Product.name)
-                                   .where(Product.slug.in_([p[0] for p in prods])))).all()) if prods else {}
+    prods = await rows(
+        select(E.product_slug, func.count(), func.count(visit))
+        .where(in_range, E.kind == "page", E.product_slug.is_not(None))
+        .group_by(E.product_slug)
+        .order_by(func.count().desc(), E.product_slug)
+        .limit(top)
+    )
+    names = (
+        dict(
+            (
+                await db.execute(
+                    select(Product.slug, Product.name).where(Product.slug.in_([p[0] for p in prods]))
+                )
+            ).all()
+        )
+        if prods
+        else {}
+    )
     top_products = [{"slug": sl, "name": names.get(sl, sl), "views": n, "visits": v} for sl, n, v in prods]
 
-    top_pages = [{"path": p, "views": n} for p, n in await rows(
-        select(E.path, func.count()).where(in_range, E.kind == "page")
-        .group_by(E.path).order_by(func.count().desc(), E.path).limit(top))]
+    top_pages = [
+        {"path": p, "views": n}
+        for p, n in await rows(
+            select(E.path, func.count())
+            .where(in_range, E.kind == "page")
+            .group_by(E.path)
+            .order_by(func.count().desc(), E.path)
+            .limit(top)
+        )
+    ]
 
     # Searches: the most typed, and those that found nothing (products buyers want that we don't show)
-    top_searches = [{"query": q, "count": n, "results": r} for q, n, r in await rows(
-        select(E.query, func.count(), func.min(E.results)).where(in_range, E.kind == "search")
-        .group_by(E.query).order_by(func.count().desc(), E.query).limit(top))]
-    no_results = [{"query": q, "count": n} for q, n in await rows(
-        select(E.query, func.count()).where(in_range, E.kind == "search", E.results == 0)
-        .group_by(E.query).order_by(func.count().desc(), E.query).limit(top))]
+    top_searches = [
+        {"query": q, "count": n, "results": r}
+        for q, n, r in await rows(
+            select(E.query, func.count(), func.min(E.results))
+            .where(in_range, E.kind == "search")
+            .group_by(E.query)
+            .order_by(func.count().desc(), E.query)
+            .limit(top)
+        )
+    ]
+    no_results = [
+        {"query": q, "count": n}
+        for q, n in await rows(
+            select(E.query, func.count())
+            .where(in_range, E.kind == "search", E.results == 0)
+            .group_by(E.query)
+            .order_by(func.count().desc(), E.query)
+            .limit(top)
+        )
+    ]
 
     # Buttons: every counted button, zeros too, most clicked first
-    clicks = dict(await rows(select(E.button, func.count()).where(in_range, E.kind == "click").group_by(E.button)))
-    buttons = sorted(({"button": b, "clicks": clicks.get(b, 0)} for b in s.buttons), key=lambda x: -x["clicks"])
+    clicks = dict(
+        await rows(select(E.button, func.count()).where(in_range, E.kind == "click").group_by(E.button))
+    )
+    buttons = sorted(
+        ({"button": b, "clicks": clicks.get(b, 0)} for b in s.buttons), key=lambda x: -x["clicks"]
+    )
 
     # Where visits came from: each visit counts once, under the source of its first page in the range (the
     # website sends a source only with a visit's first page). No outside site = Direct. A visit that started
     # before the range counts as Direct (its first page is outside the range).
-    first_page = (select(E.visit_id, E.source).where(in_range, E.kind == "page")
-                  .distinct(E.visit_id).order_by(E.visit_id, E.at, E.id).subquery())
-    by_source = dict(await rows(select(first_page.c.source, func.count())
-                                .where(first_page.c.source.is_not(None)).group_by(first_page.c.source)))
+    first_page = (
+        select(E.visit_id, E.source)
+        .where(in_range, E.kind == "page")
+        .distinct(E.visit_id)
+        .order_by(E.visit_id, E.at, E.id)
+        .subquery()
+    )
+    by_source = dict(
+        await rows(
+            select(first_page.c.source, func.count())
+            .where(first_page.c.source.is_not(None))
+            .group_by(first_page.c.source)
+        )
+    )
     ranked = sorted(by_source.items(), key=lambda x: (-x[1], x[0]))  # outside sites, most visits first
     sources = [{"source": DIRECT, "visits": max(visits - sum(by_source.values()), 0)}]  # always shown
     sources += [{"source": k, "visits": v} for k, v in ranked[:top]]
@@ -286,14 +363,28 @@ async def report(db: AsyncSession, days: int, now: datetime | None = None) -> di
     sources.sort(key=lambda x: -x["visits"])  # stable: Direct stays first among equals
 
     devices = {d: 0 for d in ("mobile", "tablet", "desktop")} | dict(
-        await rows(select(E.device, func.count(visit)).where(in_range).group_by(E.device)))
+        await rows(select(E.device, func.count(visit)).where(in_range).group_by(E.device))
+    )
 
     return {
-        "days": days, "default_days": s.default_days, "day_choices": s.day_choices, "keep_days": s.keep_days,
-        "totals": {"visits": visits, "page_views": page_views, "product_views": product_views,
-                   "searches": searches, "searches_no_results": no_result_searches,
-                   "enquiries_sent": clicks.get("send_enquiry", 0)},
-        "per_day": per_day, "top_products": top_products, "top_pages": top_pages,
-        "top_searches": top_searches, "no_results": no_results, "buttons": buttons,
-        "sources": sources, "devices": devices,
+        "days": days,
+        "default_days": s.default_days,
+        "day_choices": s.day_choices,
+        "keep_days": s.keep_days,
+        "totals": {
+            "visits": visits,
+            "page_views": page_views,
+            "product_views": product_views,
+            "searches": searches,
+            "searches_no_results": no_result_searches,
+            "enquiries_sent": clicks.get("send_enquiry", 0),
+        },
+        "per_day": per_day,
+        "top_products": top_products,
+        "top_pages": top_pages,
+        "top_searches": top_searches,
+        "no_results": no_results,
+        "buttons": buttons,
+        "sources": sources,
+        "devices": devices,
     }

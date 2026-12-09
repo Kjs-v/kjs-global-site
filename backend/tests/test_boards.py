@@ -1,5 +1,6 @@
 """Order boards: step planning on working days, running steps, tasks from templates,
 alerts at 50/85/100 %, access rules, board files."""
+
 from datetime import date
 
 import pytest
@@ -19,8 +20,11 @@ MON, SAT = date(2026, 10, 26), date(2026, 10, 31)
 def test_percent_plan_fills_exactly_to_deadline():
     # Mon 26 Oct – Sat 7 Nov = 12 working days (Sunday skipped)
     plan, late = svc.plan_steps(MON, date(2026, 11, 7), "percent", [25, 50, 25], set())
-    assert plan == [(date(2026, 10, 26), date(2026, 10, 28)), (date(2026, 10, 29), date(2026, 11, 4)),
-                    (date(2026, 11, 5), date(2026, 11, 7))]
+    assert plan == [
+        (date(2026, 10, 26), date(2026, 10, 28)),
+        (date(2026, 10, 29), date(2026, 11, 4)),
+        (date(2026, 11, 5), date(2026, 11, 7)),
+    ]
     assert late is False
 
 
@@ -59,11 +63,25 @@ async def _ids(*emails) -> list[int]:
 
 def board_body(packer: int, blender: int, start="2026-10-26", deadline="2026-11-07") -> dict:
     return {
-        "code": "abc117-3", "name": "3-in-1 sticks", "client": "Al Noor Trading", "start": start, "deadline": deadline,
+        "code": "abc117-3",
+        "name": "3-in-1 sticks",
+        "client": "Al Noor Trading",
+        "start": start,
+        "deadline": deadline,
         "steps": [
-            {"name": "Blending", "percent": 50, "member_ids": [blender], "task_templates": ["Weigh raw materials", "QC sample"],
-             "checklist": ["Batch record signed"]},
-            {"name": "Packing", "percent": 50, "member_ids": [packer], "task_templates": ["Pack 100k sticks"]},
+            {
+                "name": "Blending",
+                "percent": 50,
+                "member_ids": [blender],
+                "task_templates": ["Weigh raw materials", "QC sample"],
+                "checklist": ["Batch record signed"],
+            },
+            {
+                "name": "Packing",
+                "percent": 50,
+                "member_ids": [packer],
+                "task_templates": ["Pack 100k sticks"],
+            },
         ],
     }
 
@@ -82,7 +100,11 @@ async def test_board_flow(client):
     r = await client.post("/api/v1/boards", json=board_body(pack, blend), headers=HDR)
     assert r.status_code == 201, r.text
     b = r.json()
-    assert b["code"] == "ABC117-3" and b["steps"][0]["status"] == "active" and b["steps"][1]["status"] == "pending"
+    assert (
+        b["code"] == "ABC117-3"
+        and b["steps"][0]["status"] == "active"
+        and b["steps"][1]["status"] == "pending"
+    )
     assert (await client.post("/api/v1/boards", json=board_body(pack, blend), headers=HDR)).status_code == 409
 
     # Step 1 member got the template tasks; step 2 member got nothing yet
@@ -93,9 +115,13 @@ async def test_board_flow(client):
     step1, step2 = board["steps"]
     assert board["my_step_ids"] == [step1["id"]]
     # can tick own checklist, can't finish someone else's step
-    r = await client.post(f"/api/v1/boards/ABC117-3/steps/{step1['id']}/checklist", json={"index": 0, "done": True}, headers=HDR)
+    r = await client.post(
+        f"/api/v1/boards/ABC117-3/steps/{step1['id']}/checklist", json={"index": 0, "done": True}, headers=HDR
+    )
     assert r.json()["steps"][0]["checklist"][0]["done"] is True
-    assert (await client.post(f"/api/v1/boards/ABC117-3/steps/{step2['id']}/done", headers=HDR)).status_code == 403
+    assert (
+        await client.post(f"/api/v1/boards/ABC117-3/steps/{step2['id']}/done", headers=HDR)
+    ).status_code == 403
     r = await client.post(f"/api/v1/boards/ABC117-3/steps/{step1['id']}/done", headers=HDR)
     assert [s["status"] for s in r.json()["steps"]] == ["done", "active"]
 
@@ -120,8 +146,12 @@ async def test_board_files_follow_membership(client):
     await login(client, "boss@kjsindia.com")
     await client.post("/api/v1/boards", json=board_body(pack, pack), headers=HDR)
     await login(client, "pack@kjsindia.com")
-    up = await client.post("/api/v1/files", data={"owner_type": "board", "owner_id": "ABC117-3"},
-                           files={"file": ("po.pdf", b"%PDF-1.4 %%EOF", "application/pdf")}, headers=HDR)
+    up = await client.post(
+        "/api/v1/files",
+        data={"owner_type": "board", "owner_id": "ABC117-3"},
+        files={"file": ("po.pdf", b"%PDF-1.4 %%EOF", "application/pdf")},
+        headers=HDR,
+    )
     assert up.status_code == 201
     await login(client, "other@kjsindia.com")
     assert (await client.get("/api/v1/files?owner_type=board&owner_id=ABC117-3")).status_code == 403
@@ -136,10 +166,18 @@ async def test_alerts_once_per_threshold(client):
     assert (await client.post("/api/v1/boards", json=body, headers=HDR)).status_code == 201
     async with AsyncSessionLocal() as db:
         results = []
-        for day in (date(2026, 10, 26), date(2026, 10, 27), date(2026, 10, 27), date(2026, 10, 28), date(2026, 10, 30)):
+        for day in (
+            date(2026, 10, 26),
+            date(2026, 10, 27),
+            date(2026, 10, 27),
+            date(2026, 10, 28),
+            date(2026, 10, 30),
+        ):
             results.append((await svc.board_alerts(db, today=day))["alerts"])
             await db.commit()
-        alerts = (await db.scalars(select(Notification.title).where(Notification.kind == "board.alert"))).all()
+        alerts = (
+            await db.scalars(select(Notification.title).where(Notification.kind == "board.alert"))
+        ).all()
     # Mon 0%, Tue 33% none, Tue again none, Wed 67% -> 50 alert, Fri past the end -> 100 alert (85 skipped)
     assert results == [0, 0, 0, 1, 1]
     assert any("out of time" in a for a in alerts)

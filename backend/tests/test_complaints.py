@@ -1,11 +1,15 @@
 """Complaints ("Report a problem"): any staff member files one, admins list them, word rules, screenshot access."""
+
 from tests.conftest import HDR, login, make_user
 
 PNG = ("screen.png", b"\x89PNG\r\n\x1a\n..IEND\xaeB`\x82", "image/png")
-GOOD = {"kind": "bug", "title": "Import button does nothing",
-        "description": "I picked an Excel file with ten rows and pressed Import, but nothing happened "
-                       "and no message was shown on the screen.",
-        "page_path": "/employee/internal-leads"}
+GOOD = {
+    "kind": "bug",
+    "title": "Import button does nothing",
+    "description": "I picked an Excel file with ten rows and pressed Import, but nothing happened "
+    "and no message was shown on the screen.",
+    "page_path": "/employee/internal-leads",
+}
 
 
 async def _file(client, **change):
@@ -61,18 +65,35 @@ async def test_screenshot_only_by_filer_seen_by_admin(client):
     await make_user("admin@kjsindia.com", role="admin")
     await login(client, "e@kjsindia.com")
     cid = (await _file(client)).json()["id"]
-    r = await client.post("/api/v1/files", data={"owner_type": "complaint", "owner_id": str(cid)}, files={"file": PNG}, headers=HDR)
+    r = await client.post(
+        "/api/v1/files",
+        data={"owner_type": "complaint", "owner_id": str(cid)},
+        files={"file": PNG},
+        headers=HDR,
+    )
     assert r.status_code == 201, r.text
     fid = r.json()["id"]
 
     await login(client, "other@kjsindia.com")  # another employee: can't add to it or see it
-    r = await client.post("/api/v1/files", data={"owner_type": "complaint", "owner_id": str(cid)}, files={"file": PNG}, headers=HDR)
+    r = await client.post(
+        "/api/v1/files",
+        data={"owner_type": "complaint", "owner_id": str(cid)},
+        files={"file": PNG},
+        headers=HDR,
+    )
     assert r.status_code == 403
-    assert (await client.get(f"/api/v1/files/{fid}/download")).status_code == 404  # by id: no hint it exists (TC-FILE-11)
+    assert (
+        await client.get(f"/api/v1/files/{fid}/download")
+    ).status_code == 404  # by id: no hint it exists (TC-FILE-11)
 
     await login(client, "admin@kjsindia.com")
     assert (await client.get(f"/api/v1/files/{fid}/download")).status_code == 200
-    r = await client.post("/api/v1/files", data={"owner_type": "complaint", "owner_id": str(cid)}, files={"file": PNG}, headers=HDR)
+    r = await client.post(
+        "/api/v1/files",
+        data={"owner_type": "complaint", "owner_id": str(cid)},
+        files={"file": PNG},
+        headers=HDR,
+    )
     assert r.status_code == 403  # admins look; only the person who filed it adds a screenshot
     rows = (await client.get("/api/v1/complaints")).json()
     assert [f["name"] for f in rows[0]["files"]] == ["screen.png"]
@@ -82,7 +103,12 @@ async def test_screenshot_on_unknown_complaint_refused(client):
     await make_user("e@kjsindia.com")
     await login(client, "e@kjsindia.com")
     for owner_id in ("999", "abc", "0"):
-        r = await client.post("/api/v1/files", data={"owner_type": "complaint", "owner_id": owner_id}, files={"file": PNG}, headers=HDR)
+        r = await client.post(
+            "/api/v1/files",
+            data={"owner_type": "complaint", "owner_id": owner_id},
+            files={"file": PNG},
+            headers=HDR,
+        )
         assert r.status_code == 403
 
 
@@ -97,7 +123,12 @@ async def test_screenshot_must_be_a_picture(client):
     await login(client, "e@kjsindia.com")
     cid = (await _file(client)).json()["id"]
     pdf = ("notes.pdf", b"%PDF-1.4 test %%EOF", "application/pdf")
-    r = await client.post("/api/v1/files", data={"owner_type": "complaint", "owner_id": str(cid)}, files={"file": pdf}, headers=HDR)
+    r = await client.post(
+        "/api/v1/files",
+        data={"owner_type": "complaint", "owner_id": str(cid)},
+        files={"file": pdf},
+        headers=HDR,
+    )
     assert r.status_code == 422 and r.json()["code"] == "file_type"
     # The error names what a complaint takes, not every type the app allows
     assert r.json()["details"]["allowed"] == ["jpeg", "jpg", "png", "webp"]

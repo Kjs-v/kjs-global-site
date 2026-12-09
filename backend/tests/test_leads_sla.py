@@ -1,4 +1,5 @@
 """Lead SLA timers (working hours only), escalation job, notes, hand-over, notifications."""
+
 from datetime import date, datetime, timedelta
 
 import pytest
@@ -14,7 +15,13 @@ from app.services import lead_service
 from app.services.attendance_service import to_utc
 from tests.conftest import HDR, login, make_user
 
-ENQ = {"name": "Omar", "email": "omar@alnoor.ae", "consent": True, "phone": "+91 98765 43210", "message": "Need 3-in-1 sticks"}
+ENQ = {
+    "name": "Omar",
+    "email": "omar@alnoor.ae",
+    "consent": True,
+    "phone": "+91 98765 43210",
+    "message": "Need 3-in-1 sticks",
+}
 
 
 def ist(d: str, hhmm: str) -> datetime:
@@ -32,7 +39,9 @@ def test_work_minutes_roll_over_sunday():
 
 def test_work_minutes_night_and_holiday():
     # Sunday night lead, Monday is a holiday -> Tuesday 09:50
-    assert lead_service.add_work_minutes(ist("2026-11-01", "23:00"), 20, {date(2026, 11, 2)}) == ist("2026-11-03", "09:50")
+    assert lead_service.add_work_minutes(ist("2026-11-01", "23:00"), 20, {date(2026, 11, 2)}) == ist(
+        "2026-11-03", "09:50"
+    )
 
 
 def test_sla_states():
@@ -90,7 +99,11 @@ async def test_logging_a_call_counts_as_response(client):
     await make_user("e@kjsindia.com")
     lead_id = await _new_lead(client, ist("2026-10-26", "10:00"))
     await login(client, "e@kjsindia.com")
-    r = await client.post(f"/api/v1/employee/leads/{lead_id}/notes", json={"kind": "call", "text": "Called, wants samples"}, headers=HDR)
+    r = await client.post(
+        f"/api/v1/employee/leads/{lead_id}/notes",
+        json={"kind": "call", "text": "Called, wants samples"},
+        headers=HDR,
+    )
     assert r.status_code == 204
     lead = (await client.get("/api/v1/employee/leads")).json()[0]
     assert lead["status"] == "contacted" and lead["responded_at"] and lead["owner_name"] == "e"
@@ -103,7 +116,9 @@ async def test_close_with_outcome(client):
     await make_user("e@kjsindia.com")
     lead_id = await _new_lead(client, ist("2026-10-26", "10:00"))
     await login(client, "e@kjsindia.com")
-    r = await client.patch(f"/api/v1/employee/leads/{lead_id}", json={"status": "closed", "outcome": "quote_sent"}, headers=HDR)
+    r = await client.patch(
+        f"/api/v1/employee/leads/{lead_id}", json={"status": "closed", "outcome": "quote_sent"}, headers=HDR
+    )
     assert r.status_code == 204
     lead = (await client.get("/api/v1/employee/leads")).json()[0]
     assert (lead["sla_state"], lead["outcome"]) == ("done", "quote_sent") and lead["resolved_at"]
@@ -114,7 +129,11 @@ async def test_handover_notifies_colleague_and_hides_lead(client):
     await make_user("b@kjsindia.com")
     lead_id = await _new_lead(client, ist("2026-10-26", "10:00"))
     await login(client, "a@kjsindia.com")
-    r = await client.post(f"/api/v1/employee/leads/{lead_id}/handover", json={"user_id": await _user_id("b@kjsindia.com")}, headers=HDR)
+    r = await client.post(
+        f"/api/v1/employee/leads/{lead_id}/handover",
+        json={"user_id": await _user_id("b@kjsindia.com")},
+        headers=HDR,
+    )
     assert r.status_code == 204
     assert (await client.get("/api/v1/employee/leads")).json() == []  # it is b's lead now
     assert (await client.get(f"/api/v1/employee/leads/{lead_id}/notes")).status_code == 404
@@ -131,13 +150,19 @@ async def test_admin_leads_and_reassign_need_view_all(client):
     lead_id = await _new_lead(client, ist("2026-10-19", "10:00"))  # in the past, so overdue now
     await login(client, "e@kjsindia.com")
     assert (await client.get("/api/v1/admin/leads")).status_code == 403
-    assert (await client.post(f"/api/v1/admin/leads/{lead_id}/assign", json={"user_id": 1}, headers=HDR)).status_code == 403
+    assert (
+        await client.post(f"/api/v1/admin/leads/{lead_id}/assign", json={"user_id": 1}, headers=HDR)
+    ).status_code == 403
 
     await make_user("m@kjsindia.com", permissions=["leads.view", "leads.view_all"])
     await login(client, "m@kjsindia.com")
     rows = (await client.get("/api/v1/admin/leads?sla=overdue")).json()
     assert [r["id"] for r in rows] == [lead_id]
-    r = await client.post(f"/api/v1/admin/leads/{lead_id}/assign", json={"user_id": await _user_id("e@kjsindia.com")}, headers=HDR)
+    r = await client.post(
+        f"/api/v1/admin/leads/{lead_id}/assign",
+        json={"user_id": await _user_id("e@kjsindia.com")},
+        headers=HDR,
+    )
     assert r.status_code == 204
     assert (await client.get("/api/v1/admin/sla")).json()["respond_minutes"] == 20
 
@@ -147,7 +172,11 @@ async def test_assign_to_disabled_user_rejected(client):
     await make_user("gone@kjsindia.com", status="disabled")
     lead_id = await _new_lead(client, ist("2026-10-26", "10:00"))
     await login(client, "m@kjsindia.com")
-    r = await client.post(f"/api/v1/admin/leads/{lead_id}/assign", json={"user_id": await _user_id("gone@kjsindia.com")}, headers=HDR)
+    r = await client.post(
+        f"/api/v1/admin/leads/{lead_id}/assign",
+        json={"user_id": await _user_id("gone@kjsindia.com")},
+        headers=HDR,
+    )
     assert r.status_code == 422
 
 
@@ -180,7 +209,9 @@ async def test_a_lead_being_saved_right_now_is_not_alerted_about(client, sla_20_
 
 
 def test_a_reopened_lead_counts_its_resolve_time_from_the_reopen(sla_20_60_10):  # CR12 (numbers pinned)
-    lead = Lead(status="contacted", created_at=ist("2026-10-26", "10:00"), reopened_at=ist("2026-11-02", "10:00"))
+    lead = Lead(
+        status="contacted", created_at=ist("2026-10-26", "10:00"), reopened_at=ist("2026-11-02", "10:00")
+    )
     assert lead_service.sla(lead, ist("2026-11-02", "10:30"), set())["sla_label"] == "Resolve in 30 min"
 
 
@@ -206,7 +237,9 @@ async def test_a_lead_reported_late_is_reported_again_after_a_reopen(client, sla
     await make_user("e@kjsindia.com", permissions=["leads.view"])
     lead_id = await _new_lead(client, ist("2026-10-26", "10:00"))
     await login(client, "e@kjsindia.com")
-    assert (await client.patch(f"/api/v1/employee/leads/{lead_id}", json={"status": "contacted"}, headers=HDR)).status_code == 204
+    assert (
+        await client.patch(f"/api/v1/employee/leads/{lead_id}", json={"status": "contacted"}, headers=HDR)
+    ).status_code == 204
     async with AsyncSessionLocal() as db:
         await lead_service.sla_check(db, now=ist("2026-10-26", "11:20"))  # resolve late: level 2
         await db.commit()
@@ -217,6 +250,8 @@ async def test_a_lead_reported_late_is_reported_again_after_a_reopen(client, sla
     async with AsyncSessionLocal() as db:
         lead = await db.get(Lead, lead_id)
         assert lead.escalation_level == 1
-        later = await lead_service.sla_check(db, now=lead.reopened_at + timedelta(days=3))  # new timer ran out
+        later = await lead_service.sla_check(
+            db, now=lead.reopened_at + timedelta(days=3)
+        )  # new timer ran out
         await db.commit()
     assert later["escalated"] == 1

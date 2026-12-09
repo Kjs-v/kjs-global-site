@@ -32,7 +32,9 @@ class BuyerRecord(Base, TimestampMixin):
     country: Mapped[str] = mapped_column(String(80), default="")
     website: Mapped[str] = mapped_column(String(255), default="")
     notes: Mapped[str] = mapped_column(Text, default="")
-    status: Mapped[str] = mapped_column(String(20), default="new", index=True)  # new | assigned | done | skipped
+    status: Mapped[str] = mapped_column(
+        String(20), default="new", index=True
+    )  # new | assigned | done | skipped
     batch_id: Mapped[int | None] = mapped_column(ForeignKey("batches.id"), index=True)
     outcome: Mapped[str] = mapped_column(String(300), default="")
     done_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
@@ -42,8 +44,11 @@ class Batch(Base, TimestampMixin):
     """A set of records given to one person on one day."""
 
     __tablename__ = "batches"
-    __table_args__ = (Index("uq_batches_one_open_per_user", "user_id", unique=True,
-                            postgresql_where=text("status = 'open'")),)
+    __table_args__ = (
+        Index(
+            "uq_batches_one_open_per_user", "user_id", unique=True, postgresql_where=text("status = 'open'")
+        ),
+    )
 
     user_id: Mapped[int] = mapped_column(ForeignKey("users.id"), index=True)
     day: Mapped[date] = mapped_column(Date, index=True)  # IST date

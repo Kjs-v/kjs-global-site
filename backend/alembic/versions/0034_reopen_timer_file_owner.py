@@ -10,23 +10,29 @@ down_revisions: when they merge, renumber them after the newest head on main (el
 Revision ID: 0034
 Revises: 0033
 """
+
 from typing import Sequence, Union
 
 import sqlalchemy as sa
+
 from alembic import op
 
-revision: str = '0034'
-down_revision: Union[str, None] = '0033'
+revision: str = "0034"
+down_revision: Union[str, None] = "0033"
 branch_labels: Union[str, Sequence[str], None] = None
 depends_on: Union[str, Sequence[str], None] = None
 
 
 def upgrade() -> None:
-    op.add_column('leads', sa.Column('reopened_at', sa.DateTime(timezone=True), nullable=True))
-    op.alter_column('files', 'owner_id', type_=sa.String(120), existing_type=sa.String(60), existing_nullable=False)
+    op.add_column("leads", sa.Column("reopened_at", sa.DateTime(timezone=True), nullable=True))
+    op.alter_column(
+        "files", "owner_id", type_=sa.String(120), existing_type=sa.String(60), existing_nullable=False
+    )
 
 
 def downgrade() -> None:
     # Only safe while no owner_id is longer than 60 (Postgres refuses the change otherwise: nothing is cut)
-    op.alter_column('files', 'owner_id', type_=sa.String(60), existing_type=sa.String(120), existing_nullable=False)
-    op.drop_column('leads', 'reopened_at')
+    op.alter_column(
+        "files", "owner_id", type_=sa.String(60), existing_type=sa.String(120), existing_nullable=False
+    )
+    op.drop_column("leads", "reopened_at")

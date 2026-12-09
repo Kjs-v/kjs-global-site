@@ -1,7 +1,8 @@
 """Attendance, availability, shifts, leaves, and reports. Own data: any logged-in staff member.
 Team views and approvals: the `attendance.manage` permission."""
-from datetime import date, time
+
 import urllib.parse
+from datetime import date, time
 
 from fastapi import APIRouter, Depends, Query
 from fastapi.responses import StreamingResponse
@@ -13,10 +14,7 @@ from app.core.deps import current_user, require_permission
 from app.core.modules import area
 from app.models.user import User
 from app.services import attendance_service as svc
-from app.services import break_service
-from app.services import calendar_service
-from app.services import leave_service
-from app.services import shift_service
+from app.services import break_service, calendar_service, leave_service, shift_service
 
 router = APIRouter()
 HHMM = r"^([01]\d|2[0-3]):[0-5]\d$"
@@ -38,7 +36,9 @@ class CheckOutIn(BaseModel):
 
 
 @router.post("/check-out")
-async def check_out(data: CheckOutIn | None = None, user: User = Depends(current_user), db: AsyncSession = Depends(get_db)):
+async def check_out(
+    data: CheckOutIn | None = None, user: User = Depends(current_user), db: AsyncSession = Depends(get_db)
+):
     notes = data.notes if data else None
     await svc.check_out(db, user, notes=notes)
     return await svc.today(db, user)
@@ -58,7 +58,9 @@ async def break_end(user: User = Depends(current_user), db: AsyncSession = Depen
 
 
 @router.get("/week")
-async def my_week(start: date | None = None, user: User = Depends(current_user), db: AsyncSession = Depends(get_db)):
+async def my_week(
+    start: date | None = None, user: User = Depends(current_user), db: AsyncSession = Depends(get_db)
+):
     return await svc.week(db, user.id, start or svc.today_local())
 
 
@@ -67,7 +69,7 @@ async def my_month(
     year: int | None = Query(default=None, ge=2000, le=2100),
     month: int | None = Query(default=None, ge=1, le=12),
     user: User = Depends(current_user),
-    db: AsyncSession = Depends(get_db)
+    db: AsyncSession = Depends(get_db),
 ):
     today_ = svc.today_local()
     return await svc.month(db, user.id, year or today_.year, month or today_.month)
@@ -77,7 +79,7 @@ async def my_month(
 async def holidays(
     year: int | None = Query(default=None, ge=2000, le=2100),
     _: User = Depends(current_user),
-    db: AsyncSession = Depends(get_db)
+    db: AsyncSession = Depends(get_db),
 ):
     rows = await calendar_service.list_holidays(db, year or svc.today_local().year)
     return [{"id": h.id, "day": h.day, "name": h.name} for h in rows]
@@ -88,7 +90,9 @@ class AvailabilityIn(BaseModel):
 
 
 @router.post("/availability")
-async def availability(data: AvailabilityIn, user: User = Depends(current_user), db: AsyncSession = Depends(get_db)):
+async def availability(
+    data: AvailabilityIn, user: User = Depends(current_user), db: AsyncSession = Depends(get_db)
+):
     return {"is_available": await svc.set_availability(db, user, data.available)}
 
 
@@ -101,7 +105,9 @@ class RegularizeIn(BaseModel):
 
 
 @router.post("/regularizations", status_code=201)
-async def request_regularization(data: RegularizeIn, user: User = Depends(current_user), db: AsyncSession = Depends(get_db)):
+async def request_regularization(
+    data: RegularizeIn, user: User = Depends(current_user), db: AsyncSession = Depends(get_db)
+):
     reg = await svc.request_regularization(db, user, data.day, data.check_in, data.check_out, data.reason)
     return svc.reg_out(reg, user.name)
 
@@ -122,10 +128,18 @@ class LeaveRequestIn(BaseModel):
 
 
 @router.post("/leaves", status_code=201)
-async def create_leave(data: LeaveRequestIn, user: User = Depends(current_user), db: AsyncSession = Depends(get_db)):
+async def create_leave(
+    data: LeaveRequestIn, user: User = Depends(current_user), db: AsyncSession = Depends(get_db)
+):
     return await leave_service.request_leave(
-        db, user, data.leave_type, data.start_date, data.end_date, data.reason,
-        data.is_half_day, data.half_day_session
+        db,
+        user,
+        data.leave_type,
+        data.start_date,
+        data.end_date,
+        data.reason,
+        data.is_half_day,
+        data.half_day_session,
     )
 
 
@@ -140,7 +154,9 @@ async def list_shifts(_: User = Depends(current_user), db: AsyncSession = Depend
     shifts = await shift_service.list_shifts(db)
     return [
         {
-            "id": s.id, "name": s.name, "code": s.code,
+            "id": s.id,
+            "name": s.name,
+            "code": s.code,
             "start_time": s.start_time.strftime("%H:%M"),
             "end_time": s.end_time.strftime("%H:%M"),
             "is_night_shift": s.is_night_shift,
@@ -162,7 +178,7 @@ class CreateShiftIn(BaseModel):
 async def create_shift(
     data: CreateShiftIn,
     user: User = Depends(require_permission("attendance.manage")),
-    db: AsyncSession = Depends(get_db)
+    db: AsyncSession = Depends(get_db),
 ):
     sh, sm = (int(x) for x in data.start_time.split(":"))
     eh, em = (int(x) for x in data.end_time.split(":"))
@@ -170,7 +186,9 @@ async def create_shift(
         db, user, data.name, data.code, time(sh, sm), time(eh, em), data.is_night_shift
     )
     return {
-        "id": s.id, "name": s.name, "code": s.code,
+        "id": s.id,
+        "name": s.name,
+        "code": s.code,
         "start_time": s.start_time.strftime("%H:%M"),
         "end_time": s.end_time.strftime("%H:%M"),
         "is_night_shift": s.is_night_shift,
@@ -186,7 +204,7 @@ class AssignShiftIn(BaseModel):
 async def assign_shift(
     data: AssignShiftIn,
     user: User = Depends(require_permission("attendance.manage")),
-    db: AsyncSession = Depends(get_db)
+    db: AsyncSession = Depends(get_db),
 ):
     u = await shift_service.assign_user_shift(db, user, data.user_id, data.shift_id)
     return {"user_id": u.id, "shift_id": u.shift_id}
@@ -194,15 +212,21 @@ async def assign_shift(
 
 # ---------- Team (attendance.manage) ----------
 @router.get("/team")
-async def team(day: date | None = None, _: User = Depends(require_permission("attendance.manage")),
-               db: AsyncSession = Depends(get_db)):
+async def team(
+    day: date | None = None,
+    _: User = Depends(require_permission("attendance.manage")),
+    db: AsyncSession = Depends(get_db),
+):
     return await svc.team_day(db, day or svc.today_local())
 
 
 @router.get("/team/{user_id}/week")
-async def team_member_week(user_id: int, start: date | None = None,
-                           _: User = Depends(require_permission("attendance.manage")),
-                           db: AsyncSession = Depends(get_db)):
+async def team_member_week(
+    user_id: int,
+    start: date | None = None,
+    _: User = Depends(require_permission("attendance.manage")),
+    db: AsyncSession = Depends(get_db),
+):
     return await svc.week(db, user_id, start or svc.today_local())
 
 
@@ -212,15 +236,18 @@ async def team_member_month(
     year: int | None = None,
     month: int | None = None,
     _: User = Depends(require_permission("attendance.manage")),
-    db: AsyncSession = Depends(get_db)
+    db: AsyncSession = Depends(get_db),
 ):
     today_ = svc.today_local()
     return await svc.month(db, user_id, year or today_.year, month or today_.month)
 
 
 @router.get("/approvals")
-async def pending_regularizations(status: str = "pending", _: User = Depends(require_permission("attendance.manage")),
-                                  db: AsyncSession = Depends(get_db)):
+async def pending_regularizations(
+    status: str = "pending",
+    _: User = Depends(require_permission("attendance.manage")),
+    db: AsyncSession = Depends(get_db),
+):
     return await svc.list_regularizations(db, status=status)
 
 
@@ -229,8 +256,12 @@ class DecideIn(BaseModel):
 
 
 @router.post("/approvals/{reg_id}")
-async def decide(reg_id: int, data: DecideIn, user: User = Depends(require_permission("attendance.manage")),
-                 db: AsyncSession = Depends(get_db)):
+async def decide(
+    reg_id: int,
+    data: DecideIn,
+    user: User = Depends(require_permission("attendance.manage")),
+    db: AsyncSession = Depends(get_db),
+):
     return await svc.decide(db, user, reg_id, data.approve)
 
 
@@ -238,7 +269,7 @@ async def decide(reg_id: int, data: DecideIn, user: User = Depends(require_permi
 async def pending_leaves(
     status: str = "pending",
     _: User = Depends(require_permission("attendance.manage")),
-    db: AsyncSession = Depends(get_db)
+    db: AsyncSession = Depends(get_db),
 ):
     return await leave_service.list_leaves(db, status=status)
 
@@ -253,7 +284,7 @@ async def decide_leave(
     leave_id: int,
     data: DecideLeaveIn,
     user: User = Depends(require_permission("attendance.manage")),
-    db: AsyncSession = Depends(get_db)
+    db: AsyncSession = Depends(get_db),
 ):
     return await leave_service.decide_leave(db, user, leave_id, data.approve, data.rejection_reason)
 
@@ -278,5 +309,5 @@ async def export_attendance(
     return StreamingResponse(
         stream,
         media_type="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
-        headers=headers
+        headers=headers,
     )

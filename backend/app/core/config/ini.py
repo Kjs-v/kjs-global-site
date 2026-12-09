@@ -16,6 +16,7 @@ Every few seconds cfg() checks the files' modified-times. On a change it re-read
 validates every file on its own: a file with an invalid value keeps its old values (logs an
 error naming the file and key) while the other files still apply.
 """
+
 import configparser
 import logging
 import os
@@ -25,7 +26,6 @@ import time
 import typing
 from pathlib import Path
 from typing import Callable, Literal
-
 from zoneinfo import ZoneInfo
 
 from pydantic import BaseModel, ConfigDict, Field, ValidationError, field_validator, model_validator
@@ -61,7 +61,9 @@ class AppIni(BaseModel):
     jobs_interval_seconds: int = Field(60, ge=5)  # how often background checks run
     jobs_hours: str = Field("08:00-21:00", pattern=r"^\d{2}:\d{2}-\d{2}:\d{2}$")  # IST, Mon-Sat
     job_timeout_seconds: int = Field(300, ge=30, le=1800)  # a stuck job is cancelled after this
-    shift_start: str = Field("09:30", pattern=HHMM)  # IST; check-in after shift_start + late_after_minutes = late
+    shift_start: str = Field(
+        "09:30", pattern=HHMM
+    )  # IST; check-in after shift_start + late_after_minutes = late
     shift_end: str = Field("18:30", pattern=HHMM)
     late_after_minutes: int = Field(15, ge=0)
 
@@ -134,7 +136,9 @@ class KokoIni(BaseModel):
     @model_validator(mode="after")
     def message_fits_chat(self):
         if self.message_max > self.chat_max:
-            raise ValueError("message_max must be at most chat_max (one line can't be longer than the whole chat)")
+            raise ValueError(
+                "message_max must be at most chat_max (one line can't be longer than the whole chat)"
+            )
         return self
 
     @model_validator(mode="after")
@@ -156,9 +160,28 @@ class LoggingIni(BaseModel):
 
 class StorageIni(BaseModel):
     max_upload_mb: int = Field(25, ge=1, le=25)  # nginx caps uploads at 26 MB: raise both together
-    allowed_types: list[str] = Field(default_factory=lambda: [
-        "pdf", "png", "jpg", "jpeg", "webp", "xlsx", "xls", "docx", "doc", "csv", "txt", "zip",
-        "pptx", "ppt", "gif", "heic", "mp4", "mov"])
+    allowed_types: list[str] = Field(
+        default_factory=lambda: [
+            "pdf",
+            "png",
+            "jpg",
+            "jpeg",
+            "webp",
+            "xlsx",
+            "xls",
+            "docx",
+            "doc",
+            "csv",
+            "txt",
+            "zip",
+            "pptx",
+            "ppt",
+            "gif",
+            "heic",
+            "mp4",
+            "mov",
+        ]
+    )
 
 
 class ComplaintsIni(BaseModel):
@@ -176,6 +199,7 @@ class ChatIni(BaseModel):
 
 class LeadsIni(BaseModel):
     """Lead limits other than the SLA minutes (those are in sla.ini)."""
+
     due_soon_minutes: int = Field(5, ge=0, le=120)  # a lead shows "due soon" this close to its target
     file_max_mb: int = Field(10, ge=1, le=25)  # one Excel / CSV file read or imported; nginx caps at 26 MB
     file_preview_rows: int = Field(50, ge=1, le=500)  # rows shown to pick one lead from a file
@@ -191,25 +215,32 @@ class AttendanceIni(BaseModel):
 
 class WebsiteBuilderIni(BaseModel):
     """Admin > Website builder (website_builder.ini): the sections of each page and the client packs."""
+
     client_packs_max: int = Field(24, ge=1, le=60)  # packs that can be on at once (carousel + grid)
     pack_name_max: int = Field(60, ge=10, le=80)  # characters in a pack name (the column holds 80)
 
 
 class RolesIni(BaseModel):
     """Settings > Roles (roles.ini, Part 3): limits for the roles the super admin makes."""
+
     roles_max: int = Field(20, ge=5, le=100)  # roles in all, the 5 starting ones included
     name_max: int = Field(40, ge=10, le=40)  # characters in a role name (the column holds 40)
 
 
 class BreaksIni(BaseModel):
     click_wait_seconds: int = Field(5, ge=2, le=60)  # between starting and ending a break (a double tap)
-    remind_minutes: int = Field(60, ge=10, le=240)  # (well under max_shift_hours) a break this long: remind the person
-    manager_minutes: int = Field(90, ge=10, le=240)  # a break this long: tell the manager (admins if there is none)
+    remind_minutes: int = Field(
+        60, ge=10, le=240
+    )  # (well under max_shift_hours) a break this long: remind the person
+    manager_minutes: int = Field(
+        90, ge=10, le=240
+    )  # a break this long: tell the manager (admins if there is none)
 
 
 class PeopleIni(BaseModel):
     """The Employees window on the attendance page (people.ini): the departments people are placed in, and how far
     ahead Upcoming birthdays looks. The top person (no manager) is in no department."""
+
     departments: list[str] = Field(default_factory=lambda: ["HR", "Sales", "Operations", "Accounts", "IT"])
     birthday_days: int = Field(30, ge=7, le=90)  # Upcoming birthdays: today and this many days ahead
     birthday_soon_days: int = Field(7, ge=1, le=30)  # within this many days a birthday card is highlighted
@@ -219,7 +250,9 @@ class PeopleIni(BaseModel):
     @classmethod
     def departments_ok(cls, v: list[str]) -> list[str]:
         # Trimmed, inner spaces squeezed; the same name twice (letter case, spaces don't count) is refused, never merged
-        v = [" ".join(d.split()) for d in v if d.strip()]  # "Quality  Control" = "Quality Control", never a second one
+        v = [
+            " ".join(d.split()) for d in v if d.strip()
+        ]  # "Quality  Control" = "Quality Control", never a second one
         if not v:
             raise ValueError("departments: give at least one department")
         lower = [d.lower() for d in v]
@@ -238,31 +271,50 @@ class PeopleIni(BaseModel):
 
 class MonitoringLinkIni(BaseModel):
     """The link to the laptop-monitoring server (services/monitoring_link_service.py)."""
+
     feed_overlap_seconds: int = Field(60, ge=10, le=600)  # each poll reads this far back (repeats are fine)
     feed_max_rows: int = Field(2000, ge=100, le=10000)  # events per poll; the rest come on the next poll
-    auto_out_grace_minutes: int = Field(60, ge=15, le=480)  # forgotten check-out: monitoring stops at shift end + this
-    overtime_auto_out_hours: int = Field(4, ge=1, le=12)  # a check-in after shift end: monitoring stops this much later
-    auto_out_notify_hours: int = Field(24, ge=1, le=168)  # an auto-out older than this is closed without a notice
-    push_timeout_seconds: float = Field(3, ge=0.5, le=30)  # one push to the monitoring server (then the poll catches up)
+    auto_out_grace_minutes: int = Field(
+        60, ge=15, le=480
+    )  # forgotten check-out: monitoring stops at shift end + this
+    overtime_auto_out_hours: int = Field(
+        4, ge=1, le=12
+    )  # a check-in after shift end: monitoring stops this much later
+    auto_out_notify_hours: int = Field(
+        24, ge=1, le=168
+    )  # an auto-out older than this is closed without a notice
+    push_timeout_seconds: float = Field(
+        3, ge=0.5, le=30
+    )  # one push to the monitoring server (then the poll catches up)
     call_timeout_seconds: float = Field(5, ge=1, le=30)  # a monitoring page asking the monitoring server
     alerts_catchup_hours: int = Field(12, ge=1, le=72)  # missed alerts older than this ring no bell
-    team_timeout_seconds: float = Field(15, ge=1, le=60)  # the same for Team today (it builds everyone's numbers)
+    team_timeout_seconds: float = Field(
+        15, ge=1, le=60
+    )  # the same for Team today (it builds everyone's numbers)
     person_list_size: int = Field(50, ge=10, le=200)  # leads and tasks shown on One employee
     timeline_page_size: int = Field(10, ge=5, le=200)  # lines per page of One employee's timeline
     history_size: int = Field(30, ge=10, le=200)  # answered unlock requests shown on Laptops and alerts
     report_max_days: int = Field(92, ge=7, le=92)  # the monitoring server's own limit is 92
     team_page_size: int = Field(50, ge=10, le=200)  # people per page on Team today
-    page_refresh_seconds: int = Field(60, ge=10, le=600)  # pages also reload this often (pushes reload them at once)
-    stream_ping_seconds: int = Field(20, ge=5, le=60)  # keep-alive on the live stream (proxies close quiet ones)
+    page_refresh_seconds: int = Field(
+        60, ge=10, le=600
+    )  # pages also reload this often (pushes reload them at once)
+    stream_ping_seconds: int = Field(
+        20, ge=5, le=60
+    )  # keep-alive on the live stream (proxies close quiet ones)
     keep_events_days: int = Field(90, ge=31, le=730)  # the monitoring server reads at most 31 days back
 
 
 class NotificationsIni(BaseModel):
     email_attempts: int = Field(3, ge=1, le=10)  # tries before an email is marked failed
-    email_time_budget_seconds: int = Field(120, ge=10, le=280)  # per run, so SLA and alert jobs aren't held up
+    email_time_budget_seconds: int = Field(
+        120, ge=10, le=280
+    )  # per run, so SLA and alert jobs aren't held up
     admin_gets_all: bool = True  # admins get a copy of employees' notifications (the bell's Team activity)
     admin_copy_days: int = Field(30, ge=7, le=365)  # such copies are deleted after this
-    confirm_seconds: int = Field(5, ge=2, le=30)  # "Saved." and other confirmations go away after this (long ones a bit later)
+    confirm_seconds: int = Field(
+        5, ge=2, le=30
+    )  # "Saved." and other confirmations go away after this (long ones a bit later)
     popup_max: int = Field(3, ge=0, le=5)  # pop-ups for new notifications on screen at once (0 = no pop-ups)
     popup_seconds: int = Field(8, ge=3, le=60)  # an ordinary pop-up goes away after this
     stuck_retry_minutes: int = Field(15, ge=5, le=1440)  # an email left "sending" by a crash is retried after
@@ -283,6 +335,7 @@ BUTTON_NAME = r"^[a-z][a-z0-9_]{1,39}$"  # a tracked button's name: add_to_enqui
 
 class SiteInsightsIni(BaseModel):
     """Website insights: what visitors view, search and click (no cookie, no IP; see site_insights_service)."""
+
     keep_days: int = Field(180, ge=30, le=730)  # older visitor events are deleted
     cleanup_every_hours: int = Field(6, ge=1, le=168)  # how often that delete runs
     default_days: int = Field(30, ge=1, le=365)  # range shown when the report opens (at most keep_days)
@@ -295,17 +348,39 @@ class SiteInsightsIni(BaseModel):
     search_pause_ms: int = Field(1500, ge=300, le=10000)  # typing pause before a search is recorded
     min_search_chars: int = Field(2, ge=1, le=10)  # shorter searches are not recorded
     # Buttons whose clicks are counted. A button is tagged data-track="<name>" on the website.
-    buttons: list[str] = Field(default_factory=lambda: [
-        # (add_to_enquiry and configurator went with the old site at go-live, D10; old clicks keep their labels)
-        "spec_sheet", "price_sheet", "whatsapp", "call", "send_enquiry", "sample_quote"])
+    buttons: list[str] = Field(
+        default_factory=lambda: [
+            # (add_to_enquiry and configurator went with the old site at go-live, D10; old clicks keep their labels)
+            "spec_sheet",
+            "price_sheet",
+            "whatsapp",
+            "call",
+            "send_enquiry",
+            "sample_quote",
+        ]
+    )
     # Website pages counted by their address. Product and category pages count when the product or category
     # exists. Any other address is saved as "other" (it could carry anything, like an email).
-    pages: list[str] = Field(default_factory=lambda: [
-        "/", "/products", "/categories", "/contact", "/partners", "/private-label"])
+    pages: list[str] = Field(
+        default_factory=lambda: ["/", "/products", "/categories", "/contact", "/partners", "/private-label"]
+    )
     # Visitors whose browser name contains one of these words are robots and are not counted
-    bot_words: list[str] = Field(default_factory=lambda: [
-        "bot", "crawl", "spider", "slurp", "headless", "lighthouse", "preview", "curl", "wget", "python",
-        "httpclient", "facebookexternalhit"])
+    bot_words: list[str] = Field(
+        default_factory=lambda: [
+            "bot",
+            "crawl",
+            "spider",
+            "slurp",
+            "headless",
+            "lighthouse",
+            "preview",
+            "curl",
+            "wget",
+            "python",
+            "httpclient",
+            "facebookexternalhit",
+        ]
+    )
 
     @field_validator("day_choices")
     @classmethod
@@ -353,10 +428,14 @@ class CatalogueIni(BaseModel):
     `confectionery = chocolate-bars, wafers` puts those two inside Confectionery: the API counts and lists
     them under it, hides them with it, and the website menu shows them in its dropdown. A new group needs no code.
     A missing [catalogue.groups] section keeps today's groups; an empty one means no groups at all."""
+
     model_config = ConfigDict(extra="forbid")
 
-    groups: dict[str, list[str]] = Field(default_factory=lambda: {
-        "confectionery": ["chocolate-bars", "wafers", "biscuits", "marshmallow-cakes"]})
+    groups: dict[str, list[str]] = Field(
+        default_factory=lambda: {
+            "confectionery": ["chocolate-bars", "wafers", "biscuits", "marshmallow-cakes"]
+        }
+    )
     # A product's pack lists (blends, bulk sizes, pack kinds): characters per entry, entries per list
     pack_word_max: int = Field(default=40, ge=10, le=100)
     pack_words_max: int = Field(default=20, ge=1, le=100)
@@ -386,7 +465,9 @@ class CatalogueIni(BaseModel):
         for parent, kids in self.groups.items():
             for slug in [parent, *kids]:
                 if not SLUG.match(slug):
-                    raise ValueError(f"[catalogue.groups] {slug!r} is not a category slug (lower-case words joined by -)")
+                    raise ValueError(
+                        f"[catalogue.groups] {slug!r} is not a category slug (lower-case words joined by -)"
+                    )
             if parent in kids:
                 raise ValueError(f"[catalogue.groups] {parent} can't sit inside itself")
             for kid in kids:
@@ -395,8 +476,10 @@ class CatalogueIni(BaseModel):
                 seen[kid] = parent
         for parent in self.groups:
             if parent in seen:
-                raise ValueError(f"[catalogue.groups] {parent} has its own group but also sits inside "
-                                 f"{seen[parent]}: one level only")
+                raise ValueError(
+                    f"[catalogue.groups] {parent} has its own group but also sits inside "
+                    f"{seen[parent]}: one level only"
+                )
         return self
 
     @property
@@ -408,6 +491,7 @@ class CatalogueIni(BaseModel):
 class SiteUiIni(BaseModel):
     """The website's look and motion (site_ui.ini). Only display settings: everything here is safe for browsers.
     (The old site's keys, from hero slides to the offer box's pop-ups and new_look, went at go-live, D10.)"""
+
     enabled: bool = True  # off = no ☀/☾ button and no glow (the website's extras)
     glow: bool = True  # soft pulse around the Ask Koko and WhatsApp buttons
     glow_seconds: int = Field(3, ge=1, le=10)  # seconds per pulse
@@ -423,7 +507,9 @@ class SiteUiIni(BaseModel):
     activity_public_max: int = Field(100, ge=5, le=500)  # lines the website loads at most
     # The pages (Dec 2026 redesign)
     products_page_size: int = Field(8, ge=4, le=48)  # products shown before "Show more"
-    pack_carousel_seconds: int = Field(30, ge=5, le=120)  # home pack ring: seconds for RING_SLOTS (10) packs to pass
+    pack_carousel_seconds: int = Field(
+        30, ge=5, le=120
+    )  # home pack ring: seconds for RING_SLOTS (10) packs to pass
     featured_ring_seconds: int = Field(40, ge=5, le=120)  # products page featured ring: seconds per turn
     whatsapp_after_px: int = Field(300, ge=0, le=2000)  # the WhatsApp button shows after scrolling this far
 
@@ -432,13 +518,19 @@ MODULE_LEVELS = {"off": 0, "admin": 1, "on": 2}  # on = everyone, admin = admins
 ModuleLevel = Literal["on", "admin", "off"]
 # area -> areas it needs, switched on at least as far (batches go only to staff who checked in)
 # monitoring: the laptop agent runs only while someone is checked in, so it needs attendance
-MODULE_NEEDS = {"batches": ("attendance",), "site_insights": ("analytics",), "monitoring": ("attendance",),  # insights: a tab on Reports
-                "breaks": ("attendance",), "people": ("attendance",)}  # people: in the attendance page's bar
+MODULE_NEEDS = {
+    "batches": ("attendance",),
+    "site_insights": ("analytics",),
+    "monitoring": ("attendance",),  # insights: a tab on Reports
+    "breaks": ("attendance",),
+    "people": ("attendance",),
+}  # people: in the attendance page's bar
 
 
 class ModulesIni(BaseModel):
     """Portal areas released in phases. Leads, tasks, My day, profile, approvals, users and settings
     have no switch: they are always on."""
+
     model_config = ConfigDict(extra="forbid")  # a misspelt area is refused, never silently ignored
 
     batches: ModuleLevel = "on"  # My batches, Auto-assign
@@ -472,8 +564,9 @@ class ModulesIni(BaseModel):
             for other in needed:
                 mine, theirs = getattr(self, area), getattr(self, other)
                 if MODULE_LEVELS[mine] > MODULE_LEVELS[theirs]:
-                    raise ValueError(f"{area} = {mine} needs {other} switched on at least as far, "
-                                     f"but {other} = {theirs}")
+                    raise ValueError(
+                        f"{area} = {mine} needs {other} switched on at least as far, but {other} = {theirs}"
+                    )
         return self
 
 
@@ -505,8 +598,10 @@ class Config(BaseModel):
 
     # The values the rules below read, per file (_validate puts these back to their last good values when a
     # rule fails because one of these files is bad; a rule is never waived)
-    RULE_FIELDS: typing.ClassVar[dict[str, list[str]]] = {"app": ["job_timeout_seconds"],
-                                                           "notifications": ["email_time_budget_seconds"]}
+    RULE_FIELDS: typing.ClassVar[dict[str, list[str]]] = {
+        "app": ["job_timeout_seconds"],
+        "notifications": ["email_time_budget_seconds"],
+    }
     RULE_SECTIONS: typing.ClassVar[set[str]] = set(RULE_FIELDS)
 
     @model_validator(mode="after")
@@ -514,8 +609,10 @@ class Config(BaseModel):
         # The jobs loop cancels a job at app.job_timeout_seconds; send_emails stops itself at its own budget.
         # A shorter timeout would cut a batch mid-send (rows stuck "sending", an email possibly sent twice).
         if self.app.job_timeout_seconds < self.notifications.email_time_budget_seconds + 30:
-            raise ValueError("app.ini job_timeout_seconds must be at least notifications.ini "
-                             "email_time_budget_seconds + 30")
+            raise ValueError(
+                "app.ini job_timeout_seconds must be at least notifications.ini "
+                "email_time_budget_seconds + 30"
+            )
         return self
 
 
@@ -533,9 +630,12 @@ def _is_list(annotation) -> bool:
 def _list_fields() -> set[tuple[str, str]]:
     """(section, key) pairs written as a comma list in the ini ("a, b, c"): every field typed as a list.
     Per section, so a key with the same name in another file is never split by mistake."""
-    return {(section, name)
-            for section, model in Config.model_fields.items()
-            for name, field in model.annotation.model_fields.items() if _is_list(field.annotation)}
+    return {
+        (section, name)
+        for section, model in Config.model_fields.items()
+        for name, field in model.annotation.model_fields.items()
+        if _is_list(field.annotation)
+    }
 
 
 LIST_FIELDS = _list_fields()
@@ -574,7 +674,9 @@ def _read_raw() -> dict:
                     # otherwise be skipped silently and today's groups would come back
                     other = [n for n in parser.sections() if n not in ("catalogue", "catalogue.groups")]
                     if other:
-                        raise configparser.Error(f"unknown section [{other[0]}] (allowed: [catalogue], [catalogue.groups])")
+                        raise configparser.Error(
+                            f"unknown section [{other[0]}] (allowed: [catalogue], [catalogue.groups])"
+                        )
                     if parser.has_section("catalogue.groups"):
                         values["groups"] = dict(parser["catalogue.groups"])
             except (configparser.Error, UnicodeDecodeError) as e:
@@ -583,11 +685,13 @@ def _read_raw() -> dict:
         raw[section] = values
 
     # KJS__SLA__RESPOND_MINUTES=15 overrides [sla] respond_minutes
-    file_only = {s: dict(v) for s, v in raw.items()}  # each file's own values, before env (for _validate's fallback)
+    file_only = {
+        s: dict(v) for s, v in raw.items()
+    }  # each file's own values, before env (for _validate's fallback)
     from_env: dict[str, dict] = {}
     for key, value in os.environ.items():
         if key.startswith(ENV_PREFIX):
-            parts = key[len(ENV_PREFIX):].lower().split("__")
+            parts = key[len(ENV_PREFIX) :].lower().split("__")
             if len(parts) == 2 and parts[0] in raw and tuple(parts) not in NO_ENV:
                 raw[parts[0]][parts[1]] = value
                 from_env.setdefault(parts[0], {})[parts[1]] = value
@@ -715,16 +819,30 @@ def _validate(raw: dict, last: Config | None = None, strict: bool = False) -> Co
         # mid-send), and the files are never all thrown away either (on the first load that would bring back
         # every default, e.g. jobs_enabled = true: R91). Only the values the rule reads go back to their last
         # good ones (or the defaults), which met it; every other setting still applies.
-        refused = [f"{FILES[s]} {k} = {getattr(sections[s], k)}" for s, keys in Config.RULE_FIELDS.items()
-                   for k in keys if getattr(sections[s], k) != getattr(getattr(base, s), k)]
-        safe = {s: sections[s].model_copy(update={k: getattr(getattr(base, s), k) for k in keys})
-                for s, keys in Config.RULE_FIELDS.items()}
+        refused = [
+            f"{FILES[s]} {k} = {getattr(sections[s], k)}"
+            for s, keys in Config.RULE_FIELDS.items()
+            for k in keys
+            if getattr(sections[s], k) != getattr(getattr(base, s), k)
+        ]
+        safe = {
+            s: sections[s].model_copy(update={k: getattr(getattr(base, s), k) for k in keys})
+            for s, keys in Config.RULE_FIELDS.items()
+        }
         try:
             new = Config(**{**sections, **safe})
         except ValidationError as e2:
-            raise ValueError(_reason(e2)) from e2  # can't happen with values that met the rule: keep the old config
-        log.error("config.invalid", extra={"reason": _reason(e), "refused": refused or "none",
-                                           "kept": f"{kept} for the job timeout and email budget"})
+            raise ValueError(
+                _reason(e2)
+            ) from e2  # can't happen with values that met the rule: keep the old config
+        log.error(
+            "config.invalid",
+            extra={
+                "reason": _reason(e),
+                "refused": refused or "none",
+                "kept": f"{kept} for the job timeout and email budget",
+            },
+        )
         return new
 
 
@@ -736,7 +854,7 @@ def env_problems() -> list[str]:
     for key in os.environ:
         if not key.startswith(ENV_PREFIX):
             continue
-        parts = key[len(ENV_PREFIX):].lower().split("__")
+        parts = key[len(ENV_PREFIX) :].lower().split("__")
         model = Config.model_fields[parts[0]].annotation if parts[0] in Config.model_fields else None
         if len(parts) != 2 or model is None or (parts[1] not in model.model_fields and parts[0] != "modules"):
             problems.append(f"{key}: no such setting (misspelt?), ignored")
@@ -767,7 +885,9 @@ def env_problems() -> list[str]:
             Config.model_validate({k: v for k, v in raw.items() if not k.startswith("__")})
         except ValidationError as e:
             if not e.errors()[0]["loc"]:  # a Config-level rule, not one section's value
-                problems.append(f"{_reason(e)} (a KJS__ env value breaks this rule; the last good values are used)")
+                problems.append(
+                    f"{_reason(e)} (a KJS__ env value breaks this rule; the last good values are used)"
+                )
     return problems
 
 
@@ -853,11 +973,20 @@ def public_config() -> dict:
     c = cfg()
     s = c.site_insights
     # The website's visitor tracker: off when the area is off (then nothing is sent at all)
-    insights = {"on": c.modules.site_insights != "off", "send_every_seconds": s.send_every_seconds,
-                "max_events_per_send": s.max_events_per_send, "search_pause_ms": s.search_pause_ms,
-                "min_search_chars": s.min_search_chars, "buttons": s.buttons}
-    return {"site_name": c.app.site_name, "features": c.features.model_dump(), "insights": insights,
-            "site_ui": c.site_ui.model_dump()}  # display settings only (site_ui.ini)
+    insights = {
+        "on": c.modules.site_insights != "off",
+        "send_every_seconds": s.send_every_seconds,
+        "max_events_per_send": s.max_events_per_send,
+        "search_pause_ms": s.search_pause_ms,
+        "min_search_chars": s.min_search_chars,
+        "buttons": s.buttons,
+    }
+    return {
+        "site_name": c.app.site_name,
+        "features": c.features.model_dump(),
+        "insights": insights,
+        "site_ui": c.site_ui.model_dump(),
+    }  # display settings only (site_ui.ini)
 
 
 def effective_with_sources() -> list[dict]:
@@ -885,11 +1014,25 @@ def effective_with_sources() -> list[dict]:
     for key, value in current.items():
         section, name = key.split(".", 1)
         env = f"{ENV_PREFIX}{section.upper()}__{name.upper()}"
-        source = ("env" if env in os.environ and (section, name) not in NO_ENV
-                  else "ini" if key in in_files else "default")
+        source = (
+            "env"
+            if env in os.environ and (section, name) not in NO_ENV
+            else "ini"
+            if key in in_files
+            else "default"
+        )
         # The file (or an env value) of this section was refused at the last load: say what is used instead
         kept = REFUSED.get(section)  # read once: another thread may clear it meanwhile
         note = f"config/{FILES[section]} was refused; using {kept}" if kept else ""
-        out.append({"key": key, "value": value, "default": defaults.get(key), "source": source,
-                    "file": f"config/{FILES[section]}", "env_var": env, "note": note})
+        out.append(
+            {
+                "key": key,
+                "value": value,
+                "default": defaults.get(key),
+                "source": source,
+                "file": f"config/{FILES[section]}",
+                "env_var": env,
+                "note": note,
+            }
+        )
     return out

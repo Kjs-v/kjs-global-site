@@ -13,7 +13,9 @@ IMAGES = Path(__file__).parent.parent.parent / "frontend" / "public" / "images" 
 
 async def test_catalogue_seed_adds_once_and_keeps_old_categories(client):
     async with AsyncSessionLocal() as db:
-        db.add(Category(slug="health-drinks", name="Health drinks", sort_order=3, is_active=True))  # from app.seed
+        db.add(
+            Category(slug="health-drinks", name="Health drinks", sort_order=3, is_active=True)
+        )  # from app.seed
         await db.commit()
         await add_catalogue(db)
     async with AsyncSessionLocal() as db:
@@ -59,7 +61,9 @@ async def test_catalogue_products_carry_every_item(client):
     for p in (await client.get("/api/v1/public/products")).json():
         assert "• " not in p["description"] and len(p["pack_formats"]) <= 255, p["slug"]
         if p["slug"] in confectionery:
-            assert [i["no"] for i in p["items"]] == [str(x[0]) for x in confectionery[p["slug"]]["items"]], p["slug"]
+            assert [i["no"] for i in p["items"]] == [str(x[0]) for x in confectionery[p["slug"]]["items"]], p[
+                "slug"
+            ]
 
 
 def test_every_catalogue_product_has_its_picture():
@@ -76,7 +80,9 @@ async def test_confectionery_includes_its_subcategories(client):
     cats = {c["slug"]: c["product_count"] for c in (await client.get("/api/v1/public/categories")).json()}
     subs = ["chocolate-bars", "wafers", "biscuits", "marshmallow-cakes"]
     assert cats["confectionery"] == sum(cats[s] for s in subs) > 0
-    assert (await client.get("/api/v1/public/categories/confectionery")).json()["product_count"] == cats["confectionery"]
+    assert (await client.get("/api/v1/public/categories/confectionery")).json()["product_count"] == cats[
+        "confectionery"
+    ]
     listed = (await client.get("/api/v1/public/products?category=confectionery")).json()
     assert len(listed) == cats["confectionery"] and {p["category_slug"] for p in listed} <= set(subs)
     # A subcategory still lists only its own products

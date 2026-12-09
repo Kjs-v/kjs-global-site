@@ -1,4 +1,5 @@
 """Production refuses to start with laptop settings (default secret, localhost URLs...)."""
+
 from app.core.config import Settings, production_problems
 
 GOOD = dict(

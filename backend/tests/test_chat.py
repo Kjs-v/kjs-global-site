@@ -1,6 +1,7 @@
 """KJS Chat, day 1 (migration 0020): channels, group chats, DMs and members.
 Non-members get 404; one DM per pair (even on two clicks at once); archived chats are read-only;
 owner rules; the last owner / last person leaving; removals audited."""
+
 import asyncio
 
 from httpx import ASGITransport, AsyncClient
@@ -64,7 +65,9 @@ async def test_create_checks_name_people_and_active_users(client):
     assert r.status_code == 422 and r.json()["code"] == "name_required"
     r = await client.post(f"{C}/channels", json={"kind": "group", "member_ids": [ids["ravi"]]}, headers=HDR)
     assert r.status_code == 422 and r.json()["code"] == "too_few_people"
-    r = await client.post(f"{C}/channels", json={"name": "ops", "member_ids": [ids["gone"], 999]}, headers=HDR)
+    r = await client.post(
+        f"{C}/channels", json={"name": "ops", "member_ids": [ids["gone"], 999]}, headers=HDR
+    )
     assert r.status_code == 422 and r.json()["details"]["user_ids"] == [ids["gone"], 999]
     assert (await client.post(f"{C}/channels", json={"kind": "dm"}, headers=HDR)).status_code == 422
 
@@ -107,12 +110,15 @@ async def test_dm_is_made_once_per_pair(client):
 
 async def test_dm_two_clicks_at_once_still_one_dm():
     ids = await _team("asha", "ravi")
-    async with AsyncClient(transport=ASGITransport(app=app), base_url="http://test") as a, \
-            AsyncClient(transport=ASGITransport(app=app), base_url="http://test") as b:
+    async with (
+        AsyncClient(transport=ASGITransport(app=app), base_url="http://test") as a,
+        AsyncClient(transport=ASGITransport(app=app), base_url="http://test") as b,
+    ):
         await login(a, "asha@kjsindia.com")
         await login(b, "ravi@kjsindia.com")
-        ra, rb = await asyncio.gather(a.post(f"{C}/dm/{ids['ravi']}", headers=HDR),
-                                      b.post(f"{C}/dm/{ids['asha']}", headers=HDR))
+        ra, rb = await asyncio.gather(
+            a.post(f"{C}/dm/{ids['ravi']}", headers=HDR), b.post(f"{C}/dm/{ids['asha']}", headers=HDR)
+        )
     assert ra.status_code == rb.status_code == 200 and ra.json()["id"] == rb.json()["id"]
     async with AsyncSessionLocal() as db:
         assert len((await db.scalars(select(ChatChannel).where(ChatChannel.kind == "dm"))).all()) == 1
@@ -140,7 +146,9 @@ async def test_archived_channel_is_read_only(client):
     assert r.status_code == 403 and r.json()["code"] == "not_owner"
 
     await login(client, "asha@kjsindia.com")
-    assert (await client.patch(f"{C}/channels/{cid}", json={"archived": True}, headers=HDR)).json()["archived"] is True
+    assert (await client.patch(f"{C}/channels/{cid}", json={"archived": True}, headers=HDR)).json()[
+        "archived"
+    ] is True
     for r in (
         await client.patch(f"{C}/channels/{cid}", json={"name": "new"}, headers=HDR),
         await client.post(f"{C}/channels/{cid}/members", json={"user_ids": [ids["meena"]]}, headers=HDR),
@@ -162,12 +170,15 @@ async def test_channel_owner_rules(client):
 
     await login(client, "ravi@kjsindia.com")
     assert (await client.patch(f"{C}/channels/{cid}", json={"name": "x2"}, headers=HDR)).status_code == 403
-    assert (await client.post(f"{C}/channels/{cid}/members", json={"user_ids": [ids["meena"]]},
-                              headers=HDR)).status_code == 403
+    assert (
+        await client.post(f"{C}/channels/{cid}/members", json={"user_ids": [ids["meena"]]}, headers=HDR)
+    ).status_code == 403
     assert (await client.delete(f"{C}/channels/{cid}/members/{ids['asha']}", headers=HDR)).status_code == 403
 
     await login(client, "asha@kjsindia.com")
-    r = await client.post(f"{C}/channels/{cid}/members", json={"user_ids": [ids["meena"], ids["ravi"]]}, headers=HDR)
+    r = await client.post(
+        f"{C}/channels/{cid}/members", json={"user_ids": [ids["meena"], ids["ravi"]]}, headers=HDR
+    )
     assert [m["name"] for m in r.json()["members"]] == ["asha", "ravi", "meena"]  # ravi not added twice
     assert (await client.delete(f"{C}/channels/{cid}/members/{ids['meena']}", headers=HDR)).status_code == 204
     r = await client.delete(f"{C}/channels/{cid}/members/{ids['meena']}", headers=HDR)
@@ -184,7 +195,9 @@ async def test_group_any_member_adds_but_only_owner_removes(client):
     await login(client, "ravi@kjsindia.com")
     r = await client.post(f"{C}/channels/{cid}/members", json={"user_ids": [ids["dev"]]}, headers=HDR)
     assert r.status_code == 200 and r.json()["member_count"] == 4
-    assert (await client.patch(f"{C}/channels/{cid}", json={"name": "Lunch"}, headers=HDR)).json()["title"] == "Lunch"
+    assert (await client.patch(f"{C}/channels/{cid}", json={"name": "Lunch"}, headers=HDR)).json()[
+        "title"
+    ] == "Lunch"
     assert (await client.delete(f"{C}/channels/{cid}/members/{ids['dev']}", headers=HDR)).status_code == 403
 
 
@@ -208,6 +221,7 @@ async def test_last_owner_leaving_hands_over_and_last_person_archives(client):
 
 
 # ---------- Day 2: messages ----------
+
 
 async def _send(client, cid: int, body: str, **extra):
     return await client.post(f"{C}/channels/{cid}/messages", json={"body": body} | extra, headers=HDR)
@@ -235,7 +249,9 @@ async def test_send_and_page_through_messages(client):
     first_id = newest["messages"][0]["id"]
     older = (await client.get(f"{C}/channels/{cid}/messages?limit=3&before={first_id}")).json()
     assert [m["body"] for m in older["messages"]] == ["msg 2", "msg 3", "msg 4"] and older["has_more"]
-    oldest = (await client.get(f"{C}/channels/{cid}/messages?limit=3&before={older['messages'][0]['id']}")).json()
+    oldest = (
+        await client.get(f"{C}/channels/{cid}/messages?limit=3&before={older['messages'][0]['id']}")
+    ).json()
     assert [m["body"] for m in oldest["messages"]] == ["msg 1"] and not oldest["has_more"]
     # catching up after a dropped connection
     since = (await client.get(f"{C}/channels/{cid}/messages?after={first_id}")).json()
@@ -271,7 +287,9 @@ async def test_only_the_sender_edits_and_deletes(client):
     mid = (await _send(client, cid, "helo")).json()["id"]
 
     await login(client, "ravi@kjsindia.com")
-    assert (await client.patch(f"{C}/messages/{mid}", json={"body": "hacked"}, headers=HDR)).status_code == 404
+    assert (
+        await client.patch(f"{C}/messages/{mid}", json={"body": "hacked"}, headers=HDR)
+    ).status_code == 404
     assert (await client.delete(f"{C}/messages/{mid}", headers=HDR)).status_code == 404
 
     await login(client, "asha@kjsindia.com")
@@ -299,7 +317,9 @@ async def test_unread_counts_go_up_and_down(client):
     assert await _unread(client, cid) == 2
     await client.post(f"{C}/channels/{cid}/read", json={"message_id": 0}, headers=HDR)  # never backwards
     assert await _unread(client, cid) == 2
-    await client.post(f"{C}/channels/{cid}/read", json={"message_id": 999999}, headers=HDR)  # capped at newest
+    await client.post(
+        f"{C}/channels/{cid}/read", json={"message_id": 999999}, headers=HDR
+    )  # capped at newest
     assert await _unread(client, cid) == 0
 
     await login(client, "asha@kjsindia.com")
@@ -321,14 +341,21 @@ async def test_chat_list_order(client):
     dm_meena = (await client.post(f"{C}/dm/{ids['meena']}", headers=HDR)).json()["id"]
     await _send(client, dm_meena, "first")
     await _send(client, dm_ravi, "newer")
-    assert [c["title"] for c in (await client.get(f"{C}/channels")).json()] == ["alpha", "zeta", "ravi", "meena"]
+    assert [c["title"] for c in (await client.get(f"{C}/channels")).json()] == [
+        "alpha",
+        "zeta",
+        "ravi",
+        "meena",
+    ]
 
 
 async def test_mentions_notify_members_only(client):
     ids = await _team("asha", "ravi", "meena", "outsider")
     await login(client, "asha@kjsindia.com")
     cid = (await _channel(client, name="sales", member_ids=[ids["ravi"], ids["meena"]]))["id"]
-    r = await _send(client, cid, "@ravi please check", mention_ids=[ids["ravi"], ids["outsider"], ids["asha"]])
+    r = await _send(
+        client, cid, "@ravi please check", mention_ids=[ids["ravi"], ids["outsider"], ids["asha"]]
+    )
     assert r.json()["mentions"] == [ids["ravi"]]  # outsider (not in the chat) and I are dropped
     mid = r.json()["id"]
 
@@ -363,6 +390,7 @@ async def test_sending_is_rate_limited_per_person(client):
 
 # ---------- PR #55 review fixes ----------
 
+
 async def test_someone_added_later_does_not_get_the_history_as_unread(client):
     ids = await _team("asha", "ravi", "meena")
     await login(client, "asha@kjsindia.com")
@@ -372,7 +400,9 @@ async def test_someone_added_later_does_not_get_the_history_as_unread(client):
     await client.post(f"{C}/channels/{cid}/members", json={"user_ids": [ids["meena"]]}, headers=HDR)
     await login(client, "meena@kjsindia.com")
     assert await _unread(client, cid) == 0
-    assert len((await client.get(f"{C}/channels/{cid}/messages")).json()["messages"]) == 5  # can still read them
+    assert (
+        len((await client.get(f"{C}/channels/{cid}/messages")).json()["messages"]) == 5
+    )  # can still read them
     await login(client, "asha@kjsindia.com")
     await _send(client, cid, "welcome meena")
     await login(client, "meena@kjsindia.com")
@@ -382,7 +412,9 @@ async def test_someone_added_later_does_not_get_the_history_as_unread(client):
 async def test_mention_title_in_an_unnamed_group_is_right_for_each_person(client):
     ids = await _team("asha", "ravi", "meena", "dev")
     await login(client, "asha@kjsindia.com")
-    cid = (await _channel(client, kind="group", name="", member_ids=[ids["ravi"], ids["meena"], ids["dev"]]))["id"]
+    cid = (await _channel(client, kind="group", name="", member_ids=[ids["ravi"], ids["meena"], ids["dev"]]))[
+        "id"
+    ]
     await _send(client, cid, "@ravi @meena look", mention_ids=[ids["ravi"], ids["meena"]])
     await login(client, "ravi@kjsindia.com")
     assert (await _bell(client))["items"][0]["title"] == "asha mentioned you in asha, meena, dev"
@@ -391,6 +423,7 @@ async def test_mention_title_in_an_unnamed_group_is_right_for_each_person(client
 
 
 # ---------- PR #55 second review ----------
+
 
 async def test_unread_for_an_empty_chat_and_muted_chats_left_out_of_the_total(client):
     ids = await _team("asha", "ravi")
@@ -405,12 +438,19 @@ async def test_unread_for_an_empty_chat_and_muted_chats_left_out_of_the_total(cl
     assert (chats[busy]["unread"], chats[empty]["unread"]) == (3, 1)
     assert (await client.get(f"{C}/unread")).json() == {"total": 4}
     async with AsyncSessionLocal() as db:  # mute the DM (no route for it yet)
-        await db.execute(update(ChatMember).where(ChatMember.channel_id == busy, ChatMember.user_id == ids["ravi"])
-                         .values(muted=True))
+        await db.execute(
+            update(ChatMember)
+            .where(ChatMember.channel_id == busy, ChatMember.user_id == ids["ravi"])
+            .values(muted=True)
+        )
         await db.commit()
     assert (await client.get(f"{C}/unread")).json() == {"total": 1}
     chats = {c["id"]: c for c in (await client.get(f"{C}/channels")).json()}
-    assert (chats[busy]["unread"], chats[busy]["muted"], chats[empty]["unread"]) == (3, True, 1)  # list still shows both
+    assert (chats[busy]["unread"], chats[busy]["muted"], chats[empty]["unread"]) == (
+        3,
+        True,
+        1,
+    )  # list still shows both
 
     await login(client, "asha@kjsindia.com")
     new = (await _channel(client, name="brand-new", member_ids=[ids["ravi"]]))["id"]

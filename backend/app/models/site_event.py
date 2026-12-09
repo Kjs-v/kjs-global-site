@@ -24,7 +24,9 @@ class SiteEvent(Base):
     product_slug: Mapped[str | None] = mapped_column(String(200))  # set on a product page
     category_slug: Mapped[str | None] = mapped_column(String(100))  # set on a category page
     button: Mapped[str | None] = mapped_column(String(40))  # click: a name from site_insights.ini buttons
-    query: Mapped[str | None] = mapped_column(String(100))  # search: the words, phone numbers and emails hidden
+    query: Mapped[str | None] = mapped_column(
+        String(100)
+    )  # search: the words, phone numbers and emails hidden
     results: Mapped[int | None] = mapped_column(Integer)  # search: how many products matched
     device: Mapped[str] = mapped_column(String(10))  # mobile | tablet | desktop (from the browser name)
     source: Mapped[str | None] = mapped_column(String(100))  # first page of a visit: the site it came from

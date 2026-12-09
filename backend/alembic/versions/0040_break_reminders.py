@@ -3,13 +3,15 @@
 Revision ID: 0040
 Revises: 0039
 """
+
 from typing import Sequence, Union
 
 import sqlalchemy as sa
+
 from alembic import op
 
-revision: str = '0040'
-down_revision: Union[str, None] = '0039'
+revision: str = "0040"
+down_revision: Union[str, None] = "0039"
 branch_labels: Union[str, Sequence[str], None] = None
 depends_on: Union[str, Sequence[str], None] = None
 

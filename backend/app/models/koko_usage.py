@@ -1,5 +1,6 @@
 """Koko's AI calls per day, so the daily budget (config/koko.ini daily_limit) survives a restart or a deploy
 (backlog R72). One row per India-time day."""
+
 from datetime import date
 
 from sqlalchemy import Date, Integer

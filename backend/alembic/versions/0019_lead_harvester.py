@@ -8,11 +8,13 @@
 Revision ID: 0019
 Revises: 0018
 """
+
 from typing import Sequence, Union
 
 import sqlalchemy as sa
-from alembic import op
 from sqlalchemy.dialects.postgresql import JSONB
+
+from alembic import op
 
 revision: str = "0019"
 down_revision: Union[str, None] = "0018"
@@ -45,12 +47,19 @@ def upgrade() -> None:
     op.create_table(
         "harvest_runs",
         sa.Column("id", sa.Integer(), autoincrement=True, nullable=False),
-        sa.Column("source_id", sa.Integer(), sa.ForeignKey("harvest_sources.id", ondelete="CASCADE"), nullable=False),
+        sa.Column(
+            "source_id", sa.Integer(), sa.ForeignKey("harvest_sources.id", ondelete="CASCADE"), nullable=False
+        ),
         sa.Column("status", sa.String(length=30), nullable=False),
         sa.Column("found_count", sa.Integer(), server_default="0", nullable=False),
         sa.Column("accepted_count", sa.Integer(), server_default="0", nullable=False),
         sa.Column("dropped_count", sa.Integer(), server_default="0", nullable=False),
-        sa.Column("drop_reasons", JSONB(astext_type=sa.Text()), server_default=sa.text("'{}'::jsonb"), nullable=False),
+        sa.Column(
+            "drop_reasons",
+            JSONB(astext_type=sa.Text()),
+            server_default=sa.text("'{}'::jsonb"),
+            nullable=False,
+        ),
         sa.Column("error_message", sa.Text(), server_default="", nullable=False),
         sa.Column("started_at", sa.DateTime(timezone=True), server_default=sa.text("now()"), nullable=False),
         sa.Column("finished_at", sa.DateTime(timezone=True), nullable=True),
@@ -70,4 +79,3 @@ def downgrade() -> None:
     op.drop_index("ix_harvest_sources_is_active", table_name="harvest_sources")
     op.drop_index("ix_harvest_sources_source_type", table_name="harvest_sources")
     op.drop_table("harvest_sources")
-

@@ -50,9 +50,13 @@ def test_working_days_between_one_week():
 async def test_admin_manages_holidays(client):
     await make_user("admin@kjsindia.com", role="admin")
     await login(client, "admin@kjsindia.com")
-    r = await client.post("/api/v1/admin/holidays", headers=HDR, json={"day": "2026-11-09", "name": "Test holiday"})
+    r = await client.post(
+        "/api/v1/admin/holidays", headers=HDR, json={"day": "2026-11-09", "name": "Test holiday"}
+    )
     assert r.status_code == 201
-    dup = await client.post("/api/v1/admin/holidays", headers=HDR, json={"day": "2026-11-09", "name": "Again"})
+    dup = await client.post(
+        "/api/v1/admin/holidays", headers=HDR, json={"day": "2026-11-09", "name": "Again"}
+    )
     assert dup.status_code == 409
     listed = (await client.get("/api/v1/admin/holidays?year=2026")).json()
     assert [h["day"] for h in listed] == ["2026-11-09"]

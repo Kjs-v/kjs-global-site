@@ -1,10 +1,10 @@
 """Edge cases for CR12 (a reopened lead's resolve timer) and CR19 (long file owner ids)."""
-from tests.conftest import HDR, login, make_user
-from tests.test_leads_sla import _new_lead, ist, sla_20_60_10  # noqa: F401 (fixture)
 
 from app.core.database import AsyncSessionLocal
 from app.models.lead import Lead
 from app.services import lead_service
+from tests.conftest import HDR, login, make_user
+from tests.test_leads_sla import _new_lead, ist, sla_20_60_10  # noqa: F401 (fixture)
 
 
 async def _setup(client):
@@ -57,8 +57,12 @@ async def test_too_long_or_huge_owner_ids_are_a_clear_422(client):
     await make_user("cat@kjsindia.com", permissions=["leads.view", "catalog.edit"])
     await login(client, "cat@kjsindia.com")
     for owner_type, owner_id in (("product", "a" * 121), ("lead", "9" * 5000)):
-        r = await client.post("/api/v1/files", data={"owner_type": owner_type, "owner_id": owner_id},
-                              files={"file": ("spec.pdf", b"%PDF-1.4 %%EOF", "application/pdf")}, headers=HDR)
+        r = await client.post(
+            "/api/v1/files",
+            data={"owner_type": owner_type, "owner_id": owner_id},
+            files={"file": ("spec.pdf", b"%PDF-1.4 %%EOF", "application/pdf")},
+            headers=HDR,
+        )
         assert r.status_code == 422, (owner_type, r.status_code)
         r = await client.get("/api/v1/files", params={"owner_type": owner_type, "owner_id": owner_id})
         assert r.status_code < 500, (owner_type, r.status_code)

@@ -1,7 +1,8 @@
 """Passwords, session tokens and IP hashing. Standard library only (no extra packages)."""
+
 import hashlib
-import ipaddress
 import hmac
+import ipaddress
 import secrets
 
 from app.core.config import settings
@@ -22,9 +23,7 @@ def hash_password(password: str) -> str:
 def verify_password(password: str, stored: str) -> bool:
     try:
         _, n, r, p, salt_hex, digest_hex = stored.split("$")
-        digest = hashlib.scrypt(
-            password.encode(), salt=bytes.fromhex(salt_hex), n=int(n), r=int(r), p=int(p)
-        )
+        digest = hashlib.scrypt(password.encode(), salt=bytes.fromhex(salt_hex), n=int(n), r=int(r), p=int(p))
     except ValueError:
         return False
     # compare_digest takes the same time whether the first or last byte differs (no timing leak)

@@ -18,8 +18,9 @@ class LeaveRequest(Base, TimestampMixin):
     is_half_day: Mapped[bool] = mapped_column(Boolean, default=False)
     half_day_session: Mapped[str | None] = mapped_column(String(20))  # first_half | second_half
     reason: Mapped[str] = mapped_column(String(500))
-    status: Mapped[str] = mapped_column(String(20), default="pending", index=True)  # pending | approved | rejected | cancelled
+    status: Mapped[str] = mapped_column(
+        String(20), default="pending", index=True
+    )  # pending | approved | rejected | cancelled
     decided_by: Mapped[int | None] = mapped_column(ForeignKey("users.id"))
     decided_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     rejection_reason: Mapped[str | None] = mapped_column(String(255))
-

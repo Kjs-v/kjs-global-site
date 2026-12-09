@@ -11,6 +11,7 @@ it runs each registered job once. Each job:
 Add a job:  @job("sla_check")  async def sla_check(db): ...  and import its module in
 app/jobs/__init__.py. No Redis or Celery needed at our size.
 """
+
 import asyncio
 import logging
 import time
@@ -46,6 +47,7 @@ def loop_is_alive() -> bool:
 
 def job(name: str, any_time: bool = False, module: str | None = None):
     """module: the portal area the job belongs to (config/modules.ini); skipped while it is `off`."""
+
     def register(fn: JobFn) -> JobFn:
         JOBS[name] = fn
         if any_time:
@@ -53,6 +55,7 @@ def job(name: str, any_time: bool = False, module: str | None = None):
         if module:
             JOB_MODULE[name] = module
         return fn
+
     return register
 
 

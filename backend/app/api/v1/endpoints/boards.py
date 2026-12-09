@@ -2,6 +2,7 @@
 Mark a step done: its people (head included), the owner or `boards.manage`. People, step people,
 finish: the owner (who created it) or `boards.manage`. Rules in board_service.
 Files: /files with owner_type=board, owner_id=<code>."""
+
 from datetime import date
 from typing import Annotated, Literal
 
@@ -56,6 +57,7 @@ class BoardIn(BaseModel):
 
 class PlanStepIn(BaseModel):
     """A step in the edited plan. id = an existing step; no id = a new step (needs people)."""
+
     id: int | None = None
     name: str = Field(min_length=2, max_length=120)
     size: int = Field(ge=1, le=365)  # % of the time, or working days (split_mode)
@@ -83,14 +85,19 @@ class LockIn(BaseModel):
 
 
 @router.get("")
-async def boards(include_finished: bool = False, user: User = Depends(current_user), db: AsyncSession = Depends(get_db)):
+async def boards(
+    include_finished: bool = False, user: User = Depends(current_user), db: AsyncSession = Depends(get_db)
+):
     """Managers see all boards; everyone else sees the boards they are a member of."""
     return await board_service.list_boards(db, user, include_finished)
 
 
 @router.post("", status_code=201)
-async def create_board(data: BoardIn, user: User = Depends(require_permission("boards.manage")),
-                       db: AsyncSession = Depends(get_db)):
+async def create_board(
+    data: BoardIn,
+    user: User = Depends(require_permission("boards.manage")),
+    db: AsyncSession = Depends(get_db),
+):
     return await board_service.create(db, user, data)
 
 
@@ -121,27 +128,38 @@ async def board(code: str, user: User = Depends(current_user), db: AsyncSession 
 
 
 @router.put("/{code}/plan")
-async def edit_plan(code: str, data: PlanIn, user: User = Depends(current_user), db: AsyncSession = Depends(get_db)):
+async def edit_plan(
+    code: str, data: PlanIn, user: User = Depends(current_user), db: AsyncSession = Depends(get_db)
+):
     """Dates, split and steps, saved together. Anyone on the board while unlocked; owner or
     boards.manage when locked. Rules in board_service.edit_plan."""
     return await board_service.edit_plan(db, user, code, data)
 
 
 @router.post("/{code}/plan-lock")
-async def plan_lock(code: str, data: LockIn, user: User = Depends(current_user), db: AsyncSession = Depends(get_db)):
+async def plan_lock(
+    code: str, data: LockIn, user: User = Depends(current_user), db: AsyncSession = Depends(get_db)
+):
     return await board_service.set_plan_lock(db, user, code, data.locked)  # owner or boards.manage
 
 
 @router.get("/{code}/history")
-async def board_history(code: str, before_id: int | None = Query(None, ge=1), limit: int = Query(50, ge=1, le=200),
-                        user: User = Depends(current_user), db: AsyncSession = Depends(get_db)):
+async def board_history(
+    code: str,
+    before_id: int | None = Query(None, ge=1),
+    limit: int = Query(50, ge=1, le=200),
+    user: User = Depends(current_user),
+    db: AsyncSession = Depends(get_db),
+):
     """Who changed what on the board, newest first. Read only (the audit log can't be edited).
     Everyone on the board."""
     return await board_service.history(db, user, code, before_id, limit)
 
 
 @router.post("/{code}/steps/{step_id}/done")
-async def step_done(code: str, step_id: int, user: User = Depends(current_user), db: AsyncSession = Depends(get_db)):
+async def step_done(
+    code: str, step_id: int, user: User = Depends(current_user), db: AsyncSession = Depends(get_db)
+):
     return await board_service.complete_step(db, user, code, step_id)
 
 
@@ -151,8 +169,13 @@ class CheckIn(BaseModel):
 
 
 @router.post("/{code}/steps/{step_id}/checklist")
-async def check(code: str, step_id: int, data: CheckIn, user: User = Depends(current_user),
-                db: AsyncSession = Depends(get_db)):
+async def check(
+    code: str,
+    step_id: int,
+    data: CheckIn,
+    user: User = Depends(current_user),
+    db: AsyncSession = Depends(get_db),
+):
     return await board_service.toggle_check(db, user, code, step_id, data.index, data.done)
 
 
@@ -161,7 +184,9 @@ class FinishIn(BaseModel):
 
 
 @router.post("/{code}/finish")
-async def finish(code: str, data: FinishIn, user: User = Depends(current_user), db: AsyncSession = Depends(get_db)):
+async def finish(
+    code: str, data: FinishIn, user: User = Depends(current_user), db: AsyncSession = Depends(get_db)
+):
     return await board_service.finish(db, user, code, data.final_status)  # owner or boards.manage
 
 
@@ -170,12 +195,16 @@ class PersonIn(BaseModel):
 
 
 @router.post("/{code}/people")
-async def add_person(code: str, data: PersonIn, user: User = Depends(current_user), db: AsyncSession = Depends(get_db)):
+async def add_person(
+    code: str, data: PersonIn, user: User = Depends(current_user), db: AsyncSession = Depends(get_db)
+):
     return await board_service.add_person(db, user, code, data.user_id)  # owner or boards.manage
 
 
 @router.delete("/{code}/people/{user_id}")
-async def remove_person(code: str, user_id: int, user: User = Depends(current_user), db: AsyncSession = Depends(get_db)):
+async def remove_person(
+    code: str, user_id: int, user: User = Depends(current_user), db: AsyncSession = Depends(get_db)
+):
     return await board_service.remove_person(db, user, code, user_id)  # owner or boards.manage
 
 
@@ -185,6 +214,11 @@ class StepPeopleIn(BaseModel):
 
 
 @router.put("/{code}/steps/{step_id}/people")
-async def step_people(code: str, step_id: int, data: StepPeopleIn, user: User = Depends(current_user),
-                      db: AsyncSession = Depends(get_db)):
+async def step_people(
+    code: str,
+    step_id: int,
+    data: StepPeopleIn,
+    user: User = Depends(current_user),
+    db: AsyncSession = Depends(get_db),
+):
     return await board_service.set_assignees(db, user, code, step_id, data.member_ids, data.head_ids)

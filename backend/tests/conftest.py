@@ -1,5 +1,6 @@
 """Test setup: a throwaway Postgres (docker compose --profile test up -d test-db),
 migrated once, emptied before every test. Tests never touch Neon."""
+
 import os
 import subprocess
 import sys
@@ -7,24 +8,28 @@ import tempfile
 import time
 from pathlib import Path
 
-TEST_DB = os.environ.get("TEST_DATABASE_URL", "postgresql+asyncpg://kjs_test:kjs_test@127.0.0.1:5433/kjs_test")
-os.environ.update({
-    "APP_ENV": "test",
-    "DATABASE_URL": TEST_DB,
-    "MIGRATION_DATABASE_URL": TEST_DB,
-    # Migration 0044 stops when staff exist but tech@kjsindia.com doesn't (a real database must not get roles without
-    # a super admin). The test database still has the last run's rows when it migrates: allowed here only.
-    "KJS_ROLES_ALLOW_NO_SUPER_ADMIN": "1",
-    "LLM_PROVIDER": "none",  # no real AI calls in tests
-    "FIREBASE_SERVICE_ACCOUNT": "",  # never the real Firebase from tests (conftest fakes it)
-    # never the real monitoring server from tests (a push cut off when its test ends can leave a lock behind)
-    "MONITORING_BASE_URL": "",
-    "MONITORING_API_KEY": "",
-    "MONITORING_FEED_KEY": "",
-    "SECRET_KEY": "test-secret",
-    "STORAGE_DRIVER": "local",
-    "FILE_STORAGE_PATH": tempfile.mkdtemp(prefix="kjs-test-files-"),
-})
+TEST_DB = os.environ.get(
+    "TEST_DATABASE_URL", "postgresql+asyncpg://kjs_test:kjs_test@127.0.0.1:5433/kjs_test"
+)
+os.environ.update(
+    {
+        "APP_ENV": "test",
+        "DATABASE_URL": TEST_DB,
+        "MIGRATION_DATABASE_URL": TEST_DB,
+        # Migration 0044 stops when staff exist but tech@kjsindia.com doesn't (a real database must not get roles without
+        # a super admin). The test database still has the last run's rows when it migrates: allowed here only.
+        "KJS_ROLES_ALLOW_NO_SUPER_ADMIN": "1",
+        "LLM_PROVIDER": "none",  # no real AI calls in tests
+        "FIREBASE_SERVICE_ACCOUNT": "",  # never the real Firebase from tests (conftest fakes it)
+        # never the real monitoring server from tests (a push cut off when its test ends can leave a lock behind)
+        "MONITORING_BASE_URL": "",
+        "MONITORING_API_KEY": "",
+        "MONITORING_FEED_KEY": "",
+        "SECRET_KEY": "test-secret",
+        "STORAGE_DRIVER": "local",
+        "FILE_STORAGE_PATH": tempfile.mkdtemp(prefix="kjs-test-files-"),
+    }
+)
 
 import pytest  # noqa: E402
 from httpx import ASGITransport, AsyncClient  # noqa: E402
@@ -42,28 +47,42 @@ HDR = {"x-requested-with": "kjs"}
 def real_png(size: tuple[int, int] = (4, 4)) -> bytes:
     """A real PNG (Pillow): website and profile pictures are opened and shrunk on upload (R43)."""
     import io
+
     from PIL import Image
+
     b = io.BytesIO()
     Image.new("RGB", size, (200, 150, 60)).save(b, "PNG")
     return b.getvalue()
 
 
 def pytest_sessionstart(session):
-    subprocess.run([sys.executable, "-m", "alembic", "upgrade", "head"], cwd=BACKEND, check=True, env=os.environ.copy())
+    subprocess.run(
+        [sys.executable, "-m", "alembic", "upgrade", "head"], cwd=BACKEND, check=True, env=os.environ.copy()
+    )
 
 
 @pytest.fixture(autouse=True)
 async def clean_db():
     # TRUNCATE is allowed on audit_log (the trigger blocks row UPDATE/DELETE only).
     async with engine.begin() as conn:
-        tables = (await conn.execute(text(
-            "SELECT tablename FROM pg_tables WHERE schemaname = 'public' AND tablename <> 'alembic_version'"
-        ))).scalars().all()
+        tables = (
+            (
+                await conn.execute(
+                    text(
+                        "SELECT tablename FROM pg_tables WHERE schemaname = 'public' AND tablename <> 'alembic_version'"
+                    )
+                )
+            )
+            .scalars()
+            .all()
+        )
         await conn.execute(text(f"TRUNCATE {', '.join(tables)} RESTART IDENTITY CASCADE"))
-        await conn.execute(text(
-            "INSERT INTO categories (slug, name, description, sort_order, is_active) "
-            "VALUES ('coffee', 'Coffee', 'Coffee things', 1, true)"
-        ))
+        await conn.execute(
+            text(
+                "INSERT INTO categories (slug, name, description, sort_order, is_active) "
+                "VALUES ('coffee', 'Coffee', 'Coffee things', 1, true)"
+            )
+        )
     reset_rate_limits()
     yield
 
@@ -76,6 +95,7 @@ def verified_emails_required(monkeypatch):
     (a test switches one off with the `modules` fixture in test_modules.py)."""
     from app.core.config import ini
     from app.core.modules import AREAS
+
     monkeypatch.setenv("KJS__APP__REQUIRE_VERIFIED_EMAIL", "true")
     for a in AREAS:
         monkeypatch.setenv(f"KJS__MODULES__{a.upper()}", "on")
@@ -118,10 +138,16 @@ class FakeFirebase:
     async def verify_token(self, token: str) -> dict:
         for prefix, verified in ((FAKE_TOKEN, True), (FAKE_UNVERIFIED, False)):
             if token.startswith(prefix):
-                email, signed_in_at = token[len(prefix):].rsplit("|", 1)
-                return {"uid": uid_of(email), "email": email.lower(), "email_verified": verified,
-                        "auth_time": int(signed_in_at), "valid_after_ms": self.valid_after_ms.get(uid_of(email), 0)}
+                email, signed_in_at = token[len(prefix) :].rsplit("|", 1)
+                return {
+                    "uid": uid_of(email),
+                    "email": email.lower(),
+                    "email_verified": verified,
+                    "auth_time": int(signed_in_at),
+                    "valid_after_ms": self.valid_after_ms.get(uid_of(email), 0),
+                }
         from app.core.firebase import BadToken
+
         raise BadToken("InvalidIdTokenError")
 
     async def create_user(self, email: str, password: str, name: str) -> str:
@@ -150,27 +176,51 @@ class FakeFirebase:
 @pytest.fixture(autouse=True)
 def fake_firebase(monkeypatch):
     from app.core import firebase
+
     fake = FakeFirebase()
-    for name in ("verify_token", "create_user", "ensure_user", "uid_by_email", "reset_account", "delete_user",
-                 "set_disabled", "tokens_valid_after_ms"):
+    for name in (
+        "verify_token",
+        "create_user",
+        "ensure_user",
+        "uid_by_email",
+        "reset_account",
+        "delete_user",
+        "set_disabled",
+        "tokens_valid_after_ms",
+    ):
         monkeypatch.setattr(firebase, name, getattr(fake, name))
     monkeypatch.setattr(firebase, "enabled", lambda: True)
     return fake
 
 
-async def make_user(email: str, password: str = "password1234", role: str = "employee",
-                    status: str = "active", permissions: list[str] | None = None, linked: bool = True):
+async def make_user(
+    email: str,
+    password: str = "password1234",
+    role: str = "employee",
+    status: str = "active",
+    permissions: list[str] | None = None,
+    linked: bool = True,
+):
     """A staff account. linked=False: an account from before Firebase (no firebase_uid yet).
     `password` is only for the old password hash of such accounts; Firebase keeps real passwords."""
     from app.core.security import hash_password
     from app.models.user import User
+
     async with AsyncSessionLocal() as db:
         if role == "admin":
             await auth_service.ensure_admin(db, email, password)
             return
-        db.add(User(name=email.split("@")[0], email=email, password_hash=None if linked else hash_password(password),
-                    firebase_uid=uid_of(email) if linked else None,
-                    role=role, status=status, permissions=permissions or ["leads.view"]))
+        db.add(
+            User(
+                name=email.split("@")[0],
+                email=email,
+                password_hash=None if linked else hash_password(password),
+                firebase_uid=uid_of(email) if linked else None,
+                role=role,
+                status=status,
+                permissions=permissions or ["leads.view"],
+            )
+        )
         await db.commit()
 
 

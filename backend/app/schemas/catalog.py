@@ -6,13 +6,13 @@ from pydantic import AfterValidator, BaseModel, BeforeValidator, Field, field_va
 
 from app.core.config.ini import cfg
 
-
 COUNT_MAX = 100000  # most pieces per box / boxes per case (a sanity limit, not a business number)
 
 
 class ProductItem(BaseModel):
     """One catalogue item of a product (R19): item number, optional variant, pack weight, pieces per box,
     boxes per case. Checked here, so a mistake is refused with a message, never silently dropped."""
+
     no: str = Field(min_length=1, max_length=20, pattern=r"^\S+$")  # "801", "B-12": no spaces
     variant: str = Field(default="", max_length=60)
     weight: str = Field(min_length=1, max_length=30)  # "25 g", "1 kg"
@@ -62,8 +62,15 @@ def _stored_items(v) -> list[dict]:
     for m in v if isinstance(v, list) else []:
         if not isinstance(m, dict) or m.get("no") is None or not str(m["no"]).strip():
             continue
-        out.append({"no": str(m["no"]), "variant": str(m.get("variant") or ""), "weight": str(m.get("weight") or ""),
-                    "pieces": _whole(m.get("pieces")), "per_case": _whole(m.get("per_case"))})
+        out.append(
+            {
+                "no": str(m["no"]),
+                "variant": str(m.get("variant") or ""),
+                "weight": str(m.get("weight") or ""),
+                "pieces": _whole(m.get("pieces")),
+                "per_case": _whole(m.get("per_case")),
+            }
+        )
     return out
 
 
@@ -76,7 +83,9 @@ def _check_word(v, word_max: int | None):
     v = "".join(" " if unicodedata.category(ch) == "Zs" else ch for ch in v).strip()
     if not v:
         raise ValueError("an entry can't be empty")
-    word_max = word_max or cfg().catalogue.pack_word_max  # config/catalogue.ini, read at use (a live edit counts)
+    word_max = (
+        word_max or cfg().catalogue.pack_word_max
+    )  # config/catalogue.ini, read at use (a live edit counts)
     if len(v) > word_max:
         raise ValueError(f"each entry may have at most {word_max} characters")
     # isprintable() is false for every line break Python knows (\n, \r, \v, \f, \x85,  ...), tabs and other
@@ -124,6 +133,7 @@ StoredWords = Annotated[list[str], BeforeValidator(_stored_words)]
 class ProductItemOut(BaseModel):
     """An item as stored (answers): not checked again, so one odd stored item can never break a product list
     (made safe by _stored_items first)."""
+
     no: str
     variant: str = ""
     weight: str = ""
@@ -142,6 +152,7 @@ class CategoryOut(BaseModel):
 
 class AdminCategoryOut(BaseModel):
     """Admin > Products > Categories: every category with its Show/Hide switch."""
+
     id: int
     slug: str
     name: str
@@ -153,6 +164,7 @@ class AdminCategoryOut(BaseModel):
 
 class CategoryPatchIn(BaseModel):
     """The Show/Hide switch: only is_active. Anything else sent (name, slug) is ignored."""
+
     is_active: bool
 
 
@@ -174,7 +186,9 @@ class ProductOut(BaseModel):
     blends: StoredWords = []
     bulk_sizes: StoredWords = []
     pack_kinds: StoredWords = []
-    photo_url: str | None = None  # first photo uploaded with "Show on website"; cards use it without an image_path
+    photo_url: str | None = (
+        None  # first photo uploaded with "Show on website"; cards use it without an image_path
+    )
 
 
 def _no_dot_dot(v: str) -> str:
@@ -185,15 +199,19 @@ def _no_dot_dot(v: str) -> str:
 
 # The rules for each product field, written once and used by both "add" (ProductIn) and "edit"
 # (ProductPatchIn), so the two can't drift apart. The name is trimmed BEFORE its length is checked.
-ProductName = Annotated[str, BeforeValidator(lambda v: v.strip() if isinstance(v, str) else v),
-                        Field(min_length=2, max_length=200)]
+ProductName = Annotated[
+    str,
+    BeforeValidator(lambda v: v.strip() if isinstance(v, str) else v),
+    Field(min_length=2, max_length=200),
+]
 Description = Annotated[str, Field(max_length=4000)]
 PackFormats = Annotated[str, Field(max_length=255)]
 Moq = Annotated[str, Field(max_length=120)]
 # A file in our own `public/` folder, e.g. /images/products/coffee.jpg. Next.js 16 refuses image
 # addresses with "?" and crashes the page on other websites' images, so only plain local paths.
-ImagePath = Annotated[str, Field(max_length=255, pattern=r"^(/[A-Za-z0-9_-][A-Za-z0-9._/-]*)?$"),
-                      AfterValidator(_no_dot_dot)]
+ImagePath = Annotated[
+    str, Field(max_length=255, pattern=r"^(/[A-Za-z0-9_-][A-Za-z0-9._/-]*)?$"), AfterValidator(_no_dot_dot)
+]
 # "Up to X% OFF" on the website; None = no offer. Whole numbers 1 to 90 (12.5 is refused, not rounded)
 OfferPercent = Annotated[int, Field(ge=1, le=90)]
 

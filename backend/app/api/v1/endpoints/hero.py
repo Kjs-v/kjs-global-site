@@ -1,5 +1,6 @@
 """The home page's numbers (Admin > Website > Hero). Admin routes need `content.edit`; the public route is what the
 home page reads (no login). (The banner slides went at go-live, D10.)"""
+
 from fastapi import APIRouter, Depends
 from pydantic import BaseModel, Field
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -53,7 +54,9 @@ async def add_stat(data: StatIn, user: User = Depends(editor), db: AsyncSession 
 
 
 @router.patch("/stats/{stat_id}")
-async def edit_stat(stat_id: int, data: StatPatchIn, user: User = Depends(editor), db: AsyncSession = Depends(get_db)):
+async def edit_stat(
+    stat_id: int, data: StatPatchIn, user: User = Depends(editor), db: AsyncSession = Depends(get_db)
+):
     return await hero_service.save_stat(db, user, stat_id, _no_nulls(data.model_dump(exclude_unset=True)))
 
 

@@ -1,5 +1,6 @@
 """People, step 1 (the Employees window on the attendance page): its settings (people.ini), its switch (modules.ini),
 its 2 permissions, the date-of-birth column, and migration 0047 (the Admin role gets the 2 keys)."""
+
 import importlib.util
 import logging
 import os
@@ -42,6 +43,7 @@ def write(path, text):
 
 # ---------- people.ini ----------
 
+
 def test_defaults(config_dir):
     p = ini.cfg().people
     assert p.departments == ["HR", "Sales", "Operations", "Accounts", "IT"]
@@ -59,20 +61,27 @@ def test_the_repo_file_gives_the_defaults(monkeypatch):
 
 def test_departments_are_trimmed(config_dir):
     write(config_dir / "people.ini", "[people]\ndepartments = Sales ,  Quality   Control,IT, \n")
-    assert ini.reload_now().people.departments == ["Sales", "Quality Control", "IT"]  # inner spaces squeezed too
+    assert ini.reload_now().people.departments == [
+        "Sales",
+        "Quality Control",
+        "IT",
+    ]  # inner spaces squeezed too
 
 
-@pytest.mark.parametrize("text", [
-    "departments = Sales, sales",  # the same name twice (letter case doesn't count)
-    "departments = Quality Control, Quality  Control",  # the same name twice (an extra space doesn't count)
-    "departments = ,",  # none at all
-    "departments = " + "x" * 41,  # longer than name_max (40)
-    "birthday_days = 6",  # below 7
-    "birthday_days = 91",  # above 90
-    "name_max = 81",  # longer than users.branch holds
-    "birthday_soon_days = 0",  # below 1
-    "birthday_soon_days = 31",  # above 30
-])
+@pytest.mark.parametrize(
+    "text",
+    [
+        "departments = Sales, sales",  # the same name twice (letter case doesn't count)
+        "departments = Quality Control, Quality  Control",  # the same name twice (an extra space doesn't count)
+        "departments = ,",  # none at all
+        "departments = " + "x" * 41,  # longer than name_max (40)
+        "birthday_days = 6",  # below 7
+        "birthday_days = 91",  # above 90
+        "name_max = 81",  # longer than users.branch holds
+        "birthday_soon_days = 0",  # below 1
+        "birthday_soon_days = 31",  # above 30
+    ],
+)
 def test_a_bad_value_is_refused_and_the_last_good_values_stay(config_dir, caplog, text):
     write(config_dir / "people.ini", "[people]\nbirthday_days = 45\n")
     assert ini.reload_now().people.birthday_days == 45
@@ -89,6 +98,7 @@ def test_a_longer_name_max_allows_a_longer_name(config_dir):
 
 
 # ---------- The switch (modules.ini) ----------
+
 
 def test_off_when_the_line_is_missing(config_dir):
     assert ini.cfg().modules.people == "off"
@@ -112,6 +122,7 @@ async def test_me_lists_the_area(client):
 
 # ---------- The 2 permissions ----------
 
+
 def test_the_keys_exist_and_admins_have_them():
     assert KEYS <= set(PERMISSIONS)
     assert KEYS <= ADMIN_BASE  # the Admin role and old admin accounts (no role yet)
@@ -133,8 +144,11 @@ async def test_an_admin_can_tick_them_for_an_employee(client):
     async with AsyncSessionLocal() as db:
         uid = await db.scalar(select(User.id).where(User.email == "e@kjsindia.com"))
     await login(client, "admin@kjsindia.com")
-    r = await client.put(f"/api/v1/admin/users/{uid}/permissions", headers=HDR,
-                         json={"permissions": ["people.view", "people.manage"]})
+    r = await client.put(
+        f"/api/v1/admin/users/{uid}/permissions",
+        headers=HDR,
+        json={"permissions": ["people.view", "people.manage"]},
+    )
     assert r.status_code == 200, r.text
     me = (await login(client, "e@kjsindia.com")).json()
     assert KEYS <= set(me["permissions"])
@@ -151,6 +165,7 @@ async def test_the_starting_admin_role_has_them_and_staff_does_not():
 
 # ---------- users.date_of_birth ----------
 
+
 async def test_date_of_birth_is_stored_and_empty_by_default():
     await make_user("e@kjsindia.com")
     async with AsyncSessionLocal() as db:
@@ -159,7 +174,9 @@ async def test_date_of_birth_is_stored_and_empty_by_default():
         u.date_of_birth = date(1996, 2, 29)
         await db.commit()
     async with AsyncSessionLocal() as db:
-        assert await db.scalar(select(User.date_of_birth).where(User.email == "e@kjsindia.com")) == date(1996, 2, 29)
+        assert await db.scalar(select(User.date_of_birth).where(User.email == "e@kjsindia.com")) == date(
+            1996, 2, 29
+        )
 
 
 async def test_the_user_form_sets_and_clears_the_date_of_birth(client):
@@ -167,7 +184,12 @@ async def test_the_user_form_sets_and_clears_the_date_of_birth(client):
     await make_user("e@kjsindia.com")
     async with AsyncSessionLocal() as db:
         u = await db.scalar(select(User).where(User.email == "e@kjsindia.com"))
-        u.name, u.phone, u.employee_code, u.branch = "Emp One", "+919876543210", "E-1", "HR"  # a complete form
+        u.name, u.phone, u.employee_code, u.branch = (
+            "Emp One",
+            "+919876543210",
+            "E-1",
+            "HR",
+        )  # a complete form
         await db.commit()
         uid = u.id
     await login(client, "admin@kjsindia.com")
@@ -182,6 +204,7 @@ async def test_the_user_form_sets_and_clears_the_date_of_birth(client):
 
 
 # ---------- Migration 0047: the Admin role in a live database gets the keys ----------
+
 
 def _migration():
     path = Path(__file__).resolve().parents[1] / "alembic" / "versions" / "0047_people.py"
@@ -198,6 +221,7 @@ async def _run(mod, step: str):
     def go(sync_conn):
         mod.op = Operations(MigrationContext.configure(sync_conn))
         getattr(mod, step)()
+
     async with engine.begin() as conn:
         await conn.run_sync(go)
 
@@ -208,8 +232,13 @@ async def _admin_role_as_before_0047() -> tuple[int, int]:
         await role_service.ensure_starting_roles(db)
         role = await role_service.by_name(db, "Admin")
         role.permissions = sorted(set(role.permissions) - KEYS)
-        u = User(name="admin", email="admin@kjsindia.com", firebase_uid=uid_of("admin@kjsindia.com"), status="active",
-                 permissions=[])
+        u = User(
+            name="admin",
+            email="admin@kjsindia.com",
+            firebase_uid=uid_of("admin@kjsindia.com"),
+            status="active",
+            permissions=[],
+        )
         role_service.apply_role(u, role)
         db.add(u)
         await db.commit()
@@ -243,12 +272,18 @@ async def test_the_migration_leaves_other_roles_alone():
     mod = _migration()
     await _admin_role_as_before_0047()
     async with AsyncSessionLocal() as db:
-        before = {r.name: (sorted(r.permissions), r.version) for r in (await db.scalars(select(Role))).all()
-                  if r.name != "Admin"}
+        before = {
+            r.name: (sorted(r.permissions), r.version)
+            for r in (await db.scalars(select(Role))).all()
+            if r.name != "Admin"
+        }
     await _run(mod, "give_admin_role_keys")
     async with AsyncSessionLocal() as db:
-        after = {r.name: (sorted(r.permissions), r.version) for r in (await db.scalars(select(Role))).all()
-                 if r.name != "Admin"}
+        after = {
+            r.name: (sorted(r.permissions), r.version)
+            for r in (await db.scalars(select(Role))).all()
+            if r.name != "Admin"
+        }
     assert after == before
 
 

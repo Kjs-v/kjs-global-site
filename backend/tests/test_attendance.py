@@ -1,4 +1,5 @@
 """Attendance: punching, late rule, week view, regularization approval, permissions."""
+
 from datetime import date, datetime, timezone
 
 from sqlalchemy import select
@@ -24,6 +25,7 @@ async def _user(email="e@kjsindia.com", joined_on=None) -> User:
     await make_user(email)
     async with AsyncSessionLocal() as db:
         from sqlalchemy import select
+
         u = await db.scalar(select(User).where(User.email == email))
         if joined_on:
             u.joined_on = joined_on
@@ -41,7 +43,12 @@ async def test_check_in_out_and_week():
         w = await svc.week(db, u.id, date(2026, 10, 28), now=ist("2026-10-28", "12:00"))
     assert w["week_start"] == date(2026, 10, 26)
     mon, tue, wed, sun = w["days"][0], w["days"][1], w["days"][2], w["days"][6]
-    assert (mon["state"], mon["check_in"], mon["check_out"], mon["hours"]) == ("present", "09:50", "18:20", 8.5)
+    assert (mon["state"], mon["check_in"], mon["check_out"], mon["hours"]) == (
+        "present",
+        "09:50",
+        "18:20",
+        8.5,
+    )
     assert tue["state"] == "absent" and wed["state"] == "upcoming" and sun["state"] == "off"
     assert w["summary"]["present"] == 1 and w["summary"]["absent"] == 1
 
@@ -121,9 +128,13 @@ async def test_regularization_flow(client):
     r = await client.post("/api/v1/attendance/regularizations", json=body, headers=HDR)
     assert r.status_code == 201, r.text
     reg_id = r.json()["id"]
-    assert (await client.post("/api/v1/attendance/regularizations", json=body, headers=HDR)).status_code == 409
+    assert (
+        await client.post("/api/v1/attendance/regularizations", json=body, headers=HDR)
+    ).status_code == 409
     # the employee can't approve (no permission)
-    assert (await client.post(f"/api/v1/attendance/approvals/{reg_id}", json={"approve": True}, headers=HDR)).status_code == 403
+    assert (
+        await client.post(f"/api/v1/attendance/approvals/{reg_id}", json={"approve": True}, headers=HDR)
+    ).status_code == 403
 
     await login(client, "m@kjsindia.com")
     pending = (await client.get("/api/v1/attendance/approvals")).json()
@@ -185,14 +196,18 @@ async def test_leave_application_and_approval(client):
     assert any(item["id"] == leave_id for item in r_list.json())
 
     # 3. Admin approves leave
-    r_decide = await client.post(f"/api/v1/attendance/leaves/approvals/{leave_id}", json={"approve": True}, headers=HDR)
+    r_decide = await client.post(
+        f"/api/v1/attendance/leaves/approvals/{leave_id}", json={"approve": True}, headers=HDR
+    )
     assert r_decide.status_code == 200
     assert r_decide.json()["status"] == "approved"
 
     # 4. Check that attendance has status="leave" on that day
     async with AsyncSessionLocal() as db:
-        from app.models.attendance import Attendance
         from sqlalchemy import select
+
+        from app.models.attendance import Attendance
+
         att = await db.scalar(select(Attendance).where(Attendance.day == date(2026, 11, 10)))
         assert att is not None
         assert att.status == "leave"
@@ -210,14 +225,16 @@ async def test_shift_creation_and_assignment(client):
         "code": "AFT",
         "start_time": "12:00",
         "end_time": "20:30",
-        "is_night_shift": False
+        "is_night_shift": False,
     }
     r = await client.post("/api/v1/attendance/shifts", json=shift_data, headers=HDR)
     assert r.status_code == 201
     shift_id = r.json()["id"]
 
     # Assign to worker
-    r_assign = await client.post("/api/v1/attendance/shifts/assign", json={"user_id": worker.id, "shift_id": shift_id}, headers=HDR)
+    r_assign = await client.post(
+        "/api/v1/attendance/shifts/assign", json={"user_id": worker.id, "shift_id": shift_id}, headers=HDR
+    )
     assert r_assign.status_code == 200
 
     # Worker checks today() and sees their assigned shift
@@ -301,31 +318,63 @@ async def test_half_day_leave_validation(client):
     await login(client, "half_day_user@kjsindia.com")
 
     # 1. Multi-day half-day rejected
-    r1 = await client.post("/api/v1/attendance/leaves", headers=HDR, json={
-        "leave_type": "casual", "start_date": "2026-11-10", "end_date": "2026-11-12",
-        "reason": "Doctor", "is_half_day": True, "half_day_session": "first_half"
-    })
+    r1 = await client.post(
+        "/api/v1/attendance/leaves",
+        headers=HDR,
+        json={
+            "leave_type": "casual",
+            "start_date": "2026-11-10",
+            "end_date": "2026-11-12",
+            "reason": "Doctor",
+            "is_half_day": True,
+            "half_day_session": "first_half",
+        },
+    )
     assert r1.status_code == 422 and r1.json()["code"] == "bad_half_day"
 
     # 2. Bad session rejected
-    r2 = await client.post("/api/v1/attendance/leaves", headers=HDR, json={
-        "leave_type": "casual", "start_date": "2026-11-10", "end_date": "2026-11-10",
-        "reason": "Doctor", "is_half_day": True, "half_day_session": "midnight"
-    })
+    r2 = await client.post(
+        "/api/v1/attendance/leaves",
+        headers=HDR,
+        json={
+            "leave_type": "casual",
+            "start_date": "2026-11-10",
+            "end_date": "2026-11-10",
+            "reason": "Doctor",
+            "is_half_day": True,
+            "half_day_session": "midnight",
+        },
+    )
     assert r2.status_code == 422 and r2.json()["code"] == "bad_session"
 
     # 3. Sunday half-day rejected (2026-11-08 is Sunday)
-    r3 = await client.post("/api/v1/attendance/leaves", headers=HDR, json={
-        "leave_type": "casual", "start_date": "2026-11-08", "end_date": "2026-11-08",
-        "reason": "Doctor", "is_half_day": True, "half_day_session": "first_half"
-    })
+    r3 = await client.post(
+        "/api/v1/attendance/leaves",
+        headers=HDR,
+        json={
+            "leave_type": "casual",
+            "start_date": "2026-11-08",
+            "end_date": "2026-11-08",
+            "reason": "Doctor",
+            "is_half_day": True,
+            "half_day_session": "first_half",
+        },
+    )
     assert r3.status_code == 422 and r3.json()["code"] == "no_working_days"
 
     # 4. Valid half-day creates 0.5 working days
-    r4 = await client.post("/api/v1/attendance/leaves", headers=HDR, json={
-        "leave_type": "sick", "start_date": "2026-11-10", "end_date": "2026-11-10",
-        "reason": "Doctor appointment", "is_half_day": True, "half_day_session": "first_half"
-    })
+    r4 = await client.post(
+        "/api/v1/attendance/leaves",
+        headers=HDR,
+        json={
+            "leave_type": "sick",
+            "start_date": "2026-11-10",
+            "end_date": "2026-11-10",
+            "reason": "Doctor appointment",
+            "is_half_day": True,
+            "half_day_session": "first_half",
+        },
+    )
     assert r4.status_code == 201
     assert r4.json()["working_days"] == 0.5
 
@@ -337,46 +386,63 @@ async def test_leave_approval_does_not_overwrite_check_in(client):
     # Employee already has an actual check-in punch on 2026-11-12
     async with AsyncSessionLocal() as db:
         from app.models.attendance import Attendance
+
         att = Attendance(
             user_id=u.id,
             day=date(2026, 11, 12),
             check_in_at=datetime(2026, 11, 12, 4, 30, tzinfo=timezone.utc),  # 10:00 AM IST
             status="present",
-            source="punch"
+            source="punch",
         )
         db.add(att)
         await db.commit()
 
     # Leave request covering that day
     await login(client, "punctual@kjsindia.com")
-    r_leave = await client.post("/api/v1/attendance/leaves", headers=HDR, json={
-        "leave_type": "casual", "start_date": "2026-11-12", "end_date": "2026-11-12",
-        "reason": "Emergency"
-    })
+    r_leave = await client.post(
+        "/api/v1/attendance/leaves",
+        headers=HDR,
+        json={
+            "leave_type": "casual",
+            "start_date": "2026-11-12",
+            "end_date": "2026-11-12",
+            "reason": "Emergency",
+        },
+    )
     leave_id = r_leave.json()["id"]
 
     # Admin approves
     await login(client, "admin_leave_approver@kjsindia.com")
-    r_appr = await client.post(f"/api/v1/attendance/leaves/approvals/{leave_id}", headers=HDR, json={"approve": True})
+    r_appr = await client.post(
+        f"/api/v1/attendance/leaves/approvals/{leave_id}", headers=HDR, json={"approve": True}
+    )
     assert r_appr.status_code == 200
 
     # Verify that attendance row was NOT overwritten: still present with check_in_at
     async with AsyncSessionLocal() as db:
         from app.models.attendance import Attendance
-        row = await db.scalar(select(Attendance).where(Attendance.user_id == u.id, Attendance.day == date(2026, 11, 12)))
+
+        row = await db.scalar(
+            select(Attendance).where(Attendance.user_id == u.id, Attendance.day == date(2026, 11, 12))
+        )
         assert row.status == "present"
         assert row.check_in_at is not None
-
-
 
 
 async def _approve_fix(u: User, day: str, check_in: str, check_out: str | None):
     """A regularization for `day`, approved by a manager (service level)."""
     from app.models.attendance import Regularization
+
     await make_user("boss@kjsindia.com", permissions=["attendance.manage"])
     async with AsyncSessionLocal() as db:
-        reg = Regularization(user_id=u.id, day=date.fromisoformat(day), check_in_at=ist(day, check_in),
-                             check_out_at=ist(day, check_out) if check_out else None, reason="fix", status="pending")
+        reg = Regularization(
+            user_id=u.id,
+            day=date.fromisoformat(day),
+            check_in_at=ist(day, check_in),
+            check_out_at=ist(day, check_out) if check_out else None,
+            reason="fix",
+            status="pending",
+        )
         db.add(reg)
         await db.commit()
         boss = await db.scalar(select(User).where(User.email == "boss@kjsindia.com"))
@@ -386,16 +452,26 @@ async def _approve_fix(u: User, day: str, check_in: str, check_out: str | None):
 async def test_a_fix_keeps_the_break_and_the_old_total_in_the_audit():
     """Review finding: approving a fix used to set hours = last out - first in (lunch counted as work)."""
     from app.models.audit import AuditLog
+
     u = await _user(email="lunch@kjsindia.com", joined_on=date(2026, 10, 26))
     async with AsyncSessionLocal() as db:
         u = await db.merge(u)
-        for at, fn in (("09:00", svc.check_in), ("13:00", svc.check_out), ("14:00", svc.check_in), ("18:00", svc.check_out)):
+        for at, fn in (
+            ("09:00", svc.check_in),
+            ("13:00", svc.check_out),
+            ("14:00", svc.check_in),
+            ("18:00", svc.check_out),
+        ):
             await fn(db, u, now=ist("2026-10-26", at))
     await _approve_fix(u, "2026-10-26", "08:30", None)  # "I came at 8:30, the check-in was late"
     async with AsyncSessionLocal() as db:
         info = await svc.today(db, await db.merge(u), now=ist("2026-10-26", "19:00"))
         audit = await db.scalar(select(AuditLog).where(AuditLog.action == "attendance.regularized"))
-    assert (info["check_in"], info["check_out"], info["hours"]) == ("08:30", "18:00", 8.5)  # 4.5 + 4, lunch not counted
+    assert (info["check_in"], info["check_out"], info["hours"]) == (
+        "08:30",
+        "18:00",
+        8.5,
+    )  # 4.5 + 4, lunch not counted
     assert [p["type"] for p in info["punches"]] == ["in", "out", "in", "out"]
     assert audit.before["hours"] == 8.0 and audit.after["hours"] == 8.5
 
@@ -413,8 +489,10 @@ async def test_a_fix_closes_a_day_left_open():
 async def test_double_taps_store_one_punch():
     """Two taps at the same moment: one punch, the other a clear 'already' answer (not an error 500)."""
     import asyncio
+
     from app.core.errors import AppError
     from app.models.attendance import AttendancePunch
+
     u = await _user(email="tap@kjsindia.com", joined_on=date(2026, 10, 26))
 
     async def tap(fn, at):
@@ -425,8 +503,16 @@ async def test_double_taps_store_one_punch():
             except AppError as e:
                 return e.code
 
-    assert sorted(await asyncio.gather(tap(svc.check_in, "09:00"), tap(svc.check_in, "09:00"))) == ["already_checked_in", "ok"]
-    assert sorted(await asyncio.gather(tap(svc.check_out, "18:00"), tap(svc.check_out, "18:00"))) == ["already_checked_out", "ok"]
+    assert sorted(await asyncio.gather(tap(svc.check_in, "09:00"), tap(svc.check_in, "09:00"))) == [
+        "already_checked_in",
+        "ok",
+    ]
+    assert sorted(await asyncio.gather(tap(svc.check_out, "18:00"), tap(svc.check_out, "18:00"))) == [
+        "already_checked_out",
+        "ok",
+    ]
     async with AsyncSessionLocal() as db:
-        kinds = (await db.scalars(select(AttendancePunch.punch_type).where(AttendancePunch.user_id == u.id))).all()
+        kinds = (
+            await db.scalars(select(AttendancePunch.punch_type).where(AttendancePunch.user_id == u.id))
+        ).all()
     assert sorted(kinds) == ["in", "out"]

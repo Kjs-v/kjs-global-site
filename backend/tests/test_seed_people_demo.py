@@ -1,4 +1,5 @@
 """People, step 4: the example people script (app/seed_people_demo.py). Local only; adds once; removes cleanly."""
+
 from datetime import datetime, timezone
 
 from sqlalchemy import func, select
@@ -21,7 +22,9 @@ async def demo_people() -> list[User]:
 async def test_adds_the_example_tree_once():
     assert (await demo.add())["added"] == 18
     again = await demo.add()
-    assert again["added"] == 0 and again["already_there"] == 18 and again["attendance_rows"] == 0  # safe to rerun
+    assert (
+        again["added"] == 0 and again["already_there"] == 18 and again["attendance_rows"] == 0
+    )  # safe to rerun
     people = await demo_people()
     placed = people_service.placed_ids(people)
     by_name = {u.name: u for u in people}

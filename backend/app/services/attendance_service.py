@@ -1,4 +1,5 @@
 """Attendance: check in / out, week/month views, regularization requests, availability, and export."""
+
 import asyncio
 import calendar
 import io
@@ -19,8 +20,6 @@ from app.models.shift import Shift
 from app.models.user import AvailabilityLog, User
 from app.services import audit_service, break_service, monitoring_link_service, notification_service
 from app.services.calendar_service import CalendarService, holiday_set
-
-
 
 
 def tz() -> ZoneInfo:
@@ -69,9 +68,11 @@ async def _row(db: AsyncSession, user_id: int, day: date, lock: bool = False) ->
 async def _row_for_punch(db: AsyncSession, user_id: int, day: date) -> Attendance:
     """The day's row, created if missing, locked until commit. Two taps at once on a new day used to
     both insert a row (the second failed with an error); now the second waits and sees the first."""
-    await db.execute(pg_insert(Attendance).values(user_id=user_id, day=day, source="punch", total_seconds=0,
-                                                   status="present")
-                     .on_conflict_do_nothing(index_elements=["user_id", "day"]))
+    await db.execute(
+        pg_insert(Attendance)
+        .values(user_id=user_id, day=day, source="punch", total_seconds=0, status="present")
+        .on_conflict_do_nothing(index_elements=["user_id", "day"])
+    )
     return await _row(db, user_id, day, lock=True)
 
 
@@ -106,7 +107,11 @@ async def check_in(db: AsyncSession, user: User, now: datetime | None = None) ->
     last = await _last_punch(db, row.id)
     if (last and last.punch_type == "in") or (not last and row.check_in_at and not row.check_out_at):
         punch_time = hm(last.punched_at if last else row.check_in_at)
-        raise AppError(409, "already_checked_in", f"You are already checked in (at {punch_time}). Please check out first.")
+        raise AppError(
+            409,
+            "already_checked_in",
+            f"You are already checked in (at {punch_time}). Please check out first.",
+        )
     if row.check_in_at is None:
         row.check_in_at = now
     row.check_out_at = None
@@ -122,7 +127,9 @@ async def check_in(db: AsyncSession, user: User, now: datetime | None = None) ->
     db.add(punch)
     await db.flush()
     await break_service.on_check_in(db, user, now)
-    await monitoring_link_service.on_check_in(db, user.id, now)  # same transaction: no punch without its event
+    await monitoring_link_service.on_check_in(
+        db, user.id, now
+    )  # same transaction: no punch without its event
 
     audit_service.record(
         db,
@@ -136,7 +143,9 @@ async def check_in(db: AsyncSession, user: User, now: datetime | None = None) ->
     return row
 
 
-async def check_out(db: AsyncSession, user: User, now: datetime | None = None, notes: str | None = None) -> Attendance:
+async def check_out(
+    db: AsyncSession, user: User, now: datetime | None = None, notes: str | None = None
+) -> Attendance:
     now = now or datetime.now(timezone.utc)
     day = local_day(now)
     row = await _row(db, user.id, day, lock=True)  # locked: a double tap can't store two check-outs
@@ -157,7 +166,9 @@ async def check_out(db: AsyncSession, user: User, now: datetime | None = None, n
     last = await _last_punch(db, row.id)
     if (last and last.punch_type == "out") or (not last and row.check_out_at is not None):
         out_time = hm(last.punched_at if last else row.check_out_at)
-        raise AppError(409, "already_checked_out", f"You are already checked out (at {out_time}). Please check in first.")
+        raise AppError(
+            409, "already_checked_out", f"You are already checked out (at {out_time}). Please check in first."
+        )
 
     session_start = last.punched_at if last else row.check_in_at
     session_seconds = max(0, int((now - session_start).total_seconds()))
@@ -211,7 +222,13 @@ async def today(db: AsyncSession, user: User, now: datetime | None = None) -> di
             )
         ).all()
         punches_data = [
-            {"id": p.id, "type": p.punch_type, "time": hm(p.punched_at), "notes": p.notes, "at": p.punched_at.isoformat()}
+            {
+                "id": p.id,
+                "type": p.punch_type,
+                "time": hm(p.punched_at),
+                "notes": p.notes,
+                "at": p.punched_at.isoformat(),
+            }
             for p in punches
         ]
         if punches:
@@ -257,7 +274,9 @@ async def today(db: AsyncSession, user: User, now: datetime | None = None) -> di
 
 
 # ---------- Week view ----------
-def _day_state(d: date, row: Attendance | None, holidays: set[date], today_: date, joined_on: date | None = None) -> str:
+def _day_state(
+    d: date, row: Attendance | None, holidays: set[date], today_: date, joined_on: date | None = None
+) -> str:
     if row and row.check_in_at:
         return row.status
     if row and row.status in ("leave", "half_day"):
@@ -276,10 +295,25 @@ async def week(db: AsyncSession, user_id: int, week_start: date, now: datetime |
     days = [week_start + timedelta(days=i) for i in range(7)]
     target_user = await db.get(User, user_id)
     joined_on = target_user.joined_on if target_user else None
-    rows = {r.day: r for r in (await db.scalars(select(Attendance).where(
-        Attendance.user_id == user_id, Attendance.day >= days[0], Attendance.day <= days[-1]))).all()}
-    all_punches = (await db.scalars(select(AttendancePunch).where(
-        AttendancePunch.user_id == user_id, AttendancePunch.day >= days[0], AttendancePunch.day <= days[-1]))).all()
+    rows = {
+        r.day: r
+        for r in (
+            await db.scalars(
+                select(Attendance).where(
+                    Attendance.user_id == user_id, Attendance.day >= days[0], Attendance.day <= days[-1]
+                )
+            )
+        ).all()
+    }
+    all_punches = (
+        await db.scalars(
+            select(AttendancePunch).where(
+                AttendancePunch.user_id == user_id,
+                AttendancePunch.day >= days[0],
+                AttendancePunch.day <= days[-1],
+            )
+        )
+    ).all()
     punches_by_day: dict[date, list[AttendancePunch]] = {}
     for p in all_punches:
         punches_by_day.setdefault(p.day, []).append(p)
@@ -312,17 +346,19 @@ async def week(db: AsyncSession, user_id: int, week_start: date, now: datetime |
             live_sec = (row.total_seconds or 0) + max(0, int((now_dt - start_at).total_seconds()))
             day_hrs = round(live_sec / 3600, 2)
 
-        out.append({
-            "day": d,
-            "state": state,
-            "check_in": hm(row.check_in_at) if row else None,
-            "check_out": co_time,
-            "hours": day_hrs,
-            "working_day": CalendarService.is_working_day(d, holidays),
-            "is_checked_in": is_in,
-            "punches": punches_out,
-            "break_minutes": break_mins.get(row.id, 0) if row else 0,
-        })
+        out.append(
+            {
+                "day": d,
+                "state": state,
+                "check_in": hm(row.check_in_at) if row else None,
+                "check_out": co_time,
+                "hours": day_hrs,
+                "working_day": CalendarService.is_working_day(d, holidays),
+                "is_checked_in": is_in,
+                "punches": punches_out,
+                "break_minutes": break_mins.get(row.id, 0) if row else 0,
+            }
+        )
     total = round(sum(x["hours"] for x in out), 2)
     return {"week_start": week_start, "days": out, "summary": summary, "total_hours": total}
 
@@ -332,8 +368,14 @@ async def set_availability(db: AsyncSession, user: User, value: bool) -> bool:
     if user.is_available != value:
         user.is_available = value
         db.add(AvailabilityLog(user_id=user.id, value=value, changed_at=datetime.now(timezone.utc)))
-        audit_service.record(db, actor=user, action="user.availability", entity_type="user",
-                             entity_id=user.id, after={"is_available": value})
+        audit_service.record(
+            db,
+            actor=user,
+            action="user.availability",
+            entity_type="user",
+            entity_id=user.id,
+            after={"is_available": value},
+        )
         await db.commit()
     return value
 
@@ -343,39 +385,70 @@ def _bell(reg: Regularization) -> str:
     return f"/admin/approvals?punch={reg.id}"  # names the request: settling one never clears another's bell
 
 
-async def request_regularization(db: AsyncSession, user: User, day: date, check_in: str,
-                                 check_out: str | None, reason: str) -> Regularization:
+async def request_regularization(
+    db: AsyncSession, user: User, day: date, check_in: str, check_out: str | None, reason: str
+) -> Regularization:
     if day > local_day(datetime.now(timezone.utc)):
         raise AppError(422, "future_day", "You can't regularize a future day.")
     start = to_utc(day, check_in)
     end = to_utc(day, check_out) if check_out else None
     if end and end <= start:
         raise AppError(422, "bad_times", "Check-out must be after check-in.")
-    dup = await db.scalar(select(Regularization.id).where(
-        Regularization.user_id == user.id, Regularization.day == day, Regularization.status == "pending"))
+    dup = await db.scalar(
+        select(Regularization.id).where(
+            Regularization.user_id == user.id, Regularization.day == day, Regularization.status == "pending"
+        )
+    )
     if dup:
         raise AppError(409, "duplicate", "You already have a pending request for this day.")
-    reg = Regularization(user_id=user.id, day=day, check_in_at=start, check_out_at=end,
-                         reason=reason.strip(), status="pending")
+    reg = Regularization(
+        user_id=user.id, day=day, check_in_at=start, check_out_at=end, reason=reason.strip(), status="pending"
+    )
     db.add(reg)
     await db.flush()
-    audit_service.record(db, actor=user, action="regularization.requested", entity_type="regularization",
-                         entity_id=reg.id, after={"day": day.isoformat(), "in": check_in, "out": check_out})
+    audit_service.record(
+        db,
+        actor=user,
+        action="regularization.requested",
+        entity_type="regularization",
+        entity_id=reg.id,
+        after={"day": day.isoformat(), "in": check_in, "out": check_out},
+    )
     who = set(await notification_service.users_with(db, "attendance.manage", "attendance")) - {user.id}
-    notification_service.notify(db, who, "attendance.request", f"{user.name} asked to fix a missed punch: {day:%d %b %Y}",
-                                "Approve or reject it on the Approvals page.", _bell(reg))
+    notification_service.notify(
+        db,
+        who,
+        "attendance.request",
+        f"{user.name} asked to fix a missed punch: {day:%d %b %Y}",
+        "Approve or reject it on the Approvals page.",
+        _bell(reg),
+    )
     await db.commit()
     return reg
 
 
 def reg_out(r: Regularization, name: str) -> dict:
-    return {"id": r.id, "user_id": r.user_id, "user_name": name, "day": r.day,
-            "check_in": hm(r.check_in_at), "check_out": hm(r.check_out_at), "reason": r.reason,
-            "status": r.status, "created_at": r.created_at}
+    return {
+        "id": r.id,
+        "user_id": r.user_id,
+        "user_name": name,
+        "day": r.day,
+        "check_in": hm(r.check_in_at),
+        "check_out": hm(r.check_out_at),
+        "reason": r.reason,
+        "status": r.status,
+        "created_at": r.created_at,
+    }
 
 
-async def list_regularizations(db: AsyncSession, status: str | None = None, user_id: int | None = None) -> list[dict]:
-    q = select(Regularization, User.name).join(User, User.id == Regularization.user_id).order_by(Regularization.id.desc())
+async def list_regularizations(
+    db: AsyncSession, status: str | None = None, user_id: int | None = None
+) -> list[dict]:
+    q = (
+        select(Regularization, User.name)
+        .join(User, User.id == Regularization.user_id)
+        .order_by(Regularization.id.desc())
+    )
     if status:
         q = q.where(Regularization.status == status)
     if user_id:
@@ -396,26 +469,56 @@ async def decide(db: AsyncSession, approver: User, reg_id: int, approve: bool) -
     reg.decided_by, reg.decided_at = approver.id, datetime.now(timezone.utc)
     if approve:
         row = await _row_for_punch(db, reg.user_id, reg.day)
-        punches = list((await db.scalars(select(AttendancePunch).where(AttendancePunch.attendance_id == row.id)
-                                          .order_by(AttendancePunch.punched_at, AttendancePunch.id))).all())
-        before = ({"in": hm(row.check_in_at), "out": hm(row.check_out_at),
-                   "hours": round((row.total_seconds or 0) / 3600, 2), "punches": [f"{p.punch_type} {hm(p.punched_at)}" for p in punches]}
-                  if row.check_in_at or punches else None)
+        punches = list(
+            (
+                await db.scalars(
+                    select(AttendancePunch)
+                    .where(AttendancePunch.attendance_id == row.id)
+                    .order_by(AttendancePunch.punched_at, AttendancePunch.id)
+                )
+            ).all()
+        )
+        before = (
+            {
+                "in": hm(row.check_in_at),
+                "out": hm(row.check_out_at),
+                "hours": round((row.total_seconds or 0) / 3600, 2),
+                "punches": [f"{p.punch_type} {hm(p.punched_at)}" for p in punches],
+            }
+            if row.check_in_at or punches
+            else None
+        )
         # A request fixes the day's first check-in and (if given) its last check-out. The punches in
         # between (breaks) stay, so the hours are still worked out from the real sessions. An empty
         # check-out means "keep my real check-out", never "erase it".
-        bad = AppError(422, "bad_times", "These times don't fit this person's other punches that day. "
-                                         "Ask them to send both times again.")
+        bad = AppError(
+            422,
+            "bad_times",
+            "These times don't fit this person's other punches that day. Ask them to send both times again.",
+        )
         if not punches and row.check_in_at:  # an older row without punches: start from its own times
             for kind, at in (("in", row.check_in_at), ("out", row.check_out_at)):
                 if at:
-                    punches.append(AttendancePunch(attendance_id=row.id, user_id=reg.user_id, day=reg.day,
-                                                   punch_type=kind, punched_at=at))
+                    punches.append(
+                        AttendancePunch(
+                            attendance_id=row.id,
+                            user_id=reg.user_id,
+                            day=reg.day,
+                            punch_type=kind,
+                            punched_at=at,
+                        )
+                    )
                     db.add(punches[-1])
         first_in = next((p for p in punches if p.punch_type == "in"), None)
         if first_in is None:
-            first_in = AttendancePunch(attendance_id=row.id, user_id=reg.user_id, day=reg.day, punch_type="in",
-                                       punched_at=reg.check_in_at, notes="regularized")
+            first_in = AttendancePunch(
+                attendance_id=row.id,
+                user_id=reg.user_id,
+                day=reg.day,
+                punch_type="in",
+                punched_at=reg.check_in_at,
+                notes="regularized",
+            )
             db.add(first_in)
             punches.insert(0, first_in)
         else:
@@ -425,8 +528,14 @@ async def decide(db: AsyncSession, approver: User, reg_id: int, approve: bool) -
             if last.punch_type == "out" and last is not first_in:
                 last.punched_at = reg.check_out_at
             else:  # still checked in (or no check-out at all): the request closes the day
-                last = AttendancePunch(attendance_id=row.id, user_id=reg.user_id, day=reg.day, punch_type="out",
-                                       punched_at=reg.check_out_at, notes="regularized")
+                last = AttendancePunch(
+                    attendance_id=row.id,
+                    user_id=reg.user_id,
+                    day=reg.day,
+                    punch_type="out",
+                    punched_at=reg.check_out_at,
+                    notes="regularized",
+                )
                 db.add(last)
                 punches.append(last)
         times = [p.punched_at for p in punches]
@@ -440,39 +549,78 @@ async def decide(db: AsyncSession, approver: User, reg_id: int, approve: bool) -
         await break_service.on_regularization(db, row, actor=approver)
         # Only "close a day still open for monitoring" is sent; moved times are not (monitoring_link_service)
         await monitoring_link_service.on_regularization(db, reg.user_id, reg.day, row.check_out_at, reg.id)
-        audit_service.record(db, actor=approver, action="attendance.regularized", entity_type="attendance",
-                             entity_id=f"{reg.user_id}:{reg.day.isoformat()}", before=before,
-                             after={"in": hm(row.check_in_at), "out": hm(row.check_out_at),
-                                    "hours": round(row.total_seconds / 3600, 2)})
-    audit_service.record(db, actor=approver, action=f"regularization.{reg.status}", entity_type="regularization",
-                         entity_id=reg.id)
+        audit_service.record(
+            db,
+            actor=approver,
+            action="attendance.regularized",
+            entity_type="attendance",
+            entity_id=f"{reg.user_id}:{reg.day.isoformat()}",
+            before=before,
+            after={
+                "in": hm(row.check_in_at),
+                "out": hm(row.check_out_at),
+                "hours": round(row.total_seconds / 3600, 2),
+            },
+        )
+    audit_service.record(
+        db,
+        actor=approver,
+        action=f"regularization.{reg.status}",
+        entity_type="regularization",
+        entity_id=reg.id,
+    )
     name = await db.scalar(select(User.name).where(User.id == reg.user_id))
     await notification_service.settle(db, "attendance.request", _bell(reg))
     if reg.user_id != approver.id:
-        notification_service.notify(db, [reg.user_id], "attendance.decided",
-                                    f"Your missed punch for {reg.day:%d %b %Y} was {reg.status}", "", "/employee/attendance")
+        notification_service.notify(
+            db,
+            [reg.user_id],
+            "attendance.decided",
+            f"Your missed punch for {reg.day:%d %b %Y} was {reg.status}",
+            "",
+            "/employee/attendance",
+        )
     await notification_service.copy_to_admins(
-        db, "attendance.decided", f"{name}'s missed punch for {reg.day:%d %b %Y} was {reg.status}", f"By {approver.name}.",
-        "/admin/team-attendance", actor=approver.id, told=[reg.user_id])
+        db,
+        "attendance.decided",
+        f"{name}'s missed punch for {reg.day:%d %b %Y} was {reg.status}",
+        f"By {approver.name}.",
+        "/admin/team-attendance",
+        actor=approver.id,
+        told=[reg.user_id],
+    )
     await db.commit()
     return reg_out(reg, name or "")
 
 
 # ---------- Team view ----------
 async def team_day(db: AsyncSession, day: date) -> list[dict]:
-    q = (select(User, Attendance)
-         .outerjoin(Attendance, (Attendance.user_id == User.id) & (Attendance.day == day))
-         .where(User.status == "active").order_by(User.name))
+    q = (
+        select(User, Attendance)
+        .outerjoin(Attendance, (Attendance.user_id == User.id) & (Attendance.day == day))
+        .where(User.status == "active")
+        .order_by(User.name)
+    )
     holidays = await holiday_set(db, day.year, day.year)
     today_ = local_day(datetime.now(timezone.utc))
-    return [{"user_id": u.id, "name": u.name, "is_available": u.is_available,
-             "state": _day_state(day, a, holidays, today_, u.joined_on), "check_in": hm(a.check_in_at) if a else None,
-             "check_out": hm(a.check_out_at) if a else None, "hours": hours(a)}
-            for u, a in (await db.execute(q)).all()]
+    return [
+        {
+            "user_id": u.id,
+            "name": u.name,
+            "is_available": u.is_available,
+            "state": _day_state(day, a, holidays, today_, u.joined_on),
+            "check_in": hm(a.check_in_at) if a else None,
+            "check_out": hm(a.check_out_at) if a else None,
+            "hours": hours(a),
+        }
+        for u, a in (await db.execute(q)).all()
+    ]
 
 
 # ---------- Month View (Zoho-Style Calendar Grid) ----------
-async def month(db: AsyncSession, user_id: int, year: int, month_num: int, now: datetime | None = None) -> dict:
+async def month(
+    db: AsyncSession, user_id: int, year: int, month_num: int, now: datetime | None = None
+) -> dict:
     if not (1 <= month_num <= 12):
         raise AppError(422, "bad_month", "Month must be between 1 and 12.")
     if not (2000 <= year <= 2100):
@@ -494,8 +642,16 @@ async def month(db: AsyncSession, user_id: int, year: int, month_num: int, now: 
             shift_str = f"{shift.start_time.strftime('%H:%M')}–{shift.end_time.strftime('%H:%M')}"
             shift_code = shift.code
 
-    rows = {r.day: r for r in (await db.scalars(select(Attendance).where(
-        Attendance.user_id == user_id, Attendance.day >= start_date, Attendance.day <= end_date))).all()}
+    rows = {
+        r.day: r
+        for r in (
+            await db.scalars(
+                select(Attendance).where(
+                    Attendance.user_id == user_id, Attendance.day >= start_date, Attendance.day <= end_date
+                )
+            )
+        ).all()
+    }
     holidays = await holiday_set(db, year, year)
     today_ = local_day(now or datetime.now(timezone.utc))
     break_mins = await break_service.minutes(db, list(rows.values()), now)
@@ -515,18 +671,20 @@ async def month(db: AsyncSession, user_id: int, year: int, month_num: int, now: 
         if state in summary:
             summary[state] += 1
 
-        days_out.append({
-            "day": cur_date.isoformat(),
-            "day_num": day_i,
-            "weekday": cur_date.weekday(),  # 0=Mon..6=Sun
-            "state": state,
-            "check_in": hm(row.check_in_at) if row else None,
-            "check_out": hm(row.check_out_at) if row else None,
-            "hours": hours(row),
-            "working_day": is_working,
-            "source": row.source if row else None,
-            "break_minutes": break_mins.get(row.id, 0) if row else 0,
-        })
+        days_out.append(
+            {
+                "day": cur_date.isoformat(),
+                "day_num": day_i,
+                "weekday": cur_date.weekday(),  # 0=Mon..6=Sun
+                "state": state,
+                "check_in": hm(row.check_in_at) if row else None,
+                "check_out": hm(row.check_out_at) if row else None,
+                "hours": hours(row),
+                "working_day": is_working,
+                "source": row.source if row else None,
+                "break_minutes": break_mins.get(row.id, 0) if row else 0,
+            }
+        )
 
     total_hours = round(sum(d["hours"] for d in days_out), 2)
     return {
@@ -573,8 +731,18 @@ def _build_excel_workbook(
     )
 
     headers = [
-        "Emp ID", "Employee Name", "Email", "Date", "Day",
-        "Shift", "Check In", "Check Out", "Hours Worked", "Status", "Source", "Break (min)"
+        "Emp ID",
+        "Employee Name",
+        "Email",
+        "Date",
+        "Day",
+        "Shift",
+        "Check In",
+        "Check Out",
+        "Hours Worked",
+        "Status",
+        "Source",
+        "Break (min)",
     ]
     ws_detail.append(headers)
     for col_idx in range(1, len(headers) + 1):
@@ -617,20 +785,22 @@ def _build_excel_workbook(
             elif state == "absent":
                 emp_summary[u.id]["absent_days"] += 1
 
-            ws_detail.append([
-                u.id,
-                u.name,
-                u.email,
-                d.strftime("%Y-%m-%d"),
-                d.strftime("%A"),
-                shift_label,
-                hm(row.check_in_at) if row else "—",
-                hm(row.check_out_at) if row else "—",
-                h if h > 0 else "—",
-                state.replace("_", " ").title(),
-                (row.source.title() if row and row.source else "—"),
-                (break_mins.get(row.id) or "—") if row else "—",
-            ])
+            ws_detail.append(
+                [
+                    u.id,
+                    u.name,
+                    u.email,
+                    d.strftime("%Y-%m-%d"),
+                    d.strftime("%A"),
+                    shift_label,
+                    hm(row.check_in_at) if row else "—",
+                    hm(row.check_out_at) if row else "—",
+                    h if h > 0 else "—",
+                    state.replace("_", " ").title(),
+                    (row.source.title() if row and row.source else "—"),
+                    (break_mins.get(row.id) or "—") if row else "—",
+                ]
+            )
             for col_idx in range(1, len(headers) + 1):
                 c = ws_detail.cell(row=cur_row, column=col_idx)
                 c.border = border_thin
@@ -646,7 +816,16 @@ def _build_excel_workbook(
 
     # 5. Sheet 2: Employee Summary Matrix
     ws_sum = wb.create_sheet(title="Employee Summary")
-    sum_headers = ["Emp ID", "Employee Name", "Email", "Days Present", "Days on Leave", "Days Absent", "Total Hours", "Avg Hours/Day"]
+    sum_headers = [
+        "Emp ID",
+        "Employee Name",
+        "Email",
+        "Days Present",
+        "Days on Leave",
+        "Days Absent",
+        "Total Hours",
+        "Avg Hours/Day",
+    ]
     ws_sum.append(sum_headers)
     for col_idx in range(1, len(sum_headers) + 1):
         cell = ws_sum.cell(row=1, column=col_idx)
@@ -657,16 +836,18 @@ def _build_excel_workbook(
     s_row = 2
     for uid, s in emp_summary.items():
         avg_h = round(s["total_hours"] / s["present_days"], 2) if s["present_days"] > 0 else 0.0
-        ws_sum.append([
-            uid,
-            s["name"],
-            s["email"],
-            s["present_days"],
-            s["leave_days"],
-            s["absent_days"],
-            round(s["total_hours"], 2),
-            avg_h,
-        ])
+        ws_sum.append(
+            [
+                uid,
+                s["name"],
+                s["email"],
+                s["present_days"],
+                s["leave_days"],
+                s["absent_days"],
+                round(s["total_hours"], 2),
+                avg_h,
+            ]
+        )
         for col_idx in range(1, len(sum_headers) + 1):
             c = ws_sum.cell(row=s_row, column=col_idx)
             c.border = border_thin

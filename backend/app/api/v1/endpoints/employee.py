@@ -1,4 +1,5 @@
 """Portal routes for any logged-in staff member. Each route names the permission it needs."""
+
 from typing import Literal
 
 from fastapi import APIRouter, Depends, File, Query, UploadFile
@@ -46,13 +47,17 @@ async def my_leads(
     user: User = Depends(require_permission("leads.view")),
     db: AsyncSession = Depends(get_db),
 ):
-    return await lead_service.list_for(db, user, status, source=source, limit=cfg().leads.employee_page_size,
-                                       offset=offset)
+    return await lead_service.list_for(
+        db, user, status, source=source, limit=cfg().leads.employee_page_size, offset=offset
+    )
 
 
 @router.post("/leads", response_model=LeadOut, status_code=201)
-async def add_internal_lead(data: InternalLeadFormIn, user: User = Depends(require_permission("leads.view")),
-                            db: AsyncSession = Depends(get_db)):
+async def add_internal_lead(
+    data: InternalLeadFormIn,
+    user: User = Depends(require_permission("leads.view")),
+    db: AsyncSession = Depends(get_db),
+):
     """Internal lead: typed in by staff (a call, a fair, a walk-in)."""
     return await lead_service.create_internal(db, user, data)
 
@@ -67,8 +72,11 @@ async def _read_upload(file: UploadFile) -> bytes:
 
 
 @router.post("/leads/read-file")
-async def read_lead_file(file: UploadFile = File(...), user: User = Depends(require_permission("leads.view")),
-                         db: AsyncSession = Depends(get_db)):
+async def read_lead_file(
+    file: UploadFile = File(...),
+    user: User = Depends(require_permission("leads.view")),
+    db: AsyncSession = Depends(get_db),
+):
     """Read an Excel / CSV file to fill the New internal lead form. Nothing is saved."""
     lead_file_limiter.check(f"user:{user.id}", "Too many files read in an hour. Please try again later.")
     data = await _read_upload(file)
@@ -76,7 +84,9 @@ async def read_lead_file(file: UploadFile = File(...), user: User = Depends(requ
 
 
 class ImportIn(BaseModel):
-    leads: list[InternalLeadIn] = Field(min_length=1)  # at most leads.ini import_max_rows (checked first, below)
+    leads: list[InternalLeadIn] = Field(
+        min_length=1
+    )  # at most leads.ini import_max_rows (checked first, below)
     extra_rejected: list[ExtraName] = Field(default_factory=list, max_length=MAX_EXTRA)  # for the audit log
 
     @field_validator("leads", mode="before")  # before each row is parsed: a huge list is refused at once
@@ -89,8 +99,11 @@ class ImportIn(BaseModel):
 
 
 @router.post("/leads/import/preview")
-async def import_preview(file: UploadFile = File(...), user: User = Depends(require_permission("leads.view")),
-                         db: AsyncSession = Depends(get_db)):
+async def import_preview(
+    file: UploadFile = File(...),
+    user: User = Depends(require_permission("leads.view")),
+    db: AsyncSession = Depends(get_db),
+):
     """Bulk import, step 1: read every row of an Excel / CSV file and check it. Nothing is saved."""
     lead_file_limiter.check(f"user:{user.id}", "Too many files read in an hour. Please try again later.")
     data = await _read_upload(file)
@@ -98,41 +111,54 @@ async def import_preview(file: UploadFile = File(...), user: User = Depends(requ
 
 
 @router.post("/leads/import", status_code=201)
-async def import_leads(data: ImportIn, user: User = Depends(require_permission("leads.view")),
-                       db: AsyncSession = Depends(get_db)):
+async def import_leads(
+    data: ImportIn, user: User = Depends(require_permission("leads.view")), db: AsyncSession = Depends(get_db)
+):
     """Bulk import, step 2: the rows the person kept become internal leads (all or none)."""
     return await lead_service.import_leads(db, user, data.leads, data.extra_rejected)
 
 
 @router.get("/leads/same-person")
-async def same_person(phone: str = Query("", max_length=40), email: str = Query("", max_length=255),
-                      user: User = Depends(require_permission("leads.view")), db: AsyncSession = Depends(get_db)):
+async def same_person(
+    phone: str = Query("", max_length=40),
+    email: str = Query("", max_length=255),
+    user: User = Depends(require_permission("leads.view")),
+    db: AsyncSession = Depends(get_db),
+):
     """Before saving a lead: how many leads this person already has (that I can see), and the newest one."""
     return await lead_service.same_person(db, user, phone, email)
 
 
 @router.get("/contacts", response_model=list[Contact])
-async def contacts(user: User = Depends(require_permission("leads.view")), db: AsyncSession = Depends(get_db)):
+async def contacts(
+    user: User = Depends(require_permission("leads.view")), db: AsyncSession = Depends(get_db)
+):
     """One row per person who sent enquiries. leads.view_all sees everyone, others their own + unassigned."""
     return await lead_service.contacts(db, user)
 
 
 @router.get("/contacts/{lead_id}")
-async def contact(lead_id: int, user: User = Depends(require_permission("leads.view")),
-                  db: AsyncSession = Depends(get_db)):
+async def contact(
+    lead_id: int, user: User = Depends(require_permission("leads.view")), db: AsyncSession = Depends(get_db)
+):
     """One lead, plus the same person's other enquiries."""
     return await lead_service.contact_detail(db, user, lead_id)
 
 
 @router.get("/leads/{lead_id}/tasks")
-async def lead_tasks(lead_id: int, user: User = Depends(require_permission("leads.view")),
-                     db: AsyncSession = Depends(get_db)):
+async def lead_tasks(
+    lead_id: int, user: User = Depends(require_permission("leads.view")), db: AsyncSession = Depends(get_db)
+):
     return await lead_service.lead_tasks(db, user, lead_id)
 
 
 @router.post("/leads/{lead_id}/tasks", status_code=201)
-async def add_lead_task(lead_id: int, data: LeadTaskIn, user: User = Depends(require_permission("leads.view")),
-                        db: AsyncSession = Depends(get_db)):
+async def add_lead_task(
+    lead_id: int,
+    data: LeadTaskIn,
+    user: User = Depends(require_permission("leads.view")),
+    db: AsyncSession = Depends(get_db),
+):
     return await lead_service.add_lead_task(db, user, lead_id, data.title, data.notes, data.due_at)
 
 
@@ -147,20 +173,29 @@ async def update_lead(
 
 
 @router.get("/leads/{lead_id}/notes")
-async def lead_notes(lead_id: int, user: User = Depends(require_permission("leads.view")),
-                     db: AsyncSession = Depends(get_db)):
+async def lead_notes(
+    lead_id: int, user: User = Depends(require_permission("leads.view")), db: AsyncSession = Depends(get_db)
+):
     return await lead_service.list_notes(db, user, lead_id)
 
 
 @router.post("/leads/{lead_id}/notes", status_code=204)
-async def add_lead_note(lead_id: int, data: NoteIn, user: User = Depends(require_permission("leads.view")),
-                        db: AsyncSession = Depends(get_db)):
+async def add_lead_note(
+    lead_id: int,
+    data: NoteIn,
+    user: User = Depends(require_permission("leads.view")),
+    db: AsyncSession = Depends(get_db),
+):
     await lead_service.add_note(db, user, lead_id, data.kind, data.text)
 
 
 @router.post("/leads/{lead_id}/handover", status_code=204)
-async def hand_over(lead_id: int, data: AssignIn, user: User = Depends(require_permission("leads.view")),
-                    db: AsyncSession = Depends(get_db)):
+async def hand_over(
+    lead_id: int,
+    data: AssignIn,
+    user: User = Depends(require_permission("leads.view")),
+    db: AsyncSession = Depends(get_db),
+):
     await lead_service.assign(db, user, lead_id, data.user_id)
 
 
@@ -173,7 +208,12 @@ async def colleagues(_: User = Depends(current_user), db: AsyncSession = Depends
 
 # ---------- Notifications (the bell) ----------
 @router.get("/notifications")
-async def my_notifications(unread: bool = False, team: bool = False, user: User = Depends(current_user), db: AsyncSession = Depends(get_db)):
+async def my_notifications(
+    unread: bool = False,
+    team: bool = False,
+    user: User = Depends(current_user),
+    db: AsyncSession = Depends(get_db),
+):
     """unread=1: only the ones not opened yet (the bell); an opened notification drops out of the list.
     team=1: an admin's copies of employees' notifications (Team activity) instead of their own."""
     return await notification_service.list_mine(db, user, unread_only=unread, team=team)
@@ -188,9 +228,13 @@ async def updates(user: User = Depends(current_user), db: AsyncSession = Depends
 class ReadIn(BaseModel):
     ids: list[int] = Field(default_factory=list)  # empty = mark all read...
     team: bool = False  # ...of Team activity (else of my own)
-    up_to: int | None = Field(default=None, ge=1, le=2_147_483_647)  # ...up to this one: what came meanwhile stays unread
+    up_to: int | None = Field(
+        default=None, ge=1, le=2_147_483_647
+    )  # ...up to this one: what came meanwhile stays unread
 
 
 @router.post("/notifications/read", status_code=204)
-async def read_notifications(data: ReadIn, user: User = Depends(current_user), db: AsyncSession = Depends(get_db)):
+async def read_notifications(
+    data: ReadIn, user: User = Depends(current_user), db: AsyncSession = Depends(get_db)
+):
     await notification_service.mark_read(db, user, data.ids, data.team, data.up_to)

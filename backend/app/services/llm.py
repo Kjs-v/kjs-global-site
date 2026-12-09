@@ -1,5 +1,6 @@
 """One small door to any LLM provider. Koko calls `chat()`; it doesn't know or care
 which company answers. Switch with LLM_PROVIDER / LLM_MODEL in .env (backlog D4)."""
+
 import asyncio
 import logging
 
@@ -28,8 +29,11 @@ async def chat(system: str, messages: list[dict], max_tokens: int | None = None)
     provider = settings.LLM_PROVIDER
     if provider == "groq":
         call = _openai_compatible(
-            "https://api.groq.com/openai/v1/chat/completions", settings.GROQ_API_KEY,
-            system, messages, max_tokens,
+            "https://api.groq.com/openai/v1/chat/completions",
+            settings.GROQ_API_KEY,
+            system,
+            messages,
+            max_tokens,
         )
     elif provider == "anthropic":
         call = _anthropic(system, messages, max_tokens)
@@ -68,8 +72,12 @@ async def _anthropic(system: str, messages: list[dict], max_tokens: int) -> str:
         async with httpx.AsyncClient(timeout=_http_timeout()) as client:
             r = await client.post(
                 "https://api.anthropic.com/v1/messages",
-                json={"model": settings.LLM_MODEL, "system": system, "messages": messages,
-                      "max_tokens": max_tokens},
+                json={
+                    "model": settings.LLM_MODEL,
+                    "system": system,
+                    "messages": messages,
+                    "max_tokens": max_tokens,
+                },
                 headers={"x-api-key": settings.ANTHROPIC_API_KEY, "anthropic-version": "2023-06-01"},
             )
         r.raise_for_status()

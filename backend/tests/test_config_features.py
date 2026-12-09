@@ -1,4 +1,5 @@
 """One config/<feature>.ini per feature: values apply live, bad values are refused, the portal gets its limits."""
+
 import pytest
 
 from app.core.config import ini
@@ -25,7 +26,12 @@ def test_every_feature_file_is_in_the_repo_and_valid():
 def test_missing_files_use_the_defaults(tmp_path, monkeypatch):
     monkeypatch.setattr(ini, "CONFIG_DIR", tmp_path)  # an empty folder, e.g. a server without the new files
     c = ini.reload_now()
-    assert (c.chat.body_max, c.leads.import_max_rows, c.boards.max_days, c.app.job_timeout_seconds) == (4000, 500, 730, 300)
+    assert (c.chat.body_max, c.leads.import_max_rows, c.boards.max_days, c.app.job_timeout_seconds) == (
+        4000,
+        500,
+        730,
+        300,
+    )
 
 
 def test_list_keys_come_from_the_field_types():
@@ -42,11 +48,19 @@ def test_a_list_key_is_split_only_in_its_own_file(monkeypatch):
     assert raw["alerts"]["channels"] == ["in_app", "email"] and raw["app"]["channels"] == "a, b"
 
 
-@pytest.mark.parametrize("key, bad", [("chat__body_max", 0), ("leads__import_max_rows", -1),
-                                      ("boards__max_days", 999999), ("complaints__min_title_words", 0),
-                                      # uploads: nginx stops anything over 26 MB, so more can never work
-                                      ("assign__import_max_mb", 26), ("leads__file_max_mb", 26),
-                                      ("storage__max_upload_mb", 26)])
+@pytest.mark.parametrize(
+    "key, bad",
+    [
+        ("chat__body_max", 0),
+        ("leads__import_max_rows", -1),
+        ("boards__max_days", 999999),
+        ("complaints__min_title_words", 0),
+        # uploads: nginx stops anything over 26 MB, so more can never work
+        ("assign__import_max_mb", 26),
+        ("leads__file_max_mb", 26),
+        ("storage__max_upload_mb", 26),
+    ],
+)
 def test_a_value_that_would_break_a_feature_is_refused(monkeypatch, key, bad):
     before = ini.reload_now().model_dump()
     _set(monkeypatch, key, bad)
@@ -61,9 +75,17 @@ def test_koko_http_timeout_cannot_exceed_the_whole_call(monkeypatch):
 async def test_me_sends_the_portal_limits(client, monkeypatch):
     await make_user("e@kjsindia.com")
     me = (await login(client, "e@kjsindia.com")).json()
-    assert me["limits"] == {"chat_body_max": 4000, "chat_page_max": 100, "complaint_min_title_words": 3,
-                            "complaint_min_description_words": 15, "popup_max": 3, "popup_seconds": 8, "confirm_seconds": 5, "leads_page_employee": 200,
-                            "leads_page_admin": 500}
+    assert me["limits"] == {
+        "chat_body_max": 4000,
+        "chat_page_max": 100,
+        "complaint_min_title_words": 3,
+        "complaint_min_description_words": 15,
+        "popup_max": 3,
+        "popup_seconds": 8,
+        "confirm_seconds": 5,
+        "leads_page_employee": 200,
+        "leads_page_admin": 500,
+    }
     _set(monkeypatch, "chat__body_max", 500)
     assert (await client.get("/api/v1/auth/me")).json()["limits"]["chat_body_max"] == 500
 
@@ -104,6 +126,7 @@ def test_board_message_names_the_configured_days(monkeypatch):
     from datetime import date
 
     from app.api.v1.endpoints.boards import _check_dates
+
     _set(monkeypatch, "boards__max_days", 30)
     with pytest.raises(ValueError, match="at most 30 days"):
         _check_dates(date(2026, 1, 1), date(2026, 3, 1))
@@ -148,6 +171,7 @@ def test_job_timeout_must_leave_room_for_the_email_budget(monkeypatch):
 def test_auto_assign_counts_only_rows_with_data(monkeypatch):
     from app.core.errors import AppError
     from app.services.assign_service import read_rows
+
     _set(monkeypatch, "assign__import_max_rows", 10)
     gap = ",\n" * 30  # empty rows between two buyers (more than twice the limit)
     rows = read_rows("list.csv", f"Company,Category\nFirm A,coffee\n{gap}Firm B,coffee\n".encode())
@@ -160,6 +184,7 @@ def test_auto_assign_counts_only_rows_with_data(monkeypatch):
 
 def test_a_lead_card_is_complete_whatever_the_preview_limit(monkeypatch):
     from app.services import lead_reader
+
     _set(monkeypatch, "leads__file_preview_rows", 1)
     card = b"Name,Asha\nCompany,Acme Foods\nCountry,India\nPhone,+91 98765 43210\n"
     out = lead_reader.read("card.csv", card, {})
@@ -171,5 +196,7 @@ async def test_an_oversized_lead_file_is_refused_by_the_upload_route(client, mon
     await login(client, "e@kjsindia.com")
     _set(monkeypatch, "leads__file_max_mb", 1)
     big = b"Name,Phone\n" + b"Asha,+91 98765 43210\n" * 60_000  # about 1.3 MB
-    r = await client.post("/api/v1/employee/leads/read-file", files={"file": ("big.csv", big, "text/csv")}, headers=HDR)
+    r = await client.post(
+        "/api/v1/employee/leads/read-file", files={"file": ("big.csv", big, "text/csv")}, headers=HDR
+    )
     assert r.status_code == 413 and r.json()["code"] == "too_big" and "Max 1 MB" in r.json()["message"]

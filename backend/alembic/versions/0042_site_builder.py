@@ -10,13 +10,15 @@ Number 0042: 0041 is notification_copies (on main).
 Revision ID: 0042
 Revises: 0041
 """
+
 from typing import Sequence, Union
 
 import sqlalchemy as sa
+
 from alembic import op
 
-revision: str = '0042'
-down_revision: Union[str, None] = '0041'
+revision: str = "0042"
+down_revision: Union[str, None] = "0041"
 branch_labels: Union[str, Sequence[str], None] = None
 depends_on: Union[str, Sequence[str], None] = None
 
@@ -32,39 +34,43 @@ DEFAULTS = {
 
 def _stamps() -> list[sa.Column]:
     return [
-        sa.Column('id', sa.Integer(), primary_key=True, autoincrement=True),
-        sa.Column('created_at', sa.DateTime(timezone=True), server_default=sa.func.now(), nullable=False),
-        sa.Column('updated_at', sa.DateTime(timezone=True), server_default=sa.func.now(), nullable=False),
+        sa.Column("id", sa.Integer(), primary_key=True, autoincrement=True),
+        sa.Column("created_at", sa.DateTime(timezone=True), server_default=sa.func.now(), nullable=False),
+        sa.Column("updated_at", sa.DateTime(timezone=True), server_default=sa.func.now(), nullable=False),
     ]
 
 
 def upgrade() -> None:
     sections = op.create_table(
-        'site_sections',
+        "site_sections",
         *_stamps(),
-        sa.Column('page', sa.String(30), nullable=False),
-        sa.Column('section', sa.String(40), nullable=False),
-        sa.Column('sort_order', sa.Integer(), nullable=False, server_default='0'),
-        sa.Column('is_active', sa.Boolean(), nullable=False, server_default=sa.true()),
-        sa.Column('updated_by', sa.Integer(), sa.ForeignKey('users.id'), nullable=True),
-        sa.UniqueConstraint('page', 'section', name='uq_site_sections_page_section'),
+        sa.Column("page", sa.String(30), nullable=False),
+        sa.Column("section", sa.String(40), nullable=False),
+        sa.Column("sort_order", sa.Integer(), nullable=False, server_default="0"),
+        sa.Column("is_active", sa.Boolean(), nullable=False, server_default=sa.true()),
+        sa.Column("updated_by", sa.Integer(), sa.ForeignKey("users.id"), nullable=True),
+        sa.UniqueConstraint("page", "section", name="uq_site_sections_page_section"),
     )
     op.create_table(
-        'client_packs',
+        "client_packs",
         *_stamps(),
-        sa.Column('name', sa.String(80), nullable=False),
-        sa.Column('client', sa.String(60), nullable=False, server_default=''),
-        sa.Column('photo_file_id', sa.Integer(), sa.ForeignKey('files.id'), nullable=True),
-        sa.Column('is_active', sa.Boolean(), nullable=False, server_default=sa.true()),
-        sa.Column('sort_order', sa.Integer(), nullable=False, server_default='0'),
-        sa.Column('updated_by', sa.Integer(), sa.ForeignKey('users.id'), nullable=True),
+        sa.Column("name", sa.String(80), nullable=False),
+        sa.Column("client", sa.String(60), nullable=False, server_default=""),
+        sa.Column("photo_file_id", sa.Integer(), sa.ForeignKey("files.id"), nullable=True),
+        sa.Column("is_active", sa.Boolean(), nullable=False, server_default=sa.true()),
+        sa.Column("sort_order", sa.Integer(), nullable=False, server_default="0"),
+        sa.Column("updated_by", sa.Integer(), sa.ForeignKey("users.id"), nullable=True),
     )
-    op.bulk_insert(sections, [
-        {"page": page, "section": section, "sort_order": i, "is_active": True}
-        for page, names in DEFAULTS.items() for i, section in enumerate(names)
-    ])
+    op.bulk_insert(
+        sections,
+        [
+            {"page": page, "section": section, "sort_order": i, "is_active": True}
+            for page, names in DEFAULTS.items()
+            for i, section in enumerate(names)
+        ],
+    )
 
 
 def downgrade() -> None:
-    op.drop_table('client_packs')
-    op.drop_table('site_sections')
+    op.drop_table("client_packs")
+    op.drop_table("site_sections")

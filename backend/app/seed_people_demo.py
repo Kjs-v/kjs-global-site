@@ -15,6 +15,7 @@ The example people:
 - 16 in a tree under him (5 departments), 2 waiting to be placed (Ravi T, Anjali P)
 - today: 2 on leave, 2 absent, the rest checked in; birthdays spread over the next weeks
 """
+
 import argparse
 import asyncio
 import sys
@@ -69,17 +70,40 @@ async def add() -> dict:
     async with AsyncSessionLocal() as db:
         await role_service.ensure_starting_roles(db)
         admin_role, staff_role = await role_service.by_name(db, "Admin"), await role_service.default_role(db)
-        have = {u.email: u for u in await db.scalars(select(User).where(User.email.in_([email(p[0]) for p in PEOPLE])))}
-        ids: dict[str, int] = {e.split("@")[0][len(PREFIX):]: u.id for e, u in have.items()}
+        have = {
+            u.email: u
+            for u in await db.scalars(select(User).where(User.email.in_([email(p[0]) for p in PEOPLE])))
+        }
+        ids: dict[str, int] = {e.split("@")[0][len(PREFIX) :]: u.id for e, u in have.items()}
         added = 0
-        for key, name, job, dept, boss, dob, _ in PEOPLE:  # in order: a manager is always made before their people
+        for (
+            key,
+            name,
+            job,
+            dept,
+            boss,
+            dob,
+            _,
+        ) in PEOPLE:  # in order: a manager is always made before their people
             if email(key) in have:
                 continue
             m, d = (int(x) for x in dob.split("-"))
-            u = User(name=name, email=email(key), status="active", job_title=job, branch=dept,
-                     reporting_to=ids.get(boss) if boss else None, date_of_birth=date(1990, m, d),
-                     employee_code=f"DEMO-{len(ids) + 1:02d}", is_available=False, categories=[],
-                     notify_email=False, notify_whatsapp=False, permissions=[], joined_on=today - timedelta(days=400))
+            u = User(
+                name=name,
+                email=email(key),
+                status="active",
+                job_title=job,
+                branch=dept,
+                reporting_to=ids.get(boss) if boss else None,
+                date_of_birth=date(1990, m, d),
+                employee_code=f"DEMO-{len(ids) + 1:02d}",
+                is_available=False,
+                categories=[],
+                notify_email=False,
+                notify_whatsapp=False,
+                permissions=[],
+                joined_on=today - timedelta(days=400),
+            )
             role = admin_role if key == "ramesh" else staff_role
             if role is not None:
                 role_service.apply_role(u, role)
@@ -90,8 +114,13 @@ async def add() -> dict:
             ids[key] = u.id
             added += 1
         # Today's attendance (only rows not there yet): leave, or a check-in between 09:05 and 09:45 IST
-        marked = set(await db.scalars(select(Attendance.user_id).where(Attendance.day == today,
-                                                                         Attendance.user_id.in_(ids.values()))))
+        marked = set(
+            await db.scalars(
+                select(Attendance.user_id).where(
+                    Attendance.day == today, Attendance.user_id.in_(ids.values())
+                )
+            )
+        )
         rows = 0
         for n, (key, *_, state) in enumerate(PEOPLE):
             uid = ids[key]
@@ -112,14 +141,22 @@ async def remove() -> dict:
     one of them goes back to waiting (no manager). Only someone something real points at (a lead, a task, a chat)
     stays, switched off, so nothing real is lost; the others are deleted."""
     async with AsyncSessionLocal() as db:
-        demo = [u for u in await db.scalars(select(User).where(User.email.like(f"{PREFIX}%{DOMAIN}")))
-                if is_demo(u.email)]
+        demo = [
+            u
+            for u in await db.scalars(select(User).where(User.email.like(f"{PREFIX}%{DOMAIN}")))
+            if is_demo(u.email)
+        ]
         ids = [u.id for u in demo]
         if not ids:
             return {"removed": 0, "switched_off": 0, "real_people_unlinked": 0}
-        unlinked = (await db.execute(update(User).where(User.reporting_to.in_(ids), User.id.notin_(ids))
-                                     .values(reporting_to=None))).rowcount
-        await db.execute(update(User).where(User.id.in_(ids)).values(reporting_to=None))  # no order needed below
+        unlinked = (
+            await db.execute(
+                update(User).where(User.reporting_to.in_(ids), User.id.notin_(ids)).values(reporting_to=None)
+            )
+        ).rowcount
+        await db.execute(
+            update(User).where(User.id.in_(ids)).values(reporting_to=None)
+        )  # no order needed below
         await db.execute(delete(Attendance).where(Attendance.user_id.in_(ids)))
         await db.execute(delete(Notification).where(Notification.user_id.in_(ids)))
         removed = switched_off = 0
@@ -140,12 +177,18 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("--remove", action="store_true", help="take every example person out again")
     args = ap.parse_args(argv)
     if settings.is_production:
-        print("Refused: APP_ENV is production. Example people would reach the laptop-monitoring server and get "
-              "notifications. Build the real hierarchy in the Employees window's Manage tab instead.")
+        print(
+            "Refused: APP_ENV is production. Example people would reach the laptop-monitoring server and get "
+            "notifications. Build the real hierarchy in the Employees window's Manage tab instead."
+        )
         return 2
-    if settings.MONITORING_BASE_URL or settings.MONITORING_API_KEY:  # it would push them, or serve them to its poll
-        print("Refused: this backend is linked to a laptop-monitoring server (MONITORING_BASE_URL or "
-              "MONITORING_API_KEY is set), which would receive the example people. Unset both in .env first.")
+    if (
+        settings.MONITORING_BASE_URL or settings.MONITORING_API_KEY
+    ):  # it would push them, or serve them to its poll
+        print(
+            "Refused: this backend is linked to a laptop-monitoring server (MONITORING_BASE_URL or "
+            "MONITORING_API_KEY is set), which would receive the example people. Unset both in .env first."
+        )
         return 2
     result = asyncio.run(remove() if args.remove else add())
     print(", ".join(f"{k.replace('_', ' ')}: {v}" for k, v in result.items()))

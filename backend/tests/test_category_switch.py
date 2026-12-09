@@ -1,5 +1,6 @@
 """Category Show/Hide switch (Admin > Products): hiding a category takes it, its subcategories and all
 their products off the public site and out of Koko; showing it brings them back."""
+
 import pytest
 from sqlalchemy import select
 
@@ -19,6 +20,7 @@ def modules(monkeypatch):
         for a, lv in levels.items():
             monkeypatch.setenv(f"KJS__MODULES__{a.upper()}", lv)
         ini.reload_now()
+
     yield set_
     monkeypatch.undo()
     ini.reload_now()
@@ -43,7 +45,9 @@ async def _editor(client):
 
 
 async def _switch(client, cat_id: int, on: bool, **extra):
-    return await client.patch(f"/api/v1/admin/categories/{cat_id}", json={"is_active": on, **extra}, headers=HDR)
+    return await client.patch(
+        f"/api/v1/admin/categories/{cat_id}", json={"is_active": on, **extra}, headers=HDR
+    )
 
 
 async def _public(client) -> tuple[set[str], set[str]]:
@@ -104,7 +108,11 @@ async def test_admin_list_shows_hidden_categories_and_the_switch_is_audited(clie
     assert admin["coffee"]["product_count"] == 1
     async with AsyncSessionLocal() as db:
         row = await db.scalar(select(AuditLog).where(AuditLog.action == "category.updated"))
-    assert row.entity_id == str(cats["coffee"]) and row.before == {"is_active": True} and row.after == {"is_active": False}
+    assert (
+        row.entity_id == str(cats["coffee"])
+        and row.before == {"is_active": True}
+        and row.after == {"is_active": False}
+    )
 
 
 async def test_switch_changes_only_is_active(client):
@@ -115,7 +123,9 @@ async def test_switch_changes_only_is_active(client):
     async with AsyncSessionLocal() as db:
         c = await db.get(Category, cats["coffee"])
     assert (c.slug, c.name, c.is_active) == ("coffee", "Coffee", False)
-    assert (await client.patch(f"/api/v1/admin/categories/{cats['coffee']}", json={}, headers=HDR)).status_code == 422
+    assert (
+        await client.patch(f"/api/v1/admin/categories/{cats['coffee']}", json={}, headers=HDR)
+    ).status_code == 422
 
 
 async def test_unknown_category_is_404(client):
@@ -148,9 +158,13 @@ async def test_a_product_can_still_be_edited_and_added_in_a_hidden_category(clie
     await _switch(client, cats["wafers"], False)
     async with AsyncSessionLocal() as db:
         pid = await db.scalar(select(Product.id).where(Product.slug == "gofrey"))
-    r = await client.patch(f"/api/v1/admin/products/{pid}", json={"category_slug": "wafers", "name": "Gofrey 2"}, headers=HDR)
+    r = await client.patch(
+        f"/api/v1/admin/products/{pid}", json={"category_slug": "wafers", "name": "Gofrey 2"}, headers=HDR
+    )
     assert r.status_code == 200 and r.json()["category_slug"] == "wafers"
-    r = await client.post("/api/v1/admin/products", json={"category_slug": "wafers", "name": "New Wafer"}, headers=HDR)
+    r = await client.post(
+        "/api/v1/admin/products", json={"category_slug": "wafers", "name": "New Wafer"}, headers=HDR
+    )
     assert r.status_code == 201
     assert "new-wafer" not in (await _public(client))[1]
 
@@ -172,7 +186,10 @@ async def test_category_page_is_404_when_the_list_has_no_match(client, monkeypat
 
     async def empty_list(db):
         return []
-    monkeypatch.setattr(catalog_service, "list_categories", empty_list)  # as if Wafers was hidden at that moment
+
+    monkeypatch.setattr(
+        catalog_service, "list_categories", empty_list
+    )  # as if Wafers was hidden at that moment
     r = await client.get("/api/v1/public/categories/wafers")
     assert r.status_code == 404 and r.json()["code"] == "not_found"
 
@@ -186,6 +203,7 @@ async def test_admin_list_switch_and_visibility_come_from_the_same_rows(client, 
 
     async def stale(db):
         return set()  # a second read taken before Coffee was hidden
+
     monkeypatch.setattr(catalog_service, "hidden_slugs", stale)
     admin = {c["slug"]: c for c in (await client.get("/api/v1/admin/categories")).json()}
     assert admin["coffee"]["is_active"] is False and admin["coffee"]["visible"] is False

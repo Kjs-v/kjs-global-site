@@ -1,4 +1,5 @@
 """One error shape for the whole API: {code, message, details, request_id}."""
+
 import logging
 
 from fastapi import FastAPI, HTTPException, Request
@@ -37,21 +38,28 @@ NO_STORE = {"cache-control": "no-store"}
 def install_error_handlers(app: FastAPI) -> None:
     @app.exception_handler(AppError)
     async def app_error(request: Request, exc: AppError):
-        return JSONResponse(_body(request, exc.code, exc.message, exc.details), status_code=exc.status_code,
-                            headers=NO_STORE)
+        return JSONResponse(
+            _body(request, exc.code, exc.message, exc.details), status_code=exc.status_code, headers=NO_STORE
+        )
 
     # Starlette's base class also covers 404s for unknown URLs and bad JSON bodies.
     @app.exception_handler(StarletteHTTPException)
     async def http_error(request: Request, exc: StarletteHTTPException):
         # its own headers kept (Allow on a 405, WWW-Authenticate on a 401)
-        return JSONResponse(_body(request, f"http_{exc.status_code}", str(exc.detail)), status_code=exc.status_code,
-                            headers={**(exc.headers or {}), **NO_STORE})
+        return JSONResponse(
+            _body(request, f"http_{exc.status_code}", str(exc.detail)),
+            status_code=exc.status_code,
+            headers={**(exc.headers or {}), **NO_STORE},
+        )
 
     @app.exception_handler(RequestValidationError)
     async def validation_error(request: Request, exc: RequestValidationError):
         fields = {".".join(str(p) for p in e["loc"][1:]): e["msg"] for e in exc.errors()}
-        return JSONResponse(_body(request, "validation_error", "Please check the highlighted fields.", fields),
-                            status_code=422, headers=NO_STORE)
+        return JSONResponse(
+            _body(request, "validation_error", "Please check the highlighted fields.", fields),
+            status_code=422,
+            headers=NO_STORE,
+        )
 
     # Two clicks at the same moment (check-in, same board code, same holiday): the database's
     # unique rule stops the second one. That's "already done", not a server bug.
@@ -61,10 +69,15 @@ def install_error_handlers(app: FastAPI) -> None:
         # (missing link, empty required field) is a bug in our code and must show up as a 500.
         if _sqlstate(exc) != "23505":
             return await unexpected(request, exc)
-        log.warning("db.conflict", extra={"request_id": getattr(request.state, "request_id", None),
-                                          "reason": str(exc.orig)[:200]})
-        return JSONResponse(_body(request, "conflict", "This was already done or already exists. Please refresh."),
-                            status_code=409, headers=NO_STORE)
+        log.warning(
+            "db.conflict",
+            extra={"request_id": getattr(request.state, "request_id", None), "reason": str(exc.orig)[:200]},
+        )
+        return JSONResponse(
+            _body(request, "conflict", "This was already done or already exists. Please refresh."),
+            status_code=409,
+            headers=NO_STORE,
+        )
 
     @app.exception_handler(Exception)
     async def unexpected(request: Request, exc: Exception):
@@ -73,8 +86,11 @@ def install_error_handlers(app: FastAPI) -> None:
         rid = getattr(request.state, "request_id", None)
         log.exception("server.error", extra={"request_id": rid})
         # The header too (the middleware never sees this response), so support can find the log line.
-        return JSONResponse(_body(request, "server_error", "Something went wrong on our side."), status_code=500,
-                            headers={**NO_STORE, **({"x-request-id": rid} if rid else {})})
+        return JSONResponse(
+            _body(request, "server_error", "Something went wrong on our side."),
+            status_code=500,
+            headers={**NO_STORE, **({"x-request-id": rid} if rid else {})},
+        )
 
 
 def _sqlstate(exc: IntegrityError) -> str | None:

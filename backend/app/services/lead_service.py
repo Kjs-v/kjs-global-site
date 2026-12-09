@@ -5,6 +5,7 @@ resolve_minutes. The clock only runs in working hours (shift_start–shift_end i
 config/app.ini, Mon–Sat minus holidays), so a lead that arrives on Saturday night is
 due on Monday morning, not "overdue" at midnight.
 """
+
 import asyncio
 import logging
 from datetime import date, datetime, timedelta, timezone
@@ -23,8 +24,15 @@ from app.models.lead import Lead, LeadNote
 from app.models.task import Task
 from app.models.user import User
 from app.schemas.lead import ChatMessage, InternalLeadFormIn, InternalLeadIn, LeadIn, LeadOut
-from app.services import (audit_service, content_service, file_service, koko_service, lead_reader, notification_service,
-                          task_service)
+from app.services import (
+    audit_service,
+    content_service,
+    file_service,
+    koko_service,
+    lead_reader,
+    notification_service,
+    task_service,
+)
 from app.services.attendance_service import local_day, to_utc
 from app.services.calendar_service import CalendarService, holiday_set
 
@@ -58,7 +66,12 @@ def sla(lead: Lead, now: datetime, holidays: set[date]) -> dict:
     respond_due = add_work_minutes(lead.created_at, s.respond_minutes, holidays)
     resolve_due = add_work_minutes(lead.reopened_at or lead.created_at, s.resolve_minutes, holidays)
     if lead.status == "closed":
-        return {"sla_state": "done", "sla_label": "Closed", "respond_due_at": respond_due, "resolve_due_at": resolve_due}
+        return {
+            "sla_state": "done",
+            "sla_label": "Closed",
+            "respond_due_at": respond_due,
+            "resolve_due_at": resolve_due,
+        }
     stage, due = ("Respond", respond_due) if lead.status == "new" else ("Resolve", resolve_due)
     mins = int((due - now).total_seconds() // 60)
     if mins < 0:
@@ -67,7 +80,12 @@ def sla(lead: Lead, now: datetime, holidays: set[date]) -> dict:
         state, label = "due_soon", f"{stage} in {_human(mins)}"
     else:
         state, label = "ok", f"{stage} in {_human(mins)}"
-    return {"sla_state": state, "sla_label": label, "respond_due_at": respond_due, "resolve_due_at": resolve_due}
+    return {
+        "sla_state": state,
+        "sla_label": label,
+        "respond_due_at": respond_due,
+        "resolve_due_at": resolve_due,
+    }
 
 
 def _human(mins: int) -> str:
@@ -80,7 +98,11 @@ def _human(mins: int) -> str:
 
 # ---------- Capture ----------
 FEATURE_OF_SOURCE = {"koko": "koko"}  # lead source -> features.ini switch
-async def create(db: AsyncSession, data: LeadIn, ip_hash: str | None, rate_key: str | None = None) -> Lead | None:
+
+
+async def create(
+    db: AsyncSession, data: LeadIn, ip_hash: str | None, rate_key: str | None = None
+) -> Lead | None:
     if data.website:  # honeypot filled = bot. Pretend success, save nothing.
         return None
     # A source whose feature is switched off (config/features.ini) is refused, not only hidden (CR8)
@@ -98,11 +120,17 @@ async def create(db: AsyncSession, data: LeadIn, ip_hash: str | None, rate_key: 
         # chat, only the visitor's own lines go in.
         stored = await content_service.stored_chat(db, data.chat_id, ip_hash) or []
         await db.commit()  # give the connection back before the slow AI call
-        chat = [ChatMessage(role=m["role"], content=str(m["content"])[:cfg().koko.message_max])
-                for m in stored if isinstance(m, dict) and m.get("role") in ("user", "assistant")
-                and isinstance(m.get("content"), str)] or [m for m in data.chat if m.role == "user"]
+        chat = [
+            ChatMessage(role=m["role"], content=str(m["content"])[: cfg().koko.message_max])
+            for m in stored
+            if isinstance(m, dict)
+            and m.get("role") in ("user", "assistant")
+            and isinstance(m.get("content"), str)
+        ] or [m for m in data.chat if m.role == "user"]
         while len(chat) > 1 and sum(len(m.content) for m in chat) > cfg().koko.chat_max:
-            chat = chat[1:]  # the newest lines within chat_max: a long chat must not make the summary call huge
+            chat = chat[
+                1:
+            ]  # the newest lines within chat_max: a long chat must not make the summary call huge
         summary = await koko_service.summarise_chat(chat) if chat else ""
 
     product_id = category_id = None
@@ -114,21 +142,44 @@ async def create(db: AsyncSession, data: LeadIn, ip_hash: str | None, rate_key: 
         category_id = await db.scalar(select(Category.id).where(Category.slug == data.category_slug))
 
     lead = Lead(
-        source=data.source, name=data.name.strip(), company=data.company.strip(),
-        email=data.email or "", phone=data.phone.strip(), country=data.country.strip(),
-        buyer_type=data.buyer_type, product_id=product_id, category_id=category_id,
-        quantity=data.quantity, message=data.message.strip(), chat_summary=summary,
-        source_page=data.source_page, consent=True, consent_at=datetime.now(timezone.utc),
-        ip_hash=ip_hash, status="new",
+        source=data.source,
+        name=data.name.strip(),
+        company=data.company.strip(),
+        email=data.email or "",
+        phone=data.phone.strip(),
+        country=data.country.strip(),
+        buyer_type=data.buyer_type,
+        product_id=product_id,
+        category_id=category_id,
+        quantity=data.quantity,
+        message=data.message.strip(),
+        chat_summary=summary,
+        source_page=data.source_page,
+        consent=True,
+        consent_at=datetime.now(timezone.utc),
+        ip_hash=ip_hash,
+        status="new",
     )
     db.add(lead)
     await db.flush()
-    audit_service.record(db, actor=None, action="lead.created", entity_type="lead",
-                         entity_id=lead.id, after={"source": lead.source}, ip_hash=ip_hash)
+    audit_service.record(
+        db,
+        actor=None,
+        action="lead.created",
+        entity_type="lead",
+        entity_id=lead.id,
+        after={"source": lead.source},
+        ip_hash=ip_hash,
+    )
     who = f"{lead.name}{f' ({lead.company})' if lead.company else ''}"
-    notification_service.notify(db, await notification_service.users_with(db, "leads.view_all"),
-                                "lead.new", f"New lead: {who}", lead.message[:300] or lead.chat_summary[:300],
-                                "/admin/leads")
+    notification_service.notify(
+        db,
+        await notification_service.users_with(db, "leads.view_all"),
+        "lead.new",
+        f"New lead: {who}",
+        lead.message[:300] or lead.chat_summary[:300],
+        "/admin/leads",
+    )
     await db.commit()
     log.info("lead.created", extra={"lead_id": lead.id, "source": lead.source})
     return lead
@@ -139,9 +190,18 @@ def _can_see_all(user: User) -> bool:
     return "leads.view_all" in effective_permissions(user)
 
 
-async def list_for(db: AsyncSession, user: User, status: str | None = None, owner: int | None = None,
-                   sla_state: str | None = None, all_leads: bool = False, limit: int = 200,
-                   offset: int = 0, source: str | None = None, lead_ids: list[int] | None = None) -> list[LeadOut]:
+async def list_for(
+    db: AsyncSession,
+    user: User,
+    status: str | None = None,
+    owner: int | None = None,
+    sla_state: str | None = None,
+    all_leads: bool = False,
+    limit: int = 200,
+    offset: int = 0,
+    source: str | None = None,
+    lead_ids: list[int] | None = None,
+) -> list[LeadOut]:
     owner_user = User.__table__.alias("owner")
     creator = User.__table__.alias("creator")
     notes = select(LeadNote.lead_id, func.count().label("n")).group_by(LeadNote.lead_id).subquery()
@@ -174,20 +234,42 @@ async def list_for(db: AsyncSession, user: User, status: str | None = None, owne
     now = datetime.now(timezone.utc)
     holidays = await holiday_set(db, now.year - 1, now.year + 1)
     out = []
-    for lead, product_name, category_name, owner_name, note_count, creator_name in (await db.execute(q)).all():
+    for lead, product_name, category_name, owner_name, note_count, creator_name in (
+        await db.execute(q)
+    ).all():
         timers = sla(lead, now, holidays)
         if sla_state and timers["sla_state"] != sla_state:
             continue
-        out.append(LeadOut(
-            id=lead.id, source=lead.source, name=lead.name, company=lead.company, email=lead.email,
-            phone=lead.phone, country=lead.country, buyer_type=lead.buyer_type, quantity=lead.quantity,
-            message=lead.message, chat_summary=lead.chat_summary, source_page=lead.source_page,
-            status=lead.status, product_name=product_name, category_name=category_name,
-            created_at=lead.created_at, assigned_to=lead.assigned_to, owner_name=owner_name,
-            responded_at=lead.responded_at, resolved_at=lead.resolved_at, outcome=lead.outcome,
-            note_count=note_count or 0, updated_at=lead.updated_at, created_by_name=creator_name,
-            extra=lead.extra or {}, **timers,
-        ))
+        out.append(
+            LeadOut(
+                id=lead.id,
+                source=lead.source,
+                name=lead.name,
+                company=lead.company,
+                email=lead.email,
+                phone=lead.phone,
+                country=lead.country,
+                buyer_type=lead.buyer_type,
+                quantity=lead.quantity,
+                message=lead.message,
+                chat_summary=lead.chat_summary,
+                source_page=lead.source_page,
+                status=lead.status,
+                product_name=product_name,
+                category_name=category_name,
+                created_at=lead.created_at,
+                assigned_to=lead.assigned_to,
+                owner_name=owner_name,
+                responded_at=lead.responded_at,
+                resolved_at=lead.resolved_at,
+                outcome=lead.outcome,
+                note_count=note_count or 0,
+                updated_at=lead.updated_at,
+                created_by_name=creator_name,
+                extra=lead.extra or {},
+                **timers,
+            )
+        )
     return out
 
 
@@ -241,10 +323,19 @@ async def contacts(db: AsyncSession, user: User) -> list[dict]:
     for g in group_contacts(list((await db.scalars(q)).all())):
         newest = g[0]  # its name / phone are the ones shown
         inactive = sum(x.status == "closed" for x in g)
-        out.append({"lead_id": newest.id, "name": newest.name, "phone": newest.phone,
-                    # an older enquiry may carry the email the newest one left out
-                    "email": next((x.email for x in g if x.email), newest.email),
-                    "active": len(g) - inactive, "inactive": inactive, "total": len(g), "last_at": newest.created_at})
+        out.append(
+            {
+                "lead_id": newest.id,
+                "name": newest.name,
+                "phone": newest.phone,
+                # an older enquiry may carry the email the newest one left out
+                "email": next((x.email for x in g if x.email), newest.email),
+                "active": len(g) - inactive,
+                "inactive": inactive,
+                "total": len(g),
+                "last_at": newest.created_at,
+            }
+        )
     return out
 
 
@@ -265,22 +356,42 @@ async def contact_detail(db: AsyncSession, user: User, lead_id: int) -> dict:
 def _internal_lead(user: User, data: InternalLeadIn, category_id: int | None) -> Lead:
     """A new internal lead (not yet in the database), the same for one typed in and one imported."""
     return Lead(
-        source="internal", name=data.name.strip(), company=data.company.strip(), email=data.email or "",
-        phone=data.phone.strip(), country=data.country.strip(), buyer_type=data.buyer_type,
-        category_id=category_id, quantity=data.quantity, message=data.message.strip(),
-        source_page="", consent=True, consent_at=datetime.now(timezone.utc), ip_hash=None, status="new",
-        assigned_to=user.id, created_by=user.id, extra=dict(data.extra),
+        source="internal",
+        name=data.name.strip(),
+        company=data.company.strip(),
+        email=data.email or "",
+        phone=data.phone.strip(),
+        country=data.country.strip(),
+        buyer_type=data.buyer_type,
+        category_id=category_id,
+        quantity=data.quantity,
+        message=data.message.strip(),
+        source_page="",
+        consent=True,
+        consent_at=datetime.now(timezone.utc),
+        ip_hash=None,
+        status="new",
+        assigned_to=user.id,
+        created_by=user.id,
+        extra=dict(data.extra),
     )
 
 
-def _audit_extra(db: AsyncSession, user: User, added: list[str], rejected: list[str], lead_ids: list[int]) -> None:
+def _audit_extra(
+    db: AsyncSession, user: User, added: list[str], rejected: list[str], lead_ids: list[int]
+) -> None:
     """Who added or rejected which file columns, for which lead(s). Column names only: the values are the
     customer's data and stay on the lead itself."""
     if not added and not rejected:
         return
-    audit_service.record(db, actor=user, action="lead.extra_columns", entity_type="lead",
-                         entity_id=lead_ids[0] if len(lead_ids) == 1 else None,
-                         after={"added": sorted(added), "rejected": sorted(set(rejected)), "lead_ids": lead_ids})
+    audit_service.record(
+        db,
+        actor=user,
+        action="lead.extra_columns",
+        entity_type="lead",
+        entity_id=lead_ids[0] if len(lead_ids) == 1 else None,
+        after={"added": sorted(added), "rejected": sorted(set(rejected)), "lead_ids": lead_ids},
+    )
 
 
 async def create_internal(db: AsyncSession, user: User, data: InternalLeadFormIn) -> LeadOut:
@@ -293,8 +404,14 @@ async def create_internal(db: AsyncSession, user: User, data: InternalLeadFormIn
     lead = _internal_lead(user, data, category_id)
     db.add(lead)
     await db.flush()
-    audit_service.record(db, actor=user, action="lead.created", entity_type="lead", entity_id=lead.id,
-                         after={"source": "internal", "assigned_to": user.id})
+    audit_service.record(
+        db,
+        actor=user,
+        action="lead.created",
+        entity_type="lead",
+        entity_id=lead.id,
+        after={"source": "internal", "assigned_to": user.id},
+    )
     _audit_extra(db, user, list(data.extra), data.extra_rejected, [lead.id])
     await db.commit()
     log.info("lead.created", extra={"lead_id": lead.id, "source": "internal"})
@@ -312,14 +429,25 @@ async def read_lead_file(db: AsyncSession, filename: str, data: bytes) -> dict:
 
 
 # ---------- Bulk import: each row of an Excel / CSV file becomes an internal lead ----------
-LABELS = {"name": "Name", "company": "Company", "email": "Email", "phone": "Phone", "country": "Country",
-          "buyer_type": "Buyer type", "category_slug": "Interested in", "quantity": "Quantity",
-          "message": "What they need"}
+LABELS = {
+    "name": "Name",
+    "company": "Company",
+    "email": "Email",
+    "phone": "Phone",
+    "country": "Country",
+    "buyer_type": "Buyer type",
+    "category_slug": "Interested in",
+    "quantity": "Quantity",
+    "message": "What they need",
+}
 
 
 def _as_input(fields: dict) -> dict:
     """A row read from a file, shaped like the form sends it (empty email / category = none)."""
-    return fields | {"email": fields.get("email") or None, "category_slug": fields.get("category_slug") or None}
+    return fields | {
+        "email": fields.get("email") or None,
+        "category_slug": fields.get("category_slug") or None,
+    }
 
 
 def _problems(fields: dict) -> list[str]:
@@ -355,10 +483,14 @@ async def import_preview(db: AsyncSession, user: User, filename: str, data: byte
     max_rows = cfg().leads.import_max_rows
     out = await asyncio.to_thread(lead_reader.read, filename, data, names, max_rows)
     if out["more_rows"]:  # never cut silently: they would think every row was imported
-        raise AppError(422, "too_many_rows", f"This file has more than {max_rows} rows. "
-                                             "Please split it into smaller files.")
-    row_keys = [set(_match_keys(Lead(phone=r["fields"]["phone"], email=r["fields"]["email"])))
-                for r in out["leads"]]
+        raise AppError(
+            422,
+            "too_many_rows",
+            f"This file has more than {max_rows} rows. Please split it into smaller files.",
+        )
+    row_keys = [
+        set(_match_keys(Lead(phone=r["fields"]["phone"], email=r["fields"]["email"]))) for r in out["leads"]
+    ]
     known = await _known_keys(db, user, set().union(*row_keys))
     seen: set[str] = set()
     rows = []
@@ -370,22 +502,36 @@ async def import_preview(db: AsyncSession, user: User, filename: str, data: byte
     return {"rows": rows}
 
 
-async def import_leads(db: AsyncSession, user: User, rows: list[InternalLeadIn],
-                       extra_rejected: list[str] | None = None) -> dict:
+async def import_leads(
+    db: AsyncSession, user: User, rows: list[InternalLeadIn], extra_rejected: list[str] | None = None
+) -> dict:
     """Bulk import, step 2: the rows the person kept become internal leads, theirs from the start.
     One transaction: either every lead is saved or none is (never a half-imported file)."""
     slugs = {r.category_slug for r in rows if r.category_slug}
     cat_ids = {}
     if slugs:
-        cat_ids = dict((await db.execute(select(Category.slug, Category.id).where(Category.slug.in_(slugs)))).all())
+        cat_ids = dict(
+            (await db.execute(select(Category.slug, Category.id).where(Category.slug.in_(slugs)))).all()
+        )
     leads = [_internal_lead(user, r, cat_ids.get(r.category_slug)) for r in rows]
     db.add_all(leads)
     await db.flush()
     for lead in leads:
-        audit_service.record(db, actor=user, action="lead.created", entity_type="lead", entity_id=lead.id,
-                             after={"source": "internal", "assigned_to": user.id, "imported": True})
-    audit_service.record(db, actor=user, action="lead.imported", entity_type="lead",
-                         after={"count": len(leads), "lead_ids": [x.id for x in leads]})
+        audit_service.record(
+            db,
+            actor=user,
+            action="lead.created",
+            entity_type="lead",
+            entity_id=lead.id,
+            after={"source": "internal", "assigned_to": user.id, "imported": True},
+        )
+    audit_service.record(
+        db,
+        actor=user,
+        action="lead.imported",
+        entity_type="lead",
+        after={"count": len(leads), "lead_ids": [x.id for x in leads]},
+    )
     added = sorted({k for r in rows for k in r.extra})
     _audit_extra(db, user, added, extra_rejected or [], [x.id for x in leads])
     await db.commit()
@@ -424,22 +570,42 @@ async def same_person(db: AsyncSession, user: User, phone: str, email: str) -> d
 async def lead_tasks(db: AsyncSession, user: User, lead_id: int) -> list[dict]:
     """Tasks made from this lead (anyone's: whoever may see the lead sees what is planned on it)."""
     await _lead_for(db, user, lead_id)
-    rows = (await db.scalars(select(Task).where(Task.source == "lead", Task.source_ref == f"lead:{lead_id}")
-                             .order_by(Task.status == "done", Task.due_at.is_(None), Task.due_at, Task.id.desc()))).all()
+    rows = (
+        await db.scalars(
+            select(Task)
+            .where(Task.source == "lead", Task.source_ref == f"lead:{lead_id}")
+            .order_by(Task.status == "done", Task.due_at.is_(None), Task.due_at, Task.id.desc())
+        )
+    ).all()
     names = dict((await db.execute(select(User.id, User.name))).all())
     now = datetime.now(timezone.utc)
     return [task_service.task_out(t, names, now) for t in rows]
 
 
-async def add_lead_task(db: AsyncSession, user: User, lead_id: int, title: str, notes: str,
-                        due_at: datetime | None) -> dict:
+async def add_lead_task(
+    db: AsyncSession, user: User, lead_id: int, title: str, notes: str, due_at: datetime | None
+) -> dict:
     """A to-do on this lead, for me. It also shows in my Tasks page (source "lead")."""
     lead = await _lead_for(db, user, lead_id, lock=True)
-    t = task_service.add(db, assignee_id=user.id, title=title.strip(), notes=notes.strip(), due_at=due_at,
-                         source="lead", source_ref=f"lead:{lead.id}", created_by=user.id)
+    t = task_service.add(
+        db,
+        assignee_id=user.id,
+        title=title.strip(),
+        notes=notes.strip(),
+        due_at=due_at,
+        source="lead",
+        source_ref=f"lead:{lead.id}",
+        created_by=user.id,
+    )
     await db.flush()
-    audit_service.record(db, actor=user, action="task.created", entity_type="task", entity_id=t.id,
-                         after={"title": t.title, "lead_id": lead.id})
+    audit_service.record(
+        db,
+        actor=user,
+        action="task.created",
+        entity_type="task",
+        entity_id=t.id,
+        after={"title": t.title, "lead_id": lead.id},
+    )
     await db.commit()
     return task_service.task_out(t, {user.id: user.name}, datetime.now(timezone.utc))
 
@@ -489,7 +655,9 @@ async def set_status(db: AsyncSession, user: User, lead_id: int, status: str, ou
     if status == lead.status:
         raise AppError(409, "unchanged", f"This lead is already '{status}'.")
     if status == "new" and lead.responded_at is not None:
-        raise AppError(409, "already_answered", "This lead was already answered; set it to 'contacted' instead.")
+        raise AppError(
+            409, "already_answered", "This lead was already answered; set it to 'contacted' instead."
+        )
     outcome = outcome.strip()  # " Won " and "Won" are one outcome in the reports
     if status == "closed" and not outcome:
         # The screen always asks; a script or an old tab must not close a lead the outcome reports can't count
@@ -511,9 +679,15 @@ async def set_status(db: AsyncSession, user: User, lead_id: int, status: str, ou
         lead.resolved_at = None  # the "resolve" timer runs again
     if lead.assigned_to is None:
         lead.assigned_to = user.id  # whoever acts on an unassigned lead takes it
-    audit_service.record(db, actor=user, action="lead.status_changed", entity_type="lead",
-                         entity_id=lead.id, before=before,
-                         after={"status": status, "assigned_to": lead.assigned_to, "outcome": lead.outcome})
+    audit_service.record(
+        db,
+        actor=user,
+        action="lead.status_changed",
+        entity_type="lead",
+        entity_id=lead.id,
+        before=before,
+        after={"status": status, "assigned_to": lead.assigned_to, "outcome": lead.outcome},
+    )
     if outcome:
         db.add(LeadNote(lead_id=lead.id, user_id=user.id, kind="outcome", text=outcome))
     await db.commit()
@@ -530,10 +704,16 @@ async def add_note(db: AsyncSession, user: User, lead_id: int, kind: str, text: 
 
 async def list_notes(db: AsyncSession, user: User, lead_id: int) -> list[dict]:
     await _lead_for(db, user, lead_id)
-    rows = await db.execute(select(LeadNote, User.name).join(User, User.id == LeadNote.user_id)
-                            .where(LeadNote.lead_id == lead_id).order_by(LeadNote.id))
-    return [{"id": n.id, "kind": n.kind, "text": n.text, "user_name": name, "created_at": n.created_at}
-            for n, name in rows.all()]
+    rows = await db.execute(
+        select(LeadNote, User.name)
+        .join(User, User.id == LeadNote.user_id)
+        .where(LeadNote.lead_id == lead_id)
+        .order_by(LeadNote.id)
+    )
+    return [
+        {"id": n.id, "kind": n.kind, "text": n.text, "user_name": name, "created_at": n.created_at}
+        for n, name in rows.all()
+    ]
 
 
 async def return_open_leads(db: AsyncSession, by: User, owner: User) -> int:
@@ -541,14 +721,30 @@ async def return_open_leads(db: AsyncSession, by: User, owner: User) -> int:
     unassigned so the team sees and picks them up; each gets a note and an audit row saying why. Closed leads
     keep their owner (the reports count them). Returns how many went back. The caller commits.
     Not moved (known gap, backlog): open tasks on those leads stay with the person."""
-    leads = (await db.scalars(select(Lead).where(Lead.assigned_to == owner.id, Lead.status != "closed")
-                              .with_for_update())).all()
+    leads = (
+        await db.scalars(
+            select(Lead).where(Lead.assigned_to == owner.id, Lead.status != "closed").with_for_update()
+        )
+    ).all()
     for lead in leads:
         lead.assigned_to = None
-        db.add(LeadNote(lead_id=lead.id, user_id=by.id, kind="handover",
-                        text=f"Back to unassigned: {owner.name}'s account was switched off"))
-        audit_service.record(db, actor=by, action="lead.unassigned", entity_type="lead", entity_id=lead.id,
-                             before={"assigned_to": owner.id}, after={"assigned_to": None, "why": "owner switched off"})
+        db.add(
+            LeadNote(
+                lead_id=lead.id,
+                user_id=by.id,
+                kind="handover",
+                text=f"Back to unassigned: {owner.name}'s account was switched off",
+            )
+        )
+        audit_service.record(
+            db,
+            actor=by,
+            action="lead.unassigned",
+            entity_type="lead",
+            entity_id=lead.id,
+            before={"assigned_to": owner.id},
+            after={"assigned_to": None, "why": "owner switched off"},
+        )
     return len(leads)
 
 
@@ -566,13 +762,33 @@ async def assign(db: AsyncSession, user: User, lead_id: int, to_user_id: int) ->
     before = lead.assigned_to
     lead.assigned_to = target.id
     db.add(LeadNote(lead_id=lead.id, user_id=user.id, kind="handover", text=f"Assigned to {target.name}"))
-    audit_service.record(db, actor=user, action="lead.assigned", entity_type="lead", entity_id=lead.id,
-                         before={"assigned_to": before}, after={"assigned_to": target.id})
+    audit_service.record(
+        db,
+        actor=user,
+        action="lead.assigned",
+        entity_type="lead",
+        entity_id=lead.id,
+        before={"assigned_to": before},
+        after={"assigned_to": target.id},
+    )
     if target.id != user.id:
-        notification_service.notify(db, [target.id], "lead.assigned", f"Lead assigned to you: {lead.name}",
-                                    f"From {user.name}.", "/employee/dashboard")
-        await notification_service.copy_to_admins(db, "lead.assigned", f"Lead given to {target.name}: {lead.name}", f"From {user.name}.",
-                                                  "/admin/leads", actor=user.id, told=[target.id])
+        notification_service.notify(
+            db,
+            [target.id],
+            "lead.assigned",
+            f"Lead assigned to you: {lead.name}",
+            f"From {user.name}.",
+            "/employee/dashboard",
+        )
+        await notification_service.copy_to_admins(
+            db,
+            "lead.assigned",
+            f"Lead given to {target.name}: {lead.name}",
+            f"From {user.name}.",
+            "/admin/leads",
+            actor=user.id,
+            told=[target.id],
+        )
     await db.commit()
 
 
@@ -617,8 +833,12 @@ async def sla_check(db: AsyncSession, now: datetime | None = None) -> dict:
         # Late on the first (unlocked) read. Lock just this lead and look again before telling anyone: someone
         # may have logged a call or closed it this very moment (CR15). A lead being saved right now is skipped
         # and checked fresh next minute.
-        fresh = await db.scalar(select(Lead).where(Lead.id == lead.id).with_for_update(skip_locked=True)
-                                .execution_options(populate_existing=True))
+        fresh = await db.scalar(
+            select(Lead)
+            .where(Lead.id == lead.id)
+            .with_for_update(skip_locked=True)
+            .execution_options(populate_existing=True)
+        )
         if fresh is None or fresh.status == "closed":
             continue
         # The same rules again, on the fresh row (a call logged meanwhile can turn "not answered" into "not closed")
@@ -636,8 +856,12 @@ async def sla_check(db: AsyncSession, now: datetime | None = None) -> dict:
         who = owner.name if owner else "nobody yet"
         title, body = f"Lead {what} in time: {lead.name}", f"{t['sla_label']}. Owner: {who}."
         notification_service.notify(db, set(managers), "lead.sla_breach", title, body, "/admin/leads")
-        if owner and owner.id not in managers:  # the owner can't open All Enquiries: their own lead page instead
-            notification_service.notify(db, {owner.id}, "lead.sla_breach", title, body, f"/employee/contacts/{lead.id}")
+        if (
+            owner and owner.id not in managers
+        ):  # the owner can't open All Enquiries: their own lead page instead
+            notification_service.notify(
+                db, {owner.id}, "lead.sla_breach", title, body, f"/employee/contacts/{lead.id}"
+            )
         log.warning("lead.sla_breach", extra={"lead_id": lead.id, "level": level})
         reported += 1
     return {"open_leads": len(leads), "escalated": reported}

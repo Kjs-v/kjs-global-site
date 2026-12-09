@@ -1,4 +1,5 @@
 """CR15 edge cases: a lead changed after the job's first read is judged on its fresh row."""
+
 from datetime import datetime, timezone
 
 from sqlalchemy import select, update
@@ -21,6 +22,7 @@ def _change_after_first_read(monkeypatch, lead_id: int, **values):
             await other.execute(update(Lead).where(Lead.id == lead_id).values(**values))
             await other.commit()
         return await real(db, permission)
+
     monkeypatch.setattr(notification_service, "users_with", users_with)
 
 
@@ -34,14 +36,20 @@ async def test_a_lead_closed_after_the_first_read_is_not_alerted(client, sla_20_
         await db.commit()
     assert result["escalated"] == 0
     async with AsyncSessionLocal() as db:
-        assert not (await db.scalars(select(Notification).where(Notification.kind == "lead.sla_breach"))).all()
+        assert not (
+            await db.scalars(select(Notification).where(Notification.kind == "lead.sla_breach"))
+        ).all()
         assert (await db.get(Lead, lead_id)).status == "closed"  # the job never wrote back its stale copy
 
 
-async def test_a_lead_answered_after_the_first_read_is_judged_on_the_resolve_timer(client, sla_20_60_10, monkeypatch):
+async def test_a_lead_answered_after_the_first_read_is_judged_on_the_resolve_timer(
+    client, sla_20_60_10, monkeypatch
+):
     await make_user("admin@kjsindia.com", role="admin")
     lead_id = await _new_lead(client, ist("2026-10-26", "10:00"))
-    _change_after_first_read(monkeypatch, lead_id, status="contacted", responded_at=ist("2026-10-26", "10:40"))
+    _change_after_first_read(
+        monkeypatch, lead_id, status="contacted", responded_at=ist("2026-10-26", "10:40")
+    )
     async with AsyncSessionLocal() as db:
         result = await lead_service.sla_check(db, now=ist("2026-10-26", "10:45"))  # resolve not late yet
         await db.commit()

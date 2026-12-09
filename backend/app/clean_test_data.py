@@ -25,6 +25,7 @@ website visits, holidays, shifts, job titles and the activity log (which still h
    keeps an empty row ("Removed user", no email, no login).
 Run it BEFORE the monitoring server is connected: it removes attendance events that server would keep.
 """
+
 import argparse
 import asyncio
 import sys
@@ -40,17 +41,41 @@ from app.services import audit_service
 
 # Emptied, in this order (rows that point at others first). Tables a database doesn't have yet are skipped.
 EMPTIED = (
-    "notifications", "lead_notes", "leads", "tasks", "attendance_events", "attendance_punches", "breaks", "attendance",
-    "regularizations", "leave_requests", "availability_log", "buyer_records", "batches", "record_lists",
-    "board_members", "board_people", "board_steps", "order_boards", "chat_messages", "chat_members",
-    "chat_channels", "complaints", "koko_chats", "monitoring_alerts_seen",
+    "notifications",
+    "lead_notes",
+    "leads",
+    "tasks",
+    "attendance_events",
+    "attendance_punches",
+    "breaks",
+    "attendance",
+    "regularizations",
+    "leave_requests",
+    "availability_log",
+    "buyer_records",
+    "batches",
+    "record_lists",
+    "board_members",
+    "board_people",
+    "board_steps",
+    "order_boards",
+    "chat_messages",
+    "chat_members",
+    "chat_channels",
+    "complaints",
+    "koko_chats",
+    "monitoring_alerts_seen",
 )
-DONE = "system.test_data_removed"  # the activity-log line of step 1 (it can't be deleted): records go once, ever
+DONE = (
+    "system.test_data_removed"  # the activity-log line of step 1 (it can't be deleted): records go once, ever
+)
 EMPLOYEES = f"role <> 'admin' AND email NOT LIKE '%{reset_staff.RETIRED_DOMAIN}'"
 RETIRED = f"role <> 'admin' AND email LIKE '%{reset_staff.RETIRED_DOMAIN}'"
 # Files of the emptied tables, and employees' photos (owner "user"); never an admin's, a product's or the website's
-TEST_FILES = ("deleted_at IS NULL AND (owner_type IN ('lead', 'board', 'complaint') OR (owner_type = 'user' "
-              "AND owner_id IN (SELECT id::text FROM users WHERE role <> 'admin')))")
+TEST_FILES = (
+    "deleted_at IS NULL AND (owner_type IN ('lead', 'board', 'complaint') OR (owner_type = 'user' "
+    "AND owner_id IN (SELECT id::text FROM users WHERE role <> 'admin')))"
+)
 
 
 async def _tables(db) -> list[str]:
@@ -59,13 +84,23 @@ async def _tables(db) -> list[str]:
 
 
 async def counts(db) -> dict:
-    out = {"site": settings.PUBLIC_BASE_URL, "db": await db.scalar(text("SELECT current_database()")),
-           "admins": list((await db.scalars(text(
-               "SELECT email || ' (' || status || ')' FROM users WHERE role = 'admin' ORDER BY id"))).all()),
-           "active_admins": await db.scalar(text(
-               "SELECT count(*) FROM users WHERE role = 'admin' AND status = 'active'")),
-           "employees": await db.scalar(text(f"SELECT count(*) FROM users WHERE {EMPLOYEES}")),
-           "files": await db.scalar(text(f"SELECT count(*) FROM files WHERE {TEST_FILES}")), "tables": {}}
+    out = {
+        "site": settings.PUBLIC_BASE_URL,
+        "db": await db.scalar(text("SELECT current_database()")),
+        "admins": list(
+            (
+                await db.scalars(
+                    text("SELECT email || ' (' || status || ')' FROM users WHERE role = 'admin' ORDER BY id")
+                )
+            ).all()
+        ),
+        "active_admins": await db.scalar(
+            text("SELECT count(*) FROM users WHERE role = 'admin' AND status = 'active'")
+        ),
+        "employees": await db.scalar(text(f"SELECT count(*) FROM users WHERE {EMPLOYEES}")),
+        "files": await db.scalar(text(f"SELECT count(*) FROM files WHERE {TEST_FILES}")),
+        "tables": {},
+    }
     for t in await _tables(db):
         out["tables"][t] = await db.scalar(text(f"SELECT count(*) FROM {t}"))
     out["records"] = sum(out["tables"].values())
@@ -74,7 +109,9 @@ async def counts(db) -> dict:
 
 async def _counted_before(db) -> list[int] | None:
     """The employee ids of step 1 if it already ran, else None."""
-    after = await db.scalar(text("SELECT after FROM audit_log WHERE action = :a ORDER BY id LIMIT 1"), {"a": DONE})
+    after = await db.scalar(
+        text("SELECT after FROM audit_log WHERE action = :a ORDER BY id LIMIT 1"), {"a": DONE}
+    )
     return None if after is None else after["employee_ids"]
 
 
@@ -83,7 +120,9 @@ async def _delete_records(site: str, employees: int | None, records: int | None)
     async with AsyncSessionLocal() as db:
         # Nobody can write to these until the commit, so what is counted here is exactly what goes
         await db.execute(text("SET LOCAL lock_timeout = '15s'"))
-        await db.execute(text(f"LOCK TABLE users, user_sessions, files, {', '.join(await _tables(db))} IN EXCLUSIVE MODE"))
+        await db.execute(
+            text(f"LOCK TABLE users, user_sessions, files, {', '.join(await _tables(db))} IN EXCLUSIVE MODE")
+        )
         c = await counts(db)
         if (site, employees, records) != (c["site"], c["employees"], c["records"]):
             await db.rollback()
@@ -93,10 +132,17 @@ async def _delete_records(site: str, employees: int | None, records: int | None)
         for t in await _tables(db):
             await db.execute(text(f"DELETE FROM {t}"))
         # Out at once, so nobody adds new records while step 2 goes through them one by one
-        await db.execute(text(f"DELETE FROM user_sessions WHERE user_id IN (SELECT id FROM users WHERE {EMPLOYEES})"))
+        await db.execute(
+            text(f"DELETE FROM user_sessions WHERE user_id IN (SELECT id FROM users WHERE {EMPLOYEES})")
+        )
         await db.execute(text(f"UPDATE users SET status = 'disabled' WHERE {EMPLOYEES}"))
-        audit_service.record(db, actor=None, action=DONE, entity_type="system",
-                             after={"tables": c["tables"], "files": c["files"], "employee_ids": ids})
+        audit_service.record(
+            db,
+            actor=None,
+            action=DONE,
+            entity_type="system",
+            after={"tables": c["tables"], "files": c["files"], "employee_ids": ids},
+        )
         await db.commit()
         return ids
 
@@ -115,29 +161,48 @@ async def _delete_retired(ids: list[int], out) -> dict:
         p = {"ids": ids}
         # Links between people first, so a retired row is only kept for something that really needs it
         for col in ("reporting_to", "approved_by"):
-            await db.execute(text(f"UPDATE users SET {col} = NULL WHERE {col} IN (SELECT id FROM users WHERE {mine})"), p)
-        await db.execute(text(
-            "UPDATE users SET name = 'Removed user', phone = NULL, password_hash = NULL, employee_code = '', branch = '', "
-            "job_title = '', reporting_to = NULL, approved_by = NULL, rejection_reason = NULL, shift_id = NULL, "
-            f"permissions = '[]', categories = '[]' WHERE {mine}"), p)
+            await db.execute(
+                text(f"UPDATE users SET {col} = NULL WHERE {col} IN (SELECT id FROM users WHERE {mine})"), p
+            )
+        await db.execute(
+            text(
+                "UPDATE users SET name = 'Removed user', phone = NULL, password_hash = NULL, employee_code = '', branch = '', "
+                "job_title = '', reporting_to = NULL, approved_by = NULL, rejection_reason = NULL, shift_id = NULL, "
+                f"permissions = '[]', categories = '[]' WHERE {mine}"
+            ),
+            p,
+        )
         # Every column that points at a person and would refuse the delete (read from the database, so a table
         # added later can't be forgotten)
-        refs = (await db.execute(text(
-            "SELECT c.conrelid::regclass::text, a.attname FROM pg_constraint c "
-            "JOIN pg_attribute a ON a.attrelid = c.conrelid AND a.attnum = c.conkey[1] "
-            "WHERE c.contype = 'f' AND c.confrelid = 'users'::regclass AND c.confdeltype IN ('a', 'r')"))).all()
+        refs = (
+            await db.execute(
+                text(
+                    "SELECT c.conrelid::regclass::text, a.attname FROM pg_constraint c "
+                    "JOIN pg_attribute a ON a.attrelid = c.conrelid AND a.attnum = c.conkey[1] "
+                    "WHERE c.contype = 'f' AND c.confrelid = 'users'::regclass AND c.confdeltype IN ('a', 'r')"
+                )
+            )
+        ).all()
         free = " AND ".join(f"NOT EXISTS (SELECT 1 FROM {t} x WHERE x.{col} = users.id)" for t, col in refs)
         gone = (await db.execute(text(f"DELETE FROM users WHERE {mine} AND {free}"), p)).rowcount
         kept = await db.scalar(text(f"SELECT count(*) FROM users WHERE {mine}"), p)
-        audit_service.record(db, actor=None, action="system.test_users_removed", entity_type="system",
-                             after={"deleted": gone, "kept_without_details": kept})
+        audit_service.record(
+            db,
+            actor=None,
+            action="system.test_users_removed",
+            entity_type="system",
+            after={"deleted": gone, "kept_without_details": kept},
+        )
         await db.commit()
-    out(f"Users deleted: {gone}. Kept without name, email or login (the activity log or other data names them): {kept}.")
+    out(
+        f"Users deleted: {gone}. Kept without name, email or login (the activity log or other data names them): {kept}."
+    )
     return {"deleted": gone, "kept": kept}
 
 
-async def run(apply: bool = False, site: str = "", employees: int | None = None, records: int | None = None,
-              out=print) -> dict:
+async def run(
+    apply: bool = False, site: str = "", employees: int | None = None, records: int | None = None, out=print
+) -> dict:
     async with AsyncSessionLocal() as db:
         c = await counts(db)
         ids = await _counted_before(db)
@@ -152,15 +217,28 @@ async def run(apply: bool = False, site: str = "", employees: int | None = None,
     out(f"Site: {c['site']}   Database: {c['db']}   Uploads: {settings.STORAGE_DRIVER}")
     out(f"Admins (never touched): {', '.join(c['admins']) or 'NONE'}")
     if again:
-        out("Records were already removed once: they are never touched again. --apply only finishes the same employees.")
+        out(
+            "Records were already removed once: they are never touched again. --apply only finishes the same employees."
+        )
     else:
         out(f"Employees to remove: {c['employees']}")
-        out(f"Records to delete: {c['records']} = " + ", ".join(f"{t} {n}" for t, n in c["tables"].items() if n))
-        out(f"Their uploaded files: {c['files']}"
-            + (" (in R2: backup.sh saves these only with deploy/.env.backup)" if settings.STORAGE_DRIVER == "r2" else ""))
+        out(
+            f"Records to delete: {c['records']} = "
+            + ", ".join(f"{t} {n}" for t, n in c["tables"].items() if n)
+        )
+        out(
+            f"Their uploaded files: {c['files']}"
+            + (
+                " (in R2: backup.sh saves these only with deploy/.env.backup)"
+                if settings.STORAGE_DRIVER == "r2"
+                else ""
+            )
+        )
     if not apply:
-        out(f"Check only: nothing changed. To do it, after ./backup.sh: --apply --site {c['site']} "
-            f"--employees {c['employees']} --records {c['records']}")
+        out(
+            f"Check only: nothing changed. To do it, after ./backup.sh: --apply --site {c['site']} "
+            f"--employees {c['employees']} --records {c['records']}"
+        )
         return result
     if site != c["site"]:
         return stop("mismatch", "--site is not this server's address.")
@@ -175,8 +253,11 @@ async def run(apply: bool = False, site: str = "", employees: int | None = None,
     if not again:
         ids = await _delete_records(site, employees, records)
         if ids is None:
-            return stop("mismatch", "--employees or --records is not what is here now. Run the check again and look at "
-                                    "what is new before you repeat it.")
+            return stop(
+                "mismatch",
+                "--employees or --records is not what is here now. Run the check again and look at "
+                "what is new before you repeat it.",
+            )
         out("Records deleted. Every employee is logged out and disabled.")
     result["failed"] = await _retire(ids, out)
     result.update(await _delete_retired(ids, out))
