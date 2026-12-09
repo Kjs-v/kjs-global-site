@@ -5,21 +5,21 @@
 # ==============================================================================
 
 # Core Web Framework & ASGI (fastapi 0.129 brings starlette 0.52: fixes multipart/Range DoS advisories)
-fastapi==0.129.2
-uvicorn[standard]==0.30.1
-pydantic==2.7.4
-pydantic-settings==2.3.4
-python-multipart==0.0.32
+fastapi==0.165.2
+uvicorn[standard]==0.55.0
+pydantic==2.14.4
+pydantic-settings==2.16.4
+python-multipart==0.0.34
 
 # Database, ORM & migrations
-sqlalchemy[asyncio]==2.0.31
-asyncpg==0.29.0
-alembic==1.13.1
+sqlalchemy[asyncio]==2.1.10
+asyncpg==0.32.0
+alembic==1.20.1
 
 # Background Scheduler
 
 # HTTP client (Groq / Anthropic / WhatsApp / email APIs are plain HTTPS calls)
-httpx==0.28.1  # 0.28: needed by firebase-admin
+httpx==0.29.0  # 0.28: needed by firebase-admin
 
 # Firebase (approved 13 Nov 2026): staff login (Firebase Authentication checks passwords, sends
 # verify-email and reset-password emails); the API checks its ID tokens
