@@ -2046,3 +2046,14 @@ test('shiftMonth handles a jump of a whole year or more', () => {
   assert.deepEqual(shiftMonth({ year: 2026, month: 3 }, 12), { year: 2027, month: 3 });
   assert.deepEqual(shiftMonth({ year: 2026, month: 3 }, -15), { year: 2024, month: 12 });
 });
+
+// ---------- passwordView: the show/hide eye on password boxes ----------
+const { passwordView } = await load('password-toggle');
+
+test('passwordView hides the password at first and offers to show it', () => {
+  assert.deepEqual(passwordView(false), { type: 'password', label: 'Show password', icon: 'eye' });
+});
+
+test('passwordView shows the password as text and offers to hide it', () => {
+  assert.deepEqual(passwordView(true), { type: 'text', label: 'Hide password', icon: 'eyeOff' });
+});
