@@ -1,5 +1,6 @@
 # Dependabot: GitHub's robot that checks our packages every week
 # and opens a PR when one has a security fix or a new version.
+# Small updates are bundled into one PR per section (groups below).
 # It never merges by itself: we read the PR, wait for green CI, then merge.
 
 version: 2
@@ -10,6 +11,10 @@ updates:
     schedule:
       interval: weekly
     open-pull-requests-limit: 5
+    groups:
+      # All small (minor + patch) updates come in one PR; big (major) ones still come one by one.
+      minor-and-patch:
+        update-types: ["minor", "patch"]
 
   # Backend packages (FastAPI etc.), listed in backend/requirements.txt
   # (the one production installs from, via backend/Dockerfile)
@@ -18,9 +23,17 @@ updates:
     schedule:
       interval: weekly
     open-pull-requests-limit: 5
+    groups:
+      # All small (minor + patch) updates come in one PR; big (major) ones still come one by one.
+      minor-and-patch:
+        update-types: ["minor", "patch"]
 
   # Tools used in our CI file (.github/workflows/ci.yml)
   - package-ecosystem: github-actions
     directory: /
     schedule:
       interval: weekly
+    groups:
+      # All small (minor + patch) updates come in one PR; big (major) ones still come one by one.
+      minor-and-patch:
+        update-types: ["minor", "patch"]
