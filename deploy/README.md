@@ -79,9 +79,30 @@ No port on the server is open to the internet. cloudflared connects out to Cloud
 
 2. Get the code
 
+   The repo (github.com/Kjs-v/kjs-global-site) is private, so the server reads it with its own
+   read-only deploy key:
+
+   ```bash
+   ssh-keygen -t ed25519 -C "vps-deploy" -f ~/.ssh/kjs_m_deploy -N ""
+   cat ~/.ssh/kjs_m_deploy.pub
+   cat >> ~/.ssh/config <<'EOF'
+   Host github-kjs_m
+     HostName github.com
+     User git
+     IdentityFile ~/.ssh/kjs_m_deploy
+     IdentitiesOnly yes
+   EOF
+   chmod 600 ~/.ssh/config
+   ```
+
+   i.    On GitHub: kjs-global-site → Settings → Deploy keys → Add deploy key. Paste the `.pub` line,
+         leave "Allow write access" unticked (needs the Kjs-v account).
+   ii.   Check: `ssh -T github-kjs_m` answers "Hi Kjs-v/kjs-global-site!".
+   iii.  The names say `kjs_m` (the old repo) on purpose: our server already uses them.
+
    ```bash
    sudo mkdir -p /var/www /srv/kjs/backups
-   git clone https://github.com/vineet110/kjs_m.git /var/www/kjs
+   git clone git@github-kjs_m:Kjs-v/kjs-global-site.git /var/www/kjs
    cd /var/www/kjs/deploy
    ```
 
