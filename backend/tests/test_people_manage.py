@@ -1,5 +1,7 @@
 """People, step 2: the Manage tab's changes (place / move, the "Can open Employees" tick, remove, restore).
 Each route: the allowed and the forbidden user, the hierarchy rules, and all-or-nothing saves."""
+from datetime import date
+
 import pytest
 from sqlalchemy import select
 
@@ -20,7 +22,10 @@ async def emp(email: str, role: str = "Staff", dept: str = "", mgr: int | None =
     async with AsyncSessionLocal() as db:
         await role_service.ensure_starting_roles(db)
         u = User(name=email.split("@")[0].title(), email=email, firebase_uid=uid_of(email), status=status,
-                 permissions=extras or [], branch=dept, reporting_to=mgr)
+                 permissions=extras or [], branch=dept, reporting_to=mgr,
+                 # a fixed past date: joined_on defaults to the real today, and test_people.py pretends today
+                 # is Mon 7 Dec 2026, so from 9 Dec on everyone showed "not_joined" there
+                 joined_on=date(2026, 1, 1))
         role_service.apply_role(u, await role_service.by_name(db, role))
         db.add(u)
         await db.commit()
