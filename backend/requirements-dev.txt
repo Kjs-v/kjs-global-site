@@ -3,7 +3,7 @@
 -r requirements.txt
 
 # Testing & Deterministic Clock Control
-pytest==8.2.2
+pytest==9.2.0
 pytest-asyncio==0.23.7
 freezegun==1.5.1
 
