@@ -10,6 +10,7 @@ import { api, ApiFailure, SERVER_WAKING, type Me } from '@/shared/lib/api';
 import { serverAwake, waitForServer } from '@/shared/lib/server-wake';
 import { forgetAccount } from '@/shared/lib/portal-session';
 import { safeNext } from '@/shared/lib/safe-url';
+import PasswordInput from '@/shared/ui/PasswordInput';
 import { asset } from '@/shared/lib/assets';
 import { briefMs } from '@/shared/lib/brief';
 import { backToLogin, firebaseAuth, firebaseMessage, isWrongPassword, leaveFirebase, OLD_ACCOUNT_HINT } from '@/shared/lib/firebase';
@@ -223,7 +224,7 @@ function LoginInner() {
             <div><label className="label" htmlFor="email">Work email</label><input id="email" name="email" type="email" required className="input" autoComplete="username" /></div>
             <div>
               <label className="label" htmlFor="password">Password</label>
-              <input id="password" name="password" type="password" required minLength={tab === 'signup' ? 10 : 1} className="input" autoComplete={tab === 'login' ? 'current-password' : 'new-password'} />
+              <PasswordInput id="password" name="password" required minLength={tab === 'signup' ? 10 : 1} className="input" autoComplete={tab === 'login' ? 'current-password' : 'new-password'} />
               {tab === 'signup' && <p className="mt-1 text-xs text-slate-500">At least 10 characters.</p>}
               {tab === 'login' && (
                 <Link href="/employee/forgot-password" className="mt-1 inline-block text-xs font-semibold text-sky-700 hover:underline">

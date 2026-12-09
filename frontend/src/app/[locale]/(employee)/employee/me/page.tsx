@@ -8,6 +8,7 @@ import UserCard, { uploadPhoto, usePhoto } from '@/features/users/UserCard';
 import { PhoneInput } from '@/shared/ui/CountryPicker';
 import { api, ApiFailure } from '@/shared/lib/api';
 import Loading from '@/shared/ui/Loading';
+import PasswordInput from '@/shared/ui/PasswordInput';
 import LoadError from '@/shared/ui/LoadError';
 import { firebaseAuth, firebaseMessage, isWrongPassword, leaveFirebase } from '@/shared/lib/firebase';
 import { FirebaseError } from 'firebase/app';
@@ -119,10 +120,10 @@ export default function ProfilePage() {
       </form>
       <form method="post" onSubmit={changePassword} className="card space-y-3 p-5">
         <h2 className="font-semibold">Change password</h2>
-        <div><label className="label">Current password</label><input type="password" name="current" required autoComplete="current-password" className="input" /></div>
+        <div><label className="label">Current password</label><PasswordInput name="current" required autoComplete="current-password" /></div>
         <div className="grid gap-3 sm:grid-cols-2">
-          <div><label className="label">New password (10+ characters)</label><input type="password" name="new" required minLength={10} autoComplete="new-password" className="input" /></div>
-          <div><label className="label">New password again</label><input type="password" name="repeat" required minLength={10} autoComplete="new-password" className="input" /></div>
+          <div><label className="label">New password (10+ characters)</label><PasswordInput name="new" required minLength={10} autoComplete="new-password" /></div>
+          <div><label className="label">New password again</label><PasswordInput name="repeat" required minLength={10} autoComplete="new-password" /></div>
         </div>
         <Msg msg={pwMsg} keep />{/* it may ask to log out elsewhere */}
         <button className="btn-dark">Change password</button>
