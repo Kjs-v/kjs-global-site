@@ -80,12 +80,14 @@ export function EmptyState({ title, text, icon = 'inbox', tone = 'plain' }: {
 // Built for the new design (portal-* colours, shared/ui/tokens.css). Pages start using these in Phase 3; the old
 // .btn / .card classes above stay until then. Light only.
 
-type ButtonVariant = 'primary' | 'outline' | 'dark' | 'ghost';
+type ButtonVariant = 'primary' | 'outline' | 'dark' | 'ghost' | 'danger' | 'destroy';
 const BUTTON: Record<ButtonVariant, string> = {
   primary: 'border-[#e2a33a] bg-gradient-to-b from-portal-gold-2 to-portal-gold text-portal-ink shadow-[inset_0_1px_0_rgb(255_255_255/0.45),0_1px_2px_rgb(16_24_40/0.12)] hover:brightness-95',
   outline: 'border-slate-300 bg-white text-slate-700 shadow-portal hover:border-slate-400 hover:bg-slate-50',
   dark: 'border-transparent bg-portal-navy text-white shadow-portal hover:bg-slate-800',
   ghost: 'border-transparent bg-transparent text-portal-text hover:bg-slate-100 hover:text-portal-ink',
+  danger: 'border-transparent bg-transparent text-red-700 hover:bg-red-50 hover:text-red-800', // Remove, Reject (asks next)
+  destroy: 'border-transparent bg-red-700 text-white shadow-portal hover:bg-red-800', // the final yes: Delete for good
 };
 
 /** The classes of a new-look button, for a <Link> that looks like one (a link that goes somewhere stays a link). */

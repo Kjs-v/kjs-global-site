@@ -11,7 +11,7 @@ import { useCallback, useEffect, useState } from 'react';
 import DataTable, { type RowAction } from '@/shared/ui/DataTable';
 import { useMe } from '@/shared/lib/me';
 import { useToast } from '@/shared/ui/Toast';
-import { PageTitle, Pill } from '@/shared/ui/ui';
+import { buttonClass, Chip, PageTitle, Segmented } from '@/shared/ui/ui';
 import { api, ApiFailure } from '@/shared/lib/api';
 import { type StaffUser } from '@/features/users/api';
 import LoadError from '@/shared/ui/LoadError';
@@ -79,16 +79,9 @@ export default function UsersPage() {
     <div className="space-y-5">
       <PageTabs tabs={EMPLOYEE_TABS} label="Employees" />
       <PageTitle title="Manage employees" sub="Staff accounts. New sign-ups are approved or rejected in All approvals.">
-        {admin && <Link href="/admin/users/new" className="btn-dark">+ Create user</Link>}
+        {admin && <Link href="/admin/users/new" className={buttonClass('primary')}>+ Create user</Link>}
       </PageTitle>
-      <div className="flex flex-wrap gap-2 text-sm" role="group" aria-label="Show">
-        {TABS.map(([t, label]) => (
-          <button key={t} type="button" onClick={() => setTab(t)} aria-pressed={tab === t}
-            className={`rounded-full px-3 py-1 ${tab === t ? 'bg-ink text-white' : 'bg-white ring-1 ring-slate-200'}`}>
-            {label} ({count(t)})
-          </button>
-        ))}
-      </div>
+      <Segmented label="Show" value={tab} onChange={setTab} options={TABS.map(([key, label]) => ({ key, label: `${label} (${count(key)})` }))} />
       {loadErr != null && <LoadError error={loadErr} onRetry={load} />}
       <DataTable
         rows={shown}
@@ -98,8 +91,8 @@ export default function UsersPage() {
         empty={{ title: tab === 'all' ? 'No users yet' : `No ${TABS.find(([t]) => t === tab)![1].toLowerCase()} employees` }}
         columns={[
           { label: 'Name', cell: (u) => admin && u.id !== me.id
-            ? <Link href={`/admin/users/${u.id}`} className="font-medium text-sky-700 hover:underline">{u.name}</Link>
-            : <span className="font-medium">{u.name}</span> },
+            ? <Link href={`/admin/users/${u.id}`} className="font-semibold text-portal-ink underline-offset-2 hover:text-portal-gold-text hover:underline">{u.name}</Link>
+            : <span className="font-semibold text-portal-ink">{u.name}</span> },
           { label: 'Email', className: 'max-w-[14rem] truncate', cell: (u) => u.email },
           { label: 'Employee Code', cell: (u) => u.employee_code || '—' },
           { label: 'Department', cell: (u) => u.branch || '—' },
@@ -108,7 +101,9 @@ export default function UsersPage() {
           { label: 'Reporting To', cell: (u) => (u.reporting_to ? names.get(u.reporting_to) ?? '—' : '—') },
           { label: 'Status', cell: (u) => (
             <span title={u.status === 'rejected' && u.rejection_reason ? `Reason: ${u.rejection_reason}` : undefined}>
-              <Pill value={u.status === 'disabled' ? 'rejected' : u.status === 'rejected' ? 'off' : u.status} label={u.status === 'active' ? 'accepted' : u.status} />
+              <Chip tone={u.status === 'active' ? 'ok' : u.status === 'pending' ? 'warn' : u.status === 'disabled' ? 'bad' : 'plain'}>
+                <span className="capitalize">{u.status === 'active' ? 'accepted' : u.status}</span>
+              </Chip>
             </span>
           ) },
         ]}
