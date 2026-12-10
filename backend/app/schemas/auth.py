@@ -50,6 +50,7 @@ class MeOut(BaseModel):
     limits: dict[
         str, int
     ] = {}  # limits the portal checks as you type, from config/*.ini (no copies in the frontend)
+    new_look: bool = False  # the new portal look is on (config/portal.ini)
 
 
 class UserOut(BaseModel):

@@ -2,6 +2,8 @@
 // The Lead Management table (Contacts, Koko leads, Internal leads): a search box, the table, "Showing 1 to 10
 // of 114 Contacts", rows per page and Previous / 1 2 … / Next. Search and pages run in the browser: the
 // lists are small (a few thousand rows at most), so there is nothing to ask the server again.
+// newlook: classes = the new portal look only (config/portal.ini new_look): new header and hover, and on a phone
+// each row is a card instead of a table that scrolls sideways (only one of the two is shown: display none).
 import Link from 'next/link';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import Loading from '@/shared/ui/Loading';
@@ -52,18 +54,19 @@ export default function DataTable<T>({ rows, columns, rowKey, search, noun, acti
       ) : found.length === 0 ? (
         <EmptyState title={q ? 'Nothing matches your search' : empty.title} text={q ? 'Try a name, email or phone number.' : empty.text} />
       ) : (
-        <div className="card overflow-x-auto">
+        <>
+        <div className="card overflow-x-auto newlook:rounded-2xl newlook:border-portal-line newlook:shadow-portal newlook:max-md:hidden">
           <table className="w-full min-w-[720px] text-left text-sm">
-            <thead className="bg-sky-50/70 text-xs font-semibold text-slate-600">
+            <thead className="bg-sky-50/70 text-xs font-semibold text-slate-600 newlook:border-b newlook:border-portal-line newlook:bg-[#fafbfc] newlook:text-[11px] newlook:uppercase newlook:tracking-[0.06em] newlook:text-portal-muted">
               <tr>
                 <th className="px-4 py-3">S.No</th>
                 {columns.map((c) => <th key={c.label} className={`px-4 py-3 ${c.className ?? ''}`}>{c.label}</th>)}
                 {actions && <th className="px-4 py-3 text-center">Actions</th>}
               </tr>
             </thead>
-            <tbody className="divide-y divide-slate-100">
+            <tbody className="divide-y divide-slate-100 newlook:divide-portal-line-soft newlook:text-portal-text">
               {shown.map((r, i) => (
-                <tr key={rowKey(r)} className="transition-colors hover:bg-amber-50/60">
+                <tr key={rowKey(r)} className="transition-colors hover:bg-amber-50/60 newlook:hover:bg-[#fafbfd]">
                   <td className="px-4 py-3 text-slate-500">{first + i}</td>
                   {columns.map((c) => <td key={c.label} className={`px-4 py-3 ${c.className ?? ''}`}>{c.cell(r, first + i)}</td>)}
                   {actions && <td className="px-4 py-3 text-center"><Actions items={actions(r)} /></td>}
@@ -72,6 +75,34 @@ export default function DataTable<T>({ rows, columns, rowKey, search, noun, acti
             </tbody>
           </table>
         </div>
+        {/* New look, phone: one card per row. The first column is the title; the others are "label: value". */}
+        <ul className="hidden space-y-2 newlook:max-md:block">
+          {shown.map((r, i) => {
+            const [head, ...rest] = columns;
+            return (
+              <li key={rowKey(r)} className="rounded-2xl border border-portal-line bg-portal-card p-4 text-sm text-portal-text shadow-portal">
+                <div className="flex items-start justify-between gap-2">
+                  <p className="min-w-0 break-words font-semibold text-portal-ink">
+                    <span className="mr-1.5 text-xs font-normal text-portal-muted">{first + i}.</span>
+                    {head?.cell(r, first + i)}
+                  </p>
+                  {actions && <Actions items={actions(r)} />}
+                </div>
+                {rest.length > 0 && (
+                  <dl className="mt-2 grid grid-cols-[minmax(6rem,auto)_1fr] gap-x-3 gap-y-1">
+                    {rest.map((c) => (
+                      <div key={c.label} className="contents">
+                        <dt className="text-xs text-portal-muted">{c.label}</dt>
+                        <dd className="min-w-0 break-words">{c.cell(r, first + i)}</dd>
+                      </div>
+                    ))}
+                  </dl>
+                )}
+              </li>
+            );
+          })}
+        </ul>
+        </>
       )}
 
       {rows !== null && found.length > 0 && (
@@ -89,7 +120,7 @@ export default function DataTable<T>({ rows, columns, rowKey, search, noun, acti
                   <span key={`gap${i}`} className="px-1 text-slate-400">…</span>
                 ) : (
                   <button key={p} type="button" onClick={() => setPage(p)} aria-current={p === now ? 'page' : undefined}
-                    className={`min-w-[2rem] rounded-md px-2 py-1 ${p === now ? 'bg-orange-500 font-semibold text-white' : 'hover:bg-slate-100'}`}>
+                    className={`min-w-[2rem] rounded-md px-2 py-1 ${p === now ? 'bg-orange-500 font-semibold text-white newlook:bg-portal-navy' : 'hover:bg-slate-100'}`}>
                     {p}
                   </button>
                 ),
