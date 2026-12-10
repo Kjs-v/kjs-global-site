@@ -255,3 +255,45 @@ async def test_a_lead_reported_late_is_reported_again_after_a_reopen(client, sla
         )  # new timer ran out
         await db.commit()
     assert later["escalated"] == 1
+
+
+# ---------- The timer ring: share of the timer used, in working minutes ----------
+
+
+def test_work_minutes_between_is_the_opposite_of_add_work_minutes():
+    for start, mins in ((ist("2026-10-26", "10:00"), 20), (ist("2026-10-31", "18:20"), 20), (ist("2026-10-26", "17:00"), 300)):
+        assert lead_service.work_minutes_between(start, lead_service.add_work_minutes(start, mins, set()), set()) == mins
+
+
+def test_work_minutes_between_edges():
+    t = ist("2026-10-26", "10:00")
+    assert lead_service.work_minutes_between(t, t, set()) == 0
+    assert lead_service.work_minutes_between(t, t - timedelta(hours=1), set()) == 0  # backwards: 0, not negative
+    # A whole Sunday and a holiday Monday count nothing
+    assert lead_service.work_minutes_between(ist("2026-11-01", "08:00"), ist("2026-11-02", "20:00"), {date(2026, 11, 2)}) == 0
+
+
+def test_timer_used_counts_working_minutes_only(sla_20_60_10):
+    lead = Lead(status="new", created_at=ist("2026-10-26", "18:20"))  # 10 min before the shift ends
+    assert lead_service.sla(lead, ist("2026-10-26", "18:30"), set())["timer_used"] == 0.5
+    # The whole night uses none of it: still half at 09:30 next morning
+    assert lead_service.sla(lead, ist("2026-10-27", "09:30"), set())["timer_used"] == 0.5
+
+
+def test_timer_used_full_when_overdue_none_when_closed(sla_20_60_10):
+    lead = Lead(status="new", created_at=ist("2026-10-26", "10:00"))
+    assert lead_service.sla(lead, ist("2026-10-26", "10:00"), set())["timer_used"] == 0
+    assert lead_service.sla(lead, ist("2026-10-26", "11:00"), set())["timer_used"] == 1.0
+    lead.status = "closed"
+    assert lead_service.sla(lead, ist("2026-10-26", "11:00"), set())["timer_used"] is None
+
+
+def test_timer_used_counts_a_reopened_lead_from_the_reopen(sla_20_60_10):
+    lead = Lead(status="contacted", created_at=ist("2026-10-20", "10:00"), reopened_at=ist("2026-10-26", "10:00"))
+    # 30 of the 60 resolve minutes since the reopen, not days since it came in
+    assert lead_service.sla(lead, ist("2026-10-26", "10:30"), set())["timer_used"] == 0.5
+
+
+def test_timer_used_never_above_one_or_below_zero(sla_20_60_10):
+    lead = Lead(status="new", created_at=ist("2026-10-26", "10:00"))
+    assert lead_service.sla(lead, ist("2026-10-26", "09:00"), set())["timer_used"] == 0  # a clock behind

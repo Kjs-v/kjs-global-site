@@ -2156,3 +2156,46 @@ test('pageName: odd addresses get no wrong name', async () => {
   assert.equal(pageName('/admin/holidays-old'), null); // only starts the same
   assert.equal(pageName('/employee/attendance'), 'Attendance: Mine');
 });
+
+// ---------- Leads list: summary numbers and reply-timer rings (Phase 4b) ----------
+const { leadSummary, timerShare } = await load('lead-timers');
+const L = (status, sla_state, extra = {}) => ({ status, sla_state, created_at: '2026-12-10T10:00:00Z', respond_due_at: '2026-12-10T10:20:00Z', resolve_due_at: '2026-12-10T12:00:00Z', ...extra });
+const AT = (hhmm) => Date.parse(`2026-12-10T${hhmm}:00Z`);
+
+test('leadSummary counts new, due soon, overdue and closed', () => {
+  assert.deepEqual(leadSummary([L('new', 'ok'), L('new', 'overdue'), L('contacted', 'due_soon'), L('closed', 'done'), L('contacted', 'ok')]),
+    { open: 4, fresh: 2, dueSoon: 1, overdue: 1, closed: 1 });
+  assert.deepEqual(leadSummary([]), { open: 0, fresh: 0, dueSoon: 0, overdue: 0, closed: 0 });
+});
+
+test('leadSummary: a closed lead is never overdue, whatever its old state says', () => {
+  assert.equal(leadSummary([L('closed', 'overdue')]).overdue, 0);
+});
+
+test('timerShare: a new lead uses its respond time, a contacted one its close time', () => {
+  assert.equal(timerShare(L('new', 'ok'), AT('10:10')), 0.5);
+  assert.equal(timerShare(L('contacted', 'ok'), AT('11:00')), 0.5);
+});
+
+test('timerShare stays between 0 and 1', () => {
+  assert.equal(timerShare(L('new', 'ok'), AT('09:00')), 0); // a clock behind the server
+  assert.equal(timerShare(L('new', 'overdue'), AT('15:00')), 1); // long overdue: a full ring, not more
+});
+
+test('timerShare: no ring when closed, without a deadline, or with bad dates', () => {
+  assert.equal(timerShare(L('closed', 'done'), AT('10:10')), null);
+  assert.equal(timerShare(L('new', 'ok', { respond_due_at: null }), AT('10:10')), null);
+  assert.equal(timerShare(L('new', 'ok', { respond_due_at: undefined }), AT('10:10')), null);
+  assert.equal(timerShare(L('new', 'ok', { created_at: 'not a date' }), AT('10:10')), null);
+  assert.equal(timerShare(L('new', 'ok', { respond_due_at: '2026-12-10T09:00:00Z' }), AT('10:10')), 1); // due before it came in
+});
+
+test("ringShare uses the server's working-minutes figure, clamped, and falls back to the clock guess", async () => {
+  const { ringShare } = await load('lead-timers');
+  assert.equal(ringShare(L('new', 'ok', { timer_used: 0.25 }), AT('10:19')), 0.25); // not the clock's 0.95
+  assert.equal(ringShare(L('new', 'ok', { timer_used: 7 }), AT('10:10')), 1);
+  assert.equal(ringShare(L('new', 'ok', { timer_used: -1 }), AT('10:10')), 0);
+  assert.equal(ringShare(L('new', 'ok', { timer_used: null }), AT('10:10')), 0.5); // older server: the guess
+  assert.equal(ringShare(L('new', 'ok', { timer_used: NaN }), AT('10:10')), 0.5);
+  assert.equal(ringShare(L('closed', 'done', { timer_used: 0.5 }), AT('10:10')), null);
+});
