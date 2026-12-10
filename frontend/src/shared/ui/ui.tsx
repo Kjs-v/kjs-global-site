@@ -1,5 +1,6 @@
 // Small shared bits for portal screens. Status colours always come with a text label.
 import { Icon, type IconName } from '@/shared/ui/icons';
+import './tokens.css'; // the kit's portal-* colours, wherever a part of it is used
 
 const PILL: Record<string, string> = {
   present: 'bg-emerald-100 text-emerald-800', late: 'bg-emerald-100 text-emerald-800', absent: 'bg-red-100 text-red-700',
@@ -162,28 +163,33 @@ export function Switch({ checked, onChange, label, showLabel = false, disabled }
 export type TabItem<K extends string> = { key: K; label: string; count?: number };
 
 /** A row of tabs (an underline under the open one). On a phone the row scrolls sideways and the tabs never
- * squeeze (plan risk 13). Arrow keys move between tabs, like every tab row. */
-export function Tabs<K extends string>({ items, value, onChange, label }: {
-  items: TabItem<K>[]; value: K; onChange: (key: K) => void; label: string;
+ * squeeze (plan risk 13). Arrow keys move between tabs, like every tab row. `idBase`: give the content box
+ * id={tabPanelId(idBase, key)} role="tabpanel", and each tab points to it. */
+export const tabPanelId = (idBase: string, key: string) => `${idBase}-panel-${key}`;
+export function Tabs<K extends string>({ items, value, onChange, label, idBase }: {
+  items: TabItem<K>[]; value: K; onChange: (key: K) => void; label: string; idBase?: string;
 }) {
   function onKey(e: React.KeyboardEvent<HTMLDivElement>) {
+    if (!items.length) return;
     const i = items.findIndex((t) => t.key === value);
     const next = e.key === 'ArrowRight' ? i + 1 : e.key === 'ArrowLeft' ? i - 1 : e.key === 'Home' ? 0 : e.key === 'End' ? items.length - 1 : null;
     if (next === null) return;
     e.preventDefault();
-    const t = items[(next + items.length) % items.length];
-    onChange(t.key);
-    (e.currentTarget.querySelector(`[data-tab="${t.key}"]`) as HTMLElement | null)?.focus();
+    const j = (next + items.length) % items.length;
+    onChange(items[j].key);
+    e.currentTarget.querySelectorAll<HTMLElement>('[role="tab"]')[j]?.focus();
   }
+  // The grey line is a shadow, not a border, and the focus ring is drawn inside: the scrolling row would cut both
   return (
     <div role="tablist" aria-label={label} onKeyDown={onKey}
-      className="flex gap-6 overflow-x-auto border-b border-portal-line [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
+      className="flex gap-6 overflow-x-auto shadow-[inset_0_-1px_0_rgb(var(--portal-line))] [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
       {items.map((t) => {
         const on = t.key === value;
         return (
-          <button key={t.key} type="button" role="tab" data-tab={t.key} aria-selected={on} tabIndex={on ? 0 : -1}
+          <button key={t.key} type="button" role="tab" aria-selected={on} tabIndex={on ? 0 : -1}
+            id={idBase ? `${idBase}-tab-${t.key}` : undefined} aria-controls={idBase ? tabPanelId(idBase, t.key) : undefined}
             onClick={() => onChange(t.key)}
-            className={`-mb-px flex flex-none items-center gap-1.5 whitespace-nowrap border-b-2 px-1 py-2.5 text-sm font-semibold transition-colors motion-reduce:transition-none focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-portal-gold/40 ${on ? 'border-portal-gold text-portal-ink' : 'border-transparent text-portal-muted hover:text-portal-ink'}`}>
+            className={`flex flex-none items-center gap-1.5 whitespace-nowrap border-b-2 px-1 py-2.5 text-sm font-semibold transition-colors motion-reduce:transition-none focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-portal-gold/40 ${on ? 'border-portal-gold text-portal-ink' : 'border-transparent text-portal-muted hover:text-portal-ink'}`}>
             {t.label}
             {t.count !== undefined && <span className={`rounded-full px-1.5 text-[11px] ${on ? 'bg-portal-gold/20 text-portal-gold-text' : 'bg-slate-100 text-slate-600'}`}>{t.count}</span>}
           </button>
