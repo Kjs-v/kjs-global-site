@@ -6,7 +6,7 @@ import { api, ApiFailure, type Colleague } from '@/shared/lib/api';
 import { leadPages, type Lead, type LeadNote } from './api';
 import { useOnUpdate } from '@/shared/lib/updates';
 import { useMe } from '@/shared/lib/me';
-import { fmtIST, Pill } from '@/shared/ui/ui';
+import { EmptyState, fmtIST, Pill, Segmented } from '@/shared/ui/ui';
 import Loading from '@/shared/ui/Loading';
 import LoadError from '@/shared/ui/LoadError';
 
@@ -64,11 +64,8 @@ export default function LeadsTable({ admin = false }: { admin?: boolean }) {
   return (
     <div className="space-y-3">
       <div className="flex flex-wrap items-center gap-2 text-sm">
-        {['', 'new', 'contacted', 'closed'].map((s) => (
-          <button key={s} onClick={() => setStatus(s)} className={`rounded-full px-3 py-1 ${status === s ? 'bg-ink text-white' : 'bg-white text-slate-600 ring-1 ring-slate-200'}`}>
-            {s || 'All'}
-          </button>
-        ))}
+        <Segmented label="Lead status" value={status} onChange={setStatus}
+          options={[{ key: '', label: 'All' }, { key: 'new', label: 'New' }, { key: 'contacted', label: 'Contacted' }, { key: 'closed', label: 'Closed' }]} />
         {admin && (
           <>
             <select value={sla} onChange={(e) => setSla(e.target.value)} className="input w-auto py-1">
@@ -84,16 +81,16 @@ export default function LeadsTable({ admin = false }: { admin?: boolean }) {
       {loadErr != null && <LoadError error={loadErr} onRetry={load} />}
       {staffErr != null && <LoadError error={staffErr} onRetry={loadStaff} />}
       {leads === null && !loadErr && <Loading />}
-      {leads?.length === 0 && <div className="card p-6 text-sm text-slate-500">No leads here. New ones appear as soon as a visitor sends an enquiry or talks to Koko.</div>}
+      {leads?.length === 0 && <EmptyState title="No leads here" text="New ones appear as soon as a visitor sends an enquiry or talks to Koko." />}
       {leads?.map((l) => (
-        <div key={l.id} className={`card space-y-2 p-4 ${l.sla_state === 'overdue' ? 'border-red-300' : ''}`}>
+        <div key={l.id} className={`space-y-2 rounded-2xl border bg-portal-card p-4 shadow-portal ${l.sla_state === 'overdue' ? 'border-red-300' : 'border-portal-line'}`}>
           <div className="flex flex-wrap items-center gap-2">
             <Pill value={l.status} />
             <Pill value={l.sla_state === 'done' ? 'closed' : l.sla_state} label={l.sla_label} />
-            <span className="font-semibold">{l.name}</span>
-            {l.company && <span className="text-sm text-slate-500">· {l.company}</span>}
-            {l.country && <span className="text-sm text-slate-500">· {l.country}</span>}
-            <span className="ml-auto text-xs text-slate-400">
+            <span className="font-semibold text-portal-ink">{l.name}</span>
+            {l.company && <span className="text-sm text-portal-muted">· {l.company}</span>}
+            {l.country && <span className="text-sm text-portal-muted">· {l.country}</span>}
+            <span className="ml-auto text-xs text-portal-muted">
               {SOURCE_LABEL[l.source] ?? l.source} · {fmtIST(l.created_at)} IST · {l.owner_name ? `Owner: ${l.owner_name}` : 'Unassigned'}
             </span>
           </div>

@@ -15,7 +15,7 @@ import { useMe } from '@/shared/lib/me';
 import { useToast } from '@/shared/ui/Toast';
 import Panel from '@/shared/ui/ClosablePanel';
 import StatTile from '@/shared/ui/StatTile';
-import { EmptyState } from '@/shared/ui/ui';
+import { buttonClass, Chip, EmptyState } from '@/shared/ui/ui';
 import { Icon, type IconName } from '@/shared/ui/icons';
 import { api } from '@/shared/lib/api';
 import { canSee } from '@/shared/lib/modules';
@@ -119,7 +119,7 @@ function AdminDashboard() {
 
   const pending = users.filter((u) => u.status === 'pending');
   const others = users.filter((u) => u.status !== 'pending' && u.status !== 'rejected'); // rejected: in Approvals
-  const staffTable = (from: string) => <StaffTable rows={others} me={me} roleById={roleById} personHref={personHref} from={from} />;
+  const staffTable = (from: string) => <StaffTable rows={others} me={me} roleById={roleById} perms={perms} personHref={personHref} from={from} />;
   if (open === 'staff') return (
     <Panel label="Staff" onClose={close}>
       <h1 className="text-2xl font-bold">Staff</h1>
@@ -147,11 +147,11 @@ function AdminDashboard() {
       {/* Greeting: name, date, and what needs attention today */}
       <div className="flex flex-wrap items-end justify-between gap-4">
         <div>
-          <p className="text-sm text-slate-500">{todayLong()}</p>
-          <h1 className="mt-1 text-2xl font-bold md:text-3xl">
+          <p className="text-sm text-portal-muted">{todayLong()}</p>
+          <h1 className="mt-1 font-display text-2xl font-extrabold tracking-tight text-portal-ink md:text-[28px]">
             {greeting()}, {me.name.split(' ')[0]} <span aria-hidden>👋</span>
           </h1>
-          <p className="mt-1 text-sm text-slate-600">{summary}</p>
+          <p className="mt-1 text-[15px] text-portal-text">{summary}</p>
         </div>
         <p className="flex items-center gap-2 text-xs text-slate-500">
           <span aria-hidden className="relative flex h-2.5 w-2.5">
@@ -173,7 +173,7 @@ function AdminDashboard() {
       {/* Quick actions (computer): the things an admin does most, one click away */}
       <div className="hidden flex-wrap gap-2 lg:flex">
         {actions.filter((a) => a.show).map((a, i) => (
-          <Link key={a.label} href={a.href} className={i === 0 ? 'btn-gold' : 'btn-ghost'}>
+          <Link key={a.label} href={a.href} className={buttonClass(i === 0 ? 'primary' : 'outline')}>
             <Icon name={a.icon} className="h-4 w-4" />
             {a.label}
           </Link>
@@ -198,17 +198,21 @@ function AdminDashboard() {
         )}
       </div>
 
-      <section id="approvals" className="hidden scroll-mt-6 space-y-3 lg:block">
+      {/* Computer: the lists, each in a white box with a heading row */}
+      <section id="approvals" className="hidden scroll-mt-6 space-y-3 rounded-2xl border border-portal-line bg-portal-card p-5 shadow-portal lg:block">
         <div className="flex flex-wrap items-center justify-between gap-2">
-          <h2 className="text-lg font-bold">Waiting for approval ({pending.length})</h2>
-          <Link href={`${HERE}?open=approvals`} className="btn-dark">All approvals</Link>
+          <div>
+            <h2 className="text-base font-bold text-portal-ink">Waiting for approval ({pending.length})</h2>
+            <p className="text-[13px] text-portal-muted">New sign-ups. Missed punches and file deletes are in All approvals.</p>
+          </div>
+          <Link href={`${HERE}?open=approvals`} className={buttonClass('dark', 'sm')}>All approvals</Link>
         </div>
         {pending.length === 0 && <EmptyState tone="done" title="All caught up!" text="No one is waiting for approval. New sign-ups will show here." />}
         {pending.map((u) => <ApproveCard key={u.id} user={u} perms={perms} onDone={load} />)}
       </section>
 
       <section id="staff" className="hidden scroll-mt-6 space-y-3 lg:block">
-        <h2 className="text-lg font-bold">Staff</h2>
+        <h2 className="text-base font-bold text-portal-ink">Staff ({others.length})</h2>
         {staffTable(HERE)}
       </section>
     </div>
@@ -217,35 +221,44 @@ function AdminDashboard() {
 
 type RoleInfo = Map<number, { name: string; permissions: string[] }>;
 
-/** Approved staff: name (opens their day when the viewer may see monitoring), email, role, permissions, status. */
-function StaffTable({ rows, me, roleById, personHref, from }: {
-  rows: User[]; me: ReturnType<typeof useMe>; roleById: RoleInfo;
+const STATUS_TONE: Record<string, 'ok' | 'bad' | 'warn' | 'plain'> = { active: 'ok', disabled: 'bad', pending: 'warn' };
+
+/** Approved staff: name (opens their day when the viewer may see monitoring), email, role, permissions, status.
+ * Permissions in plain words ("See all leads"), from the server's list; a code it doesn't know stays as it is. */
+function StaffTable({ rows, me, roleById, perms, personHref, from }: {
+  rows: User[]; me: ReturnType<typeof useMe>; roleById: RoleInfo; perms: Perm[];
   personHref: (u: User, from: string) => string | null; from: string;
 }) {
+  const word = new Map(perms.map((p) => [p.key, p.label]));
   return (
-    <div className="card overflow-x-auto">
-      <table className="w-full text-sm">
-        <thead className="bg-slate-50 text-left text-xs uppercase text-slate-500">
-          <tr><th className="p-3">Name</th><th className="p-3">Email</th><th className="p-3">Role</th><th className="p-3">Permissions</th><th className="p-3">Status</th><th className="p-3" /></tr>
+    <div className="overflow-x-auto rounded-2xl border border-portal-line bg-portal-card shadow-portal">
+      <table className="w-full text-sm text-portal-text">
+        <thead className="border-b border-portal-line bg-[#fafbfc] text-left text-[11px] uppercase tracking-[0.06em] text-portal-muted">
+          <tr><th className="px-4 py-3">Name</th><th className="px-4 py-3">Email</th><th className="px-4 py-3">Role</th><th className="px-4 py-3">Permissions</th><th className="px-4 py-3">Status</th><th className="px-4 py-3"><span className="sr-only">Edit</span></th></tr>
         </thead>
-        <tbody>
+        <tbody className="divide-y divide-portal-line-soft">
           {rows.map((u) => (
-            <tr key={u.id} className="border-t">
-              <td className="p-3 font-medium">
+            <tr key={u.id} className="transition-colors hover:bg-[#fafbfd]">
+              <td className="px-4 py-3 font-semibold text-portal-ink">
                 {(() => {
                   const href = personHref(u, from);
                   return href ? <Link href={href} className="underline-offset-2 hover:underline">{u.name}</Link> : u.name;
                 })()}
               </td>
-              <td className="p-3">{u.email}</td>
-              <td className="p-3">{(u.role_id != null && roleById.get(u.role_id)?.name) || u.role}</td>
+              <td className="px-4 py-3">{u.email}</td>
+              <td className="px-4 py-3">{(u.role_id != null && roleById.get(u.role_id)?.name) || u.role}</td>
               {/* what the role gives plus their own extras (since roles, `permissions` are only the extras) */}
-              <td className="p-3 text-xs text-slate-500">{u.role === 'admin' ? 'all' : [...new Set([...(u.role_id != null ? roleById.get(u.role_id)?.permissions ?? [] : []), ...u.permissions])].join(', ')}</td>
-              <td className="p-3">{u.status}</td>
-              <td className="p-3 text-right">
+              {/* One permission per line: some names have commas of their own ("Edit website text, offers and …") */}
+              <td className="min-w-[14rem] px-4 py-3 text-xs text-portal-muted">{u.role === 'admin' ? 'Everything' : (
+                <ul className="space-y-0.5">
+                  {[...new Set([...(u.role_id != null ? roleById.get(u.role_id)?.permissions ?? [] : []), ...u.permissions])].map((k) => <li key={k}>{word.get(k) ?? k}</li>)}
+                </ul>
+              )}</td>
+              <td className="px-4 py-3"><Chip tone={STATUS_TONE[u.status] ?? 'plain'}><span className="capitalize">{u.status}</span></Chip></td>
+              <td className="px-4 py-3 text-right">
                 {/* Staff are managed in one place: Manage employees (edit, permissions, disable / enable) */}
                 {fullAccess(me) && u.id !== me.id && (
-                  <Link href={`/admin/users/${u.id}`} className="text-xs font-semibold underline">Edit</Link>
+                  <Link href={`/admin/users/${u.id}`} className="text-xs font-semibold text-portal-gold-text hover:underline">Edit<span className="sr-only"> {u.name}</span></Link>
                 )}
               </td>
             </tr>

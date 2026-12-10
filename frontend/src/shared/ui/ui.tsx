@@ -27,8 +27,9 @@ export function PageTitle({ title, sub, children }: { title: string; sub?: strin
   return (
     <div className="flex flex-wrap items-end justify-between gap-3">
       <div>
-        <h1 className="text-2xl font-bold">{title}</h1>
-        {sub && <p className="text-sm text-slate-500">{sub}</p>}
+        {/* New look (config/portal.ini new_look): the heading font, navy, a little larger */}
+        <h1 className="text-2xl font-bold newlook:font-display newlook:text-[28px] newlook:font-extrabold newlook:tracking-tight newlook:text-portal-ink">{title}</h1>
+        {sub && <p className="text-sm text-slate-500 newlook:mt-1 newlook:text-[15px] newlook:text-portal-muted">{sub}</p>}
       </div>
       {children}
     </div>
@@ -87,16 +88,15 @@ const BUTTON: Record<ButtonVariant, string> = {
   ghost: 'border-transparent bg-transparent text-portal-text hover:bg-slate-100 hover:text-portal-ink',
 };
 
+/** The classes of a new-look button, for a <Link> that looks like one (a link that goes somewhere stays a link). */
+export function buttonClass(variant: ButtonVariant = 'outline', size: 'md' | 'sm' = 'md') {
+  return `inline-flex items-center justify-center gap-2 rounded-[10px] border font-semibold transition motion-reduce:transition-none focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-portal-gold/30 disabled:cursor-not-allowed disabled:opacity-50 ${size === 'sm' ? 'min-h-[34px] px-3 text-[13px]' : 'min-h-10 px-4 text-sm'} ${BUTTON[variant]}`;
+}
+
 /** A button in the new look. `primary` = the one main action on a screen (gold). */
 export function Button({ variant = 'outline', size = 'md', className = '', type = 'button', ...rest }:
   React.ButtonHTMLAttributes<HTMLButtonElement> & { variant?: ButtonVariant; size?: 'md' | 'sm' }) {
-  return (
-    <button
-      type={type}
-      className={`inline-flex items-center justify-center gap-2 rounded-[10px] border font-semibold transition motion-reduce:transition-none focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-portal-gold/30 disabled:cursor-not-allowed disabled:opacity-50 ${size === 'sm' ? 'min-h-[34px] px-3 text-[13px]' : 'min-h-10 px-4 text-sm'} ${BUTTON[variant]} ${className}`}
-      {...rest}
-    />
-  );
+  return <button type={type} className={`${buttonClass(variant, size)} ${className}`} {...rest} />;
 }
 
 type ChipTone = 'ok' | 'warn' | 'bad' | 'info' | 'plain';
@@ -187,7 +187,7 @@ export function Tabs<K extends string>({ items, value, onChange, label, idBase }
         const on = t.key === value;
         return (
           <button key={t.key} type="button" role="tab" aria-selected={on} tabIndex={on ? 0 : -1}
-            id={idBase ? `${idBase}-tab-${t.key}` : undefined} aria-controls={idBase ? tabPanelId(idBase, t.key) : undefined}
+            id={idBase ? `${idBase}-tab-${t.key}` : undefined} aria-controls={idBase && on ? tabPanelId(idBase, t.key) : undefined}
             onClick={() => onChange(t.key)}
             className={`flex flex-none items-center gap-1.5 whitespace-nowrap border-b-2 px-1 py-2.5 text-sm font-semibold transition-colors motion-reduce:transition-none focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-portal-gold/40 ${on ? 'border-portal-gold text-portal-ink' : 'border-transparent text-portal-muted hover:text-portal-ink'}`}>
             {t.label}
