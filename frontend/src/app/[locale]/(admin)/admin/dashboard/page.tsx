@@ -24,6 +24,7 @@ import LoadError from '@/shared/ui/LoadError';
 import { can, canSeeDay, fullAccess } from '@/shared/lib/can';
 import { ago, needsYou } from '@/shared/lib/needs-you';
 import { actionWords } from '@/shared/lib/plain-words';
+import { useNow } from '@/shared/lib/now';
 
 type Stats = {
   // null: this person can't see every lead (no leads.view_all), so the lead tiles are hidden
@@ -283,7 +284,7 @@ function RecentActivity() {
   useEffect(() => {
     api<AuditRow[]>('/admin/audit?limit=6').then(setRows).catch(() => setFailed(true));
   }, []);
-  const now = Date.now();
+  const now = useNow(60_000); // "5 min ago" moves on every minute
   return (
     <Card title="Recent activity" action={<Link href="/admin/audit" className="text-[13px] font-semibold text-portal-gold-text hover:underline">Activity log ›</Link>}>
       {failed ? <p className="text-sm text-portal-muted">Could not load the latest changes.</p>

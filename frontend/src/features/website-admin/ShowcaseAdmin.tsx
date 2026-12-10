@@ -145,10 +145,12 @@ export function ActivityAdmin() {
   const toast = useToast();
   const [msg, setMsg] = useState<Note>(null);
   const [adding, setAdding] = useState(false);
+  // Read the clock once, when the page opens: Date.now() while drawing breaks react-hooks/purity
+  const [openedAt] = useState(() => Date.now());
 
   if (err) return <LoadError error={err} onRetry={reload} />;
   if (!data) return <Loading />;
-  const oldBefore = Date.now() - data.max_age_days * 86_400_000;
+  const oldBefore = openedAt - data.max_age_days * 86_400_000;
 
   async function add(e: React.FormEvent<HTMLFormElement>) {
     e.preventDefault();

@@ -1,4 +1,5 @@
 import type { Config } from "tailwindcss";
+import animate from "tailwindcss-animate";
 
 // Design tokens. Gold + charcoal come from the KJS logo; forest green from the demo video.
 const config: Config = {
@@ -104,7 +105,7 @@ const config: Config = {
     },
   },
   plugins: [
-    require("tailwindcss-animate"),
+    animate,
     // newlook:… = only while the new portal look is on (config/portal.ini new_look; PortalShell adds .portal-new).
     // body:has(), so popups placed straight on <body> follow it too. Drop the prefix when the switch goes.
     function ({ addVariant }: { addVariant: (name: string, selector: string) => void }) {

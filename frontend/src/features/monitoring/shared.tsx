@@ -39,6 +39,7 @@ export function useLive<T>(path: string, kinds: Change[], enabled: boolean, merg
     if (now.path === path && now.busy) { now.again = true; return; }
     const mine = { path, busy: true, again: false };
     run.current = mine;
+    // eslint-disable-next-line react-hooks/immutability -- on purpose: load() runs itself again once the reply is in; follow-up in docs/tempS.md
     const done = () => { if (run.current === mine) { mine.busy = false; if (mine.again) load(); } };
     api<T>(path).then(
       (data) => {

@@ -9,6 +9,7 @@ import { useMe } from '@/shared/lib/me';
 import { EmptyState, fmtIST, Pill, Segmented } from '@/shared/ui/ui';
 import Loading from '@/shared/ui/Loading';
 import LoadError from '@/shared/ui/LoadError';
+import { useNow } from '@/shared/lib/now';
 import { leadSummary, ringShare } from './lead-timers';
 
 const SOURCE_LABEL: Record<string, string> = { enquiry_form: 'Enquiry', price_sheet: 'Price sheet', koko: 'Koko chat', website_offer: 'Website offer', gated: 'Gated form' };
@@ -251,7 +252,7 @@ const RING_COLOUR = { ok: '#12b76a', due_soon: '#f79009', overdue: '#f04438', do
 /** How much of the lead's reply (or close) time is used, as a ring. Decoration: the label next to it says it in
  * words ("Respond in 12 min"), so screen readers skip it. */
 function TimerRing({ lead }: { lead: Lead }) {
-  const share = ringShare(lead, Date.now());
+  const share = ringShare(lead, useNow(60_000)); // the ring moves on every minute
   if (share === null) return null;
   const r = 7, c = 2 * Math.PI * r;
   return (

@@ -1,5 +1,5 @@
 # Runs on every push and pull request. A PR merges only when this is green.
-# Not yet: ruff, mypy, eslint, vitest (each is a new dev dependency; ask first, see backlog).
+# Not yet: ruff, mypy, vitest (each is a new dev dependency; ask first, see backlog).
 name: CI
 
 on:
@@ -46,6 +46,7 @@ jobs:
           cache: npm
           cache-dependency-path: frontend/package-lock.json
       - run: npm ci
+      - run: npm run lint # ESLint (frontend/eslint.config.mjs): errors fail the PR, warnings are shown only
       # next-env.d.ts and the route types are generated (not in git): create them before tsc,
       # or type checks that need Next's types (e.g. importing an image) would fail here
       - run: npx next typegen

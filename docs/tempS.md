@@ -113,6 +113,21 @@ One subheading per task. Moved into the shared docs after the PR merges (see `do
 3. Tests: 2 new in `tests/lib.test.mjs` (passwordView). Our test runner can't click a page, so the logic sits in the helper.
 4. Worked in a separate folder (`kjs-global-site-eye`, a git worktree) because `kjs-global-site` had uncommitted work on chore/ruff.
 
+## ESLint for the frontend (branch chore/eslint, 10 Dec 2026)
+1. Added `eslint` 9 + `eslint-config-next` 16 (dev only), `frontend/eslint.config.mjs`, `npm run lint`, and a lint step in CI.
+2. First run: 114 problems (101 errors, 13 warnings) in 70 files. `--fix` could fix none of them.
+3. Fixed the 10 small errors: quotes in text (`&apos;`), `require` -> `import` in tailwind.config.ts, the break clock
+   (new `useNow()` in `shared/lib/now.ts` + `features/breaks/BreakTimer.tsx`), Showcase activity reads the clock once.
+   Marked "on purpose" with an eslint comment: the plain `<a>` links in not-found.tsx and ErrorPanel.tsx (full page
+   load after a crash), and the self-calling load() in features/monitoring/shared.tsx.
+4. Now: 0 errors, 104 warnings.
+5. Follow-up (weekly cleanup PRs, one batch each):
+   - `react-hooks/set-state-in-effect` (74) and `react-hooks/refs` (17) are set to "warn" in eslint.config.mjs; set them
+     back to "error" when they reach 0.
+   - 11 unused variables, 1 exhaustive-deps, 1 unused-expressions warning.
+   - Rewrite monitoring/shared.tsx load() so it needs no eslint-disable comment.
+   - TodayCard's 30-second clock could use `useNow()` too.
+
 ## 2026-12-10 · Mailing: translate fixes (branch fix/mailing-translate-v2, replaces PR #35)
 
 1. Only 4 files in `frontend/src/features/mailing` changed (copied from auto_mailing).
