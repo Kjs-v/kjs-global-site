@@ -108,10 +108,10 @@ async def sheet(file_id: int, user: User = Depends(current_user), db: AsyncSessi
     type, size, how many this hour), then the file is fetched and read, at most preview_at_once at a time."""
     f = await file_service.viewable(db, user, file_id)
     sheet_preview.check(f.name, f.size)
-    sheet_preview_limiter.check(
-        f"user:{user.id}", "Too many files opened in an hour. Please try again later, or download it."
-    )
-    with sheet_preview.slot():
+    with sheet_preview.slot():  # "busy" first, so a busy refusal doesn't count against the hourly limit
+        sheet_preview_limiter.check(
+            f"user:{user.id}", "Too many files opened in an hour. Please try again later, or download it."
+        )
         data = await file_service.content(f)
         out = await asyncio.to_thread(sheet_preview.read, f.name, data)  # openpyxl is slow and blocking
     return JSONResponse(out, headers={"cache-control": "private, no-store"})

@@ -8,9 +8,13 @@ Safety (a small upload must never use up the server's memory or time):
 - `check()` refuses wrong types and files over preview_max_mb from the database row, before the file is
   fetched from storage.
 - The file must pass `file_check` (whole, no zip bomb, not password-protected).
-- xlsx: openpyxl loads ALL of a workbook's texts and styles before the first row, and builds a whole row
-  before cutting it, so the parts it reads (unzipped) may total at most preview_max_unzipped_mb.
-- csv: a line longer than MAX_LINE characters is refused (the csv module builds a whole row first).
+- xlsx: openpyxl loads ALL of a workbook's texts and styles before the first row, finds parts by the file's
+  own index (any names), and builds every cell of a row before cutting it. So: every part of the zip,
+  unzipped, may total at most preview_max_unzipped_mb; a quick scan of the XML refuses a row with more cells
+  than Excel allows (MAX_FIELDS); external links are not loaded.
+- csv: a quote-aware scan refuses a row with more than MAX_FIELDS fields (a quoted field can hold line breaks,
+  so one "row" can span many lines) and a line longer than MAX_LINE characters (the csv module builds a whole
+  row first).
 - Only cell values are read, never formulas (`data_only`); openpyxl reads Excel's XML through defusedxml.
 - At most preview_at_once previews are read at the same time; more get "busy, try again".
 - Limits: `config/storage.ini`; MAX_CELL characters per cell.
@@ -39,10 +43,11 @@ from app.services import file_check
 
 MAX_CELL = 500  # characters kept from one cell (a cell can hold 32,767)
 MAX_LINE = 200_000  # characters in one CSV line (50 columns x 500 characters is 25,000)
+MAX_FIELDS = 16_384  # cells in one row: Excel's own limit (column XFD); more means a crafted file
 LOOK_AHEAD = 50  # rows read past the limit, only to tell whether the sheet goes on
 SHEET_TYPES = ("xlsx", "csv")
-# The parts of an .xlsx openpyxl reads: every text, the styles, the workbook and the sheets
-READ_PARTS = re.compile(r"xl/(sharedStrings\.xml|styles\.xml|workbook\.xml|worksheets/[^/]+\.xml)$")
+_XML_TAG = re.compile(rb"<(?:[A-Za-z_][\w.-]*:)?(row|c)[\s/>]")  # <row ...> or <c ...>, with or without x:
+_CHUNK = 1024 * 1024
 
 _QUOTED = re.compile(r'"[^"]*"|\\.|\[[^\]]*\]')  # "text", \x and [colour] / [$₹-4009] parts of a format
 _running = 0  # previews being read right now (one server process; see slot())
@@ -85,7 +90,7 @@ def _number(value: float | int, fmt: str) -> str:
         return _plain(value)  # ";;;" hides the cell in Excel; we show the value rather than guess
     if section.strip().lower() in ("", "general", "@") or not re.search(r"[0#?]", section):
         return _plain(value)  # no digits in the format (only text): show the value
-    if re.search(r"[eE][+-]|/", section) or re.search(r"[0#?],+(\s|%|$)", section.strip()):
+    if re.search(r"[eE][+-]|[0#?]\s*/\s*[0#?\d]", section) or re.search(r"[0#?],+(\s|%|$)", section.strip()):
         return _plain(value)  # scientific, fractions, scaled by thousands: not worked out here
     whole, _, frac = section.partition(".")
     decimals = len(re.match(r"[0#?]*", frac).group()) if frac else 0
@@ -172,24 +177,54 @@ def _rows(rows, max_rows: int, max_cols: int) -> tuple[list[list[str]], bool]:
     return out, cut
 
 
-def _xlsx_small_enough(data: bytes, max_mb: int) -> bool:
-    """The parts openpyxl reads, unzipped, total at most max_mb (sizes from the zip's list, nothing opened)."""
+def _xlsx_safe(data: bytes, max_mb: int) -> str:
+    """"" when the workbook is safe to open; else why not ("too_big" or "too_wide").
+    too_big: every part, unzipped, totals more than max_mb (sizes from the zip's list; openpyxl finds parts by
+    the file's own index, so names can't be trusted). too_wide: a row with more than MAX_FIELDS cells, found by
+    a quick scan of each XML part (read in pieces, never whole)."""
     with zipfile.ZipFile(io.BytesIO(data)) as z:
-        return sum(p.file_size for p in z.infolist() if READ_PARTS.match(p.filename)) <= max_mb * 1024 * 1024
+        parts = z.infolist()
+        if sum(p.file_size for p in parts) > max_mb * 1024 * 1024:
+            return "too_big"
+        for p in parts:
+            if p.filename.lower().endswith(".xml") and _widest_row(z, p) > MAX_FIELDS:
+                return "too_wide"
+    return ""
+
+
+def _widest_row(z: zipfile.ZipFile, part: zipfile.ZipInfo) -> int:
+    """The most <c> cells after one <row> tag in this XML part (0 when it has no rows)."""
+    widest = cells = 0
+    tail = b""
+    with z.open(part) as f:
+        while chunk := f.read(_CHUNK):
+            buf = tail + chunk
+            last = 0
+            for m in _XML_TAG.finditer(buf):
+                if m.group(1) == b"row":
+                    cells = 0
+                else:
+                    cells += 1
+                    widest = max(widest, cells)
+                last = m.end()
+            tail = buf[max(last, len(buf) - 64) :]  # a tag cut between two pieces is found in the next one
+    return widest
 
 
 def _xlsx(data: bytes, max_rows: int, max_cols: int, max_sheets: int) -> list[dict]:
-    wb = load_workbook(io.BytesIO(data), read_only=True, data_only=True)  # values, never formulas
+    # values, never formulas; external links can be very big and are never shown
+    wb = load_workbook(io.BytesIO(data), read_only=True, data_only=True, keep_links=False)
     try:
         sheets = []
         for ws in wb.worksheets[:max_sheets]:
-            # Whole rows: openpyxl builds every cell of a row anyway, and a cell far right must still say "cut".
-            # A few extra rows are read, only to know the sheet goes on.
+            # One extra column and a few extra rows are read, only to know the sheet goes on ("cut"). A cell
+            # further right: the sheet's own size (its <dimension>) says there are more columns.
             raw = (
                 [_cell(c.value, getattr(c, "number_format", "General")) for c in row]
-                for row in ws.iter_rows(max_row=max_rows + 1 + LOOK_AHEAD)
+                for row in ws.iter_rows(max_row=max_rows + 1 + LOOK_AHEAD, max_col=max_cols + 1)
             )
             rows, cut = _rows(raw, max_rows, max_cols)
+            cut = cut or (ws.max_column or 0) > max_cols  # columns past the limit hold something (or a format)
             sheets.append({"name": ws.title, "rows": rows, "cut": cut})
         return sheets
     finally:
@@ -205,6 +240,28 @@ def _longest_line(text: str) -> int:
         longest, start = max(longest, end - start), end + 1
 
 
+def _widest_csv_row(text: str, delimiter: str, rows: int) -> int:
+    """The most fields in one row among the first `rows` rows. Quote-aware: a quoted field can hold line breaks
+    and delimiters ("" inside quotes flips twice, so it needs no special case)."""
+    widest = fields = seen = 0
+    quoted = False
+    for m in re.finditer('["\n' + re.escape(delimiter) + "]", text):
+        ch = m.group()
+        if ch == '"':
+            quoted = not quoted
+        elif quoted:
+            continue
+        elif ch == "\n":
+            seen += 1
+            if seen >= rows:
+                break
+            fields = 0
+        else:
+            fields += 1
+            widest = max(widest, fields + 1)
+    return widest
+
+
 def _csv(data: bytes, max_rows: int, max_cols: int) -> list[dict]:
     try:
         text = data.decode("utf-8-sig")  # ₹ and Hindi; Excel's "CSV UTF-8" starts with a BOM
@@ -216,6 +273,8 @@ def _csv(data: bytes, max_rows: int, max_cols: int) -> list[dict]:
         dialect = csv.Sniffer().sniff(text[:4096], delimiters=",;\t")  # some Excel setups use ";"
     except csv.Error:
         dialect = csv.excel
+    if _widest_csv_row(text, dialect.delimiter, max_rows + 1 + LOOK_AHEAD) > MAX_FIELDS:
+        raise AppError(422, "bad_file", "A row in this file is too wide to show here. Download it to open it.")
     reader = csv.reader(io.StringIO(text), dialect)
     cells = ([c.strip()[:MAX_CELL] for c in row[: max_cols + 1]] for row in reader)  # cut before copying
     rows, cut = _rows(cells, max_rows, max_cols)
@@ -231,8 +290,10 @@ def read(name: str, data: Path | bytes) -> dict:
         data = data.read_bytes()
     if not data or not file_check.is_valid(ext, data):
         raise AppError(422, "file_broken", "This file looks damaged, so it can't be shown. Download it to open it.")
-    if ext == "xlsx" and not _xlsx_small_enough(data, s.preview_max_unzipped_mb):
-        raise AppError(413, "too_big", "This file is too big to show here. Download it to open it.")
+    if ext == "xlsx" and (why := _xlsx_safe(data, s.preview_max_unzipped_mb)):
+        if why == "too_big":
+            raise AppError(413, "too_big", "This file is too big to show here. Download it to open it.")
+        raise AppError(422, "bad_file", "A row in this file is too wide to show here. Download it to open it.")
     try:
         if ext == "xlsx":
             sheets = _xlsx(data, s.preview_max_rows, s.preview_max_cols, s.preview_max_sheets)

@@ -27,3 +27,8 @@ of the SheetJS file.
    are checked from the database row before the file is fetched (file_service.viewable / content); rounding
    half up like Excel; scientific, fraction, scaled and hidden formats show the plain number; a cell far to
    the right still marks the sheet as cut.
+8. Second review: the size cap now counts every part of the zip (openpyxl finds parts by the file's own index,
+   so names can't be trusted; external links are not loaded); a quick scan of the XML refuses a row with more
+   cells than Excel allows (16,384), and only the shown columns are read; a quote-aware CSV scan refuses a row
+   with more than 16,384 fields (a quoted field can span lines). "Busy" is shown to the person and is not
+   counted against the hourly limit. Cap lowered to 20 MB.

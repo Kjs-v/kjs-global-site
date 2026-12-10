@@ -44,8 +44,8 @@ export default function FilePreview({ file }: { file: StoredFile }) {
       return { html: safeLinks((await mammoth.convertToHtml({ arrayBuffer: buf })).value) };
     })()
       .then((d) => { if (!stale) setData(d); })
-      // The server's own words when it says why (too big, damaged, too many in an hour); else a plain message
-      .catch((e) => { if (!stale) setErr(e instanceof ApiFailure && e.status > 0 && e.status < 500 ? e.message : "This file couldn't be shown. Download it to open it."); });
+      // The server's own words when it says why (too big, damaged, too many in an hour, busy); else a plain message
+      .catch((e) => { if (!stale) setErr(e instanceof ApiFailure && ((e.status > 0 && e.status < 500) || e.body.code === 'busy') ? e.message : "This file couldn't be shown. Download it to open it."); });
     return () => { stale = true; };
   }, [file.id, file.name, file.size, kind, parsed]);
 

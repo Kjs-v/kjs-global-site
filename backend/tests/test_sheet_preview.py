@@ -113,6 +113,7 @@ def test_rounding_and_formats_we_do_not_work_out():
     assert n(12345678, "#,##0,,") == "12345678"
     assert n(42, ";;;") == "42"
     assert n(1e300, "0.00") == "1e+300"  # too big to round: no crash
+    assert n(1234, '"Rs."#,##0.00/-') == "1,234.00"  # the Indian "/-" ending is not a fraction
 
 
 def test_a_formula_never_comes_back_as_its_formula():
@@ -206,6 +207,53 @@ def test_an_excel_file_that_unzips_too_big_is_refused(monkeypatch):
     with pytest.raises(AppError) as e:
         sheet_preview.read("small.xlsx", data)
     assert e.value.status_code == 413 and e.value.code == "too_big"
+
+
+def _with_part(data: bytes, name: str, body: bytes) -> bytes:
+    """The same .xlsx with one part added or replaced."""
+    src, out = zipfile.ZipFile(io.BytesIO(data)), io.BytesIO()
+    with zipfile.ZipFile(out, "w", zipfile.ZIP_DEFLATED) as z:
+        for item in src.infolist():
+            if item.filename != name:
+                z.writestr(item, src.read(item.filename))
+        z.writestr(name, body)
+    return out.getvalue()
+
+
+def test_the_size_cap_counts_every_part_whatever_its_name(monkeypatch):
+    # openpyxl finds parts by the file's own index, so a big part can have any name
+    _limits(monkeypatch, preview_max_unzipped_mb=1)
+    data = _with_part(_xlsx(("S", [["a"]])), "xl/anything/odd.bin", b"0" * (2 * 1024 * 1024))
+    assert len(data) < 100_000
+    with pytest.raises(AppError) as e:
+        sheet_preview.read("named.xlsx", data)
+    assert e.value.code == "too_big"
+
+
+def test_a_row_with_more_cells_than_excel_allows_is_refused():
+    # <c/> is about 4 bytes: a few MB of XML could hold millions of cells in one row
+    base = _xlsx(("S", [["a"]]))
+    row = b'<row r="1">' + b"<c/>" * 20_000 + b"</row>"
+    sheet = (
+        b'<?xml version="1.0"?><worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main">'
+        b"<sheetData>" + row + b"</sheetData></worksheet>"
+    )
+    with pytest.raises(AppError) as e:
+        sheet_preview.read("wide.xlsx", _with_part(base, "xl/worksheets/sheet1.xml", sheet))
+    assert e.value.status_code == 422 and e.value.code == "bad_file"
+    # A namespaced sheet (x:row, x:c) is counted the same way
+    ns = sheet.replace(b"<row", b"<x:row").replace(b"</row>", b"</x:row>").replace(b"<c/>", b"<x:c/>")
+    assert sheet_preview._xlsx_safe(_with_part(base, "xl/worksheets/sheet1.xml", ns), 20) == "too_wide"
+    assert sheet_preview._xlsx_safe(base, 20) == ""  # a normal file is fine
+
+
+def test_a_csv_row_that_spans_many_lines_is_refused():
+    # A quoted field can hold a line break, so one row can go on past any line-length check
+    text = '"x\n",' + "b," * 20_000 + "\n"
+    with pytest.raises(AppError) as e:
+        sheet_preview.read("span.csv", text.encode())
+    assert e.value.code == "bad_file"
+    assert sheet_preview._widest_csv_row('a,"b,\nc",d\ne\n', ",", 10) == 3  # the comma in quotes is no field
 
 
 def test_a_csv_with_one_huge_line_is_refused():
@@ -321,6 +369,21 @@ async def test_a_board_sheet_only_for_people_on_the_board(client):
     assert (await client.get(f"/api/v1/files/{fid}/sheet")).status_code == 200
     await login(client, "other@kjsindia.com")
     assert (await client.get(f"/api/v1/files/{fid}/sheet")).status_code == 404  # not 403: no hint it exists
+
+
+async def test_wrong_type_is_refused_before_the_file_is_fetched(client, monkeypatch):
+    from app.services import file_service
+
+    await make_user("cat@kjsindia.com", permissions=["leads.view", "catalog.edit"])
+    await login(client, "cat@kjsindia.com")
+    pdf = (await _upload(client)).json()["id"]
+
+    async def never(_f):
+        raise AssertionError("the file was fetched")
+
+    monkeypatch.setattr(file_service, "content", never)
+    r = await client.get(f"/api/v1/files/{pdf}/sheet")
+    assert r.status_code == 422 and r.json()["code"] == "file_type"
 
 
 async def test_too_many_previews_in_an_hour_are_refused(client, monkeypatch):

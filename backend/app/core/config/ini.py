@@ -188,7 +188,7 @@ class StorageIni(BaseModel):
     preview_max_cols: int = Field(50, ge=5, le=200)  # columns shown
     preview_max_sheets: int = Field(20, ge=1, le=100)  # sheets shown (tabs)
     preview_reads_per_hour: int = Field(300, ge=10, le=5000)  # sheets one person may open per hour
-    preview_max_unzipped_mb: int = Field(30, ge=1, le=300)  # an .xlsx's texts + styles + sheets, unzipped
+    preview_max_unzipped_mb: int = Field(20, ge=1, le=300)  # every part of an .xlsx together, unzipped
     preview_at_once: int = Field(2, ge=1, le=8)  # sheets read at the same time (each can use a lot of memory)
 
 
