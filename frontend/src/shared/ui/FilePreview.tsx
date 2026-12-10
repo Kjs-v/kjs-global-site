@@ -3,20 +3,19 @@
 // The bytes come from /files/{id}/view: our own API, staff only, never cached, never a storage link.
 //   PDF            the browser's own PDF viewer (in a frame)
 //   images         a plain <img>
-//   CSV, Excel     a table drawn by React (cell text can never run as code); SheetJS reads the file
+//   CSV, Excel     a table drawn by React (cell text can never run as code). Read here in the browser, never
+//                  on our server: read-excel-file (.xlsx) or our small CSV reader (shared/lib/preview.ts).
+//                  Old .xls: Download.
 //   Word .docx     mammoth turns it into HTML, shown in a frame with scripts and links switched off
 //   text           as plain text
 //   anything else  "Download to open" (old .doc, zip)
-// SheetJS and mammoth are big, so they load only when someone opens such a file.
+// read-excel-file and mammoth load only when someone opens such a file.
 import { useEffect, useState } from 'react';
 import type { StoredFile } from '@/shared/lib/api';
-import { colName, previewKind, safeLinks, viewUrl } from '@/shared/lib/preview';
+import { colName, csvSheets, excelSheets, ExcelNumber, previewKind, safeLinks, SHEET_LIMITS, type Sheet, viewUrl } from '@/shared/lib/preview';
 
 const MAX_READ = 10 * 1024 * 1024; // bigger files: Download (reading them could freeze the tab)
-const MAX_ROWS = 1000;
-const MAX_COLS = 50;
 
-type Sheet = { name: string; rows: string[][]; cut: boolean };
 type Loaded = { sheets: Sheet[] } | { html: string } | { text: string };
 
 export default function FilePreview({ file }: { file: StoredFile }) {
@@ -42,22 +41,12 @@ export default function FilePreview({ file }: { file: StoredFile }) {
         const mammoth = await import('mammoth');
         return { html: safeLinks((await mammoth.convertToHtml({ arrayBuffer: buf })).value) };
       }
-      const XLSX = await import('xlsx');
-      // CSV: read as UTF-8 text first (SheetJS would read the bytes as Latin-1 and garble ₹ and Hindi), and
-      // raw, so cells stay as written (no turning "1-2" into a date). dateNF: Excel's built-in "short date"
-      // follows the computer's country; here it is shown the Indian way (20-Nov-2026). sheetRows: read only
-      // the rows we show (+1 to know it was cut), so a huge sheet can't freeze the tab.
-      const opts = { dateNF: 'dd-mmm-yyyy', sheetRows: MAX_ROWS + 1 };
-      const wb = file.name.toLowerCase().endsWith('.csv')
-        ? XLSX.read(new TextDecoder().decode(buf), { ...opts, type: 'string', raw: true })
-        : XLSX.read(buf, { ...opts, type: 'array' });
-      return {
-        sheets: wb.SheetNames.map((name) => {
-          const all = XLSX.utils.sheet_to_json<unknown[]>(wb.Sheets[name], { header: 1, raw: false, defval: '' });
-          const cut = all.length > MAX_ROWS || all.some((r) => r.length > MAX_COLS);
-          return { name, cut, rows: all.slice(0, MAX_ROWS).map((r) => r.slice(0, MAX_COLS).map((c) => String(c ?? ''))) };
-        }),
-      };
+      if (file.name.toLowerCase().endsWith('.csv')) return { sheets: csvSheets(buf) };
+      // The version without workers: our Content-Security-Policy doesn't allow the blob: workers the default
+      // one starts. Numbers come as the exact text in the file (ExcelNumber), so long IDs keep every digit.
+      const { default: readExcelFile } = await import('read-excel-file/universal-single-thread');
+      const sheets = await readExcelFile(buf, { parseNumber: (text) => new ExcelNumber(text) });
+      return { sheets: excelSheets(sheets) };
     })()
       .then((d) => { if (!stale) setData(d); })
       .catch(() => { if (!stale) setErr("This file couldn't be shown. Download it to open it."); });
@@ -94,8 +83,12 @@ export default function FilePreview({ file }: { file: StoredFile }) {
           ))}
         </div>
       )}
-      {s.cut && <p className="text-xs text-amber-700">Showing the first {MAX_ROWS} rows and {MAX_COLS} columns. Download for the whole sheet.</p>}
-      {s.rows.length === 0 ? <p className="text-sm text-slate-500">This sheet is empty.</p> : (
+      {s.cut && s.rows.length > 0 && <p className="text-xs text-amber-700">Showing the first {SHEET_LIMITS.rows} rows and {SHEET_LIMITS.cols} columns. Download for the whole sheet.</p>}
+      {/* Read in the browser without Excel's number formats; read-excel-file turns a formula error into an empty cell */}
+      {!file.name.toLowerCase().endsWith('.csv') && s.rows.length > 0 && (
+        <p className="text-xs text-slate-500">Numbers show without Excel&apos;s formatting (12.5% as 0.125), and formula errors such as #N/A show as empty cells. Download for the exact look.</p>
+      )}
+      {s.rows.length === 0 ? <p className="text-sm text-slate-500">{s.cut ? `The first ${SHEET_LIMITS.rows} rows are empty. Download it to see the rest.` : 'This sheet is empty.'}</p> : (
         <div className="min-h-0 flex-1 overflow-auto rounded border bg-white">
           <table className="border-collapse text-xs">
             <thead className="sticky top-0 bg-slate-100">

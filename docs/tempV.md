@@ -2,3 +2,28 @@
 
 One subheading per task. Moved into the shared docs after the PR merges (see `docs/prompt.md` section 7).
 
+## Excel / CSV preview read in the browser with read-excel-file; SheetJS removed (10 Dec, `feat/sheet-preview-browser`)
+
+Why: the deploy after #39/#41 hung at `npm ci`: the VPS can't reach cdn.sheetjs.com (a download from a container
+timed out after 3 min 49 s; npm downloads took < 0.5 s). `xlsx` was the only package from outside npm, used only by
+the in-page Excel/CSV preview. Earlier deploys reused cached packages, so nobody noticed.
+Tried first: reading on the server with openpyxl (#42, closed unmerged). Three review rounds each found a crafted
+file that got past its memory caps (renamed parts, millions of cells in a row, huge styles, CSV quote tricks):
+openpyxl isn't built for hostile files. Reading in the browser can only slow the viewer's own tab.
+Compared: exceljs (unmaintained since Oct 2023, 169 packages, 8 audit findings) vs read-excel-file (7 packages,
+0 findings, released Dec 2026). Chosen: read-excel-file, pinned 9.3.25.
+1. `read-excel-file/universal-single-thread`: no workers (our CSP blocks blob: workers). Numbers come as the
+   exact text in the file (`ExcelNumber`): IDs keep every digit (Excel itself keeps 15).
+2. `shared/lib/preview.ts`: cellText (dates read as UTC: 20-Nov-2026, 20-Nov-2026 14:30, 09:05 for a time
+   alone; TRUE/FALSE; float noise shown to 15 digits), limitRows (1000 rows, 50 columns, 20 sheets, cut), a
+   small CSV reader (quotes incl. line breaks, `,` `;` tab, UTF-8 BOM else windows-1252, cells as written).
+3. Not shown like Excel: % and fixed decimals (12.5% shows 0.125). Old .xls: Download. Hidden sheets show.
+4. Tests: cell text, CSV edges, limits, a real .xlsx (tests/fixtures/preview.xlsx, `*.xlsx binary` in
+   .gitattributes) read through the library, every package from npm. Two deliberate breaks caught.
+5. Ran: tsc, lint (0 errors), npm test 222 pass. The build is checked by CI.
+6. Backlog later: % and decimals like Excel (read the formats ourselves); Node 24 in the Dockerfile (Firebase
+   asks for >= 24.12, warnings only); read-excel-file has one maintainer for 3 of its 7 packages.
+7. Review fixes: the separator check treats a quote like parseCsv (an inch mark 2" no longer hides ";");
+   a time alone in an old Mac (1904) file shows as a time; times rounded to the second; UTF-16 CSV read;
+   "first 1000 rows are empty" instead of "empty" + "cut"; a note under Excel tables: no number formats,
+   formula errors (#N/A) show empty (read-excel-file drops them). CI build passed: the library bundles.
