@@ -2,7 +2,7 @@
 
 A simple version of our project plan for the KJS team.
 
-Last updated: 30 Oct 2026.
+Last updated: 10 Dec 2026.
 
 
 
@@ -37,9 +37,9 @@ One website with three parts:
 
 2. Website scope frozen: Fri 6 Nov 2026
 
-3. Go-live: Fri 11 Dec 2026
+3. Go-live: Tue 1 Dec 2026 ✅ (planned for Fri 11 Dec, moved earlier after testing)
 
-4. Latest acceptable go-live: Fri 18 Dec 2026
+4. Latest acceptable go-live was Fri 18 Dec 2026 (not needed)
 
 
 
@@ -60,20 +60,22 @@ One website with three parts:
 3. November: production setup (our Hostinger server, web address, email, file storage, backups).
    Live for testing at https://twins.kjsindia.com since 23 Nov.
 
-   🟨 Live on the Hostinger server; KJS is testing it now. Email, the backup check and real data are still to finish.
+   🟨 Live on the Hostinger server. Email, the backup check and real data are still to finish.
 
 
-4. Early December: testing with the KJS team, fixes.
+4. 23 to 30 Nov: testing with the KJS team, fixes.
 
-   ⬜
-
-
-5. Fri 11 Dec: go-live 🚀
-
-   ⬜
+   ✅ Done.
 
 
-6. 14 to 18 Dec: spare week and first-week support.
+5. Tue 1 Dec: go-live 🚀 (planned for Fri 11 Dec)
+
+   ✅ Done. The site is live at https://twins.kjsindia.com.
+
+
+6. From 1 Dec: support for the KJS team and improvements.
+
+   🟨 In progress.
 
 
 7. 2027 (Stage 2): buyer database, outreach emails, quotes, partner dashboard, more languages.
@@ -91,7 +93,8 @@ Status marks: ✅ done, 🟨 in progress, ⬜ not started, ⚠️ at risk
 
 2. Languages: English at launch; other languages added later.
 
-3. User roles: Admin and Employee (no Manager role).
+3. User roles: 5 starting roles plus a super admin. The admin can add roles and choose what each one may do
+   (Dec 2026).
 
 4. Reports: built-in charts from real data at launch.
 
@@ -104,7 +107,7 @@ Status marks: ✅ done, 🟨 in progress, ⬜ not started, ⚠️ at risk
 
 8. AI assistant (Koko): low-cost AI provider during development; final choice tested before go-live.
 
-9. Domain (web address): to be decided at deployment.
+9. Domain (web address): https://twins.kjsindia.com.
 
 
 
@@ -143,6 +146,8 @@ Add changes here, newest at the bottom, like this:
    [update: what it refers to, date] the change
 
 1. [update: Roles, 23 Oct] Removed the Manager role. Admin and Employee only.
+
+2. [update: Roles, 3 Dec] Roles are back: 5 starting roles plus a super admin, and the admin can add more.
 
 
 
@@ -232,3 +237,31 @@ Add changes here, newest at the bottom, like this:
    Attendance hours are always counted from the real punches. Login is safer against attacks, but the office
    is never blocked by its own staff. If the email server is down, no email is lost. Staff screens show a
    clear message with "Try again" instead of loading for ever.
+
+11. 23 Nov
+
+   The site is live for testing at https://twins.kjsindia.com on our Hostinger server. The KJS team started testing.
+
+12. 28–30 Nov
+
+   Laptop monitoring: while staff are checked in, their laptop activity is shown in the portal. Staff can take
+   a break, and a break pauses the monitoring.
+
+13. 1 Dec
+
+   Go-live 🚀, ten days earlier than planned.
+
+14. 3–4 Dec
+
+   The new website replaced the old one (the old offers strip and home slides are gone). The admin arranges each
+   page in a new Website builder. Roles: 5 starting roles plus a super admin. Chat is on for everyone. Auto
+   Mailing: staff write and send emails from inside the portal. The Lead Harvester was removed.
+
+15. 7 Dec
+
+   The Employees window: lists of staff, team trees, who is absent today, and birthdays.
+
+16. 10 Dec
+
+   The staff portal has a new, cleaner look, with a quick search (Ctrl + K). Batches and order boards are
+   built but switched off for now.

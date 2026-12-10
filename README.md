@@ -1,23 +1,25 @@
-# KJS India Digital Platform (`kjs_m`)
+# KJS India Digital Platform (`kjs-global-site`)
 
 The website and staff portal of **KJS India** in one repo:
 
 1. **Public website**
-   - Home page with an admin-editable banner, a sliding strip of certificates and partner logos, and
-     pop-up "recent activity" lines.
+   - Live at https://twins.kjsindia.com since go-live on Tue 1 Dec 2026.
+   - Home page and other pages whose sections the admin arranges in the Website builder.
    - Products and categories with photos, partners page, private-label builder, contact.
    - Gated price sheet / spec / sample / quote with consent (DPDP Act 2023).
    - Koko, an AI assistant that answers only from KJS facts.
 2. **Employee portal**
    - Staff login with Firebase (email verification, password reset).
-   - Check-in/out on server time (Mon-Sat calendar, missed-punch requests), availability switch.
+   - Check-in/out on server time (Mon-Sat calendar, missed-punch requests), breaks, availability switch.
+     Laptop monitoring while checked in.
    - Leads with SLA timers, internal leads with files and Excel import, Koko leads, contacts, tasks.
-   - Auto-assigned batches, order boards (members, files, history), team chat, notifications.
+   - Team chat (for everyone), Auto Mailing, notifications. The staff portal has a new look (`config/portal.ini`).
+   - Auto-assigned batches and order boards exist in the code but are switched off for now.
 3. **Admin console**
-   - Staff approval and per-person permissions, auto-assign with Excel import.
-   - Order boards (`ABC117-3`) with 50/85/100% alerts, complaints, file delete approvals.
+   - Staff approval, roles (5 starting roles plus the super admin) and per-person permissions.
+   - Employees window (people, team, monitoring), complaints, approvals in one inbox, alerts.
    - Team attendance, holidays, append-only audit log.
-   - Website editor (texts, home banner, partner logos, pop-up activity, offers) and Koko editor.
+   - Website builder (the sections of each page, client packs), products and catalogue, Koko editor.
    - Reports from real data, including Site insights.
 
 Areas can be switched on, off or admin-only in `config/modules.ini`, without deleting any data.
@@ -38,7 +40,8 @@ Areas can be switched on, off or admin-only in `config/modules.ini`, without del
    from R2 (`NEXT_PUBLIC_ASSET_BASE`).
 7. **Koko AI:** Groq (switchable with `LLM_PROVIDER`).
 8. **Email:** plain SMTP. Skipped (only logged) until the SMTP details are in `.env`.
-9. **Production:** Docker Compose + nginx + Cloudflare Tunnel. See [`deploy/README.md`](deploy/README.md).
+9. **Production:** a Hostinger VPS. Docker Compose + nginx in Docker, behind the VPS's own nginx with
+   Let's Encrypt (Certbot) HTTPS. See [`deploy/README.md`](deploy/README.md) and `deploy/host-nginx/`.
 
 What you need installed: see [`PREREQUISITES.md`](PREREQUISITES.md).
 
@@ -46,17 +49,17 @@ What you need installed: see [`PREREQUISITES.md`](PREREQUISITES.md).
 
 ## Every day (Windows PowerShell, after the one-time setup below)
 
-Two terminals. Always start Python through `.venv` (plain `uvicorn` uses the system Python,
+Two terminals, both in your clone of the repo. Always start Python through `.venv` (plain `uvicorn` uses the system Python,
 which doesn't have our packages: "No module named ...").
 
 ```powershell
 # Terminal 1: backend on http://localhost:8000
-cd C:\VINEET_WORK\KJS_v1\backend
+cd backend
 .\.venv\Scripts\alembic upgrade head          # only after pulling new code (safe to repeat)
 .\.venv\Scripts\python -m uvicorn app.main:app --reload --port 8000
 
 # Terminal 2: frontend on http://localhost:3000
-cd C:\VINEET_WORK\KJS_v1\frontend
+cd frontend
 npm run dev
 ```
 
@@ -66,7 +69,7 @@ The frontend expects the backend on port 8000 (`API_INTERNAL_URL` in `.env`).
 Production build on your PC (to check it the way the server runs it):
 
 ```powershell
-cd C:\VINEET_WORK\KJS_v1\frontend
+cd frontend
 npm run build      # must finish without errors first
 npm start          # runs the build from `npm run build` (no build = "Could not find a production build")
 ```
@@ -119,8 +122,12 @@ cd backend && .venv/Scripts/python -m pytest -q
 # 6. End-to-end (real servers + real Chrome): see scripts/e2e/README.md
 ```
 
-After pulling new code, run `alembic upgrade head` again (new tables). The hosted test site deploys
-`main` on merge but never runs migrations, so whoever merges a PR with a new migration runs it right away.
+After pulling new code, run `alembic upgrade head` again (new tables). Nothing deploys on merge: the live
+site is updated by hand on the VPS with `deploy/deploy.sh` (it pulls, makes a backup, runs
+`alembic upgrade head` and restarts).
+
+The code lives at `Kjs-v/kjs-global-site` on GitHub since 9 Dec 2026 (public for now). The old repo is
+`vineet110/kjs_m`.
 
 ---
 
@@ -130,9 +137,13 @@ After pulling new code, run `alembic upgrade head` again (new tables). The hoste
 2. **Tunable settings** are in `config/*.ini`, one file per feature. Edit and save: they apply within
    seconds, without a restart. A typo is refused and the last good settings stay.
    - `modules.ini`: which areas are on, off or admin-only.
-   - `site_ui.ini`, `site_insights.ini`: Home page look and motion, website visit reports.
+   - `portal.ini`: the staff portal look (`new_look`).
+   - `site_ui.ini`, `site_insights.ini`: website look and motion, website visit reports.
+   - `website_builder.ini`, `catalogue.ini`: Website builder limits, categories shown inside another one.
    - `leads.ini`, `sla.ini`, `assign.ini`: leads, SLA timers, auto-assign.
-   - `attendance.ini`, `boards.ini`, `chat.ini`, `complaints.ini`: the matching portal areas.
+   - `attendance.ini`, `breaks.ini`, `people.ini`, `monitoring_link.ini`: attendance, breaks, the Employees
+     window, the link to the laptop-monitoring server.
+   - `boards.ini`, `chat.ini`, `complaints.ini`, `roles.ini`: the matching portal areas.
    - `features.ini`: website switches (Koko, partners page, product page buttons, WhatsApp button).
    - `alerts.ini`, `notifications.ini`, `analytics.ini`, `koko.ini`, `storage.ini`, `app.ini`, `logging.ini`:
      alerts, the bell, reports, Koko, files, site name and timezone, log levels.

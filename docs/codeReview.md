@@ -1,6 +1,6 @@
 # Code review: whole repo (29 Oct 2026)
 
-A full review of https://github.com/vineet110/kjs_m, every part of the code, not just the last change.
+A full review of https://github.com/vineet110/kjs_m (now Kjs-v/kjs-global-site), every part of the code, not just the last change.
 
 Reviewed at commit `7d117aa` (main, after PR #8). Line numbers are from that commit, except CR29 to CR32,
 which were updated after PR #9 (`947b0eb`). PR #9 changed only frontend pages and fixed none of these findings.
@@ -157,7 +157,7 @@ CR3. Backups need the backend to be running, so a crashing backend blocks deploy
 
 CR4. The public site has no error page and no time limit on API calls  ✅ FIXED (PR #41, 9 Nov)
 
-   Where: `frontend/src/lib/api.ts:43` (fetch, no timeout), `api.ts:55` (throw);
+   Where: `frontend/src/lib/api.ts:43` (now `frontend/src/shared/lib/api.ts`) (fetch, no timeout), `api.ts:55` (throw);
           no `error.tsx` or `not-found.tsx` anywhere under `frontend/src/app`
 
    i.    `serverGet` throws when the API is down or answers 5xx. The products, category, product and
@@ -530,6 +530,7 @@ CR24. Smaller backend points  🟢
    vi.   `backend/alembic/env.py`: if `MIGRATION_DATABASE_URL` is empty it falls back to the pooled
          URL without turning off the statement cache, so migrations through the Neon pooler can
          fail. Require the direct URL, or use the same `connect_args` as the app.
+         ✅ vi fixed in 7d7350c (9 Nov): `env.py` refuses to run in production without `MIGRATION_DATABASE_URL`.
    vii.  `auth.py:61`: `ProfileIn.phone` is a plain `str`; sign-up uses `OneLine`. Use `OneLine` so a
          line break can't get into a phone number that ends up in emails.
          ✅ Fixed in PR #16 (3 Nov): every phone input uses the `Phone` type (`schemas/common.py`).
@@ -623,7 +624,7 @@ CR30. Home page: "50+ product families" when there are none  🟢
    Fix: hide that stat when the list is empty.
 
 
-CR31. Home page: the only `h1` is hidden  🟢
+CR31. Home page: the only `h1` is hidden  ✅ FIXED (f537ad6, 3 Dec)
 
    Where: `frontend/src/app/[locale]/(public)/(home)/page.tsx:96`
 
@@ -638,7 +639,7 @@ CR32. `Reveal.tsx` measures every waiting block on every scroll  🟢
    27 Nov: fixed in `fix/coderabbit-leftovers`: the scroll check runs at most once per animation frame. (The 27 Nov
    "already fixed" was wrong: the shared IntersectionObserver didn't change the per-scroll measuring; CodeRabbit on #131.)
 
-   Where: `frontend/src/components/public/Reveal.tsx:88` (`onScrollOnce`)
+   Where: `frontend/src/components/public/Reveal.tsx:88` (now `frontend/src/shared/ui/Reveal.tsx`) (`onScrollOnce`)
 
    i.    Each scroll event calls `getBoundingClientRect` on each of the ~25 blocks still hidden, on
          top of the IntersectionObserver that already watches them. This can make scrolling jerky on
@@ -651,7 +652,7 @@ CR32. `Reveal.tsx` measures every waiting block on every scroll  🟢
    ever "intersecting", so they would stay invisible (the old bug the check fixed).
 
 
-CR33. `npx tsc --noEmit` fails on a fresh clone  🟢
+CR33. `npx tsc --noEmit` fails on a fresh clone  ✅ FIXED (CI and `frontend/CLAUDE.md` item 1 run `npx next typegen` before `tsc`)
 
    Where: `frontend/next-env.d.ts` (removed from git), `docs/kb.md` (TypeScript entry)
 
@@ -708,7 +709,7 @@ CR36. CI tests on Postgres 16, production runs Postgres 17  🟢
    later, that line has to go first.
 
 
-CR37. The AI review workflow fails on PRs from forks and loads an unpinned plugin  🟢
+CR37. The AI review workflow fails on PRs from forks and loads an unpinned plugin  ✅ FIXED (e626831, 9 Dec: both review-bot workflows removed)
 
    Where: `.github/workflows/claude-code-review.yml:4`, `:26`, `:39`, `.github/workflows/claude.yml:25`
 
@@ -732,7 +733,7 @@ CR38. `superset/` is unused and unsafe if anyone starts it  🟢
    Fix: delete it, or add a README line "not used, see backlog".
 
 
-CR39. Process: new ideas were not added to `kb.md`  🟢
+CR39. Process: new ideas were not added to `kb.md`  ✅ FIXED (`kb.md` now has createPortal, IntersectionObserver, `next typegen`, `inert`, `:has()` and the rest)
 
    i.    PR #6 brought in createPortal, IntersectionObserver, `next typegen`, the `inert`
          attribute, CSS `:has()`, `loading.tsx` streaming and capture-phase listeners. `prompt.md`
@@ -762,9 +763,10 @@ CR39. Process: new ideas were not added to `kb.md`  🟢
    xii.  `add_note(kind="call")` on an unassigned lead takes ownership.
    xiii. Employee lead list beyond 200 (CR18).
 
-2. Frontend (needs a test tool such as Vitest: a new dependency, so decide first)
+2. Frontend (tests use Node's built-in runner: `npm test` in `frontend/`, files in `frontend/tests/`)
 
    i.    `safeNext` and `safeLink`: `//x`, `/\x`, `/\t/x` are refused.
+         ✅ `safeNext` covered in `tests/lib.test.mjs` (`safeLink` has no test yet).
    ii.   `catalogue.ts` parsers, including Windows line breaks (R22).
    iii.  Public pages still render something useful when the API is down (CR4).
 

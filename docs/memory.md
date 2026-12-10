@@ -4,7 +4,7 @@ The project's long-term memory: short facts, rules and decisions.
 
 Anyone joining (person or AI) reads this first.
 
-Last updated: 23 Nov 2026.
+Last updated: 10 Dec 2026.
 
 Don't know a word in here? Search for it in `kb.md` (Ctrl + F).
 
@@ -40,22 +40,21 @@ Don't know a word in here? Search for it in `kb.md` (Ctrl + F).
 
    i.    Phase 1 (all features): 26 Oct to 7 Nov 2026.  Done early, on 24 Oct.
    ii.   Production, real data, UAT: 9 Nov to early Dec.
-   iii.  Go-live: Fri 11 Dec 2026. Latest acceptable: Fri 18 Dec.
+   iii.  Go-live: Tue 1 Dec 2026 (done; moved from 11 Dec, decision 63).
 
 
-5. Status (25 Oct)
+5. Status (10 Dec)
 
-   i.    Every Phase 1 feature is built and tested, and merged into `main`.
-   ii.   Tests: 138 backend tests, plus end-to-end 114 API checks and 46 real-browser checks (browser count as of 2 Nov).
-   iii.  Production setup is ready in `deploy/` and tested locally (branch `kjs_v`, commit `ebfe12a`).
-   iv.   Next: needs the server and inputs from KJS. Meanwhile, review the assumptions in `backlog.md` section 3.
-   v.    25 Oct senior review: about 50 findings, every high and medium one fixed and tested (not committed yet).
+   i.    Live since 1 Dec at https://twins.kjsindia.com (Hostinger VPS, `deploy/README.md`).
+   ii.   What is done and what is next: `track.md` section 1 (kept up to date there, not here).
 
 
 6. Repo
 
-   i.    https://github.com/vineet110/kjs_m
-   ii.   Local copy: `C:\VINEET_WORK\KJS_v1`
+   i.    https://github.com/Kjs-v/kjs-global-site since 9 Dec 2026 (PR numbers started again at #1). Public for now,
+         to be made private again (backlog R145).
+   ii.   Before 9 Dec: https://github.com/vineet110/kjs_m (git remote `old-kjs_m`; PRs up to #218).
+   iii.  Local copy: wherever you cloned it (each person's folder differs).
 
 
 
@@ -63,9 +62,9 @@ Don't know a word in here? Search for it in `kb.md` (Ctrl + F).
 
 ## 2. Which file to read for what
 
-1. Today's to-do list: `checklist.md`  (the ONLY list we work from)
+1. Where we are and what is next: `track.md` (the live list)
 
-2. Where we are, in short: `track.md`
+2. Go-live checklist (history, mostly done): `checklist.md`
 
 3. Blockers, decisions, guesses to review, inputs from KJS: `backlog.md`
 
@@ -83,7 +82,11 @@ Don't know a word in here? Search for it in `kb.md` (Ctrl + F).
 
 10. Whole-repo code review and its fix list (29 Oct): `codeReview.md`
 
-11. Tools we use now, and ideas for later (none approved yet): `tools.md`
+11. Tools we use now, and ideas for later: `tools.md`
+
+12. How to find a bug step by step: `debugging.md`
+
+13. Session notes before they are folded in: `tempV.md` (Vineet), `tempS.md` (Nishita), `tempK.md` (Kunal)
 
 
 
@@ -161,13 +164,13 @@ Don't know a word in here? Search for it in `kb.md` (Ctrl + F).
 
 6. 23 Oct. Koko on Groq for now, behind a provider switch (D4).
 
-7. 23 Oct. Roles: admin and employee only. Routes check permissions (D5).
+7. 23 Oct. Roles: admin and employee only. Routes check permissions (D5). Replaced 3 Dec by decision 72 (real roles).
 
 8. 23 Oct. Our own charts from real data only. Superset later, maybe (D6).
 
-9. 23 Oct. Domain decided at deployment (D7).
+9. 23 Oct. Domain decided at deployment (D7). Now https://twins.kjsindia.com (decision 62).
 
-10. 23 Oct. Timeline approved: go-live 11 Dec, latest 18 Dec (D8).
+10. 23 Oct. Timeline approved: go-live 11 Dec, latest 18 Dec (D8). Moved to 1 Dec (decision 63); went live 1 Dec.
 
 11. 23 Oct. Neon for development, company server later (D15). Files on Cloudflare R2 (D16).
 
@@ -203,7 +206,7 @@ Don't know a word in here? Search for it in `kb.md` (Ctrl + F).
     in one `Phone` type (`schemas/common.py`). Phones and countries are saved as text, like before.
 
 23. 3 Nov. Staff portal colours: charcoal (`ink`) + gold on a warm page (`paper`), from the logo. Green only
-    where it means "good".
+    where it means "good". Replaced 10 Dec by the new portal look (decision 79: navy + gold).
 
 24. 3 Nov. Product edits (PATCH) change only the fields sent (`ProductPatchIn`, `exclude_unset`).
 
@@ -216,7 +219,8 @@ Don't know a word in here? Search for it in `kb.md` (Ctrl + F).
 26. 5 Nov. "Let's connect" WhatsApp popup on public pages only: up to 3 per visit, 8 s, 30 s and 60 s apart (fixed,
     as asked), each wait starting when the last popup is gone. Stops once someone clicks WhatsApp or asks for a
     quote; never over the enquiry form, quick view or open Koko chat. State in `sessionStorage` (`kjs-connect`).
-    Switch: `connect_popup` in `config/features.ini` (shown unless `false`).
+    Switch: `connect_popup` in `config/features.ini` (shown unless `false`). Removed at go-live with the old site
+    (#192, decision 71).
 
 27. 7 Nov. Contacts = leads of one person, worked out on each load (not saved): two leads are one person when
     they share the full phone number (every digit, country code included) OR the email, also through a third
@@ -306,9 +310,10 @@ Don't know a word in here? Search for it in `kb.md` (Ctrl + F).
 47. 10 Nov. The portal is released in phases with `config/modules.ini` (Nishita, PRs #58, #60): each area is `on`,
     `admin` (admins only) or `off`. Off hides the area everywhere (sidebar, typed-in address, API 404
     `module_off`, files, its job, shared pages, notification and email links); no data is deleted. Areas:
-    batches, order_boards, attendance, website_admin, analytics, alerts, audit, chat, lead_harvester. Always on:
+    batches, order_boards, attendance, website_admin, analytics, alerts, audit, chat, site_insights, monitoring,
+    breaks, website_builder, roles, people (10 Dec; lead_harvester went with the harvester, decision 77). Always on:
     Leads (website enquiries must never pile up unseen), Tasks, My day, Profile, Approvals, Manage users,
-    Overview, Settings. Rule: batches needs attendance. A new API route must get an area or be listed as always
+    Overview, Settings, Holidays. Today batches and order_boards are `off`, the rest `on` (`config/modules.ini`). Rule: batches needs attendance. A new API route must get an area or be listed as always
     on (a test fails otherwise). Code: `backend/app/core/modules.py`, `frontend/src/shared/lib/modules.ts` (keep
     their page lists in step). For now only `on` and `off` are used: `admin` has an open issue (backlog R55).
 
@@ -323,6 +328,7 @@ Don't know a word in here? Search for it in `kb.md` (Ctrl + F).
     (never typed on the screen), sent only to that source's own host over https. Every fetch goes through
     `safe_get()` (`harvest_net.py`): https only, public addresses only, redirects checked one by one. Only
     `assign.manage` (admins) can add and run sources. Plain http for one feed: `HARVEST_ALLOW_HTTP_HOSTS`.
+    Removed 4 Dec with the harvester (decision 77); the code is in git history.
 
 50. 13 Nov. Staff management (PR #76): rejecting a sign-up needs a reason; a rejected person can't log in
     and only an admin can approve them later. Job title is a label only (no rights), picked from
@@ -334,6 +340,8 @@ Don't know a word in here? Search for it in `kb.md` (Ctrl + F).
     build on the same migration: the one merged second changes its `down_revision` before merging (check
     `alembic heads` = one). Accepted on purpose (Vineet): `password_changed()` does not check
     `email_verified` like `login()` does. Firebase password policy: at least 10, enforced in the console.
+    Update: Render and Neon were replaced by the VPS (decision 62); there `deploy/deploy.sh` runs the
+    migrations itself on every deploy. The `down_revision` rule still holds.
 
 52. 13–14 Nov. Staff log in through Firebase Authentication (Kunal, PR #77). The browser signs in with
     Firebase and sends its ID token to `POST /auth/login`; the API checks it (`core/firebase.py`,
@@ -391,6 +399,7 @@ Don't know a word in here? Search for it in `kb.md` (Ctrl + F).
     and the `coffee.*` texts from Admin > Website (hero text, Google title and description). Footer, Google
     company description and Koko name only the categories shown; Koko's facts say `{product_areas}` (the old
     full list in facts saved in Admin is swapped too). Showing the categories again brings the full site back.
+    Gone with the old site at go-live (decision 71).
 
 60. 18 Nov. Website insights (Vineet, PR #100, migration 0031): Reports has two tabs, Website insights (opens
     first) and Business. The website's tracker (`shared/lib/insights.ts`, `SiteTracker`) sends page views, searches
@@ -404,8 +413,8 @@ Don't know a word in here? Search for it in `kb.md` (Ctrl + F).
     Backlog section 27, A104-A107.
 
 61. 19 Nov. Home page refresh (Vineet, PRs #103, #107 (= #104), #105, #106, migrations 0032, 0033). Every
-    setting in `config/site_ui.ini`, shared in `/public/config` as `site_ui`; `enabled = false` brings back
-    the old home page.
+    setting in `config/site_ui.ini`, shared in `/public/config` as `site_ui`. The old home page, hero, offer box
+    and talk bubbles went at go-live (decision 71); today `enabled = false` only hides the ☀/☾ button and glow.
     i.    Look (#103): white theme, yellow buttons, 3px striped hero line that drives the slides, home cards
           come in from the left, steps light up 1 to 4, sliding partner strip (never empty), glow on Ask Koko
           and WhatsApp, top strip above the dark header. Products page unchanged.
@@ -532,7 +541,7 @@ Don't know a word in here? Search for it in `kb.md` (Ctrl + F).
     `config/people.ini` (departments, birthday_days, birthday_soon_days, name_max); the rest are "Waiting to be
     placed". Birthdays use the IST date. Module `people` (needs attendance). Example tree on a PC:
     `python -m app.seed_people_demo` (18 people; `--remove` takes them out; refuses on production or when the
-    MONITORING settings are set). Backlog R142.
+    MONITORING settings are set). Backlog R142. Also a page of its own: Employees > Team (`/admin/people`).
 
 75. 9 Dec. Password boxes have an eye button (Nishita, #16 on kjs-global-site): staff login and Profile > Change
     password. `shared/ui/PasswordInput.tsx` + `shared/lib/password-toggle.ts`; the eye is `type="button"` so it
@@ -542,6 +551,46 @@ Don't know a word in here? Search for it in `kb.md` (Ctrl + F).
     only), `frontend/eslint.config.mjs`, `npm run lint`, a lint step in CI. 0 errors; `react-hooks/set-state-in-effect`
     and `react-hooks/refs` are "warn" until their count reaches 0, then back to "error". Build folders `.next-*/`
     are skipped. `useNow()` (`shared/lib/now.ts`) is the one way to show a ticking clock. Backlog R143.
+
+77. 4 Dec. The Lead Harvester is gone (Vineet, #197 on kjs_m, migration 0045). It is being built as a separate
+    system; later this platform will only receive its leads through an API (backlog R146). Removed: the Client
+    Schedulers page, the harvest API, model, services and job, `config/harvest.ini`, the `lead_harvester` area,
+    `HARVEST_*` settings. 0045 drops `harvest_runs` and `harvest_sources` with no backup (decided); buyer records
+    it added are kept. A leftover `lead_harvester` line in modules.ini, harvest.ini or `KJS__HARVEST__*` is
+    ignored with a start-up warning. For the API later: the duplicate check, the DPDP filter
+    (`harvest_filter.py`) and the SSRF guard (`harvest_net.py`) are in git history (before 6ca88ff).
+
+78. 4 Dec. Chat is on for everyone (Vineet, #199 on kjs_m): `chat = on` in `config/modules.ini`.
+
+79. 10 Dec. The staff portal's new look (Vineet, #24-#34 on kjs-global-site; switched on in #38). Navy + gold,
+    Plus Jakarta Sans headings; the website is not touched. Replaces decision 23.
+    i.    Switch: `[portal] new_look` in `config/portal.ini` (true since #38), sent in `/auth/me`; PortalShell then
+          adds the class `portal-new`. Off = exactly the old look. To switch it off without a PR: on the server
+          add `KJS__PORTAL__NEW_LOOK=false` to `deploy/.env` and run
+          `docker compose -f docker-compose.prod.yml up -d backend` (or edit portal.ini there: applies in 3 s,
+          but then `git pull --ff-only` stops if a later PR changes that file).
+    ii.   How: the old Tailwind colour names read CSS variables whose fallbacks are the old colours; the new
+          values are set only under `body:has(.portal-new)` (`shared/ui/tokens.css`). New-only styles use the
+          `newlook:` variant, or `:where(body:has(.portal-new))` rules in `globals.css`'s components layer (the
+          `:where` keeps them weak, so a page's own classes still win).
+    iii.  Kit in `shared/ui/ui.tsx`: Button (`buttonClass`), Chip, Card, Switch, Tabs, Segmented, PageTitle,
+          EmptyState; StatTile with a sparkline; DataTable turns into cards on a phone (new look only).
+    iv.   New with it (Phase 4): Ctrl K / ⌘K "Find a page" (`shells/portal/QuickFind.tsx`); "Needs you" and
+          "Recent activity" on the computer dashboard; Leads summary numbers and reply-timer rings (the server
+          sends `timer_used` in working minutes, from `reopened_at` for a reopened lead); the dashboard counts
+          enquiries "from N people" (`leads_people`; the old "14 enquiries vs 5 leads" was wording, not a bug);
+          permission codes, config keys and audit JSON shown in plain words (`shared/lib/plain-words.ts`); the
+          browser tab shows the page name.
+    v.    Not finished: backlog R144 (13 pages only recoloured, sidebar logo, check by eye).
+
+80. 10 Dec. Manage employees: a name opens that person's day in Employee Monitoring (Vineet, #39), like the
+    dashboard's Staff list, but with no × (no `?from=`). Both pages use one rule, `mayOpenDay` in
+    `shared/lib/can.ts` (monitoring on, `monitoring.view`, full access or the person reports to you; not a
+    pending or rejected sign-up). Otherwise an admin's click still opens Edit. The tab is in the address
+    (`?tab=disabled`); the search is given back once after Back from a name (sessionStorage, same person only).
+    Rule for any page: change the address with `window.history.replaceState(null, '', url)`, never with
+    `window.history.state` as the first argument (Next 16 then skips its router, which later writes the old
+    address back). kb: "replaceState in Next 16".
 
 
 ---------------------------------------------------------------------------------------------------
@@ -557,15 +606,15 @@ Don't know a word in here? Search for it in `kb.md` (Ctrl + F).
    v.    `api/v1/endpoints/`: thin routes. Read the request, call a service, return the result.
    vi.   `jobs/`: the background loop.
    vii.  `knowledge/kjs_facts.md`: Koko's facts (now also editable in Admin > Koko).
-   viii. `alembic/versions/`: migrations 0001 to 0044 on `main` (4 Dec). 0045 is planned by the Lead Harvester
-         removal (`chore/remove-lead-harvester`, not pushed yet): check open PRs before taking a number.
+   viii. `alembic/versions/`: migrations 0001 to 0047 on `main` (10 Dec). Check open PRs before taking a number.
    ix.   `backend/CLAUDE.md` and `frontend/CLAUDE.md`: how to run, test and typecheck each part.
 
 
 2. Frontend: `frontend/src/`
 
    i.    `app/[locale]/(public)`: website pages. `app/[locale]/(employee)` and `(admin)`: portal pages.
-   ii.   `shells/site` and `shells/portal`: the frames (header, footer, sidebar, bell, tokens.css).
+   ii.   `shells/site` and `shells/portal`: the frames (header, footer, sidebar, bell). Colours: the website's in
+         `shells/site/tokens.css`, the staff portal's in `shared/ui/tokens.css` (decision 79).
    iii.  `features/<name>/`: one folder per feature, with `index.ts` as its front door (decision 69).
    iv.   `shared/ui` and `shared/lib`: parts and helpers used by many features; `shared/lib/api.ts` is the API
          client and the shared types (each feature has its own `api.ts` for its types and calls).
@@ -640,6 +689,18 @@ Don't know a word in here? Search for it in `kb.md` (Ctrl + F).
 ---------------------------------------------------------------------------------------------------
 
 ## 9. Session log (newest first)
+
+1. 4-10 Dec 2026 (Lead Harvester removed, chat for all, staff portal new look, names open a day; Vineet)
+
+   i.    PRs #197, #199 (vineet110/kjs_m) and #24-#34, #38, #39 (Kjs-v/kjs-global-site). Decisions 77-80;
+         backlog R144-R146.
+   ii.   #24-#34 were stacked; after #24 merged they were all pointed at `main` (each PR's page then shows the
+         ones below it) and merged in order with "Create a merge commit".
+   iii.  Every PR had an independent review; #39 took three rounds (the address hidden from Next's router, then a
+         race between typing and tab clicks, then a search that stuck for the whole browser tab).
+   iv.   CI hung three times with no timeout: cancel and re-run.
+   v.    Python files are checked out with CRLF: string edits must keep the line endings.
+   vi.   The repo was made public to get free CI minutes (R145).
 
 1. 4-10 Dec 2026 (Auto Mailing, Employees window, password eye, ESLint, mailing translate; Nishita)
 

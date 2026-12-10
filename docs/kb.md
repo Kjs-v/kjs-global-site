@@ -203,7 +203,7 @@ Sections:
 
 ### Phase / Stage
 
-   What   Stage 1 = everything for go-live on 11 Dec 2026. Stage 2 = buyer intelligence and outreach (2027).
+   What   Stage 1 = everything for go-live on 1 Dec 2026 (done). Stage 2 = buyer intelligence and outreach (2027).
           Phase 1 = the 2-week build of all Stage 1 features (26 Oct to 7 Nov).
 
 
@@ -231,7 +231,7 @@ Sections:
 
 ### Go-live
 
-   What   The day the system is switched on for real use: Fri 11 Dec 2026.
+   What   The day the system is switched on for real use: Tue 1 Dec 2026 (done).
 
 
 ### Channel / group chat / DM (KJS Chat)
@@ -473,7 +473,8 @@ Sections:
 ### Node.js / npm
 
    What   Node runs JavaScript outside the browser (needed by Next.js). npm installs JavaScript packages.
-   Commands  `npm ci` (install exactly from the lock file), `npm run dev`, `npm run build`.
+   Commands  `npm ci` (install exactly from the lock file), `npm run dev`, `npm run build`, `npm run lint`
+             (ESLint), `npm test` (frontend unit tests).
 
 
 ### package.json / package-lock.json
@@ -1002,7 +1003,8 @@ Sections:
    What   A small test of one function on its own (no browser, no server). Ours use Node's built-in test runner.
    Why    Fast, and they run in CI on every PR: e.g. `safeNext` refusing "/..//evil.com", `api()` turning an
           unreadable answer into an error.
-   Where  `frontend/tests/lib.test.mjs`; run `npm test` in `frontend/`.
+   Where  `frontend/tests/lib.test.mjs`, and `frontend/tests/boundaries.test.mjs` (checks the feature-folder
+          import rules, `frontend/CLAUDE.md` item 6); run `npm test` in `frontend/`.
 
 
 ### Open redirect
@@ -1074,6 +1076,16 @@ Sections:
    What   Runs before a page. Ours sends logged-out users from `/employee` and `/admin` to the login page.
           Next.js 16 renamed it "proxy": same job, new file name.
    Where  `frontend/src/proxy.ts` (was `middleware.ts`).
+
+
+### replaceState in Next 16
+
+   What   Changes the address in the browser bar without a new history entry or a reload (for a filter or a
+          tab kept in the address). Next 16 watches it so `useSearchParams` stays in step, but only when the
+          first argument is `null`: `window.history.replaceState(null, '', url)`. Passing
+          `window.history.state` makes Next skip its own update, and its router later writes the old address
+          back. Found in the review of #39 (memory decision 80).
+   Where  `app/[locale]/(admin)/admin/users/page.tsx` (the tab), `features/leads/LeadsTable.tsx` (filters).
 
 
 ### generateMetadata
@@ -1870,7 +1882,8 @@ Sections:
 ### Vitest
 
    What   A test runner for JavaScript / TypeScript, like pytest but for the frontend.
-   Why    We have no frontend tests yet. Adding it is a new dependency, so decide first (codeReview section 4).
+   Why    Not used. Our frontend unit tests run on Node's built-in test runner (`frontend/tests`, `npm test`).
+          Vitest would be a new dependency, so decide first (codeReview section 4).
 
 
 ### shellcheck
@@ -2283,7 +2296,7 @@ Sections:
 
    What   An automatic reviewer that comments on every GitHub PR. "CodeRabbit = pass" in CI only means it
           ran, not that it found nothing.
-   Read   `gh api repos/vineet110/kjs_m/pulls/N/comments` (line comments) and `.../issues/N/comments`.
+   Read   `gh api repos/Kjs-v/kjs-global-site/pulls/N/comments` (line comments) and `.../issues/N/comments`.
    Watch  It finds different things than our own review (accessibility, nginx defaults). Read both on every PR.
 
 
