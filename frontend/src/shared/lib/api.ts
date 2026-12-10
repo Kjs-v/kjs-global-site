@@ -10,7 +10,7 @@ export type PortalLimits = {
   leads_page_employee: number; leads_page_admin: number; // leads per page (config/leads.ini)
   popup_max?: number; popup_seconds?: number; confirm_seconds?: number; // pop-ups for new notifications (config/notifications.ini)
 };
-export type Me = { id: number; name: string; email: string; role: 'admin' | 'employee'; role_name?: string | null; permissions: string[]; modules?: Record<string, boolean>; limits?: PortalLimits };
+export type Me = { id: number; name: string; email: string; role: 'admin' | 'employee'; role_name?: string | null; permissions: string[]; modules?: Record<string, boolean>; limits?: PortalLimits; new_look?: boolean };
 
 export type ApiError = { code: string; message: string; details: Record<string, unknown>; request_id: string | null };
 

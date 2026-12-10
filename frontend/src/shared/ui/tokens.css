@@ -1,0 +1,34 @@
+/* The staff portal's new look (mine.md plan, Phase 1): its colours in ONE place. A restyle later = change the
+   values here. Colours are RGB channels ("245 246 248"), so Tailwind's opacity forms work (bg-portal-card/90).
+   Light only: nothing here changes under .dark (the website's dark mode is scoped to .site-shell / .site-new).
+
+   1. The kit's own names (portal-*, tailwind.config.ts), for parts built for the new look.
+   2. The old names (gold, ink, paper) get new values, but only while the new look is on: config/portal.ini
+      new_look = true makes PortalShell add .portal-new. Off, the old values (the fallbacks in tailwind.config.ts)
+      stay. Set on body:has(), so popups placed straight on <body> get them too. */
+:root {
+  --portal-bg: 245 246 248;        /* #f5f6f8 page */
+  --portal-card: 255 255 255;
+  --portal-line: 232 234 239;      /* #e8eaef borders */
+  --portal-line-soft: 241 242 245; /* #f1f2f5 lines between table rows */
+  --portal-ink: 11 18 32;          /* #0b1220 headings, numbers */
+  --portal-text: 71 84 103;        /* #475467 body text */
+  --portal-muted: 102 112 133;     /* #667085 labels, hints (4.8:1 on white) */
+  --portal-navy: 11 18 32;         /* #0b1220 sidebar top, dark buttons */
+  --portal-navy-2: 16 26 48;       /* #101a30 sidebar bottom */
+  --portal-gold: 240 176 67;       /* #f0b043 primary button, active marks (a shade deeper than the old-name
+                                      gold below, so a gold mark still shows on a gold-tinted box) */
+  --portal-gold-2: 247 199 106;    /* #f7c76a primary button top, gold on navy */
+  --portal-gold-text: 180 83 9;    /* #b45309 links and gold labels on white (5:1) */
+  --portal-shadow: 0 1px 2px rgb(16 24 40 / 0.04), 0 1px 3px rgb(16 24 40 / 0.06);
+}
+
+body:has(.portal-new) {
+  --kjs-gold: 244 185 82;          /* #D9A930 -> #f4b952 */
+  --kjs-gold-light: 247 199 106;   /* #F2D27A -> #f7c76a */
+  --kjs-gold-dark: 180 83 9;       /* #A87E14 -> #b45309 (text: darker, easier to read) */
+  --kjs-ink: 11 18 32;             /* #111714 -> #0b1220 navy */
+  --kjs-ink-soft: 16 26 48;        /* #1E2823 -> #101a30 */
+  --kjs-paper: 245 246 248;        /* #F7F5F0 -> #f5f6f8 cool grey page */
+}
+

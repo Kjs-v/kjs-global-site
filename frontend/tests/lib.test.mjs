@@ -2057,3 +2057,236 @@ test('passwordView hides the password at first and offers to show it', () => {
 test('passwordView shows the password as text and offers to hide it', () => {
   assert.deepEqual(passwordView(true), { type: 'text', label: 'Hide password', icon: 'eyeOff' });
 });
+
+const { words, actionWords, valueWords, detailWords } = await load('plain-words');
+
+test('actionWords turns an audit action code into plain words', () => {
+  assert.equal(actionWords('board.step_done'), 'Board: step done');
+  assert.equal(actionWords('auth.login_ok'), 'Auth: login ok');
+  assert.equal(actionWords('config.reloaded'), 'Config: reloaded');
+  assert.equal(actionWords('reloaded'), 'Reloaded');
+  assert.equal(words('stepDone'), 'step done');
+});
+
+test('valueWords shows values as short text, never raw JSON', () => {
+  assert.equal(valueWords(true), 'yes');
+  assert.equal(valueWords(false), 'no');
+  assert.equal(valueWords(null), '—');
+  assert.equal(valueWords(''), '—');
+  assert.equal(valueWords([]), '—');
+  assert.equal(valueWords([1, 'a']), '1, a');
+  assert.equal(valueWords({ new_status: 'closed', count: 2 }), 'new status: closed, count: 2');
+  assert.equal(valueWords('x'.repeat(500)).length, 200);
+  assert.ok(valueWords('x'.repeat(500)).endsWith('…'));
+});
+
+test('detailWords lists each change as label and value, in order', () => {
+  assert.deepEqual(detailWords({ new_status: 'closed', by_admin: true }), [
+    { label: 'New status', value: 'closed' },
+    { label: 'By admin', value: 'yes' },
+  ]);
+  assert.deepEqual(detailWords(null), []);
+});
+
+test('pageName names a portal page for the browser tab, from the menu', async () => {
+  const { pageName } = await navLib();
+  assert.equal(pageName('/admin/dashboard'), 'Admin overview');
+  assert.equal(pageName('/admin/holidays'), 'Holidays');
+  assert.equal(pageName('/admin/monitoring'), 'Employees: Monitoring'); // a tab, named with its link
+  assert.equal(pageName('/admin/users/12'), 'Employees: People'); // a page under a tab (the tab wins the tie)
+  assert.equal(pageName('/admin/settings/roles'), 'Roles'); // the longest match, not Manage settings
+  assert.equal(pageName('/admin/approvals'), null); // no menu entry
+  assert.equal(pageName('/admin/dashboardx'), null); // a different page that only starts the same
+});
+
+// ---------- Edge cases and things that must fail (portal new look) ----------
+
+test('words copes with odd codes', () => {
+  assert.equal(words('HTTPError'), 'http error');
+  assert.equal(words('userIDs'), 'user ids'); // an acronym's plural stays one word
+  assert.equal(words('getURLs'), 'get urls');
+  assert.equal(words('step2Done'), 'step2 done');
+  assert.equal(words('__double__under__'), 'double under');
+  assert.equal(words('kebab-case-key'), 'kebab case key');
+  assert.equal(words(''), '');
+  assert.equal(words('', true), '');
+  assert.equal(words('x', true), 'X');
+});
+
+test('actionWords never crashes on empty or dotted-only codes', () => {
+  assert.equal(actionWords(''), '');
+  assert.equal(actionWords('lead.').trim(), 'Lead:');
+  assert.equal(actionWords('a.b.c'), 'A: b.c'); // only the first dot splits
+});
+
+test('valueWords: zero is a value, lists of objects keep their items apart, nested lists flatten', () => {
+  assert.equal(valueWords(0), '0');
+  assert.equal(valueWords(undefined), '—');
+  assert.equal(valueWords({}), '—');
+  assert.equal(valueWords([{ a: 1 }, { b: 2 }]), '(a: 1), (b: 2)');
+  assert.equal(valueWords([[1, 2], 3]), '1, 2, 3');
+  assert.equal(valueWords({ list: [true, null] }), 'list: yes, —');
+});
+
+test('valueWords never splits an emoji or a Hindi letter when it cuts', () => {
+  const long = '😀'.repeat(300);
+  const cut = valueWords(long);
+  assert.equal(Array.from(cut).length, 200);
+  assert.ok(/^(😀)+…$/u.test(cut));
+  // A Hindi syllable (letter + halant + letter + vowel sign) is one letter on screen: never cut inside it
+  const hindi = 'स्ते'.repeat(250);
+  const hcut = valueWords(hindi);
+  assert.ok(hcut.endsWith('स्ते…'), hcut.slice(-6));
+  assert.equal(valueWords('a'.repeat(200)), 'a'.repeat(200)); // exactly the limit: not cut
+});
+
+test('detailWords keeps two keys that read the same', () => {
+  assert.equal(detailWords({ new_status: 'a', newStatus: 'b' }).length, 2);
+  assert.deepEqual(detailWords({}), []);
+  assert.deepEqual(detailWords(undefined), []);
+});
+
+test('pageName: odd addresses get no wrong name', async () => {
+  const { pageName } = await navLib();
+  assert.equal(pageName(''), null);
+  assert.equal(pageName('/'), null);
+  assert.equal(pageName('/admin'), null);
+  assert.equal(pageName('/admin/holidays/'), 'Holidays'); // a trailing slash
+  assert.equal(pageName('/ADMIN/HOLIDAYS'), null); // addresses are exact
+  assert.equal(pageName('/admin/holidays-old'), null); // only starts the same
+  assert.equal(pageName('/employee/attendance'), 'Attendance: Mine');
+});
+
+// ---------- Leads list: summary numbers and reply-timer rings (Phase 4b) ----------
+const { leadSummary, timerShare } = await load('lead-timers');
+const L = (status, sla_state, extra = {}) => ({ status, sla_state, created_at: '2026-12-10T10:00:00Z', respond_due_at: '2026-12-10T10:20:00Z', resolve_due_at: '2026-12-10T12:00:00Z', ...extra });
+const AT = (hhmm) => Date.parse(`2026-12-10T${hhmm}:00Z`);
+
+test('leadSummary counts new, due soon, overdue and closed', () => {
+  assert.deepEqual(leadSummary([L('new', 'ok'), L('new', 'overdue'), L('contacted', 'due_soon'), L('closed', 'done'), L('contacted', 'ok')]),
+    { open: 4, fresh: 2, dueSoon: 1, overdue: 1, closed: 1 });
+  assert.deepEqual(leadSummary([]), { open: 0, fresh: 0, dueSoon: 0, overdue: 0, closed: 0 });
+});
+
+test('leadSummary: a closed lead is never overdue, whatever its old state says', () => {
+  assert.equal(leadSummary([L('closed', 'overdue')]).overdue, 0);
+});
+
+test('timerShare: a new lead uses its respond time, a contacted one its close time', () => {
+  assert.equal(timerShare(L('new', 'ok'), AT('10:10')), 0.5);
+  assert.equal(timerShare(L('contacted', 'ok'), AT('11:00')), 0.5);
+});
+
+test('timerShare stays between 0 and 1', () => {
+  assert.equal(timerShare(L('new', 'ok'), AT('09:00')), 0); // a clock behind the server
+  assert.equal(timerShare(L('new', 'overdue'), AT('15:00')), 1); // long overdue: a full ring, not more
+});
+
+test('timerShare: no ring when closed, without a deadline, or with bad dates', () => {
+  assert.equal(timerShare(L('closed', 'done'), AT('10:10')), null);
+  assert.equal(timerShare(L('new', 'ok', { respond_due_at: null }), AT('10:10')), null);
+  assert.equal(timerShare(L('new', 'ok', { respond_due_at: undefined }), AT('10:10')), null);
+  assert.equal(timerShare(L('new', 'ok', { created_at: 'not a date' }), AT('10:10')), null);
+  assert.equal(timerShare(L('new', 'ok', { respond_due_at: '2026-12-10T09:00:00Z' }), AT('10:10')), 1); // due before it came in
+});
+
+// ---------- Admin overview: Needs you and recent activity (Phase 4c) ----------
+const { needsYou, ago } = await load('needs-you');
+const LINKS = { leads: '/admin/leads', approvals: '/admin/dashboard?open=approvals' };
+
+test('needsYou lists what waits, most urgent first, in plain words', () => {
+  const items = needsYou({ overdueLeads: 2, approvals: 1, newLeads: 5 }, LINKS);
+  assert.deepEqual(items.map((i) => i.key), ['overdue', 'approvals', 'new']);
+  assert.equal(items[0].label, 'leads are overdue');
+  assert.equal(items[0].href, '/admin/leads?sla=overdue');
+  assert.equal(items[1].label, 'thing waits for your approval'); // one: singular
+  assert.equal(items[2].href, '/admin/leads?status=new');
+});
+
+test('needsYou: nothing waiting is an empty list', () => {
+  assert.deepEqual(needsYou({ overdueLeads: 0, approvals: 0, newLeads: 0 }, LINKS), []);
+});
+
+test('needsYou never lists what the person may not see (null) or nonsense counts', () => {
+  assert.deepEqual(needsYou({ overdueLeads: null, approvals: null, newLeads: null }, LINKS), []);
+  assert.deepEqual(needsYou({ overdueLeads: -3, approvals: NaN, newLeads: 0 }, LINKS), []);
+});
+
+test('needsYou marks a full first page as "more"', () => {
+  assert.equal(needsYou({ overdueLeads: 200, overdueFull: true, approvals: 0, newLeads: 0 }, LINKS)[0].more, true);
+  assert.equal(needsYou({ overdueLeads: 3, approvals: 0, newLeads: 0 }, LINKS)[0].more, false);
+});
+
+test('ago says how long ago, and copes with clocks and bad dates', () => {
+  const now = Date.parse('2026-12-10T12:00:00Z');
+  assert.equal(ago('2026-12-10T11:59:30Z', now), 'just now');
+  assert.equal(ago('2026-12-10T12:05:00Z', now), 'just now'); // in the future: a clock that is off
+  assert.equal(ago('2026-12-10T11:55:00Z', now), '5 min ago');
+  assert.equal(ago('2026-12-10T09:00:00Z', now), '3 h ago');
+  assert.equal(ago('2026-12-09T10:00:00Z', now), 'yesterday');
+  assert.equal(ago('2026-12-01T12:00:00Z', now), '9 days ago');
+  assert.equal(ago('soon', now), '');
+});
+
+test("ringShare uses the server's working-minutes figure, clamped, and falls back to the clock guess", async () => {
+  const { ringShare } = await load('lead-timers');
+  assert.equal(ringShare(L('new', 'ok', { timer_used: 0.25 }), AT('10:19')), 0.25); // not the clock's 0.95
+  assert.equal(ringShare(L('new', 'ok', { timer_used: 7 }), AT('10:10')), 1);
+  assert.equal(ringShare(L('new', 'ok', { timer_used: -1 }), AT('10:10')), 0);
+  assert.equal(ringShare(L('new', 'ok', { timer_used: null }), AT('10:10')), 0.5); // older server: the guess
+  assert.equal(ringShare(L('new', 'ok', { timer_used: NaN }), AT('10:10')), 0.5);
+  assert.equal(ringShare(L('closed', 'done', { timer_used: 0.5 }), AT('10:10')), null);
+});
+
+// ---------- Ctrl K quick find (Phase 4d) ----------
+const { placesOf, findPlaces } = await load('quick-find');
+const NAVX = [
+  { group: 'My work', items: [{ href: '/employee/dashboard', label: 'Today' }, { href: '/employee/chat', label: 'Chat' }] },
+  { group: 'Employees', items: [
+    { href: '/admin/users', label: 'Employees', tabs: [{ href: '/admin/users', label: 'People' }, { href: '/admin/people', label: 'Team' }] },
+    { href: '/admin/holidays', label: 'Holidays' },
+  ] },
+  { group: 'Reports & settings', items: [{ href: '/admin/settings', label: 'Manage settings' }, { href: '/admin/settings/roles', label: 'Roles' }] },
+];
+
+test('placesOf lists each page once, tabs with their link name', () => {
+  const p = placesOf(NAVX);
+  assert.deepEqual(p.map((x) => x.label), ['Today', 'Chat', 'Employees: People', 'Employees: Team', 'Holidays', 'Manage settings', 'Roles']);
+  assert.equal(new Set(p.map((x) => x.href)).size, p.length);
+  // One tab only: the link itself (navFor already named it after the tab)
+  assert.deepEqual(placesOf([{ group: 'G', items: [{ href: '/a', label: 'A', tabs: [{ href: '/a', label: 'A' }] }] }]).map((x) => x.label), ['A']);
+  assert.deepEqual(placesOf([]), []);
+});
+
+test('findPlaces: a name that starts with the text comes first', () => {
+  const p = placesOf(NAVX);
+  assert.equal(findPlaces(p, 'ho')[0].label, 'Holidays');
+  assert.equal(findPlaces(p, 'team')[0].label, 'Employees: Team'); // a word in the name
+  assert.deepEqual(findPlaces(p, 'settings').map((x) => x.label), ['Manage settings', 'Roles']); // Roles: by its group
+});
+
+test('findPlaces: every word must match; case and spaces do not matter', () => {
+  const p = placesOf(NAVX);
+  assert.deepEqual(findPlaces(p, '  EMPLOYEES   team ').map((x) => x.label), ['Employees: Team']);
+  assert.deepEqual(findPlaces(p, 'holidays zzz'), []);
+});
+
+test('findPlaces: nothing typed lists the first ones, and the list is capped', () => {
+  const p = placesOf(NAVX);
+  assert.equal(findPlaces(p, '').length, 7);
+  assert.equal(findPlaces(p, '', 3).length, 3);
+  assert.equal(findPlaces(p, 'e', 2).length, 2);
+});
+
+test('findPlaces never finds a page the person may not open (it only searches their own menu)', () => {
+  const employeeOnly = placesOf([NAVX[0]]);
+  assert.deepEqual(findPlaces(employeeOnly, 'roles'), []);
+  assert.deepEqual(findPlaces(employeeOnly, 'admin'), []);
+});
+
+test('findPlaces copes with odd input', () => {
+  const p = placesOf(NAVX);
+  assert.deepEqual(findPlaces(p, '.*'), []); // not a regex
+  assert.deepEqual(findPlaces(p, '&'), [placesOf(NAVX)[5], placesOf(NAVX)[6]]); // in "Reports & settings"
+  assert.equal(findPlaces([], 'x').length, 0);
+});

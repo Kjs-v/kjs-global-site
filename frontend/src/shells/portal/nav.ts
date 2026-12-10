@@ -233,3 +233,19 @@ export function navFor(me: Pick<Me, 'permissions' | 'modules'>): NavGroup[] {
 export function approvalsOnToday(mine: readonly string[]): boolean {
   return mayOpen('/admin/approvals', mine) && !mayOpen('/admin/dashboard', mine); // approvals' rule = any approval permission
 }
+
+/** The page's name for the browser tab: the menu link or tab whose address is the longest match. A tab is named with
+ * its link ("Attendance: Mine", "Employees: Team"), and beats its link on a tie. null = no menu entry. */
+export function pageName(path: string): string | null {
+  let best: { len: number; label: string } | null = null;
+  // `tab`: a tab wins a tie with its own link (both /admin/users: "People", not "Employees")
+  const consider = (href: string, label: string, tab = false) => {
+    const longer = !best || href.length > best.len || (tab && href.length === best.len);
+    if ((path === href || path.startsWith(href + '/')) && longer) best = { len: href.length, label };
+  };
+  for (const g of NAV) for (const n of g.items) {
+    consider(n.href, n.label);
+    for (const t of n.tabs ?? []) consider(t.href, t.label === n.label ? t.label : `${n.label}: ${t.label}`, true);
+  }
+  return (best as { label: string } | null)?.label ?? null;
+}

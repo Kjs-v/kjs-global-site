@@ -246,8 +246,8 @@ function ChatPageInner() {
   if (chats === null) return <Loading />;
 
   return (
-    // Fills the screen under the portal header (2.75rem) and the page padding (1rem / 2rem each side)
-    <div className="card flex h-[calc(100dvh-2.75rem-2rem)] overflow-hidden md:h-[calc(100dvh-2.75rem-4rem)]">
+    // Fills the screen under the portal header (2.75rem; 3.5rem in the new look) and the page padding (1rem / 2rem each side)
+    <div className="card flex h-[calc(100dvh-2.75rem-2rem)] overflow-hidden md:h-[calc(100dvh-2.75rem-4rem)] newlook:h-[calc(100dvh-3.5rem-2rem)] newlook:md:h-[calc(100dvh-3.5rem-4rem)]">
       <aside className={`w-full shrink-0 border-r md:block md:w-64 ${activeId ? 'hidden' : 'block'}`}>
         <ChatList chats={chats} activeId={activeId} onSelect={select} onNew={() => setNewChat(true)} />
       </aside>

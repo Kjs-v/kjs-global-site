@@ -9,6 +9,7 @@ due on Monday morning, not "overdue" at midnight.
 import asyncio
 import logging
 from datetime import date, datetime, timedelta, timezone
+from types import SimpleNamespace
 
 from pydantic import ValidationError
 from sqlalchemy import func, or_, select
@@ -61,6 +62,24 @@ def add_work_minutes(start: datetime, minutes: int, holidays: set[date]) -> date
     return cursor
 
 
+def work_minutes_between(start: datetime, end: datetime, holidays: set[date]) -> int:
+    """Working minutes from `start` to `end` (nights, Sundays and holidays don't count): the opposite of
+    add_work_minutes. 0 when `end` is not after `start`."""
+    if end <= start:
+        return 0
+    total, day = timedelta(0), local_day(start)
+    for _ in range(400):  # safety, as in add_work_minutes
+        if day > local_day(end):
+            break
+        if CalendarService.is_working_day(day, holidays):
+            open_, close = _work_window(day)
+            lo, hi = max(start, open_), min(end, close)
+            if hi > lo:
+                total += hi - lo
+        day += timedelta(days=1)
+    return int(total.total_seconds() // 60)
+
+
 def sla(lead: Lead, now: datetime, holidays: set[date]) -> dict:
     s = cfg().sla
     respond_due = add_work_minutes(lead.created_at, s.respond_minutes, holidays)
@@ -71,6 +90,7 @@ def sla(lead: Lead, now: datetime, holidays: set[date]) -> dict:
             "sla_label": "Closed",
             "respond_due_at": respond_due,
             "resolve_due_at": resolve_due,
+            "timer_used": None,
         }
     stage, due = ("Respond", respond_due) if lead.status == "new" else ("Resolve", resolve_due)
     mins = int((due - now).total_seconds() // 60)
@@ -80,11 +100,20 @@ def sla(lead: Lead, now: datetime, holidays: set[date]) -> dict:
         state, label = "due_soon", f"{stage} in {_human(mins)}"
     else:
         state, label = "ok", f"{stage} in {_human(mins)}"
+    # How much of the current timer is used, 0 to 1, in working minutes like the deadline itself (a night
+    # or a Sunday uses none of it). The leads list draws it as a ring. Overdue = a full ring.
+    if state == "overdue":
+        used = 1.0
+    else:
+        start = lead.created_at if lead.status == "new" else (lead.reopened_at or lead.created_at)
+        total = s.respond_minutes if lead.status == "new" else s.resolve_minutes
+        used = min(1.0, work_minutes_between(start, now, holidays) / total) if total > 0 else 1.0
     return {
         "sla_state": state,
         "sla_label": label,
         "respond_due_at": respond_due,
         "resolve_due_at": resolve_due,
+        "timer_used": round(used, 3),
     }
 
 
@@ -795,6 +824,28 @@ async def assign(db: AsyncSession, user: User, lead_id: int, to_user_id: int) ->
 async def counts(db: AsyncSession) -> dict[str, int]:
     rows = await db.execute(select(Lead.status, func.count()).group_by(Lead.status))
     return {s: n for s, n in rows.all()}
+
+
+async def overdue_count(db: AsyncSession, now: datetime | None = None) -> int:
+    """Open leads past their SLA deadline right now (the overview's "Needs you"). Every open lead, not a page:
+    only the few columns sla() reads, so it stays light."""
+    now = now or datetime.now(timezone.utc)
+    holidays = await holiday_set(db, now.year - 1, now.year + 1)
+    rows = await db.execute(
+        select(Lead.status, Lead.created_at, Lead.reopened_at).where(Lead.status != "closed")
+    )
+    return sum(
+        sla(SimpleNamespace(status=s, created_at=c, reopened_at=r), now, holidays)["sla_state"] == "overdue"  # type: ignore[arg-type]
+        for s, c, r in rows.all()
+    )
+
+
+async def people_count(db: AsyncSession) -> int:
+    """How many people sent the leads (group_contacts: same phone or email = one person), the number the Leads
+    page lists. The same 5000 newest as contacts(), so the two always agree."""
+    # Only the phone and email (all group_contacts reads), not the whole rows with their messages
+    q = select(Lead.phone, Lead.email).order_by(Lead.created_at.desc(), Lead.id.desc()).limit(5000)
+    return len(group_contacts([SimpleNamespace(phone=p, email=e) for p, e in (await db.execute(q)).all()]))  # type: ignore[misc]
 
 
 async def weekly_counts(db: AsyncSession, now: datetime | None = None) -> tuple[int, int]:

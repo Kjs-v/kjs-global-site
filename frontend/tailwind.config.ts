@@ -15,10 +15,35 @@ const config: Config = {
   theme: {
     extend: {
       colors: {
-        gold: { DEFAULT: "#D9A930", light: "#F2D27A", dark: "#A87E14" },
-        ink: { DEFAULT: "#111714", soft: "#1E2823" },
+        // The old names read a variable that only the new portal look sets (src/shared/ui/tokens.css, under
+        // .portal-new). Everywhere else (the website, the portal with new_look off) the fallback after the comma
+        // is used: the same colours as before. Forest stays fixed: it means "productive" in Monitoring.
+        gold: {
+          DEFAULT: "rgb(var(--kjs-gold, 217 169 48) / <alpha-value>)", // #D9A930
+          light: "rgb(var(--kjs-gold-light, 242 210 122) / <alpha-value>)", // #F2D27A
+          dark: "rgb(var(--kjs-gold-dark, 168 126 20) / <alpha-value>)", // #A87E14
+        },
+        ink: {
+          DEFAULT: "rgb(var(--kjs-ink, 17 23 20) / <alpha-value>)", // #111714
+          soft: "rgb(var(--kjs-ink-soft, 30 40 35) / <alpha-value>)", // #1E2823
+        },
         forest: { DEFAULT: "#123A2B", light: "#1E5641" },
-        paper: "#F7F5F0",
+        paper: "rgb(var(--kjs-paper, 247 245 240) / <alpha-value>)", // #F7F5F0
+        // The new portal look's own names (Phase 1 kit, shared/ui/ui.tsx): values in src/shared/ui/tokens.css
+        portal: {
+          "bg": "rgb(var(--portal-bg) / <alpha-value>)",
+          "card": "rgb(var(--portal-card) / <alpha-value>)",
+          "line": "rgb(var(--portal-line) / <alpha-value>)",
+          "line-soft": "rgb(var(--portal-line-soft) / <alpha-value>)",
+          "ink": "rgb(var(--portal-ink) / <alpha-value>)",       // headings, numbers
+          "text": "rgb(var(--portal-text) / <alpha-value>)",     // body text
+          "muted": "rgb(var(--portal-muted) / <alpha-value>)",   // labels, hints
+          "navy": "rgb(var(--portal-navy) / <alpha-value>)",     // sidebar, dark buttons
+          "navy-2": "rgb(var(--portal-navy-2) / <alpha-value>)",
+          "gold": "rgb(var(--portal-gold) / <alpha-value>)",     // accent, primary button
+          "gold-2": "rgb(var(--portal-gold-2) / <alpha-value>)", // primary button, lighter top
+          "gold-text": "rgb(var(--portal-gold-text) / <alpha-value>)", // gold-ish text on white (passes contrast)
+        },
         // The new website look: names only, the values are CSS variables in src/shells/site/tokens.css (set inside
         // .site-new, light and dark). New names only, so nothing existing changes.
         // RGB channels, so opacity forms work (bg-site-card/90)
@@ -36,8 +61,10 @@ const config: Config = {
           "rust": "rgb(var(--site-rust) / <alpha-value>)",
         },
       },
+      // Plus Jakarta Sans, loaded once in [locale]/layout.tsx (next/font)
+      fontFamily: { display: ["var(--font-display)", "system-ui", "sans-serif"] },
       borderRadius: { site: "var(--site-radius)" },
-      boxShadow: { site: "var(--site-shadow)" },
+      boxShadow: { site: "var(--site-shadow)", portal: "var(--portal-shadow)" },
       maxWidth: { site: "var(--site-max)" },
       keyframes: {
         // Offers ticker: slide left by half its width (the list is doubled), then repeat
@@ -77,6 +104,13 @@ const config: Config = {
       },
     },
   },
-  plugins: [animate],
+  plugins: [
+    animate,
+    // newlook:… = only while the new portal look is on (config/portal.ini new_look; PortalShell adds .portal-new).
+    // body:has(), so popups placed straight on <body> follow it too. Drop the prefix when the switch goes.
+    function ({ addVariant }: { addVariant: (name: string, selector: string) => void }) {
+      addVariant("newlook", "body:has(.portal-new) &");
+    },
+  ],
 };
 export default config;

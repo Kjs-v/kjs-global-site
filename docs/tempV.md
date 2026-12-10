@@ -30,3 +30,22 @@ Vineet: "in the next PR turn on chats for all".
 2. Stacked on #197 because main still has the `lead_harvester` line right under `chat`: built on main, the two
    PRs conflicted in modules.ini (checked with a trial merge).
 3. Ran: test_modules, test_config_features, chat tests (82 passed).
+
+## Staff portal new look + Phase 4 (10 Dec, PRs #24 to #34, stacked in that order)
+
+Plan: mine.md "Plan: staff portal new look". Vineet: "finish all, run code reviews", plus edge and must-fail tests.
+1. Switch: `config/portal.ini` `new_look` (default false), sent in /auth/me. Off = website and portal exactly as
+   before (old colour names read CSS variables whose fallbacks are the old values; new styles are `newlook:` or
+   `:where(body:has(.portal-new))` rules in globals.css's components layer). Page edits (#26-#28) are not behind it.
+2. PRs: #24 colours + kit, #25 sidebar/top bar, #26 Dashboard/Today/Leads/Reports, #27 People/Holidays/Approvals,
+   #28 Settings/Alerts/Activity log in plain words + tab titles, #29 old buttons follow the look, #30 edge-case
+   tests, #31 "14 enquiries vs 5 leads" (enquiries vs people: wording + leads_people, not a counting bug),
+   #32 leads summary + timer rings (server sends timer_used in working minutes), #33 Needs you + Recent activity
+   (leads_overdue in /admin/stats), #34 Ctrl K quick find.
+3. Each PR had an independent review; crucial and most minor findings fixed and pushed (see each PR's last commit).
+4. Not done: by-eye check with new_look = true (desktop + phone, long names, 0/500 rows, Hindi); Attendance,
+   Monitoring, Chat, Team pages not restyled (risk 11, attendance work). Merge order #24 -> #34, Vineet merges.
+5. Ran: frontend tsc + npm test (210 pass) on every PR; backend tests only in CI (no Docker locally); the pure
+   SLA timer maths checked locally without a DB.
+6. Repo was made public by Vineet for CI minutes (temporary). Make it private again; secret scan found only test
+   values and the public Firebase web key (restrict it to kjsindia.com in Google Cloud).

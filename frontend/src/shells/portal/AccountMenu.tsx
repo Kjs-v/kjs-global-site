@@ -18,7 +18,7 @@ function initials(name: string) {
 /** Round badge with the person's initials. The gold ring marks the account (it matches the brand). */
 export function Avatar({ name, className = 'h-9 w-9 text-sm' }: { name: string; className?: string }) {
   return (
-    <span aria-hidden className={`inline-flex shrink-0 items-center justify-center rounded-full bg-ink font-bold text-gold-light ring-2 ring-gold ring-offset-2 ring-offset-white ${className}`}>
+    <span aria-hidden className={`inline-flex shrink-0 items-center justify-center rounded-full bg-ink font-bold text-gold-light ring-2 ring-gold ring-offset-2 ring-offset-white newlook:bg-gradient-to-br newlook:from-portal-gold-2 newlook:to-[#e7a531] newlook:text-portal-ink newlook:ring-0 newlook:ring-offset-0 ${className}`}>
       {initials(name)}
     </span>
   );
@@ -80,7 +80,7 @@ export default function AccountMenu({ me, onLogout }: { me: Me; onLogout: () => 
         aria-expanded={open}
         aria-controls="account-menu"
         aria-label={`Account: ${me.name}`}
-        className="flex items-center gap-2 rounded-full p-1 pr-1 hover:bg-stone-100 md:pr-3"
+        className="flex items-center gap-2 rounded-full p-1 pr-1 hover:bg-stone-100 md:pr-3 newlook:hover:bg-portal-bg"
       >
         <Avatar name={me.name} className="h-8 w-8 text-xs" />
         <span className="hidden text-sm font-semibold md:inline">{me.name.split(' ')[0]}</span>
