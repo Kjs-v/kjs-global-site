@@ -101,7 +101,7 @@ export default function Bell({ meId, admin }: { meId: number; admin: boolean }) 
 
   return (
     <div ref={box} className="relative">
-      <button onClick={toggle} aria-label={`Notifications, ${mine.unread} unread`} className="relative rounded-full p-2 hover:bg-slate-100 newlook:rounded-[10px] newlook:border newlook:border-portal-line newlook:text-portal-text newlook:hover:bg-portal-bg">
+      <button onClick={toggle} aria-label={`Notifications, ${mine.unread} unread`} className="relative rounded-full p-2 hover:bg-slate-100 newlook:grid newlook:h-9 newlook:w-9 newlook:place-items-center newlook:rounded-[10px] newlook:border newlook:border-portal-line newlook:p-0 newlook:text-portal-text newlook:hover:bg-portal-bg">
         <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden="true">
           <path d="M18 8a6 6 0 0 0-12 0c0 7-3 9-3 9h18s-3-2-3-9" /><path d="M13.7 21a2 2 0 0 1-3.4 0" />
         </svg>
@@ -112,7 +112,7 @@ export default function Bell({ meId, admin }: { meId: number; admin: boolean }) 
         )}
       </button>
       {open && (
-        <div className="fixed inset-x-4 top-12 z-50 flex max-h-[calc(100dvh-4rem)] flex-col overflow-hidden rounded-xl border bg-white shadow-xl sm:absolute sm:inset-x-auto sm:right-0 sm:top-auto sm:mt-2 sm:w-80">{/* phone: pinned inside the screen (XB-29) */}
+        <div className="fixed inset-x-4 top-12 z-50 flex max-h-[calc(100dvh-4rem)] newlook:max-sm:top-16 newlook:max-sm:max-h-[calc(100dvh-5rem)] flex-col overflow-hidden rounded-xl border bg-white shadow-xl sm:absolute sm:inset-x-auto sm:right-0 sm:top-auto sm:mt-2 sm:w-80">{/* phone: pinned inside the screen (XB-29) */}
           <div className="flex items-center justify-between border-b px-3 py-2">
             <span className="text-sm font-semibold">Notifications</span>
             {list.shown.length > 0 && <button onClick={readAll} className="text-xs underline">Mark all read</button>}

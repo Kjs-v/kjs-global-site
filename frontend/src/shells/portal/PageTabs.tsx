@@ -33,7 +33,7 @@ export default function PageTabs({ tabs, label, compact = false }: { tabs: Tab[]
               ? `flex items-center gap-1 rounded px-2.5 py-1 font-semibold ${here ? 'bg-ink text-white' : 'text-slate-600 hover:bg-slate-100'}`
               // New look: one row that scrolls sideways on a phone (tabs never squeeze), gold line under the open tab.
               // The grey line is a shadow, not a border: the scrolling row would cut the open tab's line in half.
-              : `-mb-px flex items-center gap-1.5 border-b-2 px-3 py-2 text-sm font-semibold newlook:mb-0 newlook:flex-none newlook:whitespace-nowrap newlook:px-1 newlook:py-2.5 ${here ? 'border-forest text-forest newlook:border-portal-gold newlook:text-portal-ink' : 'border-transparent text-slate-600 hover:text-slate-900 newlook:text-portal-muted newlook:hover:text-portal-ink'}`}>
+              : `-mb-px flex items-center gap-1.5 border-b-2 px-3 py-2 text-sm font-semibold newlook:mb-0 newlook:flex-none newlook:whitespace-nowrap newlook:focus-visible:outline-offset-[-2px] newlook:px-1 newlook:py-2.5 ${here ? 'border-forest text-forest newlook:border-portal-gold newlook:text-portal-ink' : 'border-transparent text-slate-600 hover:text-slate-900 newlook:text-portal-muted newlook:hover:text-portal-ink'}`}>
             {t.label}
             {n > 0 && (
               <span className="rounded-full bg-red-600 px-1.5 text-xs font-bold text-white">
