@@ -76,3 +76,35 @@ async def test_refused_without_staff_approve(client):
 
 async def test_refused_when_logged_out(client):
     assert (await client.get("/api/v1/admin/stats")).status_code == 401
+
+
+# ---------- Needs you: overdue leads (leads_overdue) ----------
+
+
+async def _aged(*rows: tuple[str, int]) -> None:
+    """Leads with a status, made `minutes` ago (a weekday morning is not guaranteed, so very old = overdue)."""
+    from datetime import timedelta
+
+    async with AsyncSessionLocal() as db:
+        for status, minutes in rows:
+            db.add(Lead(source="enquiry_form", name="Test buyer", status=status, consent=True,
+                        consent_at=datetime.now(timezone.utc),
+                        created_at=datetime.now(timezone.utc) - timedelta(minutes=minutes)))
+        await db.commit()
+
+
+async def test_overdue_counts_only_open_leads_past_their_deadline(client):
+    month = 60 * 24 * 30
+    await _aged(("new", month), ("contacted", month), ("closed", month), ("new", 0))
+    s = (await _stats(client, "mgr@kjsindia.com")).json()
+    assert s["leads_overdue"] == 2  # the closed one and the brand-new one are not overdue
+
+
+async def test_overdue_is_zero_with_no_leads(client):
+    assert (await _stats(client, "mgr@kjsindia.com")).json()["leads_overdue"] == 0
+
+
+async def test_overdue_hidden_without_view_all(client):
+    await _aged(("new", 60 * 24 * 30))
+    s = (await _stats(client, "appr@kjsindia.com", perms=["leads.view", "staff.approve"])).json()
+    assert s["leads_overdue"] is None

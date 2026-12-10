@@ -37,6 +37,15 @@ export default function LeadsTable({ admin = false }: { admin?: boolean }) {
   const [pages, setPages] = useState(1); // "Load more" adds a page; a filter change starts again at 1
   const [more, setMore] = useState(false);
   useEffect(() => { setPages(1); }, [status, sla, owner]);
+  // The address follows the filters (a reload keeps what is shown, not the link it came from); replaceState: no
+  // new history entry and no page reload
+  useEffect(() => {
+    const u = new URL(window.location.href);
+    for (const [k, v] of [['status', status], ['sla', sla]] as const) {
+      if (v) u.searchParams.set(k, v); else u.searchParams.delete(k);
+    }
+    if (u.href !== window.location.href) window.history.replaceState(window.history.state, '', u);
+  }, [status, sla]);
 
   // A failed refresh keeps the list already shown and puts the error with "Try again" above it.
   // Only the newest answer counts: a slower older one (e.g. before a filter change) can't replace it.

@@ -27,7 +27,7 @@ import { actionWords } from '@/shared/lib/plain-words';
 
 type Stats = {
   // null: this person can't see every lead (no leads.view_all), so the lead tiles are hidden
-  leads_total: number | null; leads_people?: number | null; leads_new: number | null; leads_this_week: number | null; leads_last_week: number | null;
+  leads_total: number | null; leads_people?: number | null; leads_overdue?: number | null; leads_new: number | null; leads_this_week: number | null; leads_last_week: number | null;
   // null: All Products is switched off (config/modules.ini)
   staff_pending: number; staff_active: number; products: number | null; categories: number | null;
 };
@@ -53,8 +53,22 @@ export default function AdminDashboardPage() {
   return <Suspense fallback={<Loading />}><AdminDashboard /></Suspense>;
 }
 
+/** A computer-sized screen (Tailwind's lg, 1024 px), kept up to date when the window is resized. */
+function useWide() {
+  const [wide, setWide] = useState(false);
+  useEffect(() => {
+    const q = window.matchMedia('(min-width: 1024px)');
+    setWide(q.matches);
+    const change = () => setWide(q.matches);
+    q.addEventListener('change', change);
+    return () => q.removeEventListener('change', change);
+  }, []);
+  return wide;
+}
+
 function AdminDashboard() {
   const me = useMe();
+  const wide = useWide();
   const open = useSearchParams().get('open'); // 'approvals' | 'staff' | anything else = no panel
   const router = useRouter();
   const updates = useUpdates(me.id);
@@ -128,6 +142,7 @@ function AdminDashboard() {
       {staffTable(`${HERE}?open=staff`)}
     </Panel>
   );
+  const showActivity = can(me, 'audit.view') && canSee(me, 'audit');
   // Links only to pages this person can open (the sidebar hides the others too)
   const leadsHref = can(me, 'leads.view_all') ? '/admin/leads' : '/employee/dashboard';
 
@@ -202,13 +217,16 @@ function AdminDashboard() {
         )}
       </div>
 
-      {/* Computer: the lists, each in a white box with a heading row */}
-      {/* Computer: what needs this person, and the latest changes (the phone keeps today's layout) */}
-      <div className="hidden gap-4 lg:grid lg:grid-cols-2">
-        <NeedsYou waiting={waiting} newLeads={stats.leads_new} leadsHref={leadsHref} seeAll={can(me, 'leads.view_all')} />
-        {can(me, 'audit.view') && canSee(me, 'audit') && <RecentActivity />}
-      </div>
+      {/* Computer: what needs this person, and the latest changes. Not drawn at all on a phone (it keeps today's
+          layout), so a phone asks the server nothing for them. */}
+      {wide && (
+        <div className={`grid gap-4 ${showActivity ? 'grid-cols-2' : ''}`}>
+          <NeedsYou waiting={waiting} newLeads={stats.leads_new} overdue={stats.leads_overdue ?? null} leadsHref={leadsHref} />
+          {showActivity && <RecentActivity />}
+        </div>
+      )}
 
+      {/* Computer: the lists, each in a white box with a heading row */}
       <section id="approvals" className="hidden scroll-mt-6 space-y-3 rounded-2xl border border-portal-line bg-portal-card p-5 shadow-portal lg:block">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <div>
@@ -230,16 +248,10 @@ function AdminDashboard() {
 }
 
 /** "Needs you": overdue leads, approvals waiting, new leads not contacted, most urgent first (shared/lib/needs-you).
- * Overdue leads only for someone who sees every lead; a failed count is left out, never shown as 0. */
-function NeedsYou({ waiting, newLeads, leadsHref, seeAll }: { waiting: number; newLeads: number | null; leadsHref: string; seeAll: boolean }) {
-  const me = useMe();
-  const [overdue, setOverdue] = useState<{ n: number; full: boolean } | null>(null);
-  const size = me.limits?.leads_page_admin ?? 500;
-  useEffect(() => {
-    if (!seeAll) return;
-    api<unknown[]>('/admin/leads?sla=overdue').then((r) => setOverdue({ n: r.length, full: r.length >= size })).catch(() => setOverdue(null));
-  }, [seeAll, size]);
-  const items = needsYou({ overdueLeads: overdue?.n ?? null, overdueFull: overdue?.full, approvals: waiting, newLeads },
+ * The counts come with the overview's numbers (/admin/stats), so they refresh with them; null (may not see every
+ * lead) is left out, never shown as 0. */
+function NeedsYou({ waiting, newLeads, overdue, leadsHref }: { waiting: number; newLeads: number | null; overdue: number | null; leadsHref: string }) {
+  const items = needsYou({ overdueLeads: overdue, approvals: waiting, newLeads },
     { leads: leadsHref, approvals: `${HERE}?open=approvals` });
   const dot = { bad: 'bg-red-500', warn: 'bg-amber-500', info: 'bg-sky-500' } as const;
   return (
