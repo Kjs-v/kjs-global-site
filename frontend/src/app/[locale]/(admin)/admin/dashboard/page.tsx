@@ -21,7 +21,8 @@ import { api } from '@/shared/lib/api';
 import { canSee } from '@/shared/lib/modules';
 import Loading from '@/shared/ui/Loading';
 import LoadError from '@/shared/ui/LoadError';
-import { can, canSeeDay, fullAccess } from '@/shared/lib/can';
+import { can, fullAccess, mayOpenDay } from '@/shared/lib/can';
+import { personLink } from '@/features/monitoring/person';
 import { ago, needsYou } from '@/shared/lib/needs-you';
 import { actionWords } from '@/shared/lib/plain-words';
 import { useNow } from '@/shared/lib/now';
@@ -130,9 +131,10 @@ function AdminDashboard() {
   // the same number as the approvals count; the sign-ups alone until the first 30-second check answers.
   const waiting = updates?.approvals ?? stats.staff_pending;
   // A staff name opens that person's day, only where the server would show it: monitoring on, monitoring.view, and
-  // full access or the person reports to this viewer (canSeeDay). Anyone else's name stays plain text.
-  const personHref = (u: User, from: string) => canSee(me, 'monitoring') && canSeeDay(me, u)
-    ? withFrom(`/admin/monitoring?tab=person&person=${u.id}`, from) : null;
+  // full access or the person reports to this viewer (canSeeDay); not a pending or rejected sign-up. Anyone else's
+  // name stays plain text.
+  // (mayOpenDay: the same rule as Manage employees' names.)
+  const personHref = (u: User, from: string) => mayOpenDay(me, u) ? withFrom(personLink(u.id), from) : null;
 
   const pending = users.filter((u) => u.status === 'pending');
   const others = users.filter((u) => u.status !== 'pending' && u.status !== 'rejected'); // rejected: in Approvals

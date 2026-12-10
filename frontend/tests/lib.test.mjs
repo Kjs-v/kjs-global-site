@@ -138,6 +138,70 @@ test('canSeeDay: full access sees everyone; others only the people who report to
   assert.equal(canSeeDay(manager, { id: 9, reporting_to: '2' }), false);
 });
 
+// ---------- A staff name that opens their day (can.ts mayOpenDay: dashboard Staff list + Manage employees) ----------
+await load('modules'); // can.ts uses the real canSee
+// By its path: a file of its own, not the copy loaded above without canSee (modules are cached by file)
+const { mayOpenDay } = await load('shared/lib/can', `import { canSee } from ${JSON.stringify(pathToFileURL(join(OUT, 'modules.mjs')).href)};`);
+const { personLink: dayLink } = await load('person');
+
+test('mayOpenDay: canSeeDay, the Monitoring area on, and an account that has days', () => {
+  const admin = { id: 1, role: 'admin', permissions: ['monitoring.view'], modules: {} };
+  const manager = { id: 2, role: 'staff', permissions: ['monitoring.view'], modules: { monitoring: true } };
+  assert.equal(mayOpenDay(admin, { id: 9, status: 'active' }), true);
+  assert.equal(mayOpenDay(admin, { id: 9, status: 'disabled' }), true); // a disabled account still has its past days
+  assert.equal(mayOpenDay(admin, { id: 9 }), true); // no status sent: not a sign-up
+  assert.equal(mayOpenDay(admin, { id: 1, status: 'active' }), true); // your own day, as on the dashboard
+  assert.equal(mayOpenDay(manager, { id: 9, reporting_to: 2, status: 'active' }), true);
+});
+
+test('mayOpenDay: no link for another team, without monitoring.view, with Monitoring off, or for a sign-up', () => {
+  const admin = { id: 1, role: 'admin', permissions: ['monitoring.view'], modules: {} };
+  const manager = { id: 2, role: 'staff', permissions: ['monitoring.view'], modules: {} };
+  assert.equal(mayOpenDay(manager, { id: 9, reporting_to: 5, status: 'active' }), false); // another team
+  assert.equal(mayOpenDay(manager, { id: 9, reporting_to: null, status: 'active' }), false);
+  assert.equal(mayOpenDay({ ...admin, permissions: [] }, { id: 9, status: 'active' }), false); // no monitoring.view
+  assert.equal(mayOpenDay({ ...admin, modules: { monitoring: false } }, { id: 9, status: 'active' }), false); // area off
+  assert.equal(mayOpenDay(admin, { id: 9, status: 'pending' }), false); // a sign-up has no days yet
+  assert.equal(mayOpenDay(admin, { id: 9, status: 'rejected' }), false);
+  assert.equal(mayOpenDay({ ...admin, permissions: null }, { id: 9, status: 'active' }), false); // odd answer: no link
+});
+
+test('the day link from Manage employees has no ?from= (so no ×); the dashboard adds one', () => {
+  assert.equal(dayLink(9), '/admin/monitoring?tab=person&person=9');
+  assert.equal(fromOf(dayLink(9)), null);
+  assert.equal(fromOf(withFrom(dayLink(9), '/admin/dashboard?open=staff')), '/admin/dashboard?open=staff');
+});
+
+// ---------- The list kept in the address (shared/lib/address.ts: Manage employees ?tab=; any text value) ----------
+const { paramFrom, withParams } = await load('address');
+const USERS_TABS = ['active', 'rejected', 'pending', 'disabled', 'all'];
+
+test('paramFrom: a known tab is read; anything else is ignored', () => {
+  assert.equal(paramFrom('?tab=disabled', 'tab', USERS_TABS), 'disabled');
+  assert.equal(paramFrom('?tab=all&q=dev', 'tab', USERS_TABS), 'all');
+  for (const bad of ['?tab=Disabled', '?tab=admin', '?tab=', '?tab=disabled%00', '?tab=<script>', '', '?']) {
+    assert.equal(paramFrom(bad, 'tab', USERS_TABS), '', JSON.stringify(bad));
+  }
+  assert.equal(paramFrom('?tab=pending&tab=disabled', 'tab', USERS_TABS), 'pending'); // twice: the first one
+});
+
+test('paramFrom: a text value comes back as written (spaces, Hindi, symbols); missing is empty', () => {
+  assert.equal(paramFrom('?q=dev+patel', 'q'), 'dev patel');
+  assert.equal(paramFrom(`?q=${encodeURIComponent('देव & co?')}`, 'q'), 'देव & co?');
+  assert.equal(paramFrom('?tab=all', 'q'), '');
+});
+
+test('withParams: sets and removes keys, keeps the others, the locale path and the #part', () => {
+  const base = 'http://localhost:3002/en/admin/users';
+  assert.equal(withParams(base, { tab: 'disabled', q: '' }), `${base}?tab=disabled`);
+  assert.equal(withParams(`${base}?tab=disabled&q=dev`, { tab: '', q: '' }), base); // back to Accepted, no search
+  assert.equal(withParams(`${base}?keep=1#top`, { tab: 'all', q: 'a&b=c' }), `${base}?keep=1&tab=all&q=a%26b%3Dc#top`);
+  // What it writes reads back the same (round trip), even for odd text
+  for (const q of ['dev patel', 'देव', '100%', 'a+b', '?&#=']) {
+    assert.equal(paramFrom(new URL(withParams(base, { q })).search, 'q'), q, q);
+  }
+});
+
 // ---------- breaks ----------
 const { canStartBreak, breakClock } = await load('breaks');
 

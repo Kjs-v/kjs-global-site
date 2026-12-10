@@ -16,7 +16,7 @@ export type RowAction = { label: string; href?: string; onClick?: () => void };
 
 const SIZES = [10, 25, 50];
 
-export default function DataTable<T>({ rows, columns, rowKey, search, noun, actions, empty }: {
+export default function DataTable<T>({ rows, columns, rowKey, search, noun, actions, empty, query }: {
   rows: T[] | null;
   columns: Column<T>[];
   rowKey: (row: T) => string | number;
@@ -24,10 +24,13 @@ export default function DataTable<T>({ rows, columns, rowKey, search, noun, acti
   noun: string; // "Contacts", "Leads"
   actions?: (row: T) => RowAction[];
   empty: { title: string; text?: string };
+  // The search text held by the page (Manage employees brings it back after Back); without it the table keeps its own
+  query?: [string, (q: string) => void];
 }) {
   // The phone cards exist only with the new look on (off: exactly today's page, no hidden copy of the rows)
   const cards = useContext(MeContext)?.new_look === true;
-  const [q, setQ] = useState('');
+  const own = useState('');
+  const [q, setQ] = query ?? own;
   const [size, setSize] = useState(10);
   const [page, setPage] = useState(1);
 

@@ -4,10 +4,15 @@
 // Permissions box), Disable / Enable. "+ Create user" opens the User Creation Form.
 // Who may do what (the server checks it too): editing and permissions are an admin's; anyone who manages
 // staff may disable, only an admin turns an account back on. Nobody acts on their own account here.
+// A name opens that person's day in Employee Monitoring where the viewer may see it (mayOpenDay, the dashboard's
+// rule), with no × (no ?from=): Back returns here. The tab is kept in the address (?tab=disabled), so Back and a
+// reload show the same tab; the search comes back after Back from a name.
 import PageTabs from '@/shells/portal/PageTabs';
 import { EMPLOYEE_TABS } from '@/shells/portal/nav';
 import Link from 'next/link';
-import { useCallback, useEffect, useState } from 'react';
+import { useSearchParams } from 'next/navigation';
+import { Suspense, useCallback, useEffect, useState } from 'react';
+import Loading from '@/shared/ui/Loading';
 import DataTable, { type RowAction } from '@/shared/ui/DataTable';
 import { useMe } from '@/shared/lib/me';
 import { useToast } from '@/shared/ui/Toast';
@@ -15,14 +20,42 @@ import { buttonClass, Chip, PageTitle, Segmented } from '@/shared/ui/ui';
 import { api, ApiFailure } from '@/shared/lib/api';
 import { type StaffUser } from '@/features/users/api';
 import LoadError from '@/shared/ui/LoadError';
-import { fullAccess } from '@/shared/lib/can';
+import { fullAccess, mayOpenDay } from '@/shared/lib/can';
 import { canSee } from '@/shared/lib/modules';
 import { withFrom } from '@/shared/lib/safe-url';
+import { paramFrom, withParams } from '@/shared/lib/address';
+import { personLink } from '@/features/monitoring/person';
 
 type Tab = 'active' | 'rejected' | 'pending' | 'disabled' | 'all';
 const TABS: [Tab, string][] = [['active', 'Accepted'], ['rejected', 'Rejected'], ['pending', 'Pending'], ['disabled', 'Disabled'], ['all', 'All']];
+const TAB_KEYS = TABS.map(([t]) => t);
+// The search box's text, saved when a name is clicked and given back once when this page opens again (Back from
+// that day), to the same person only. Coming back later through the menu (or after a log-in as someone else)
+// starts with an empty search. sessionStorage: this browser tab only; blocked storage: simply not kept.
+const SEARCH_KEY = 'kjs.users.search';
+function takeSearch(userId: number): string {
+  try {
+    if (typeof window === 'undefined') return '';
+    const raw = window.sessionStorage.getItem(SEARCH_KEY); // removed once the page is open (dropSearch)
+    const saved = raw ? (JSON.parse(raw) as { user?: unknown; q?: unknown }) : null;
+    return saved?.user === userId && typeof saved.q === 'string' ? saved.q : '';
+  } catch { return ''; }
+}
+function dropSearch() {
+  try { window.sessionStorage.removeItem(SEARCH_KEY); } catch { /* nothing kept */ }
+}
+function saveSearch(userId: number, q: string) {
+  try {
+    if (q) window.sessionStorage.setItem(SEARCH_KEY, JSON.stringify({ user: userId, q }));
+  } catch { /* private mode or storage full: the search just isn't kept */ }
+}
 
+// useSearchParams needs a Suspense boundary
 export default function UsersPage() {
+  return <Suspense fallback={<Loading />}><Users /></Suspense>;
+}
+
+function Users() {
   const me = useMe();
   const toast = useToast();
   const [rows, setRows] = useState<StaffUser[] | null>(null);
@@ -34,7 +67,21 @@ export default function UsersPage() {
     api<{ id: number; name: string }[]>('/admin/roles').then((r) => setRoleNames(new Map(r.map((x) => [x.id, x.name])))).catch(() => {});
   }, [rolesOn]);
   const [loadErr, setLoadErr] = useState<unknown>(null);
-  const [tab, setTab] = useState<Tab>('active');
+  // The tab IS the address (?tab=disabled; Accepted, the usual one, is left out): a click only changes the address,
+  // so Back, a link ("Manage employees" from ?tab=disabled) and a reload always show what the address says.
+  // replaceState(null, ...): Next copies its own history state and updates its router (useSearchParams), so a
+  // later router update can't write the old address back. (Passing window.history.state would skip that.)
+  const params = useSearchParams();
+  const tab = (paramFrom(params.toString(), 'tab', TAB_KEYS) || 'active') as Tab;
+  const setTab = (t: Tab) => {
+    const next = withParams(window.location.href, { tab: t === 'active' ? '' : t });
+    if (next !== window.location.href) window.history.replaceState(null, '', next);
+  };
+  // The search is not in the address: typing then never goes through the router, so it can't race a tab click
+  // (review of #39). It comes back after Back from a name (takeSearch / saveSearch above).
+  const query = useState(() => takeSearch(me.id));
+  const q = query[0];
+  useEffect(dropSearch, []); // given back once only (here, not in takeSearch: React may run that twice)
   const load = useCallback(() => {
     setLoadErr(null);
     api<StaffUser[]>('/admin/users')
@@ -88,11 +135,17 @@ export default function UsersPage() {
         rowKey={(u) => u.id}
         noun="Users"
         search={(u) => `${u.name} ${u.email} ${u.phone ?? ''} ${u.employee_code} ${u.branch} ${u.job_title ?? ''}`}
+        query={query}
         empty={{ title: tab === 'all' ? 'No users yet' : `No ${TABS.find(([t]) => t === tab)![1].toLowerCase()} employees` }}
         columns={[
-          { label: 'Name', cell: (u) => admin && u.id !== me.id
-            ? <Link href={`/admin/users/${u.id}`} className="font-semibold text-portal-ink underline-offset-2 hover:text-portal-gold-text hover:underline">{u.name}</Link>
-            : <span className="font-semibold text-portal-ink">{u.name}</span> },
+          // Their day where the viewer may see it; else (an admin) the Edit page as before; else plain text.
+          // Edit stays in the row's actions too.
+          { label: 'Name', cell: (u) => {
+            const href = mayOpenDay(me, u) ? personLink(u.id) : admin && u.id !== me.id ? `/admin/users/${u.id}` : null;
+            return href
+              ? <Link href={href} onClick={() => saveSearch(me.id, q)} className="font-semibold text-portal-ink underline-offset-2 hover:text-portal-gold-text hover:underline">{u.name}</Link>
+              : <span className="font-semibold text-portal-ink">{u.name}</span>;
+          } },
           { label: 'Email', className: 'max-w-[14rem] truncate', cell: (u) => u.email },
           { label: 'Employee Code', cell: (u) => u.employee_code || '—' },
           { label: 'Department', cell: (u) => u.branch || '—' },
