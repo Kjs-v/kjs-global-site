@@ -5,8 +5,8 @@
 // Who may do what (the server checks it too): editing and permissions are an admin's; anyone who manages
 // staff may disable, only an admin turns an account back on. Nobody acts on their own account here.
 // A name opens that person's day in Employee Monitoring where the viewer may see it (mayOpenDay, the dashboard's
-// rule), with no × (no ?from=): Back returns here. The tab and the search are kept in the address
-// (?tab=disabled&q=dev), so Back, a reload and a shared link show the same list.
+// rule), with no × (no ?from=): Back returns here. The tab is kept in the address (?tab=disabled) and the
+// search in the browser tab's memory, so Back and a reload show the same list.
 import PageTabs from '@/shells/portal/PageTabs';
 import { EMPLOYEE_TABS } from '@/shells/portal/nav';
 import Link from 'next/link';
@@ -29,9 +29,17 @@ import { personLink } from '@/features/monitoring/person';
 type Tab = 'active' | 'rejected' | 'pending' | 'disabled' | 'all';
 const TABS: [Tab, string][] = [['active', 'Accepted'], ['rejected', 'Rejected'], ['pending', 'Pending'], ['disabled', 'Disabled'], ['all', 'All']];
 const TAB_KEYS = TABS.map(([t]) => t);
-// Read once when the page starts: it is only drawn in the browser (PortalShell waits for the account)
-const fromAddress = (key: string, allowed?: readonly string[]) =>
-  typeof window === 'undefined' ? '' : paramFrom(window.location.search, key, allowed);
+// The search box's text, kept for this browser tab only (sessionStorage; blocked storage: simply not kept)
+const SEARCH_KEY = 'kjs.users.search';
+function remembered(): string {
+  try { return typeof window === 'undefined' ? '' : window.sessionStorage.getItem(SEARCH_KEY) ?? ''; } catch { return ''; }
+}
+function remember(q: string) {
+  try {
+    if (q) window.sessionStorage.setItem(SEARCH_KEY, q);
+    else window.sessionStorage.removeItem(SEARCH_KEY);
+  } catch { /* private mode or storage full: the search just isn't kept */ }
+}
 
 // useSearchParams needs a Suspense boundary
 export default function UsersPage() {
@@ -50,25 +58,22 @@ function Users() {
     api<{ id: number; name: string }[]>('/admin/roles').then((r) => setRoleNames(new Map(r.map((x) => [x.id, x.name])))).catch(() => {});
   }, [rolesOn]);
   const [loadErr, setLoadErr] = useState<unknown>(null);
-  // The tab and the search are kept in the address (Accepted, the usual one, and an empty search are left out).
+  // The tab IS the address (?tab=disabled; Accepted, the usual one, is left out): a click only changes the address,
+  // so Back, a link ("Manage employees" from ?tab=disabled) and a reload always show what the address says.
   // replaceState(null, ...): Next copies its own history state and updates its router (useSearchParams), so a
   // later router update can't write the old address back. (Passing window.history.state would skip that.)
-  // - The tab IS the address: a click only changes the address, so Back, a link ("Manage employees" from
-  //   ?tab=disabled) and a reload always show what the address says.
-  // - The search is the page's own (typing never waits for the router, so no letter is lost) and is copied into
-  //   the address; when the router shows an older address (a late update, a link), it is copied again.
   const params = useSearchParams();
   const tab = (paramFrom(params.toString(), 'tab', TAB_KEYS) || 'active') as Tab;
   const setTab = (t: Tab) => {
     const next = withParams(window.location.href, { tab: t === 'active' ? '' : t });
     if (next !== window.location.href) window.history.replaceState(null, '', next);
   };
-  const query = useState(() => fromAddress('q'));
+  // The search is kept in this browser tab's memory (sessionStorage), not in the address: typing then never goes
+  // through the router, so it can't race a tab click (review of #39). Back and a reload bring it back; a shared
+  // link carries the tab only.
+  const query = useState(() => remembered());
   const q = query[0];
-  useEffect(() => {
-    const next = withParams(window.location.href, { q });
-    if (next !== window.location.href) window.history.replaceState(null, '', next);
-  }, [q, params]);
+  useEffect(() => remember(q), [q]);
   const load = useCallback(() => {
     setLoadErr(null);
     api<StaffUser[]>('/admin/users')
