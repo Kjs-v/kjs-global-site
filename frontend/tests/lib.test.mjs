@@ -840,6 +840,9 @@ test('cellText: dates in UTC the Indian way, times alone, yes/no, text', () => {
   assert.equal(cellText(new Date(Date.UTC(1904, 0, 1, 12))), '12:00'); // a time alone in an old Mac (1904) file
   assert.equal(cellText(new Date(Date.UTC(1904, 0, 1))), '01-Jan-1904'); // a real date that day stays a date
   assert.equal(cellText(new Date(Date.UTC(2026, 10, 20, 14, 29, 59, 999.7))), '20-Nov-2026 14:30'); // rounded, not cut
+  assert.equal(cellText(new Date(Date.UTC(1899, 11, 31, 23, 59, 59, 600))), '00:00'); // a time alone stays a time
+  assert.equal(cellText(new Date(Date.UTC(1904, 0, 1, 23, 59, 59, 600))), '00:00');
+  assert.equal(cellText(new Date(Date.UTC(2026, 0, 1, 23, 59, 59, 600))), '02-Jan-2026'); // a real date rolls over, as Excel
   assert.equal(cellText(true), 'TRUE');
   assert.equal(cellText(false), 'FALSE');
   assert.equal(cellText(null), '');

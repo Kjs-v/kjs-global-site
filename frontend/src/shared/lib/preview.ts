@@ -57,12 +57,16 @@ export function cellText(v: unknown): string {
   if (typeof v === 'boolean') return v ? 'TRUE' : 'FALSE';
   if (v instanceof Date) {
     if (Number.isNaN(v.getTime())) return '';
-    const t = new Date(Math.round(v.getTime() / 1000) * 1000); // to the nearest second
-    const y = t.getUTCFullYear(), m = t.getUTCMonth(), d = t.getUTCDate();
+    const DAY = 86_400_000;
+    const ms = v.getTime();
+    // Excel's day 0, decided before rounding (23:59:59.6 alone must stay a time, not become the next day). A real
+    // date of 1 Jan 1904 with a time also looks like this and shows only its time: one rare day, accepted.
+    const dayZero = v.getUTCFullYear() === 1899 || (v.getUTCFullYear() === 1904 && v.getUTCMonth() === 0 && v.getUTCDate() === 1 && ms % DAY !== 0);
+    const t = new Date(dayZero ? (Math.round((((ms % DAY) + DAY) % DAY) / 1000) * 1000) % DAY : Math.round(ms / 1000) * 1000);
     const time = `${two(t.getUTCHours())}:${two(t.getUTCMinutes())}${t.getUTCSeconds() ? `:${two(t.getUTCSeconds())}` : ''}`;
+    if (dayZero) return time;
     const hasTime = t.getUTCHours() || t.getUTCMinutes() || t.getUTCSeconds();
-    if (y === 1899 || (y === 1904 && m === 0 && d === 1 && hasTime)) return time; // Excel's day 0
-    const day = `${two(d)}-${MONTHS[m]}-${y}`;
+    const day = `${two(t.getUTCDate())}-${MONTHS[t.getUTCMonth()]}-${t.getUTCFullYear()}`;
     return hasTime ? `${day} ${time}` : day;
   }
   if (v instanceof ExcelNumber) return numberText(v.text);
