@@ -248,7 +248,12 @@ function StaffTable({ rows, me, roleById, perms, personHref, from }: {
               <td className="px-4 py-3">{u.email}</td>
               <td className="px-4 py-3">{(u.role_id != null && roleById.get(u.role_id)?.name) || u.role}</td>
               {/* what the role gives plus their own extras (since roles, `permissions` are only the extras) */}
-              <td className="px-4 py-3 text-xs text-portal-muted">{u.role === 'admin' ? 'Everything' : [...new Set([...(u.role_id != null ? roleById.get(u.role_id)?.permissions ?? [] : []), ...u.permissions])].map((k) => word.get(k) ?? k).join(', ')}</td>
+              {/* One permission per line: some names have commas of their own ("Edit website text, offers and …") */}
+              <td className="min-w-[14rem] px-4 py-3 text-xs text-portal-muted">{u.role === 'admin' ? 'Everything' : (
+                <ul className="space-y-0.5">
+                  {[...new Set([...(u.role_id != null ? roleById.get(u.role_id)?.permissions ?? [] : []), ...u.permissions])].map((k) => <li key={k}>{word.get(k) ?? k}</li>)}
+                </ul>
+              )}</td>
               <td className="px-4 py-3"><Chip tone={STATUS_TONE[u.status] ?? 'plain'}><span className="capitalize">{u.status}</span></Chip></td>
               <td className="px-4 py-3 text-right">
                 {/* Staff are managed in one place: Manage employees (edit, permissions, disable / enable) */}

@@ -16,6 +16,13 @@
   .card-lift { @apply transition duration-300 hover:border-gold/70 hover:shadow-lg motion-safe:hover:-translate-y-1; }
   /* Home page section titles: a short gold bar underneath */
   .title-accent { @apply relative pb-3 after:absolute after:bottom-0 after:left-0 after:h-1 after:w-14 after:rounded-full after:bg-gold after:content-['']; }
+  /* The staff portal's new look (config/portal.ini new_look; colours in shared/ui/tokens.css): the old .card, rounder
+     with a softer line and shadow. :where() keeps it as weak as .card itself, and this layer comes before the
+     utilities, so a card's own border-red-300 / ring / shadow-xl still wins. */
+  :where(body:has(.portal-new)) .card { border-radius: 1rem; border-color: rgb(var(--portal-line)); box-shadow: var(--portal-shadow); }
+  /* … and the old form fields: softer border, gold focus ring (same weight rules as .card) */
+  :where(body:has(.portal-new)) .input { border-color: #d0d5dd; border-radius: 0.625rem; box-shadow: 0 1px 2px rgb(16 24 40 / 0.05); }
+  :where(body:has(.portal-new)) .input:focus { border-color: rgb(var(--portal-gold)); box-shadow: 0 0 0 4px rgb(244 185 82 / 0.22); }
 }
 
 /* The header's ONE progress bar (ProgressBar in NewHeader), shown while:

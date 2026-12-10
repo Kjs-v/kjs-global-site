@@ -32,20 +32,3 @@ body:has(.portal-new) {
   --kjs-paper: 245 246 248;        /* #F7F5F0 -> #f5f6f8 cool grey page */
 }
 
-/* The old .card (globals.css), used on almost every portal page: rounder, softer line and shadow in the new look */
-body:has(.portal-new) .card {
-  border-radius: 1rem;
-  border-color: rgb(var(--portal-line));
-  box-shadow: var(--portal-shadow);
-}
-
-/* The old form fields (globals.css .input), on every portal form: softer border, gold focus ring in the new look */
-body:has(.portal-new) .input {
-  border-color: #d0d5dd;
-  border-radius: 0.625rem;
-  box-shadow: 0 1px 2px rgb(16 24 40 / 0.05);
-}
-body:has(.portal-new) .input:focus {
-  border-color: rgb(var(--portal-gold));
-  box-shadow: 0 0 0 4px rgb(244 185 82 / 0.22);
-}

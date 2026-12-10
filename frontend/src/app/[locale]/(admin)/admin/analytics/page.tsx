@@ -26,7 +26,7 @@ export default function Reports() {
         <Tabs label="Reports" idBase="reports" value={tab} onChange={setPicked} items={tabs.map(([key, label]) => ({ key, label }))} />
       )}
       {tab && (
-        <div {...(tabs.length > 1 ? { role: 'tabpanel', id: tabPanelId('reports', tab), 'aria-labelledby': `reports-tab-${tab}` } : {})}>
+        <div {...(tabs.length > 1 ? { role: 'tabpanel', id: tabPanelId('reports', tab), 'aria-labelledby': `reports-tab-${tab}`, tabIndex: 0 } : {})}>
           {tab === 'website' ? <WebsiteInsights /> : <BusinessReport />}
         </div>
       )}
