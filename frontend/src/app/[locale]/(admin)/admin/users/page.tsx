@@ -10,7 +10,9 @@
 import PageTabs from '@/shells/portal/PageTabs';
 import { EMPLOYEE_TABS } from '@/shells/portal/nav';
 import Link from 'next/link';
-import { useCallback, useEffect, useState } from 'react';
+import { useSearchParams } from 'next/navigation';
+import { Suspense, useCallback, useEffect, useRef, useState } from 'react';
+import Loading from '@/shared/ui/Loading';
 import DataTable, { type RowAction } from '@/shared/ui/DataTable';
 import { useMe } from '@/shared/lib/me';
 import { useToast } from '@/shared/ui/Toast';
@@ -26,11 +28,17 @@ import { personLink } from '@/features/monitoring/person';
 
 type Tab = 'active' | 'rejected' | 'pending' | 'disabled' | 'all';
 const TABS: [Tab, string][] = [['active', 'Accepted'], ['rejected', 'Rejected'], ['pending', 'Pending'], ['disabled', 'Disabled'], ['all', 'All']];
+const TAB_KEYS = TABS.map(([t]) => t);
 // Read once when the page starts: it is only drawn in the browser (PortalShell waits for the account)
 const fromAddress = (key: string, allowed?: readonly string[]) =>
   typeof window === 'undefined' ? '' : paramFrom(window.location.search, key, allowed);
 
+// useSearchParams needs a Suspense boundary
 export default function UsersPage() {
+  return <Suspense fallback={<Loading />}><Users /></Suspense>;
+}
+
+function Users() {
   const me = useMe();
   const toast = useToast();
   const [rows, setRows] = useState<StaffUser[] | null>(null);
@@ -42,14 +50,31 @@ export default function UsersPage() {
     api<{ id: number; name: string }[]>('/admin/roles').then((r) => setRoleNames(new Map(r.map((x) => [x.id, x.name])))).catch(() => {});
   }, [rolesOn]);
   const [loadErr, setLoadErr] = useState<unknown>(null);
-  const [tab, setTab] = useState<Tab>(() => (fromAddress('tab', TABS.map(([t]) => t)) || 'active') as Tab);
+  const [tab, setTab] = useState<Tab>(() => (fromAddress('tab', TAB_KEYS) || 'active') as Tab);
   const query = useState(() => fromAddress('q'));
-  const q = query[0];
-  // The address follows the tab and the search (Accepted, the usual one, and an empty search are left out)
+  const [q, setQ] = query;
+  // The address follows the tab and the search (Accepted, the usual one, and an empty search are left out).
+  // replaceState(null, ...): Next copies its own history state and updates its router (useSearchParams), so a
+  // later router update can't write the old address back. Passing window.history.state would skip that.
+  const written = useRef(new Set<string>()); // the queries we wrote, not yet seen back from the router
   useEffect(() => {
     const next = withParams(window.location.href, { tab: tab === 'active' ? '' : tab, q });
-    if (next !== window.location.href) window.history.replaceState(window.history.state, '', next);
+    if (next === window.location.href) return;
+    written.current.add(new URL(next).searchParams.toString());
+    window.history.replaceState(null, '', next);
   }, [tab, q]);
+  // A link changed the address while the page stays open (the "Manage employees" tab from ?tab=disabled):
+  // show what the address says. Our own writes coming back (even late, while typing) are skipped.
+  const params = useSearchParams();
+  useEffect(() => {
+    const now = params.toString();
+    if (written.current.has(now)) {
+      if (now === new URLSearchParams(window.location.search).toString()) written.current.clear(); // caught up
+      return;
+    }
+    setTab((paramFrom(now, 'tab', TAB_KEYS) || 'active') as Tab);
+    setQ(paramFrom(now, 'q'));
+  }, [params, setQ]);
   const load = useCallback(() => {
     setLoadErr(null);
     api<StaffUser[]>('/admin/users')

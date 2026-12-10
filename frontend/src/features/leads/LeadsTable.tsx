@@ -44,7 +44,7 @@ export default function LeadsTable({ admin = false }: { admin?: boolean }) {
     for (const [k, v] of [['status', status], ['sla', sla]] as const) {
       if (v) u.searchParams.set(k, v); else u.searchParams.delete(k);
     }
-    if (u.href !== window.location.href) window.history.replaceState(window.history.state, '', u);
+    if (u.href !== window.location.href) window.history.replaceState(null, '', u); // null: Next updates its router too
   }, [status, sla]);
 
   // A failed refresh keeps the list already shown and puts the error with "Try again" above it.
