@@ -1,5 +1,5 @@
-// What a list shows, kept in the page's address (?tab=disabled&q=dev), so Back, a reload and a shared link open
-// the same list again. Plain functions (no window here): the page reads window.location and writes with
+// What a list shows, kept in the page's address (?tab=disabled on Manage employees), so Back, a reload and a
+// shared link open the same list again. Plain functions (no window here): the page reads window.location and writes with
 // history.replaceState (no new history entry, no reload).
 
 /** One value from a query string; with `allowed`, only one of those (anything else: ''). */

@@ -172,7 +172,7 @@ test('the day link from Manage employees has no ?from= (so no ×); the dashboard
   assert.equal(fromOf(withFrom(dayLink(9), '/admin/dashboard?open=staff')), '/admin/dashboard?open=staff');
 });
 
-// ---------- The list kept in the address (shared/lib/address.ts: Manage employees ?tab= and ?q=) ----------
+// ---------- The list kept in the address (shared/lib/address.ts: Manage employees ?tab=; any text value) ----------
 const { paramFrom, withParams } = await load('address');
 const USERS_TABS = ['active', 'rejected', 'pending', 'disabled', 'all'];
 
@@ -185,7 +185,7 @@ test('paramFrom: a known tab is read; anything else is ignored', () => {
   assert.equal(paramFrom('?tab=pending&tab=disabled', 'tab', USERS_TABS), 'pending'); // twice: the first one
 });
 
-test('paramFrom: the search comes back as typed (spaces, Hindi, symbols); missing is empty', () => {
+test('paramFrom: a text value comes back as written (spaces, Hindi, symbols); missing is empty', () => {
   assert.equal(paramFrom('?q=dev+patel', 'q'), 'dev patel');
   assert.equal(paramFrom(`?q=${encodeURIComponent('देव & co?')}`, 'q'), 'देव & co?');
   assert.equal(paramFrom('?tab=all', 'q'), '');

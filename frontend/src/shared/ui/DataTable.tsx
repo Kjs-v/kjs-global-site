@@ -24,7 +24,7 @@ export default function DataTable<T>({ rows, columns, rowKey, search, noun, acti
   noun: string; // "Contacts", "Leads"
   actions?: (row: T) => RowAction[];
   empty: { title: string; text?: string };
-  // The search text held by the page (e.g. kept in its address, Manage employees); without it the table keeps its own
+  // The search text held by the page (Manage employees brings it back after Back); without it the table keeps its own
   query?: [string, (q: string) => void];
 }) {
   // The phone cards exist only with the new look on (off: exactly today's page, no hidden copy of the rows)

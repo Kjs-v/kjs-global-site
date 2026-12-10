@@ -5,8 +5,8 @@
 // Who may do what (the server checks it too): editing and permissions are an admin's; anyone who manages
 // staff may disable, only an admin turns an account back on. Nobody acts on their own account here.
 // A name opens that person's day in Employee Monitoring where the viewer may see it (mayOpenDay, the dashboard's
-// rule), with no × (no ?from=): Back returns here. The tab is kept in the address (?tab=disabled) and the
-// search in the browser tab's memory, so Back and a reload show the same list.
+// rule), with no × (no ?from=): Back returns here. The tab is kept in the address (?tab=disabled), so Back and a
+// reload show the same tab; the search comes back after Back from a name.
 import PageTabs from '@/shells/portal/PageTabs';
 import { EMPLOYEE_TABS } from '@/shells/portal/nav';
 import Link from 'next/link';
@@ -29,15 +29,24 @@ import { personLink } from '@/features/monitoring/person';
 type Tab = 'active' | 'rejected' | 'pending' | 'disabled' | 'all';
 const TABS: [Tab, string][] = [['active', 'Accepted'], ['rejected', 'Rejected'], ['pending', 'Pending'], ['disabled', 'Disabled'], ['all', 'All']];
 const TAB_KEYS = TABS.map(([t]) => t);
-// The search box's text, kept for this browser tab only (sessionStorage; blocked storage: simply not kept)
+// The search box's text, saved when a name is clicked and given back once when this page opens again (Back from
+// that day), to the same person only. Coming back later through the menu (or after a log-in as someone else)
+// starts with an empty search. sessionStorage: this browser tab only; blocked storage: simply not kept.
 const SEARCH_KEY = 'kjs.users.search';
-function remembered(): string {
-  try { return typeof window === 'undefined' ? '' : window.sessionStorage.getItem(SEARCH_KEY) ?? ''; } catch { return ''; }
-}
-function remember(q: string) {
+function takeSearch(userId: number): string {
   try {
-    if (q) window.sessionStorage.setItem(SEARCH_KEY, q);
-    else window.sessionStorage.removeItem(SEARCH_KEY);
+    if (typeof window === 'undefined') return '';
+    const raw = window.sessionStorage.getItem(SEARCH_KEY); // removed once the page is open (dropSearch)
+    const saved = raw ? (JSON.parse(raw) as { user?: unknown; q?: unknown }) : null;
+    return saved?.user === userId && typeof saved.q === 'string' ? saved.q : '';
+  } catch { return ''; }
+}
+function dropSearch() {
+  try { window.sessionStorage.removeItem(SEARCH_KEY); } catch { /* nothing kept */ }
+}
+function saveSearch(userId: number, q: string) {
+  try {
+    if (q) window.sessionStorage.setItem(SEARCH_KEY, JSON.stringify({ user: userId, q }));
   } catch { /* private mode or storage full: the search just isn't kept */ }
 }
 
@@ -68,12 +77,11 @@ function Users() {
     const next = withParams(window.location.href, { tab: t === 'active' ? '' : t });
     if (next !== window.location.href) window.history.replaceState(null, '', next);
   };
-  // The search is kept in this browser tab's memory (sessionStorage), not in the address: typing then never goes
-  // through the router, so it can't race a tab click (review of #39). Back and a reload bring it back; a shared
-  // link carries the tab only.
-  const query = useState(() => remembered());
+  // The search is not in the address: typing then never goes through the router, so it can't race a tab click
+  // (review of #39). It comes back after Back from a name (takeSearch / saveSearch above).
+  const query = useState(() => takeSearch(me.id));
   const q = query[0];
-  useEffect(() => remember(q), [q]);
+  useEffect(dropSearch, []); // given back once only (here, not in takeSearch: React may run that twice)
   const load = useCallback(() => {
     setLoadErr(null);
     api<StaffUser[]>('/admin/users')
@@ -135,7 +143,7 @@ function Users() {
           { label: 'Name', cell: (u) => {
             const href = mayOpenDay(me, u) ? personLink(u.id) : admin && u.id !== me.id ? `/admin/users/${u.id}` : null;
             return href
-              ? <Link href={href} className="font-semibold text-portal-ink underline-offset-2 hover:text-portal-gold-text hover:underline">{u.name}</Link>
+              ? <Link href={href} onClick={() => saveSearch(me.id, q)} className="font-semibold text-portal-ink underline-offset-2 hover:text-portal-gold-text hover:underline">{u.name}</Link>
               : <span className="font-semibold text-portal-ink">{u.name}</span>;
           } },
           { label: 'Email', className: 'max-w-[14rem] truncate', cell: (u) => u.email },
