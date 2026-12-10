@@ -21,8 +21,9 @@ async def test_me_says_whether_the_new_look_is_on(client, monkeypatch):
 
 
 @pytest.mark.parametrize("bad", ["maybe", "2", "yes please"])
-def test_a_bad_value_keeps_the_last_good_one(monkeypatch, bad):
-    monkeypatch.setenv("KJS__PORTAL__NEW_LOOK", "true")
-    ini.reload_now()
+def test_a_bad_value_is_refused_and_the_look_stays_off(monkeypatch, bad):
+    # A bad value is refused (the file's own value stays: off), it never switches the new look on
+    before = ini.reload_now().model_dump()
     monkeypatch.setenv("KJS__PORTAL__NEW_LOOK", bad)
-    assert ini.reload_now().portal.new_look is True
+    assert ini.reload_now().model_dump() == before
+    assert ini.cfg().portal.new_look is False
