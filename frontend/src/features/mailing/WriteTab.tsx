@@ -5,7 +5,7 @@ import {
   api, draftKey, size, type Attachment, type CompanyCount, type Customer, type Me, type Selection,
 } from "./api";
 import { cx, Icon } from "./ui";
-import { browserCanTranslate, chromeLanguages, translateEmail } from "./browserTranslate";
+import { browserCanTranslate, chromeLanguages, detectLanguage, translateEmail } from "./browserTranslate";
 import type { Toast } from "./MailApp";
 
 const TEMPLATE =
@@ -16,6 +16,9 @@ const QUICK_LANGS = [["en", "English", "English"], ["hi", "Hindi", "हिन्
 const ALL_CODES = ("af am ar as az be bg bn bs ca cs cy da de el en es et eu fa fi fil fr ga gl gu he hi hr hu hy id is it " +
   "ja jv ka kk km kn ko ky lo lt lv mk ml mn mr ms mt my ne nl no or pa pl ps pt ro ru si sk sl so sq sr sv sw ta te " +
   "th tk tr uk ur uz vi xh yo zh zu").split(" ");
+// Only the languages Chrome's built-in translator knows: asking about others prints a console warning each.
+const CHROME_CODES = ("ar bg bn cs da de el es fi fr he hi hr hu id it ja kn ko lt mr nl no pl pt ro ru sk sl sv ta te " +
+  "th tr uk vi zh").split(" ");
 const SHOW_COMPANIES = 4;
 const noSubscribe = () => () => {};
 type Lang = { code: string; name: string; label: string };
@@ -67,17 +70,23 @@ export default function WriteTab({ me, selection, setSelection, custVersion, toa
     try {
       const d = JSON.parse(localStorage.getItem(draftKey(me.email)) || "null");
       // localStorage exists only in the browser, so the draft can only be read after the first render
-      // eslint-disable-next-line react-hooks/set-state-in-effect
-      if (d?.body) { setSubject(d.subject ?? ""); setBody(d.body); }
+      /* eslint-disable react-hooks/set-state-in-effect */
+      if (d?.body) {
+        setSubject(d.subject ?? ""); setBody(d.body);
+        // a translated draft also brings back its language, and the English text when it was kept
+        if (typeof d.lang === "string" && d.lang) setLang(d.lang);
+        if (d.original?.body) setOriginal(d.original);
+      }
+      /* eslint-enable react-hooks/set-state-in-effect */
     } catch { /* ignore a broken draft */ }
   }, [me.email]);
   useEffect(() => {
     if (editor.current && editor.current.innerHTML !== body) editor.current.innerHTML = body;
   }, [body]);
   useEffect(() => {
-    const t = setTimeout(() => localStorage.setItem(draftKey(me.email), JSON.stringify({ subject, body })), 500);
+    const t = setTimeout(() => localStorage.setItem(draftKey(me.email), JSON.stringify({ subject, body, lang, original })), 500);
     return () => clearTimeout(t);
-  }, [subject, body, me.email]);
+  }, [subject, body, lang, original, me.email]);
 
   useEffect(() => {
     api.get<CompanyCount[]>("/customers/companies").then(setCompanies).catch(() => null);
@@ -99,7 +108,7 @@ export default function WriteTab({ me, selection, setSelection, custVersion, toa
   const chromeOk = useSyncExternalStore(noSubscribe, browserCanTranslate, () => false);
   const viaChrome = !me.translate && chromeOk;
   useEffect(() => {
-    if (viaChrome) chromeLanguages(ALL_CODES).then(setChromeCodes).catch(() => setChromeCodes(new Set()));
+    if (viaChrome) chromeLanguages(CHROME_CODES).then(setChromeCodes).catch(() => setChromeCodes(new Set()));
   }, [viaChrome]);
   const canDo = (code: string) => code === "en" || me.translate || !chromeCodes || chromeCodes.has(code);
   const searchList = viaChrome && chromeCodes ? languages.filter((l) => chromeCodes.has(l.code)) : languages;
@@ -130,7 +139,10 @@ export default function WriteTab({ me, selection, setSelection, custVersion, toa
   }, []);
   const running = fileView.filter((f) => f.inside).reduce((a, f) => a + f.size, 0);
 
-  const syncBody = () => setBody(editor.current?.innerHTML ?? "");
+  const readBody = () => setBody(editor.current?.innerHTML ?? "");
+  // staff changed the text: from now on the text on screen is the one to keep, so the old English copy is dropped
+  // (otherwise "Back to English" or another language would throw these changes away)
+  const syncBody = () => { readBody(); setOriginal(null); };
   function exec(cmd: string, value?: string) {
     editor.current?.focus();
     document.execCommand(cmd, false, value);
@@ -171,20 +183,28 @@ export default function WriteTab({ me, selection, setSelection, custVersion, toa
   }
 
   async function doTranslate(target: string, code = "") {
-    if (target === "English") {
-      if (original) { setSubject(original.subject); setBody(original.body); setOriginal(null); }
-      setLang("English");
+    if (target === "English" && original) {
+      // the English text was kept: put it back as it was
+      setSubject(original.subject); setBody(original.body); setOriginal(null); setLang("English");
       return;
     }
+    if (target === "English") code = "en";
     if (!me.translate && !code) { toast("warn", `Pick "${target}" from the list of languages.`); return; }
     setBusy("translate");
     try {
       const src = original ?? { subject, body };
+      // which language the text is in now: English when the original is kept, otherwise Chrome checks it
+      // (null when Chrome can't tell)
+      let from = original ? "en" : await detectLanguage(subject, body);
+      if (!original && from && from === code) { setLang(target); toast("ok", `The text is already in ${target}.`); return; }
+      // Chrome's translator needs a source language: guess from the language picked last, else English
+      if (!me.translate) from = from ?? findLang(lang)?.code ?? "en";
       const r = me.translate
         ? await api.post<{ subject: string; body_html: string }>("/translate",
             { subject: src.subject, body_html: src.body, language: target })
-        : await translateEmail(code, src.subject, src.body, setProgress);
-      setOriginal(src);
+        : await translateEmail(code, src.subject, src.body, setProgress, from ?? "en");
+      // keep the text for "Back to English" only when it really was English (server path: only when known)
+      setOriginal(target !== "English" && from === "en" ? src : null);
       setSubject(r.subject);
       setBody(r.body_html);
       setLang(target);
@@ -336,7 +356,7 @@ export default function WriteTab({ me, selection, setSelection, custVersion, toa
       <div className={cx("row")}>
         <label className={cx("lbl")} htmlFor="subject">Subject</label>
         <input className={cx("in subj")} id="subject" value={subject} dir={rtl ? "rtl" : "ltr"}
-               onChange={(e) => setSubject(e.target.value)} />
+               onChange={(e) => { setSubject(e.target.value); setOriginal(null); }} />
       </div>
 
       <div className={cx("compose")}>
@@ -371,7 +391,7 @@ export default function WriteTab({ me, selection, setSelection, custVersion, toa
             </div>
           )}
           <div className={cx("editor")} ref={editor} contentEditable suppressContentEditableWarning spellCheck dir={rtl ? "rtl" : "ltr"}
-               onInput={syncBody} onBlur={syncBody} onClick={(e) => { if ((e.target as HTMLElement).closest("a")) e.preventDefault(); }} />
+               onInput={syncBody} onBlur={readBody} onClick={(e) => { if ((e.target as HTMLElement).closest("a")) e.preventDefault(); }} />
           <input type="file" ref={photoIn} accept="image/*" hidden onChange={(e) => { const f = e.target.files?.[0]; if (f) addPhoto(f); e.target.value = ""; }} />
           {original && (
             <div className={cx("note")} style={{ margin: "0 14px 14px" }}>

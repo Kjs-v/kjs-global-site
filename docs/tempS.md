@@ -127,3 +127,14 @@ One subheading per task. Moved into the shared docs after the PR merges (see `do
    - 11 unused variables, 1 exhaustive-deps, 1 unused-expressions warning.
    - Rewrite monitoring/shared.tsx load() so it needs no eslint-disable comment.
    - TodayCard's 30-second clock could use `useNow()` too.
+
+## 2026-12-10 · Mailing: translate fixes (branch fix/mailing-translate-v2, replaces PR #35)
+
+1. Only 4 files in `frontend/src/features/mailing` changed (copied from auto_mailing).
+2. Clicking a language translates from whatever language the text is in (Telugu text + "English" gives English). Chrome's built-in language detector finds the current language; if Chrome has no direct pair, it goes through English.
+3. A draft always brings back its language after a reload; the English text only when it was kept.
+4. Server translation keeps the English copy only when the text really was English.
+5. Editing the translated text (body or subject) drops the old English copy, so edits are never thrown away; the next language click translates the edited text.
+6. Top bar shows initials instead of the Google photo (the live CSP blocks `lh3.googleusercontent.com`).
+7. Chrome is asked only about languages its translator knows, so the 45 console warnings stop.
+8. Noticed, not changed: the live CSP `img-src` lacks `https://mail.kjsindia.com`, so photos in the email preview don't show in the portal.
