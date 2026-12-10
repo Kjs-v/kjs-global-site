@@ -5,7 +5,8 @@
 // newlook: classes = the new portal look only (config/portal.ini new_look): new header and hover, and on a phone
 // each row is a card instead of a table that scrolls sideways (only one of the two is shown: display none).
 import Link from 'next/link';
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useContext, useEffect, useMemo, useRef, useState } from 'react';
+import { MeContext } from '@/shared/lib/me';
 import Loading from '@/shared/ui/Loading';
 import { EmptyState } from './ui';
 import { Icon } from '@/shared/ui/icons';
@@ -24,6 +25,8 @@ export default function DataTable<T>({ rows, columns, rowKey, search, noun, acti
   actions?: (row: T) => RowAction[];
   empty: { title: string; text?: string };
 }) {
+  // The phone cards exist only with the new look on (off: exactly today's page, no hidden copy of the rows)
+  const cards = useContext(MeContext)?.new_look === true;
   const [q, setQ] = useState('');
   const [size, setSize] = useState(10);
   const [page, setPage] = useState(1);
@@ -76,7 +79,7 @@ export default function DataTable<T>({ rows, columns, rowKey, search, noun, acti
           </table>
         </div>
         {/* New look, phone: one card per row. The first column is the title; the others are "label: value". */}
-        <ul className="hidden space-y-2 newlook:max-md:block">
+        {cards && <ul className="hidden space-y-2 newlook:max-md:block">
           {shown.map((r, i) => {
             const [head, ...rest] = columns;
             return (
@@ -101,7 +104,7 @@ export default function DataTable<T>({ rows, columns, rowKey, search, noun, acti
               </li>
             );
           })}
-        </ul>
+        </ul>}
         </>
       )}
 

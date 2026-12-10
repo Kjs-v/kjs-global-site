@@ -16,7 +16,8 @@
   --portal-muted: 102 112 133;     /* #667085 labels, hints (4.8:1 on white) */
   --portal-navy: 11 18 32;         /* #0b1220 sidebar top, dark buttons */
   --portal-navy-2: 16 26 48;       /* #101a30 sidebar bottom */
-  --portal-gold: 240 176 67;       /* #f0b043 primary button, active marks */
+  --portal-gold: 240 176 67;       /* #f0b043 primary button, active marks (a shade deeper than the old-name
+                                      gold below, so a gold mark still shows on a gold-tinted box) */
   --portal-gold-2: 247 199 106;    /* #f7c76a primary button top, gold on navy */
   --portal-gold-text: 180 83 9;    /* #b45309 links and gold labels on white (5:1) */
   --portal-shadow: 0 1px 2px rgb(16 24 40 / 0.04), 0 1px 3px rgb(16 24 40 / 0.06);
