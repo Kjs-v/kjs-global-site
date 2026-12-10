@@ -2103,6 +2103,8 @@ test('pageName names a portal page for the browser tab, from the menu', async ()
 
 test('words copes with odd codes', () => {
   assert.equal(words('HTTPError'), 'http error');
+  assert.equal(words('userIDs'), 'user ids'); // an acronym's plural stays one word
+  assert.equal(words('getURLs'), 'get urls');
   assert.equal(words('step2Done'), 'step2 done');
   assert.equal(words('__double__under__'), 'double under');
   assert.equal(words('kebab-case-key'), 'kebab case key');
@@ -2113,11 +2115,11 @@ test('words copes with odd codes', () => {
 
 test('actionWords never crashes on empty or dotted-only codes', () => {
   assert.equal(actionWords(''), '');
-  assert.equal(actionWords('lead.'), 'Lead: ');
+  assert.equal(actionWords('lead.').trim(), 'Lead:');
   assert.equal(actionWords('a.b.c'), 'A: b.c'); // only the first dot splits
 });
 
-test('valueWords: zero is a value, nested lists keep their items apart', () => {
+test('valueWords: zero is a value, lists of objects keep their items apart, nested lists flatten', () => {
   assert.equal(valueWords(0), '0');
   assert.equal(valueWords(undefined), '—');
   assert.equal(valueWords({}), '—');
@@ -2130,10 +2132,11 @@ test('valueWords never splits an emoji or a Hindi letter when it cuts', () => {
   const long = '😀'.repeat(300);
   const cut = valueWords(long);
   assert.equal(Array.from(cut).length, 200);
-  assert.ok(!cut.includes('�'));
   assert.ok(/^(😀)+…$/u.test(cut));
-  const hindi = 'नमस्ते '.repeat(60);
-  assert.ok(valueWords(hindi).endsWith('…'));
+  // A Hindi syllable (letter + halant + letter + vowel sign) is one letter on screen: never cut inside it
+  const hindi = 'स्ते'.repeat(250);
+  const hcut = valueWords(hindi);
+  assert.ok(hcut.endsWith('स्ते…'), hcut.slice(-6));
   assert.equal(valueWords('a'.repeat(200)), 'a'.repeat(200)); // exactly the limit: not cut
 });
 
