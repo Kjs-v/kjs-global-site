@@ -62,6 +62,24 @@ def add_work_minutes(start: datetime, minutes: int, holidays: set[date]) -> date
     return cursor
 
 
+def work_minutes_between(start: datetime, end: datetime, holidays: set[date]) -> int:
+    """Working minutes from `start` to `end` (nights, Sundays and holidays don't count): the opposite of
+    add_work_minutes. 0 when `end` is not after `start`."""
+    if end <= start:
+        return 0
+    total, day = timedelta(0), local_day(start)
+    for _ in range(400):  # safety, as in add_work_minutes
+        if day > local_day(end):
+            break
+        if CalendarService.is_working_day(day, holidays):
+            open_, close = _work_window(day)
+            lo, hi = max(start, open_), min(end, close)
+            if hi > lo:
+                total += hi - lo
+        day += timedelta(days=1)
+    return int(total.total_seconds() // 60)
+
+
 def sla(lead: Lead, now: datetime, holidays: set[date]) -> dict:
     s = cfg().sla
     respond_due = add_work_minutes(lead.created_at, s.respond_minutes, holidays)
@@ -72,6 +90,7 @@ def sla(lead: Lead, now: datetime, holidays: set[date]) -> dict:
             "sla_label": "Closed",
             "respond_due_at": respond_due,
             "resolve_due_at": resolve_due,
+            "timer_used": None,
         }
     stage, due = ("Respond", respond_due) if lead.status == "new" else ("Resolve", resolve_due)
     mins = int((due - now).total_seconds() // 60)
@@ -81,11 +100,20 @@ def sla(lead: Lead, now: datetime, holidays: set[date]) -> dict:
         state, label = "due_soon", f"{stage} in {_human(mins)}"
     else:
         state, label = "ok", f"{stage} in {_human(mins)}"
+    # How much of the current timer is used, 0 to 1, in working minutes like the deadline itself (a night
+    # or a Sunday uses none of it). The leads list draws it as a ring. Overdue = a full ring.
+    if state == "overdue":
+        used = 1.0
+    else:
+        start = lead.created_at if lead.status == "new" else (lead.reopened_at or lead.created_at)
+        total = s.respond_minutes if lead.status == "new" else s.resolve_minutes
+        used = min(1.0, work_minutes_between(start, now, holidays) / total) if total > 0 else 1.0
     return {
         "sla_state": state,
         "sla_label": label,
         "respond_due_at": respond_due,
         "resolve_due_at": resolve_due,
+        "timer_used": round(used, 3),
     }
 
 

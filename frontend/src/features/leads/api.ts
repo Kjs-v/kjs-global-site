@@ -11,6 +11,7 @@ export type Lead = {
   outcome: string; note_count: number; sla_state: 'ok' | 'due_soon' | 'overdue' | 'done'; sla_label: string;
   updated_at: string | null; created_by_name: string | null;
   respond_due_at?: string | null; resolve_due_at?: string | null; // SLA deadlines (config/sla.ini, working hours)
+  timer_used?: number | null; // 0..1 of the current timer used, in working minutes (the server's sla()); null: closed
 };
 /** One person who sent enquiries (Lead Management > Contacts). `lead_id` = their newest enquiry. */
 export type Contact = { lead_id: number; name: string; email: string; phone: string; active: number; inactive: number; total: number; last_at: string };

@@ -126,6 +126,7 @@ class LeadOut(BaseModel):
     sla_label: str = ""
     respond_due_at: datetime | None = None
     resolve_due_at: datetime | None = None
+    timer_used: float | None = None  # 0..1 of the current timer used, in working minutes (None: closed)
     updated_at: datetime | None = None
     created_by_name: str | None = None  # internal leads: who typed it in
     extra: dict[str, str] = Field(default_factory=dict)  # "Extra Info" (see InternalLeadIn)

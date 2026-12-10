@@ -9,7 +9,7 @@ import { useMe } from '@/shared/lib/me';
 import { EmptyState, fmtIST, Pill, Segmented } from '@/shared/ui/ui';
 import Loading from '@/shared/ui/Loading';
 import LoadError from '@/shared/ui/LoadError';
-import { leadSummary, timerShare } from './lead-timers';
+import { leadSummary, ringShare } from './lead-timers';
 
 const SOURCE_LABEL: Record<string, string> = { enquiry_form: 'Enquiry', price_sheet: 'Price sheet', koko: 'Koko chat', website_offer: 'Website offer', gated: 'Gated form' };
 const OUTCOMES = ['quote_sent', 'sample_sent', 'order_won', 'not_interested', 'no_reply', 'spam'];
@@ -82,7 +82,7 @@ export default function LeadsTable({ admin = false }: { admin?: boolean }) {
       {loadErr != null && <LoadError error={loadErr} onRetry={load} />}
       {staffErr != null && <LoadError error={staffErr} onRetry={loadStaff} />}
       {leads === null && !loadErr && <Loading />}
-      {!!leads?.length && <Summary leads={leads} />}
+      {!!leads?.length && <Summary leads={leads} more={more} />}
       {leads?.length === 0 && <EmptyState title="No leads here" text="New ones appear as soon as a visitor sends an enquiry or talks to Koko." />}
       {leads?.map((l) => (
         <div key={l.id} className={`space-y-2 rounded-2xl border bg-portal-card p-4 shadow-portal ${l.sla_state === 'overdue' ? 'border-red-300' : 'border-portal-line'}`}>
@@ -205,8 +205,9 @@ function LeadActions({ lead, staff, admin, onDone }: { lead: Lead; staff: Collea
   );
 }
 
-/** The numbers above the list: open, new, due soon, overdue, closed (of the leads shown, filters included). */
-function Summary({ leads }: { leads: Lead[] }) {
+/** The numbers above the list: open, new, due soon, overdue, closed (of the leads shown, filters included; "+"
+ * when older leads are not loaded yet). */
+function Summary({ leads, more }: { leads: Lead[]; more: boolean }) {
   const n = leadSummary(leads);
   const items: [string, number, string][] = [
     ['Open', n.open, 'text-portal-ink'], ['New', n.fresh, 'text-portal-ink'],
@@ -214,14 +215,16 @@ function Summary({ leads }: { leads: Lead[] }) {
     ['Overdue', n.overdue, n.overdue ? 'text-red-700' : 'text-portal-ink'], ['Closed', n.closed, 'text-portal-muted'],
   ];
   return (
-    <dl aria-label="In this list" className="grid grid-cols-3 gap-2 sm:grid-cols-5">
+    <section aria-label="Leads in this list">
+    <dl className="grid grid-cols-3 gap-2 sm:grid-cols-5">
       {items.map(([label, value, tone]) => (
         <div key={label} className="rounded-xl border border-portal-line bg-portal-card px-3 py-2 shadow-portal">
           <dt className="text-xs text-portal-muted">{label}</dt>
-          <dd className={`font-display text-xl font-extrabold tabular-nums ${tone}`}>{value}</dd>
+          <dd className={`font-display text-xl font-extrabold tabular-nums ${tone}`}>{value}{more && value > 0 ? '+' : ''}</dd>
         </div>
       ))}
     </dl>
+    </section>
   );
 }
 
@@ -230,14 +233,15 @@ const RING_COLOUR = { ok: '#12b76a', due_soon: '#f79009', overdue: '#f04438', do
 /** How much of the lead's reply (or close) time is used, as a ring. Decoration: the label next to it says it in
  * words ("Respond in 12 min"), so screen readers skip it. */
 function TimerRing({ lead }: { lead: Lead }) {
-  const share = timerShare(lead, Date.now());
+  const share = ringShare(lead, Date.now());
   if (share === null) return null;
   const r = 7, c = 2 * Math.PI * r;
   return (
     <svg aria-hidden viewBox="0 0 18 18" className="h-[18px] w-[18px] shrink-0 -rotate-90">
       <circle cx="9" cy="9" r={r} fill="none" stroke="#eaecf0" strokeWidth="2.5" />
-      <circle cx="9" cy="9" r={r} fill="none" stroke={RING_COLOUR[lead.sla_state]} strokeWidth="2.5" strokeLinecap="round"
-        strokeDasharray={`${share * c} ${c}`} />
+      {/* Nothing used yet: no coloured arc (a round end would draw a dot) */}
+      {share >= 0.01 && <circle cx="9" cy="9" r={r} fill="none" stroke={RING_COLOUR[lead.sla_state]} strokeWidth="2.5" strokeLinecap="round"
+        strokeDasharray={`${share * c} ${c}`} />}
     </svg>
   );
 }

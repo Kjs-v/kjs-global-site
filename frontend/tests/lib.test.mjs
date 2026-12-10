@@ -2189,3 +2189,13 @@ test('timerShare: no ring when closed, without a deadline, or with bad dates', (
   assert.equal(timerShare(L('new', 'ok', { created_at: 'not a date' }), AT('10:10')), null);
   assert.equal(timerShare(L('new', 'ok', { respond_due_at: '2026-12-10T09:00:00Z' }), AT('10:10')), 1); // due before it came in
 });
+
+test("ringShare uses the server's working-minutes figure, clamped, and falls back to the clock guess", async () => {
+  const { ringShare } = await load('lead-timers');
+  assert.equal(ringShare(L('new', 'ok', { timer_used: 0.25 }), AT('10:19')), 0.25); // not the clock's 0.95
+  assert.equal(ringShare(L('new', 'ok', { timer_used: 7 }), AT('10:10')), 1);
+  assert.equal(ringShare(L('new', 'ok', { timer_used: -1 }), AT('10:10')), 0);
+  assert.equal(ringShare(L('new', 'ok', { timer_used: null }), AT('10:10')), 0.5); // older server: the guess
+  assert.equal(ringShare(L('new', 'ok', { timer_used: NaN }), AT('10:10')), 0.5);
+  assert.equal(ringShare(L('closed', 'done', { timer_used: 0.5 }), AT('10:10')), null);
+});

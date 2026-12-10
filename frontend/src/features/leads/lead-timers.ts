@@ -17,6 +17,15 @@ export function leadSummary(leads: readonly Lead[]): LeadSummary {
   return out;
 }
 
+/** The ring's share: the server's own figure (working minutes, from the reopen for a reopened lead) when it sent
+ * one, else timerShare's rough clock-time guess (an older server). Always 0 to 1; null = no ring. */
+export function ringShare(lead: Pick<Lead, 'status' | 'created_at' | 'respond_due_at' | 'resolve_due_at' | 'timer_used'>, now: number): number | null {
+  if (lead.status === 'closed') return null;
+  const t = lead.timer_used;
+  if (typeof t === 'number' && Number.isFinite(t)) return Math.min(1, Math.max(0, t));
+  return timerShare(lead, now);
+}
+
 /** How much of the lead's current timer is used, 0 to 1: a new lead's "respond" time, then its "close" time
  * (both counted from when it came in, as the server does). null = no ring (closed, or no deadline sent).
  * A rough share of the time: the deadline itself is worked out by the server in working hours. */
