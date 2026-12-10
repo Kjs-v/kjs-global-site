@@ -24,11 +24,12 @@
   :where(body:has(.portal-new)) .input { border-color: #d0d5dd; border-radius: 0.625rem; box-shadow: 0 1px 2px rgb(16 24 40 / 0.05); }
   :where(body:has(.portal-new)) .input:focus { border-color: rgb(var(--portal-gold)); box-shadow: 0 0 0 4px rgb(244 185 82 / 0.22); }
   /* … and the old buttons (about 140 in the portal): the kit's shapes and colours (shared/ui/ui.tsx buttonClass), so
-     pages not yet moved to the kit match the ones that are. A button's own classes (py-1, w-full, bg-red-700) still win. */
-  :where(body:has(.portal-new)) .btn { border-radius: 0.625rem; border: 1px solid transparent; }
-  :where(body:has(.portal-new)) .btn:focus-visible { outline: none; box-shadow: 0 0 0 4px rgb(244 185 82 / 0.3); }
+     pages not yet moved to the kit match the ones that are. A button's own classes (py-1, w-full) still win; a .btn-gold
+     keeps its gold gradient, so a red or grey button is a plain .btn with its own bg-* class. */
+  :where(body:has(.portal-new)) .btn { border-radius: 0.625rem; border: 1px solid transparent; transition-property: color, background-color, border-color, box-shadow, filter; }
+  :where(body:has(.portal-new)) .btn:focus-visible { outline: 2px solid transparent; outline-offset: 2px; box-shadow: 0 0 0 4px rgb(244 185 82 / 0.3); }
   :where(body:has(.portal-new)) .btn-gold { background-image: linear-gradient(rgb(var(--portal-gold-2)), rgb(var(--portal-gold))); border-color: #e2a33a; color: rgb(var(--portal-ink)); box-shadow: inset 0 1px 0 rgb(255 255 255 / 0.45), 0 1px 2px rgb(16 24 40 / 0.12); }
-  :where(body:has(.portal-new)) .btn-gold:hover { filter: brightness(0.95); }
+  :where(body:has(.portal-new)) .btn-gold:hover:not(:disabled) { filter: brightness(0.95); }
   :where(body:has(.portal-new)) .btn-dark { box-shadow: var(--portal-shadow); }
   :where(body:has(.portal-new)) .btn-ghost { border-color: #d0d5dd; color: #344054; box-shadow: 0 1px 2px rgb(16 24 40 / 0.05); }
   :where(body:has(.portal-new)) .label { color: #344054; }
