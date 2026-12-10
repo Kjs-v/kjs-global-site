@@ -6,14 +6,18 @@ from app.core.config import ini
 from tests.conftest import login, make_user
 
 
-def test_the_file_is_in_the_repo_and_starts_off():
+def test_the_file_is_in_the_repo_and_the_code_default_is_off():
+    # The file's own value can be true or false (it is the live switch); tests never depend on it.
+    # A missing line falls back to the code default, which is off.
     assert (ini.CONFIG_DIR / "portal.ini").exists()
-    assert ini.reload_now().portal.new_look is False
+    assert ini.PortalIni().new_look is False
 
 
 async def test_me_says_whether_the_new_look_is_on(client, monkeypatch):
     await make_user("asha@kjsindia.com", role="employee")
     await login(client, "asha@kjsindia.com")
+    monkeypatch.setenv("KJS__PORTAL__NEW_LOOK", "false")
+    ini.reload_now()
     assert (await client.get("/api/v1/auth/me")).json()["new_look"] is False
     monkeypatch.setenv("KJS__PORTAL__NEW_LOOK", "true")
     ini.reload_now()
@@ -21,12 +25,12 @@ async def test_me_says_whether_the_new_look_is_on(client, monkeypatch):
 
 
 @pytest.mark.parametrize("bad", ["maybe", "2", "yes please"])
-def test_a_bad_value_is_refused_and_the_look_stays_off(monkeypatch, bad):
-    # A bad value is refused (the file's own value stays: off), it never switches the new look on
+def test_a_bad_value_is_refused_and_the_files_value_stays(monkeypatch, bad):
+    # A bad value is refused: the file's own value stays (whatever it is), the bad one is never used
     before = ini.reload_now().model_dump()
     monkeypatch.setenv("KJS__PORTAL__NEW_LOOK", bad)
     assert ini.reload_now().model_dump() == before
-    assert ini.cfg().portal.new_look is False
+    assert ini.cfg().portal.new_look is before["portal"]["new_look"]
 
 
 # ---------- Edge cases and things that must fail ----------
@@ -55,10 +59,11 @@ def test_every_usual_way_of_writing_no_keeps_it_off(monkeypatch, off):
 
 
 @pytest.mark.parametrize("bad", ["", "  ", "truee", "-1", "null", "on please"])
-def test_odd_values_never_switch_it_on(monkeypatch, bad):
+def test_odd_values_are_refused_and_never_change_it(monkeypatch, bad):
+    file_value = ini.reload_now().portal.new_look
     monkeypatch.setenv("KJS__PORTAL__NEW_LOOK", bad)
-    assert ini.reload_now().portal.new_look is False
-    assert "portal" in ini.REFUSED  # refused (and logged), not quietly read as "off"
+    assert ini.reload_now().portal.new_look is file_value
+    assert "portal" in ini.REFUSED  # refused (and logged), not quietly read as "on" or "off"
 
 
 def test_a_bad_value_elsewhere_does_not_switch_the_look_off(monkeypatch):
