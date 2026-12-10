@@ -83,8 +83,12 @@ export default function FilePreview({ file }: { file: StoredFile }) {
           ))}
         </div>
       )}
-      {s.cut && <p className="text-xs text-amber-700">Showing the first {SHEET_LIMITS.rows} rows and {SHEET_LIMITS.cols} columns. Download for the whole sheet.</p>}
-      {s.rows.length === 0 ? <p className="text-sm text-slate-500">This sheet is empty.</p> : (
+      {s.cut && s.rows.length > 0 && <p className="text-xs text-amber-700">Showing the first {SHEET_LIMITS.rows} rows and {SHEET_LIMITS.cols} columns. Download for the whole sheet.</p>}
+      {/* Read in the browser without Excel's number formats; read-excel-file turns a formula error into an empty cell */}
+      {!file.name.toLowerCase().endsWith('.csv') && s.rows.length > 0 && (
+        <p className="text-xs text-slate-500">Numbers show without Excel&apos;s formatting (12.5% as 0.125), and formula errors such as #N/A show as empty cells. Download for the exact look.</p>
+      )}
+      {s.rows.length === 0 ? <p className="text-sm text-slate-500">{s.cut ? `The first ${SHEET_LIMITS.rows} rows are empty. Download it to see the rest.` : 'This sheet is empty.'}</p> : (
         <div className="min-h-0 flex-1 overflow-auto rounded border bg-white">
           <table className="border-collapse text-xs">
             <thead className="sticky top-0 bg-slate-100">

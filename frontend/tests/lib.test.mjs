@@ -837,6 +837,9 @@ test('cellText: dates in UTC the Indian way, times alone, yes/no, text', () => {
   assert.equal(cellText(new Date(Date.UTC(1899, 11, 31, 9, 5))), '09:05'); // a time alone: Excel's day 0
   assert.equal(cellText(new Date(Date.UTC(1899, 11, 30, 9, 5, 7))), '09:05:07');
   assert.equal(cellText(new Date(NaN)), '');
+  assert.equal(cellText(new Date(Date.UTC(1904, 0, 1, 12))), '12:00'); // a time alone in an old Mac (1904) file
+  assert.equal(cellText(new Date(Date.UTC(1904, 0, 1))), '01-Jan-1904'); // a real date that day stays a date
+  assert.equal(cellText(new Date(Date.UTC(2026, 10, 20, 14, 29, 59, 999.7))), '20-Nov-2026 14:30'); // rounded, not cut
   assert.equal(cellText(true), 'TRUE');
   assert.equal(cellText(false), 'FALSE');
   assert.equal(cellText(null), '');
@@ -864,6 +867,7 @@ test('limitRows: rows and columns cut at the limit, empty ends dropped, empty ro
   assert.deepEqual(limitRows([['a', 'b', 'c']], L), { rows: [['a', 'b']], cut: true });
   assert.deepEqual(limitRows([['a', 'b', '', '']], L), { rows: [['a', 'b']], cut: false }); // padding is no column
   assert.deepEqual(limitRows([['a', '', '', 'far']], L), { rows: [['a']], cut: true }); // a far cell: cut
+  assert.deepEqual(limitRows([[], [], [], ['late']], L), { rows: [], cut: true }); // empty start: "first rows are empty"
 });
 
 test('parseCsv: quotes, separators, line breaks, cells as written', () => {
@@ -878,6 +882,8 @@ test('parseCsv: quotes, separators, line breaks, cells as written', () => {
   assert.equal(csvDelimiter('a\tb\n'), '\t');
   assert.equal(csvDelimiter('"a;b",c\n'), ','); // separators inside quotes don't count
   assert.equal(csvDelimiter('just one column\n'), ',');
+  assert.equal(csvDelimiter('Pipe 2" dia;Size;Qty\na;b;c'), ';'); // an inch mark is no quote
+  assert.equal(csvDelimiter('"a"";b"\tc\td\n'), '\t'); // "" inside quotes, then tabs
 });
 
 test('CSV files: ₹ and Hindi in UTF-8 (BOM dropped), Windows-encoded files too', () => {
@@ -886,11 +892,14 @@ test('CSV files: ₹ and Hindi in UTF-8 (BOM dropped), Windows-encoded files too
   const win = new Uint8Array([0x43, 0x61, 0x66, 0xe9, 0x3b, 0x80, 0x35, 0x0a]); // "Café;€5" in Windows-1252
   assert.equal(decodeCsv(win), 'Café;€5\n');
   assert.deepEqual(csvSheets(win)[0].rows, [['Café', '€5']]);
+  const utf16 = new Uint8Array([0xff, 0xfe, 0x61, 0, 0x2c, 0, 0x39, 0x09, 0x0a, 0]); // "a,ह" in UTF-16 (Excel "Unicode Text")
+  assert.deepEqual(csvSheets(utf16)[0].rows, [['a', 'ह']]);
 });
 
 test('Excel preview: a real .xlsx read by read-excel-file (as the page does), formats not applied', async () => {
   const { default: readExcelFile } = await import('read-excel-file/universal-single-thread');
-  const buf = readFileSync(fileURLToPath(new URL('./fixtures/preview.xlsx', import.meta.url)));
+  const file = readFileSync(fileURLToPath(new URL('./fixtures/preview.xlsx', import.meta.url)));
+  const buf = file.buffer.slice(file.byteOffset, file.byteOffset + file.byteLength); // an ArrayBuffer, as the page passes
   const sheets = excelSheets(await readExcelFile(buf, { parseNumber: (text) => new ExcelNumber(text) }));
   assert.deepEqual(sheets.map((s) => s.name), ['Prices', 'Notes']);
   const cells = Object.fromEntries(sheets[0].rows.slice(1).map(([k, v]) => [k, v ?? '']));

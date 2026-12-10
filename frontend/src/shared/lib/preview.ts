@@ -50,16 +50,20 @@ const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', '
 const two = (n: number) => String(n).padStart(2, '0');
 
 /** One Excel cell as the text a person would see. Dates come as UTC (read them as UTC, or India shows 05:30);
- *  a time alone comes as a day in 1899 (Excel's day 0). */
+ *  a time alone comes as Excel's day 0: a day in 1899, or 1 Jan 1904 in old Mac files (the 1904 date system).
+ *  Times are rounded to the second (a file from another program can store 14:29:59.9997 for 14:30). */
 export function cellText(v: unknown): string {
   if (v === null || v === undefined) return '';
   if (typeof v === 'boolean') return v ? 'TRUE' : 'FALSE';
   if (v instanceof Date) {
     if (Number.isNaN(v.getTime())) return '';
-    const time = `${two(v.getUTCHours())}:${two(v.getUTCMinutes())}${v.getUTCSeconds() ? `:${two(v.getUTCSeconds())}` : ''}`;
-    if (v.getUTCFullYear() === 1899) return time;
-    const day = `${two(v.getUTCDate())}-${MONTHS[v.getUTCMonth()]}-${v.getUTCFullYear()}`;
-    return v.getUTCHours() || v.getUTCMinutes() || v.getUTCSeconds() ? `${day} ${time}` : day;
+    const t = new Date(Math.round(v.getTime() / 1000) * 1000); // to the nearest second
+    const y = t.getUTCFullYear(), m = t.getUTCMonth(), d = t.getUTCDate();
+    const time = `${two(t.getUTCHours())}:${two(t.getUTCMinutes())}${t.getUTCSeconds() ? `:${two(t.getUTCSeconds())}` : ''}`;
+    const hasTime = t.getUTCHours() || t.getUTCMinutes() || t.getUTCSeconds();
+    if (y === 1899 || (y === 1904 && m === 0 && d === 1 && hasTime)) return time; // Excel's day 0
+    const day = `${two(d)}-${MONTHS[m]}-${y}`;
+    return hasTime ? `${day} ${time}` : day;
   }
   if (v instanceof ExcelNumber) return numberText(v.text);
   return String(v).trim().slice(0, SHEET_LIMITS.cell);
@@ -103,8 +107,12 @@ export function excelSheets(sheets: { sheet: string; data: unknown[][] }[], limi
   return sheets.slice(0, limits.sheets).map((s) => ({ name: s.sheet, ...limitRows(s.data.map((r) => r.map(cellText)), limits) }));
 }
 
-/** A CSV file's bytes as text: UTF-8 (₹, Hindi; a BOM is dropped), else Excel's Windows "CSV" encoding. */
+/** A CSV file's bytes as text: UTF-8 (₹, Hindi; a BOM is dropped), UTF-16 when it starts with its mark
+ *  (Excel's "Unicode Text"), else Excel's Windows "CSV" encoding. */
 export function decodeCsv(buf: ArrayBuffer | Uint8Array): string {
+  const b = buf instanceof Uint8Array ? buf : new Uint8Array(buf);
+  if (b[0] === 0xff && b[1] === 0xfe) return new TextDecoder('utf-16le').decode(b);
+  if (b[0] === 0xfe && b[1] === 0xff) return new TextDecoder('utf-16be').decode(b);
   try {
     return new TextDecoder('utf-8', { fatal: true }).decode(buf);
   } catch {
@@ -112,14 +120,28 @@ export function decodeCsv(buf: ArrayBuffer | Uint8Array): string {
   }
 }
 
-/** The separator a CSV uses: the most common of , ; and tab in its first line (outside quotes); else a comma. */
+/** The separator a CSV uses: the most common of , ; and tab in its first line (outside quotes); else a comma.
+ *  A quote only opens at the start of a cell, as in parseCsv (so 2" in a header is just an inch mark). */
 export function csvDelimiter(text: string): string {
   const counts: Record<string, number> = { ',': 0, ';': 0, '\t': 0 };
   let quoted = false;
-  for (const ch of text.slice(0, 4096)) {
-    if (ch === '"') quoted = !quoted;
-    else if (!quoted && (ch === '\n' || ch === '\r')) break;
-    else if (!quoted && ch in counts) counts[ch]++;
+  let cell = '';
+  const line = text.slice(0, 4096);
+  for (let i = 0; i < line.length; i++) {
+    const ch = line[i];
+    if (quoted) {
+      if (ch === '"' && line[i + 1] === '"') i++;
+      else if (ch === '"') quoted = false;
+    } else if (ch === '"' && !cell.trim()) {
+      quoted = true;
+    } else if (ch === '\n' || ch === '\r') {
+      break;
+    } else if (ch in counts) {
+      counts[ch]++;
+      cell = '';
+    } else {
+      cell += ch;
+    }
   }
   const best = Object.entries(counts).sort((a, b) => b[1] - a[1])[0];
   return best[1] > 0 ? best[0] : ',';

@@ -23,3 +23,7 @@ Compared: exceljs (unmaintained since Oct 2023, 169 packages, 8 audit findings) 
 5. Ran: tsc, lint (0 errors), npm test 222 pass. The build is checked by CI.
 6. Backlog later: % and decimals like Excel (read the formats ourselves); Node 24 in the Dockerfile (Firebase
    asks for >= 24.12, warnings only); read-excel-file has one maintainer for 3 of its 7 packages.
+7. Review fixes: the separator check treats a quote like parseCsv (an inch mark 2" no longer hides ";");
+   a time alone in an old Mac (1904) file shows as a time; times rounded to the second; UTF-16 CSV read;
+   "first 1000 rows are empty" instead of "empty" + "cut"; a note under Excel tables: no number formats,
+   formula errors (#N/A) show empty (read-excel-file drops them). CI build passed: the library bundles.
