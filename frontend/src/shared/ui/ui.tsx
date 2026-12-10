@@ -86,16 +86,15 @@ const BUTTON: Record<ButtonVariant, string> = {
   ghost: 'border-transparent bg-transparent text-portal-text hover:bg-slate-100 hover:text-portal-ink',
 };
 
+/** The classes of a new-look button, for a <Link> that looks like one (a link that goes somewhere stays a link). */
+export function buttonClass(variant: ButtonVariant = 'outline', size: 'md' | 'sm' = 'md') {
+  return `inline-flex items-center justify-center gap-2 rounded-[10px] border font-semibold transition motion-reduce:transition-none focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-portal-gold/30 disabled:cursor-not-allowed disabled:opacity-50 ${size === 'sm' ? 'min-h-[34px] px-3 text-[13px]' : 'min-h-10 px-4 text-sm'} ${BUTTON[variant]}`;
+}
+
 /** A button in the new look. `primary` = the one main action on a screen (gold). */
 export function Button({ variant = 'outline', size = 'md', className = '', type = 'button', ...rest }:
   React.ButtonHTMLAttributes<HTMLButtonElement> & { variant?: ButtonVariant; size?: 'md' | 'sm' }) {
-  return (
-    <button
-      type={type}
-      className={`inline-flex items-center justify-center gap-2 rounded-[10px] border font-semibold transition motion-reduce:transition-none focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-portal-gold/30 disabled:cursor-not-allowed disabled:opacity-50 ${size === 'sm' ? 'min-h-[34px] px-3 text-[13px]' : 'min-h-10 px-4 text-sm'} ${BUTTON[variant]} ${className}`}
-      {...rest}
-    />
-  );
+  return <button type={type} className={`${buttonClass(variant, size)} ${className}`} {...rest} />;
 }
 
 type ChipTone = 'ok' | 'warn' | 'bad' | 'info' | 'plain';
