@@ -21,3 +21,9 @@ of the SheetJS file.
 5. Ran: 23 backend tests without a DB (a small runner; the API tests need the test DB, CI runs them), two
    deliberate breaks caught; frontend tsc, lint (0 errors), npm test 216 pass.
 6. Backlog later: Node 24 in the Dockerfile (Firebase packages ask for >= 24.12; warnings only).
+7. Review fixes: a small .xlsx can unzip to a lot and openpyxl loads all its texts first, so the parts it reads
+   are capped (preview_max_unzipped_mb 30); a CSV line over 200,000 characters is refused; at most
+   preview_at_once (2) previews are read at the same time (more: 503 "busy"); type, size and the hourly limit
+   are checked from the database row before the file is fetched (file_service.viewable / content); rounding
+   half up like Excel; scientific, fraction, scaled and hidden formats show the plain number; a cell far to
+   the right still marks the sheet as cut.

@@ -4,20 +4,30 @@ Read here on our server with openpyxl, so the browser needs no spreadsheet libra
 own website, which our server can't reach: every deploy hung at `npm ci`). The browser gets plain text
 cells and draws them as a table, so a cell can never run as code.
 
-Safety: the file must pass `file_check` first (whole, no zip bomb, not password-protected); only cell values
-are read, never formulas (`data_only`); openpyxl reads Excel's XML through defusedxml (installed, so it uses
-it by itself). At most preview_max_rows rows, preview_max_cols columns and preview_max_sheets sheets
-(`config/storage.ini`), MAX_CELL characters per cell.
+Safety (a small upload must never use up the server's memory or time):
+- `check()` refuses wrong types and files over preview_max_mb from the database row, before the file is
+  fetched from storage.
+- The file must pass `file_check` (whole, no zip bomb, not password-protected).
+- xlsx: openpyxl loads ALL of a workbook's texts and styles before the first row, and builds a whole row
+  before cutting it, so the parts it reads (unzipped) may total at most preview_max_unzipped_mb.
+- csv: a line longer than MAX_LINE characters is refused (the csv module builds a whole row first).
+- Only cell values are read, never formulas (`data_only`); openpyxl reads Excel's XML through defusedxml.
+- At most preview_at_once previews are read at the same time; more get "busy, try again".
+- Limits: `config/storage.ini`; MAX_CELL characters per cell.
 
 Cells look the way Excel shows them for the common formats: dates 20-Nov-2026 (the Indian way), times 14:30,
-percent 12.5%, thousands separators and fixed decimals 1,234.50. Currency symbols and rarer custom formats
-show the plain number. CSV cells stay exactly as written (no "1-2" turning into a date).
+percent 12.5%, thousands separators and fixed decimals 1,234.50 (rounded like Excel: half up). Currency
+symbols, scientific (1.2E+03), fractions, scaled (#,##0,,) and hidden (;;;) formats show the plain number.
+CSV cells stay exactly as written (no "1-2" turning into a date).
 """
 
 import csv
 import io
 import re
+import zipfile
+from contextlib import contextmanager
 from datetime import date, datetime, time, timedelta
+from decimal import ROUND_HALF_UP, Decimal
 from itertools import islice
 from pathlib import Path
 
@@ -28,28 +38,71 @@ from app.core.errors import AppError
 from app.services import file_check
 
 MAX_CELL = 500  # characters kept from one cell (a cell can hold 32,767)
+MAX_LINE = 200_000  # characters in one CSV line (50 columns x 500 characters is 25,000)
 LOOK_AHEAD = 50  # rows read past the limit, only to tell whether the sheet goes on
 SHEET_TYPES = ("xlsx", "csv")
+# The parts of an .xlsx openpyxl reads: every text, the styles, the workbook and the sheets
+READ_PARTS = re.compile(r"xl/(sharedStrings\.xml|styles\.xml|workbook\.xml|worksheets/[^/]+\.xml)$")
 
 _QUOTED = re.compile(r'"[^"]*"|\\.|\[[^\]]*\]')  # "text", \x and [colour] / [$₹-4009] parts of a format
+_running = 0  # previews being read right now (one server process; see slot())
 
 
 def _ext(name: str) -> str:
     return name.lower().rsplit(".", 1)[-1] if "." in name else ""
 
 
+def check(name: str, size: int) -> None:
+    """Cheap checks from the file's row, before its bytes are fetched: the type and the size."""
+    ext = _ext(name)
+    if ext == "xls":
+        raise AppError(422, "file_type", "Old Excel files (.xls) can't be shown here. Download it to open it.")
+    if ext not in SHEET_TYPES:
+        raise AppError(422, "file_type", "Only Excel (.xlsx) and CSV files are shown as a table.")
+    if size > cfg().storage.preview_max_mb * 1024 * 1024:
+        raise AppError(413, "too_big", "This file is too big to show here. Download it to open it.")
+
+
+@contextmanager
+def slot():
+    """One of the preview_at_once places to read a file; none free: 503 "busy" (no queue: a queue would let
+    slow files pile up and hold the server's memory)."""
+    global _running
+    if _running >= cfg().storage.preview_at_once:
+        raise AppError(503, "busy", "Many files are being opened right now. Please try again in a moment.")
+    _running += 1
+    try:
+        yield
+    finally:
+        _running -= 1
+
+
 def _number(value: float | int, fmt: str) -> str:
     """A number the way its Excel format shows it, for the common formats; else the plain number."""
-    section = _QUOTED.sub("", (fmt or "General").split(";")[0])  # the format for positive numbers
-    if section.strip().lower() in ("", "general", "@"):
-        return _plain(value)
+    sections = (fmt or "General").split(";")
+    section = _QUOTED.sub("", sections[0])  # the format for positive numbers
+    if fmt and len(sections) > 1 and not any(_QUOTED.sub("", x).strip() for x in sections):
+        return _plain(value)  # ";;;" hides the cell in Excel; we show the value rather than guess
+    if section.strip().lower() in ("", "general", "@") or not re.search(r"[0#?]", section):
+        return _plain(value)  # no digits in the format (only text): show the value
+    if re.search(r"[eE][+-]|/", section) or re.search(r"[0#?],+(\s|%|$)", section.strip()):
+        return _plain(value)  # scientific, fractions, scaled by thousands: not worked out here
     whole, _, frac = section.partition(".")
     decimals = len(re.match(r"[0#?]*", frac).group()) if frac else 0
-    if "%" in section:
-        return f"{value * 100:.{decimals}f}%"
-    if not re.search(r"[0#?]", section):
-        return _plain(value)  # a format with no digits in it (only text): show the value
-    return f"{value:,.{decimals}f}" if "," in whole else f"{value:.{decimals}f}"
+    return _formatted(value, decimals, commas="," in whole and "%" not in section, percent="%" in section)
+
+
+def _round(value: float | int, decimals: int) -> Decimal:
+    """Rounded like Excel (0.125 to 2 places is 0.13, not Python's 0.12)."""
+    return Decimal(repr(value)).quantize(Decimal(1).scaleb(-decimals), rounding=ROUND_HALF_UP)
+
+
+def _formatted(value: float | int, decimals: int, commas: bool, percent: bool) -> str:
+    try:
+        rounded = _round(value * 100 if percent else value, decimals)
+    except ArithmeticError:  # too big to round (1E+300) or not a number: the plain value
+        return _plain(value)
+    return (f"{rounded:,f}" if commas else f"{rounded:f}") + ("%" if percent else "")
 
 
 def _plain(value: float | int) -> str:
@@ -59,6 +112,15 @@ def _plain(value: float | int) -> str:
             return str(int(value))
         return format(value, ".15g")
     return str(value)
+
+
+def _duration(value: timedelta) -> str:
+    """A duration format such as [h]:mm: 27:05, -0:01, 1:00:30 (seconds only when there are some)."""
+    total = int(value.total_seconds())
+    sign, total = ("-", -total) if total < 0 else ("", total)
+    h, rest = divmod(total, 3600)
+    m, s = divmod(rest, 60)
+    return f"{sign}{h}:{m:02d}:{s:02d}" if s else f"{sign}{h}:{m:02d}"
 
 
 def _cell(value, fmt: str = "General") -> str:
@@ -75,9 +137,8 @@ def _cell(value, fmt: str = "General") -> str:
         return value.strftime("%d-%b-%Y")
     if isinstance(value, time):
         return value.strftime("%H:%M:%S" if value.second else "%H:%M")
-    if isinstance(value, timedelta):  # a duration format such as [h]:mm
-        minutes = int(value.total_seconds() // 60)
-        return f"{minutes // 60}:{minutes % 60:02d}"
+    if isinstance(value, timedelta):
+        return _duration(value)
     if isinstance(value, (int, float)):
         return _number(value, fmt)
     return str(value).strip()[:MAX_CELL]
@@ -104,11 +165,17 @@ def _rows(rows, max_rows: int, max_cols: int) -> tuple[list[list[str]], bool]:
             break
         cells = _trim(row)
         if len(cells) > max_cols:
-            cut, cells = True, cells[:max_cols]
+            cut, cells = True, _trim(cells[:max_cols])
         out.append(cells)
     while out and not out[-1]:
         out.pop()
     return out, cut
+
+
+def _xlsx_small_enough(data: bytes, max_mb: int) -> bool:
+    """The parts openpyxl reads, unzipped, total at most max_mb (sizes from the zip's list, nothing opened)."""
+    with zipfile.ZipFile(io.BytesIO(data)) as z:
+        return sum(p.file_size for p in z.infolist() if READ_PARTS.match(p.filename)) <= max_mb * 1024 * 1024
 
 
 def _xlsx(data: bytes, max_rows: int, max_cols: int, max_sheets: int) -> list[dict]:
@@ -116,10 +183,11 @@ def _xlsx(data: bytes, max_rows: int, max_cols: int, max_sheets: int) -> list[di
     try:
         sheets = []
         for ws in wb.worksheets[:max_sheets]:
-            # A few extra rows and one extra column are read, only to know the sheet goes on ("cut")
+            # Whole rows: openpyxl builds every cell of a row anyway, and a cell far right must still say "cut".
+            # A few extra rows are read, only to know the sheet goes on.
             raw = (
                 [_cell(c.value, getattr(c, "number_format", "General")) for c in row]
-                for row in ws.iter_rows(max_row=max_rows + 1 + LOOK_AHEAD, max_col=max_cols + 1)
+                for row in ws.iter_rows(max_row=max_rows + 1 + LOOK_AHEAD)
             )
             rows, cut = _rows(raw, max_rows, max_cols)
             sheets.append({"name": ws.title, "rows": rows, "cut": cut})
@@ -128,35 +196,43 @@ def _xlsx(data: bytes, max_rows: int, max_cols: int, max_sheets: int) -> list[di
         wb.close()  # read_only keeps the file open until closed
 
 
+def _longest_line(text: str) -> int:
+    longest, start = 0, 0
+    while True:
+        end = text.find("\n", start)
+        if end < 0:
+            return max(longest, len(text) - start)
+        longest, start = max(longest, end - start), end + 1
+
+
 def _csv(data: bytes, max_rows: int, max_cols: int) -> list[dict]:
     try:
         text = data.decode("utf-8-sig")  # ₹ and Hindi; Excel's "CSV UTF-8" starts with a BOM
     except UnicodeDecodeError:
         text = data.decode("cp1252", errors="replace")  # Excel's plain "CSV" on Windows
+    if _longest_line(text) > MAX_LINE:
+        raise AppError(422, "bad_file", "A line in this file is too long to show here. Download it to open it.")
     try:
         dialect = csv.Sniffer().sniff(text[:4096], delimiters=",;\t")  # some Excel setups use ";"
     except csv.Error:
         dialect = csv.excel
     reader = csv.reader(io.StringIO(text), dialect)
-    rows, cut = _rows(([c.strip()[:MAX_CELL] for c in row] for row in reader), max_rows, max_cols)
+    cells = ([c.strip()[:MAX_CELL] for c in row[: max_cols + 1]] for row in reader)  # cut before copying
+    rows, cut = _rows(cells, max_rows, max_cols)
     return [{"name": "Sheet1", "rows": rows, "cut": cut}]
 
 
 def read(name: str, data: Path | bytes) -> dict:
     """{"sheets": [{"name", "rows": [[text]], "cut"}]} for an .xlsx or .csv file. Blocking: run in a thread."""
     s = cfg().storage  # read once: every limit and message below uses the same values
+    check(name, data.stat().st_size if isinstance(data, Path) else len(data))
     ext = _ext(name)
-    if ext == "xls":
-        raise AppError(422, "file_type", "Old Excel files (.xls) can't be shown here. Download it to open it.")
-    if ext not in SHEET_TYPES:
-        raise AppError(422, "file_type", "Only Excel (.xlsx) and CSV files are shown as a table.")
-    size = data.stat().st_size if isinstance(data, Path) else len(data)
-    if size > s.preview_max_mb * 1024 * 1024:
-        raise AppError(413, "too_big", "This file is too big to show here. Download it to open it.")
     if isinstance(data, Path):
         data = data.read_bytes()
     if not data or not file_check.is_valid(ext, data):
         raise AppError(422, "file_broken", "This file looks damaged, so it can't be shown. Download it to open it.")
+    if ext == "xlsx" and not _xlsx_small_enough(data, s.preview_max_unzipped_mb):
+        raise AppError(413, "too_big", "This file is too big to show here. Download it to open it.")
     try:
         if ext == "xlsx":
             sheets = _xlsx(data, s.preview_max_rows, s.preview_max_cols, s.preview_max_sheets)

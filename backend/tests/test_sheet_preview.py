@@ -92,12 +92,27 @@ def test_currency_and_odd_formats_show_the_plain_number():
 def test_number_cell_helpers_directly():
     assert sheet_preview._cell(None) == ""
     assert sheet_preview._cell(timedelta(hours=27, minutes=5)) == "27:05"  # a [h]:mm duration
+    assert sheet_preview._cell(timedelta(minutes=-1)) == "-0:01"
+    assert sheet_preview._cell(timedelta(hours=1, seconds=30)) == "1:00:30"
     assert sheet_preview._cell(time(9, 5, 7)) == "09:05:07"
     assert sheet_preview._cell("  spaced  ") == "spaced"
     assert sheet_preview._cell("x" * 2000) == "x" * sheet_preview.MAX_CELL
     assert sheet_preview._number(0.5, "0%") == "50%"
     assert sheet_preview._number(2.0, "General") == "2"
     assert sheet_preview._number(2.0, "") == "2"
+
+
+def test_rounding_and_formats_we_do_not_work_out():
+    n = sheet_preview._number
+    assert n(0.125, "0.00") == "0.13"  # half up, like Excel (Python alone gives 0.12)
+    assert n(2.5, "0") == "3" and n(-2.5, "0") == "-3"
+    assert n(0.0007, "0.0%") == "0.1%"
+    # Scientific, fractions, scaled by thousands, hidden: the plain number, never a wrong-looking one
+    assert n(1.23e-7, "0.00E+00") == "1.23e-07"
+    assert n(0.5, "# ?/?") == "0.5"
+    assert n(12345678, "#,##0,,") == "12345678"
+    assert n(42, ";;;") == "42"
+    assert n(1e300, "0.00") == "1e+300"  # too big to round: no crash
 
 
 def test_a_formula_never_comes_back_as_its_formula():
@@ -153,6 +168,13 @@ def test_columns_past_the_limit_are_cut(monkeypatch):
     assert _read("n.csv", b"1,2,3,4,5\n")[0]["cut"] is False  # exactly the limit: not cut
 
 
+def test_a_cell_far_to_the_right_still_says_cut(monkeypatch):
+    _limits(monkeypatch, preview_max_cols=5)
+    row = [1] + [None] * 58 + ["far"]  # column 60, with columns 2 to 59 empty
+    s = _read("far.xlsx", _xlsx(("S", [row])))[0]
+    assert s["rows"] == [["1"]] and s["cut"] is True
+
+
 def test_only_the_first_sheets_are_shown(monkeypatch):
     _limits(monkeypatch, preview_max_sheets=1)
     sheets = _read("s.xlsx", _xlsx(("One", [[1]]), ("Two", [[2]])))
@@ -174,6 +196,45 @@ def test_a_bad_limit_in_the_file_is_refused_and_the_defaults_stay(monkeypatch):
         assert "storage" in ini.REFUSED
         monkeypatch.delenv(f"KJS__STORAGE__{key.upper()}")
     assert ini.reload_now().storage.preview_max_rows == 1000  # the default (config/storage.ini)
+
+
+def test_an_excel_file_that_unzips_too_big_is_refused(monkeypatch):
+    # A small upload can unzip to a lot, and openpyxl loads all of its texts first
+    _limits(monkeypatch, preview_max_unzipped_mb=1)
+    data = _xlsx(("S", [[f"text {i} " + "x" * 400] for i in range(4000)]))  # about 2 MB of texts
+    assert len(data) < 1024 * 1024  # the file itself is small
+    with pytest.raises(AppError) as e:
+        sheet_preview.read("small.xlsx", data)
+    assert e.value.status_code == 413 and e.value.code == "too_big"
+
+
+def test_a_csv_with_one_huge_line_is_refused():
+    with pytest.raises(AppError) as e:
+        sheet_preview.read("wide.csv", b"ab," * 100_000)  # 300,000 characters on one line
+    assert e.value.status_code == 422 and e.value.code == "bad_file"
+    assert sheet_preview._longest_line("a\nbcd\nef") == 3
+
+
+def test_only_a_few_previews_are_read_at_once(monkeypatch):
+    _limits(monkeypatch, preview_at_once=1)
+    with sheet_preview.slot():
+        with pytest.raises(AppError) as e:
+            with sheet_preview.slot():
+                pass
+        assert e.value.status_code == 503 and e.value.code == "busy"
+    with sheet_preview.slot():  # free again afterwards
+        pass
+
+
+def test_type_and_size_are_checked_before_the_file_is_fetched(monkeypatch):
+    _limits(monkeypatch, preview_max_mb=1)
+    with pytest.raises(AppError) as e:
+        sheet_preview.check("plan.xlsx", 2 * 1024 * 1024)
+    assert e.value.code == "too_big"
+    with pytest.raises(AppError) as e:
+        sheet_preview.check("old.xls", 10)
+    assert e.value.code == "file_type"
+    sheet_preview.check("plan.xlsx", 10)  # fine: no error
 
 
 # ---------- Things that must be refused ----------

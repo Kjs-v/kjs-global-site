@@ -104,12 +104,16 @@ async def view(file_id: int, user: User = Depends(current_user), db: AsyncSessio
 @router.get("/{file_id}/sheet")
 async def sheet(file_id: int, user: User = Depends(current_user), db: AsyncSession = Depends(get_db)):
     """An Excel (.xlsx) or CSV file as plain text cells, for the in-page table (services/sheet_preview.py).
-    Same access as /view (people who may not see the file get 404). Never cached."""
-    f, data = await file_service.view(db, user, file_id)
+    Same access as /view (people who may not see the file get 404). Never cached. Cheap checks first (who,
+    type, size, how many this hour), then the file is fetched and read, at most preview_at_once at a time."""
+    f = await file_service.viewable(db, user, file_id)
+    sheet_preview.check(f.name, f.size)
     sheet_preview_limiter.check(
         f"user:{user.id}", "Too many files opened in an hour. Please try again later, or download it."
     )
-    out = await asyncio.to_thread(sheet_preview.read, f.name, data)  # openpyxl is slow and blocking
+    with sheet_preview.slot():
+        data = await file_service.content(f)
+        out = await asyncio.to_thread(sheet_preview.read, f.name, data)  # openpyxl is slow and blocking
     return JSONResponse(out, headers={"cache-control": "private, no-store"})
 
 
