@@ -93,8 +93,8 @@ export default function StatTile({ label, value, icon, tone, href, alert, hint, 
         </div>
         {spark && <Sparkline {...spark} className={TONES[tone].split(' ')[1]} />}
       </div>
-      {alert && <span aria-hidden className="absolute left-2 top-2 h-2 w-2 animate-pulse rounded-full bg-gold motion-reduce:animate-none" />}
+      {alert && <span aria-hidden className="absolute left-2 top-2 h-2 w-2 animate-pulse rounded-full motion-reduce:animate-none ${tone === 'red' ? 'bg-red-600' : 'bg-gold'}" />}
     </div>
   );
-  return href ? <Link href={href} className="block rounded-xl focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-gold">{body}</Link> : body;
+  return href ? <Link href={href} className="block rounded-xl newlook:rounded-2xl focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-gold">{body}</Link> : body;
 }

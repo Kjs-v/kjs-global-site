@@ -32,9 +32,3 @@ body:has(.portal-new) {
   --kjs-paper: 245 246 248;        /* #F7F5F0 -> #f5f6f8 cool grey page */
 }
 
-/* The old .card (globals.css), used on almost every portal page: rounder, softer line and shadow in the new look */
-body:has(.portal-new) .card {
-  border-radius: 1rem;
-  border-color: rgb(var(--portal-line));
-  box-shadow: var(--portal-shadow);
-}

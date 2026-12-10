@@ -187,7 +187,7 @@ export function Tabs<K extends string>({ items, value, onChange, label, idBase }
         const on = t.key === value;
         return (
           <button key={t.key} type="button" role="tab" aria-selected={on} tabIndex={on ? 0 : -1}
-            id={idBase ? `${idBase}-tab-${t.key}` : undefined} aria-controls={idBase ? tabPanelId(idBase, t.key) : undefined}
+            id={idBase ? `${idBase}-tab-${t.key}` : undefined} aria-controls={idBase && on ? tabPanelId(idBase, t.key) : undefined}
             onClick={() => onChange(t.key)}
             className={`flex flex-none items-center gap-1.5 whitespace-nowrap border-b-2 px-1 py-2.5 text-sm font-semibold transition-colors motion-reduce:transition-none focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-portal-gold/40 ${on ? 'border-portal-gold text-portal-ink' : 'border-transparent text-portal-muted hover:text-portal-ink'}`}>
             {t.label}

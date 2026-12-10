@@ -51,7 +51,7 @@ function EmployeeDashboard() {
     { label: 'Tasks', value: stats.total, icon: 'tasks', tone: 'slate' },
     { label: 'Done', value: stats.done, icon: 'check', tone: 'green' },
     { label: 'Pending', value: stats.pending, icon: 'clock', tone: 'gold' },
-    { label: 'Overdue', value: stats.overdue, icon: 'bell', tone: 'red', alert: stats.overdue > 0 },
+    { label: 'Overdue', value: stats.overdue, icon: 'bell', tone: stats.overdue > 0 ? 'red' : 'slate', alert: stats.overdue > 0 },
   ] : [];
 
   return (
