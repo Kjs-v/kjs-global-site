@@ -9,7 +9,7 @@ import ApproveCard, { type Perm, type StaffUser } from './ApproveCard';
 import { useMe } from '@/shared/lib/me';
 import { useToast } from '@/shared/ui/Toast';
 import { approvalsChanged } from '@/shared/lib/portal-session';
-import { EmptyState, fmtDay, fmtIST, PageTitle } from '@/shared/ui/ui';
+import { Button, buttonClass, EmptyState, fmtDay, fmtIST, PageTitle, Segmented } from '@/shared/ui/ui';
 import { api, ApiFailure, type StoredFile } from '@/shared/lib/api';
 import { type Regularization } from '@/features/attendance/api';
 import { useOnUpdate } from '@/shared/lib/updates';
@@ -82,14 +82,9 @@ export default function ApprovalsInbox() {
       {inbox.signups !== null && (
         <section className="space-y-3">
           <div className="flex flex-wrap items-center gap-2">
-            <h2 className="mr-2 text-lg font-bold">New staff</h2>
-            {([['waiting', 'Waiting', inbox.signups.length], ['approved', 'Approved', inbox.approved?.length ?? 0],
-               ['rejected', 'Rejected', inbox.rejected?.length ?? 0]] as [SignupTab, string, number][]).map(([t, label, n]) => (
-              <button key={t} onClick={() => setTab(t)} aria-pressed={tab === t}
-                className={`rounded-full px-3 py-1 text-sm ${tab === t ? 'bg-ink text-white' : 'bg-white ring-1 ring-slate-200'}`}>
-                {label} ({n})
-              </button>
-            ))}
+            <h2 className="mr-2 text-base font-bold text-portal-ink">New staff</h2>
+            <Segmented label="New staff" value={tab} onChange={setTab} options={([['waiting', 'Waiting', inbox.signups.length], ['approved', 'Approved', inbox.approved?.length ?? 0],
+              ['rejected', 'Rejected', inbox.rejected?.length ?? 0]] as [SignupTab, string, number][]).map(([key, label, n]) => ({ key, label: `${label} (${n})` }))} />
           </div>
 
           {tab === 'waiting' && (
@@ -101,7 +96,7 @@ export default function ApprovalsInbox() {
 
           {tab === 'approved' && (
             <DecidedList rows={inbox.approved ?? []} empty="Nobody approved yet."
-              action={(u) => <Link href={`/admin/users/${u.id}`} className="btn-ghost py-1">Edit</Link>} />
+              action={(u) => <Link href={`/admin/users/${u.id}`} className={buttonClass('outline', 'sm')}>Edit<span className="sr-only"> {u.name}</span></Link>} />
           )}
 
           {tab === 'rejected' && (
@@ -117,7 +112,7 @@ export default function ApprovalsInbox() {
 
       {inbox.regularizations !== null && (
         <section className="space-y-3">
-          <h2 className="text-lg font-bold">Missed punches ({inbox.regularizations.length})</h2>
+          <h2 className="text-base font-bold text-portal-ink">Missed punches ({inbox.regularizations.length})</h2>
           {inbox.regularizations.length === 0 && <EmptyState tone="done" title="No missed punches to check" text="When someone forgets to check in or out, their request shows here." />}
           {inbox.regularizations.map((r) => (
             <div key={r.id} className="card flex flex-wrap items-center gap-3 p-4 text-sm">
@@ -125,8 +120,8 @@ export default function ApprovalsInbox() {
               <span>{fmtDay(r.day, true)} · {r.check_in}–{r.check_out ?? '?'}</span>
               <span className="text-slate-500">“{r.reason}”</span>
               <span className="ml-auto flex gap-2">
-                <button onClick={() => run(`/attendance/approvals/${r.id}`, { approve: true }, `Approved ${r.user_name}'s missed punch`)} className="btn-dark py-1">Approve</button>
-                <button onClick={() => run(`/attendance/approvals/${r.id}`, { approve: false }, `Rejected ${r.user_name}'s request`)} className="btn-ghost py-1">Reject</button>
+                <Button size="sm" variant="primary" onClick={() => run(`/attendance/approvals/${r.id}`, { approve: true }, `Approved ${r.user_name}'s missed punch`)}>Approve<span className="sr-only"> {r.user_name}</span></Button>
+                <Button size="sm" onClick={() => run(`/attendance/approvals/${r.id}`, { approve: false }, `Rejected ${r.user_name}'s request`)}>Reject<span className="sr-only"> {r.user_name}</span></Button>
               </span>
             </div>
           ))}
@@ -135,7 +130,7 @@ export default function ApprovalsInbox() {
 
       {inbox.file_deletes !== null && (
         <section className="space-y-3">
-          <h2 className="text-lg font-bold">File delete requests ({inbox.file_deletes.length})</h2>
+          <h2 className="text-base font-bold text-portal-ink">File delete requests ({inbox.file_deletes.length})</h2>
           {inbox.file_deletes.length === 0 && <EmptyState tone="done" title="No delete requests" text="Requests to delete a file for good show here." />}
           {inbox.file_deletes.map((f) => (
             <div key={f.id} className="card flex flex-wrap items-center gap-3 p-4 text-sm">
@@ -143,8 +138,8 @@ export default function ApprovalsInbox() {
               <span className="text-slate-500">{f.owner_type} {f.owner_id} · asked by {f.requested_by_name} · uploaded {fmtIST(f.created_at)}</span>
               <span className="text-slate-500">“{f.delete_reason}”</span>
               <span className="ml-auto flex gap-2">
-                <button onClick={() => confirm(`Delete ${f.name} for good?`) && run(`/files/${f.id}/delete-decision`, { approve: true }, `Deleted ${f.name}`)} className="btn-dark py-1">Delete</button>
-                <button onClick={() => run(`/files/${f.id}/delete-decision`, { approve: false }, `Kept ${f.name}`)} className="btn-ghost py-1">Keep</button>
+                <Button size="sm" variant="dark" onClick={() => confirm(`Delete ${f.name} for good?`) && run(`/files/${f.id}/delete-decision`, { approve: true }, `Deleted ${f.name}`)} >Delete</Button>
+                <Button size="sm" onClick={() => run(`/files/${f.id}/delete-decision`, { approve: false }, `Kept ${f.name}`)}>Keep</Button>
               </span>
             </div>
           ))}

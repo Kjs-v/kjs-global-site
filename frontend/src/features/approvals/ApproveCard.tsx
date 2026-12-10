@@ -6,7 +6,7 @@ import { useState } from 'react';
 import { api, ApiFailure } from '@/shared/lib/api';
 import { approvalsChanged } from '@/shared/lib/portal-session';
 import { useToast } from '@/shared/ui/Toast';
-import { fmtIST } from '@/shared/ui/ui';
+import { buttonClass, fmtIST } from '@/shared/ui/ui';
 
 export type StaffUser = {
   id: number; name: string; email: string; phone: string | null; role: string; role_id?: number | null; status: string; permissions: string[];
@@ -39,7 +39,7 @@ export default function ApproveCard({ user, perms, onDone }: { user: StaffUser; 
   return (
     <div className="card space-y-3 p-4">
       <div>
-        <p className="font-semibold">{user.name}</p>
+        <p className="font-semibold text-portal-ink">{user.name}</p>
         <p className="text-sm text-slate-500">{user.email}{user.phone ? ` · ${user.phone}` : ''} · signed up {new Date(user.created_at).toLocaleDateString('en-IN')}</p>
         {rejected && user.rejection_reason && (
           <p className="mt-1 text-sm text-red-700">
@@ -72,11 +72,11 @@ export default function ApproveCard({ user, perms, onDone }: { user: StaffUser; 
       )}
       <div className="flex flex-wrap gap-2">
         {!rejecting && (
-          <button disabled={busy} onClick={() => decide('approve', { permissions: chosen }, `${user.name} is approved and can log in now`)} className="btn-dark">
+          <button disabled={busy} onClick={() => decide('approve', { permissions: chosen }, `${user.name} is approved and can log in now`)} className={buttonClass('primary')}>
             Approve
           </button>
         )}
-        {!rejected && !rejecting && <button disabled={busy} onClick={() => setRejecting(true)} className="btn-ghost text-red-700">Reject</button>}
+        {!rejected && !rejecting && <button disabled={busy} onClick={() => setRejecting(true)} className={buttonClass('danger')}>Reject</button>}
         {rejecting && (
           <>
             <button disabled={busy || reason.trim().length < 3} onClick={() => decide('reject', { reason: reason.trim() }, `${user.name}'s sign-up was rejected`)}
