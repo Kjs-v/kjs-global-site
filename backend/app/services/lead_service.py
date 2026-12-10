@@ -9,6 +9,7 @@ due on Monday morning, not "overdue" at midnight.
 import asyncio
 import logging
 from datetime import date, datetime, timedelta, timezone
+from types import SimpleNamespace
 
 from pydantic import ValidationError
 from sqlalchemy import func, or_, select
@@ -800,8 +801,9 @@ async def counts(db: AsyncSession) -> dict[str, int]:
 async def people_count(db: AsyncSession) -> int:
     """How many people sent the leads (group_contacts: same phone or email = one person), the number the Leads
     page lists. The same 5000 newest as contacts(), so the two always agree."""
-    q = select(Lead).order_by(Lead.created_at.desc(), Lead.id.desc()).limit(5000)
-    return len(group_contacts(list((await db.scalars(q)).all())))
+    # Only the phone and email (all group_contacts reads), not the whole rows with their messages
+    q = select(Lead.phone, Lead.email).order_by(Lead.created_at.desc(), Lead.id.desc()).limit(5000)
+    return len(group_contacts([SimpleNamespace(phone=p, email=e) for p, e in (await db.execute(q)).all()]))  # type: ignore[misc]
 
 
 async def weekly_counts(db: AsyncSession, now: datetime | None = None) -> tuple[int, int]:

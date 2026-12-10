@@ -188,7 +188,7 @@ function AdminDashboard() {
               trend={{ now: stats.leads_this_week ?? 0, before: stats.leads_last_week ?? 0 }} />
             {/* Enquiries, not people: the Leads page lists people (same phone or email = one), so say both */}
             <StatTile label="All enquiries" value={stats.leads_total} icon="list" tone="slate" href={leadsHref}
-              hint={stats.leads_people != null ? `From ${plural(stats.leads_people, 'person', 'people')}, since the start` : 'Since the start'} />
+              hint={stats.leads_people ? `From ${plural(stats.leads_people, 'person', 'people')}${stats.leads_total > 5000 ? ' (newest 5000)' : ', since the start'}` : 'Since the start'} />
           </>
         )}
         <StatTile label="Waiting for approval" value={waiting} icon="clock" tone="gold" href={`${HERE}?open=approvals`}
