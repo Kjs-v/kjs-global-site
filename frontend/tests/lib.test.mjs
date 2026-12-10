@@ -801,7 +801,7 @@ test('previewKind: how each uploaded type is shown', () => {
   assert.equal(k('label.PNG', 'image/png'), 'image');
   assert.equal(k('prices.csv', 'text/csv'), 'sheet');
   assert.equal(k('plan.XLSX', 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'), 'sheet');
-  assert.equal(k('old.xls', 'application/vnd.ms-excel'), 'sheet');
+  assert.equal(k('old.xls', 'application/vnd.ms-excel'), 'none'); // our server can't read old Excel: Download
   assert.equal(k('spec.docx', 'application/vnd.openxmlformats-officedocument.wordprocessingml.document'), 'word');
   assert.equal(k('notes.txt', 'text/plain'), 'text');
   for (const [n, t] of [['old.doc', 'application/msword'], ['all.zip', 'application/zip'], ['noext', 'text/plain']]) {
@@ -828,15 +828,18 @@ test('safeLinks: jumps inside the document (footnotes, contents) keep working', 
   assert.equal(safeLinks('<a href="#x&quot;y">b</a>'), '<a>b</a>');
 });
 
-test('CSV preview: UTF-8 text (₹, Hindi) and a row limit that stops reading early', async () => {
-  const XLSX = await import('xlsx');
-  const csv = new TextEncoder().encode('item,price\nचाय,₹100\n');
-  const wb = XLSX.read(new TextDecoder().decode(csv), { type: 'string', raw: true, sheetRows: 1001 });
-  const rows = XLSX.utils.sheet_to_json(wb.Sheets[wb.SheetNames[0]], { header: 1, raw: false, defval: '' });
-  assert.deepEqual(rows[1], ['चाय', '₹100']);
-  const big = Array.from({ length: 5000 }, (_, i) => `r${i},1`).join('\n');
-  const wb2 = XLSX.read(big, { type: 'string', raw: true, sheetRows: 1001 });
-  assert.equal(XLSX.utils.sheet_to_json(wb2.Sheets[wb2.SheetNames[0]], { header: 1 }).length, 1001);
+// Every package comes from npm: a package downloaded from another website can stop the server's build (SheetJS
+// came from cdn.sheetjs.com, which our server can't reach: every deploy hung at npm ci). Excel and CSV files are
+// now read on our server (backend services/sheet_preview.py).
+test('package-lock: every package comes from registry.npmjs.org; no SheetJS', () => {
+  const lock = JSON.parse(readFileSync(fileURLToPath(new URL('../package-lock.json', import.meta.url)), 'utf8'));
+  const outside = Object.entries(lock.packages)
+    .filter(([, p]) => p.resolved && !p.resolved.startsWith('https://registry.npmjs.org/'))
+    .map(([name, p]) => `${name} from ${p.resolved}`);
+  assert.deepEqual(outside, [], 'a package from outside npm');
+  assert.equal(lock.packages['node_modules/xlsx'], undefined);
+  const pkg = JSON.parse(readFileSync(fileURLToPath(new URL('../package.json', import.meta.url)), 'utf8'));
+  assert.equal({ ...pkg.dependencies, ...pkg.devDependencies }.xlsx, undefined);
 });
 
 // ---------- Portal areas switched on / off (shared/lib/modules.ts, config/modules.ini) ----------

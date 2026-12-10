@@ -8,7 +8,7 @@ export function previewKind(f: { name: string; content_type: string }): PreviewK
   const ext = f.name.includes('.') ? f.name.split('.').pop()!.toLowerCase() : '';
   if (f.content_type === 'application/pdf') return 'pdf';
   if (f.content_type.startsWith('image/')) return 'image';
-  if (ext === 'csv' || ext === 'xlsx' || ext === 'xls') return 'sheet';
+  if (ext === 'csv' || ext === 'xlsx') return 'sheet'; // read on our server; old .xls can't be: Download
   if (ext === 'docx') return 'word'; // old .doc can't be read in the browser: Download
   if (ext === 'txt') return 'text';
   return 'none';

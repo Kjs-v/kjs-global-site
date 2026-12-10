@@ -3,18 +3,18 @@
 // The bytes come from /files/{id}/view: our own API, staff only, never cached, never a storage link.
 //   PDF            the browser's own PDF viewer (in a frame)
 //   images         a plain <img>
-//   CSV, Excel     a table drawn by React (cell text can never run as code); SheetJS reads the file
+//   CSV, Excel     a table drawn by React (cell text can never run as code). Our server reads the file
+//                  (/files/{id}/sheet, backend services/sheet_preview.py) and sends plain text cells;
+//                  its limits are in config/storage.ini. Old .xls: Download.
 //   Word .docx     mammoth turns it into HTML, shown in a frame with scripts and links switched off
 //   text           as plain text
 //   anything else  "Download to open" (old .doc, zip)
-// SheetJS and mammoth are big, so they load only when someone opens such a file.
+// mammoth is big, so it loads only when someone opens a Word file.
 import { useEffect, useState } from 'react';
-import type { StoredFile } from '@/shared/lib/api';
+import { api, ApiFailure, type StoredFile } from '@/shared/lib/api';
 import { colName, previewKind, safeLinks, viewUrl } from '@/shared/lib/preview';
 
-const MAX_READ = 10 * 1024 * 1024; // bigger files: Download (reading them could freeze the tab)
-const MAX_ROWS = 1000;
-const MAX_COLS = 50;
+const MAX_READ = 10 * 1024 * 1024; // bigger Word / text files: Download (reading them could freeze the tab)
 
 type Sheet = { name: string; rows: string[][]; cut: boolean };
 type Loaded = { sheets: Sheet[] } | { html: string } | { text: string };
@@ -31,36 +31,21 @@ export default function FilePreview({ file }: { file: StoredFile }) {
     setErr('');
     setSheet(0);
     if (!parsed) return;
-    if (file.size > MAX_READ) return setErr('This file is too big to show here. Download it to open it.');
+    if (kind !== 'sheet' && file.size > MAX_READ) return setErr('This file is too big to show here. Download it to open it.');
     let stale = false;
-    (async () => {
+    (async (): Promise<Loaded> => {
+      // Excel / CSV: read on our server; its own limits and messages (too big, damaged, .xls)
+      if (kind === 'sheet') return await api<{ sheets: Sheet[] }>(`/files/${file.id}/sheet`);
       const r = await fetch(viewUrl(file.id), { credentials: 'same-origin' });
       if (!r.ok) throw new Error(String(r.status));
       const buf = await r.arrayBuffer();
       if (kind === 'text') return { text: new TextDecoder().decode(buf) };
-      if (kind === 'word') {
-        const mammoth = await import('mammoth');
-        return { html: safeLinks((await mammoth.convertToHtml({ arrayBuffer: buf })).value) };
-      }
-      const XLSX = await import('xlsx');
-      // CSV: read as UTF-8 text first (SheetJS would read the bytes as Latin-1 and garble ₹ and Hindi), and
-      // raw, so cells stay as written (no turning "1-2" into a date). dateNF: Excel's built-in "short date"
-      // follows the computer's country; here it is shown the Indian way (20-Nov-2026). sheetRows: read only
-      // the rows we show (+1 to know it was cut), so a huge sheet can't freeze the tab.
-      const opts = { dateNF: 'dd-mmm-yyyy', sheetRows: MAX_ROWS + 1 };
-      const wb = file.name.toLowerCase().endsWith('.csv')
-        ? XLSX.read(new TextDecoder().decode(buf), { ...opts, type: 'string', raw: true })
-        : XLSX.read(buf, { ...opts, type: 'array' });
-      return {
-        sheets: wb.SheetNames.map((name) => {
-          const all = XLSX.utils.sheet_to_json<unknown[]>(wb.Sheets[name], { header: 1, raw: false, defval: '' });
-          const cut = all.length > MAX_ROWS || all.some((r) => r.length > MAX_COLS);
-          return { name, cut, rows: all.slice(0, MAX_ROWS).map((r) => r.slice(0, MAX_COLS).map((c) => String(c ?? ''))) };
-        }),
-      };
+      const mammoth = await import('mammoth'); // kind === 'word'
+      return { html: safeLinks((await mammoth.convertToHtml({ arrayBuffer: buf })).value) };
     })()
       .then((d) => { if (!stale) setData(d); })
-      .catch(() => { if (!stale) setErr("This file couldn't be shown. Download it to open it."); });
+      // The server's own words when it says why (too big, damaged, too many in an hour); else a plain message
+      .catch((e) => { if (!stale) setErr(e instanceof ApiFailure && e.status > 0 && e.status < 500 ? e.message : "This file couldn't be shown. Download it to open it."); });
     return () => { stale = true; };
   }, [file.id, file.name, file.size, kind, parsed]);
 
@@ -94,7 +79,7 @@ export default function FilePreview({ file }: { file: StoredFile }) {
           ))}
         </div>
       )}
-      {s.cut && <p className="text-xs text-amber-700">Showing the first {MAX_ROWS} rows and {MAX_COLS} columns. Download for the whole sheet.</p>}
+      {s.cut && <p className="text-xs text-amber-700">Showing the first part of this sheet. Download for the whole sheet.</p>}
       {s.rows.length === 0 ? <p className="text-sm text-slate-500">This sheet is empty.</p> : (
         <div className="min-h-0 flex-1 overflow-auto rounded border bg-white">
           <table className="border-collapse text-xs">

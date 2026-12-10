@@ -5,14 +5,15 @@ import asyncio
 from pathlib import Path
 
 from fastapi import APIRouter, Depends, File, Form, UploadFile
-from fastapi.responses import FileResponse, RedirectResponse, Response
+from fastapi.responses import FileResponse, JSONResponse, RedirectResponse, Response
 from pydantic import BaseModel, Field
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.database import get_db
 from app.core.deps import current_user, require_permission
+from app.core.rate_limit import sheet_preview_limiter
 from app.models.user import User
-from app.services import file_service
+from app.services import file_service, sheet_preview
 
 router = APIRouter()
 
@@ -98,6 +99,18 @@ async def view(file_id: int, user: User = Depends(current_user), db: AsyncSessio
     if isinstance(data, Path):
         return FileResponse(data, media_type=f.content_type, headers=headers)
     return Response(data, media_type=f.content_type, headers=headers)
+
+
+@router.get("/{file_id}/sheet")
+async def sheet(file_id: int, user: User = Depends(current_user), db: AsyncSession = Depends(get_db)):
+    """An Excel (.xlsx) or CSV file as plain text cells, for the in-page table (services/sheet_preview.py).
+    Same access as /view (people who may not see the file get 404). Never cached."""
+    f, data = await file_service.view(db, user, file_id)
+    sheet_preview_limiter.check(
+        f"user:{user.id}", "Too many files opened in an hour. Please try again later, or download it."
+    )
+    out = await asyncio.to_thread(sheet_preview.read, f.name, data)  # openpyxl is slow and blocking
+    return JSONResponse(out, headers={"cache-control": "private, no-store"})
 
 
 class DeleteRequestIn(BaseModel):
