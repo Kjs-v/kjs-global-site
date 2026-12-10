@@ -76,8 +76,10 @@ Words like traceback, status code and request ID are explained in `kb.md`.
 9. Build, type and test errors
 
    i.   `npm run build` or `tsc` errors give the file and line directly. Fix the first one, because the rest
-        often go away with it.
-   ii.  Tests: add `-x -vv` to pytest to stop at the first failure and see full details. Read the `assert`
+        often go away with it. Run `npx next typegen` once before `npx tsc --noEmit` (the route types are
+        generated, not in git), or `tsc` shows errors that are not real.
+   ii.  `npm run lint` (ESLint) errors also fail CI. Warnings are only shown.
+   iii. Tests: add `-x -vv` to pytest to stop at the first failure and see full details. Read the `assert`
         line (it shows expected vs actual).
 
 

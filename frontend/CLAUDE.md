@@ -9,7 +9,7 @@ Project rules: `docs/prompt.md` section 3. This file: how to run and check.
 2. Tests: `npm test` (Node's built-in runner): `tests/lib.test.mjs` covers the helpers under `src/`;
    `tests/boundaries.test.mjs` checks the folder rules of item 6 on every import.
 
-3. Build: `npm run build`. Dev server: `npm run dev`.
+3. Build: `npm run build`. Dev server: `npm run dev`. Lint: `npm run lint` (ESLint; errors fail CI).
 
 4. Don't commit a changed `package-lock.json` unless a dependency change was agreed.
 

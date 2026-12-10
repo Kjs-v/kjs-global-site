@@ -1,7 +1,7 @@
 # Checklist: Phase 1 in 2 weeks
 
 Phase 1 = every feature below, built and tested: **Mon 26 Oct → Sat 7 Nov 2026**.
-After that: production (server, deployment, migrations), UAT, go-live **Fri 11 Dec**.
+After that: production (server, deployment, migrations), UAT, go-live **Tue 1 Dec** (done).
 Tick `[x]` when a feature works end to end (backend + screen + tests). Source: `research/source/master-build-prompt.pdf`.
 
 ## Foundation
@@ -9,7 +9,7 @@ Tick `[x]` when a feature works end to end (backend + screen + tests). Source: `
 - [x] Neon database (pooled for app, direct for migrations)
 - [x] Health checks `/api/health` and `/api/health/ready`
 - [x] One error shape `{code, message, details, request_id}`
-- [x] CI workflow (tests, type check, build)
+- [x] CI workflow (tests, lint, type check, build)
 - [x] Config files `config/*.ini` with live reload (no restart)
 - [x] `GET /api/public/config` (safe values for the frontend)
 - [x] Logger: JSON lines, request ID on every line, secrets and emails masked
@@ -102,20 +102,20 @@ Tick `[x]` when a feature works end to end (backend + screen + tests). Source: `
 - [ ] Neon in Singapore or company server Postgres
 - [x] Hostinger VPS running the Docker images behind nginx: https://twins.kjsindia.com (23 Nov)
 - [ ] Domain + DNS + email (SPF/DKIM)
-- [ ] Cloudflare R2 bucket + keys (code ready: set STORAGE_DRIVER=r2 + R2_* in .env)
+- [x] Cloudflare R2 bucket + keys (in use: STORAGE_DRIVER=r2, bucket kjs-prod-files)
 - [ ] WhatsApp Business verification + alerts
 - [ ] Rotate Groq key and Neon password
-- [ ] Backups + restore test
+- [ ] Backups + restore test (code done: backup.sh, restore.sh, test-restore.sh, PR #115; restore drill on the VPS: to confirm)
 - [ ] Load real data from KJS (products, staff, holidays, Koko FAQs)
 - [ ] UAT with KJS staff (started 23 Nov)
-- [ ] Go-live Fri 11 Dec
+- [x] Go-live Tue 1 Dec
 
 ## Later (Stage 2, 2027)
 - More languages (AR, ES, FR), importer landing pages, client login, buyer accounts, buyer intelligence, outreach
 
 ## Waiting on (does not block coding)
 - D9: what "records" in an auto-assign batch are (building with: leads + imported Excel rows)
-- D18: does the company expect Stage 2 features by 11 Dec?
+- D18: does the company expect Stage 2 features by go-live (1 Dec)?
 - D19: public USD prices, or price sheet via form?
 - I9: stick-pack fill range (0.9–3 g vs 18 g)
 - From KJS: product list, price bands, employee list, holidays, Koko FAQs, order-board templates, brand files

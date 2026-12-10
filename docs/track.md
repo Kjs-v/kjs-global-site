@@ -8,7 +8,7 @@ The simple version for KJS is `trackEXP.md`. Keep both in step.
 
 ---------------------------------------------------------------------------------------------------
 
-## 1. Status today (4 Dec 2026)
+## 1. Status today (10 Dec 2026)
 
 1. Phase 1 (all features): DONE
 
@@ -150,6 +150,7 @@ The simple version for KJS is `trackEXP.md`. Keep both in step.
 
    i.    #53 was merged first on purpose; #62 fixed the API-key leak and SSRF right after. Migration 0019.
          Decision: `memory.md` 49. Follow-ups: `backlog.md` I17, R57.
+   ii.   Removed 4 Dec (#197, migration 0045): see 4zc.
 
 
 4r. Employee management and live updates (Vineet): merged in PR #76 (13 Nov)
@@ -205,7 +206,8 @@ The simple version for KJS is `trackEXP.md`. Keep both in step.
 
 4y. Production on Hostinger + testing: live by 23 Nov
 
-   i.    The platform runs on a Hostinger VPS at https://twins.kjsindia.com. Testing with KJS is going on now.
+   i.    The platform runs on a Hostinger VPS at https://twins.kjsindia.com. UAT with KJS from 23 Nov; live since
+         1 Dec (go-live).
          Decision: `memory.md` 62. Still to do on the server: `backlog.md` section 29.
 
 
@@ -233,12 +235,19 @@ The simple version for KJS is `trackEXP.md`. Keep both in step.
          Decisions 73-76. Follow-ups: `backlog.md` section 36 (R141-R143).
 
 
+4zc. Lead Harvester removed, chat for all, staff portal new look, names open a day (Vineet): merged 4-10 Dec
+
+   i.    #197, #199 on kjs_m; #24-#34, #38, #39 on Kjs-v/kjs-global-site. Decisions 77-80. Migrations up to 0047.
+   ii.   The new portal look is on for everyone (`config/portal.ini`, #38). 13 pages are only recoloured, and
+         the by-eye check is still to do. Follow-ups: `backlog.md` section 37 (R144-R146).
+
+
 5. Waiting on
 
-   i.    Vineet: review the assumptions in `backlog.md` section 3 (A1–A66). Decide D20. B12, B13 closed; Next.js 16 merged (PR #4).
-         (Merge done: PR #3.)
+   i.    Vineet: review the assumptions in `backlog.md` section 3 (A1–A66). Decide D20.
    ii.   KJS: real data, SMTP details, WhatsApp verification, sign-off after testing. (Server: done, Hostinger.)
-   iii.  Vineet + Nishita: the should-fix list CR2–CR11 (CR1 merged 3 Nov).
+   iii.  Vineet: make the repo private again and restrict the Firebase web key (backlog R145).
+   iv.   Vineet: finish the portal new look (backlog R144).
 
 
 6. Can be done without KJS
@@ -260,11 +269,11 @@ The simple version for KJS is `trackEXP.md`. Keep both in step.
 
 3. Production on our Hostinger VPS: live at https://twins.kjsindia.com on 23 Nov.  ✅
 
-4. UAT with KJS staff, fixes: started 23 Nov, until early December.
+4. UAT with KJS staff, fixes: 23 Nov to 30 Nov.  ✅
 
-5. Go-live: Fri 11 Dec 2026.
+5. Go-live: Tue 1 Dec 2026 (moved from Fri 11 Dec, decision 63).  ✅
 
-6. Buffer and first-week support: 14 to 18 Dec.
+6. Support and fixes after go-live: now.
 
 7. Stage 2 (buyer intelligence, outreach): 2027.
 
@@ -293,9 +302,11 @@ The simple version for KJS is `trackEXP.md`. Keep both in step.
 
 1. Secrets set on the server, and the old ones rotated (B9).
 
-2. Backups running (cron), one restore drill done on the server, an off-site copy decided (A55).
+2. Backups running (cron), with an off-site copy in R2 (`backup_r2.py`). One restore drill on the server: to
+   confirm (backlog R50).
 
-3. Only Cloudflare Tunnel reaches nginx (A56).
+3. Only the host nginx (HTTPS with Certbot, ports 80 and 443) reaches the Docker nginx on 127.0.0.1:8080; no
+   Cloudflare Tunnel on the VPS (`deploy/README.md`, R118).
 
 4. Admin account created with a strong password, real data loaded.
 
@@ -357,6 +368,10 @@ The simple version for KJS is `trackEXP.md`. Keep both in step.
     on 27 Nov (migrations 0034–0036). Server steps before go-live: backlog section 30.
     27–28 Nov: CodeRabbit leftovers fixed (#142). Latest main tested: backend 826 pass, frontend 80 pass and
     build. Neon migrated to 0036. Decisions and after-go-live list: backlog R124–R126.
+
+18. 1 Dec: go-live. 28 Nov - 3 Dec: monitoring, breaks, frontend by feature, new website, roles (4za).
+    4-10 Dec: Auto Mailing, Employees window, ESLint (4zb); harvester removed, chat for all, staff portal new
+    look switched on (4zc). 9 Dec: the repo moved to Kjs-v/kjs-global-site.
 
 15. 18 Nov: coffee-only switch: photo upload when adding a product (#93), Show/Hide per category (#97,
     migration 0030, Neon migrated), the site follows the switches (#99). Coffee-only = hide Confectionery,

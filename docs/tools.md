@@ -2,7 +2,7 @@
 
 Every tool we use now, and the tools that could help later, with the reason for each.
 
-Last updated: 9 Nov 2026.
+Last updated: 10 Dec 2026.
 
 Don't know a word in here? Search for it in `kb.md` (Ctrl + F).
 
@@ -22,6 +22,8 @@ Rule: nothing in section 2 is approved. Every new package or service is asked ab
    iii.  next-intl 4 for text and languages (English only for now).
    iv.   Our own chart code (no chart package).
    v.    `xlsx` 0.20.3 (from cdn.sheetjs.com) and `mammoth` for Excel / CSV / Word previews.
+   vi.   Firebase Authentication for staff login, "verify your email" and password reset
+         (`frontend/src/shared/lib/firebase.ts`). After login our API starts its own session.
 
 
 2. API (backend)
@@ -57,6 +59,8 @@ Rule: nothing in section 2 is approved. Every new package or service is asked ab
    ii.   nginx in front of the API and the website.
    iii.  Cloudflare Tunnel (no open ports on the server).
    iv.   `deploy.sh`, `backup.sh`, `restore.sh`, `test-restore.sh` in `deploy/`.
+   v.    healthchecks.io (free): `backup.sh` pings it after each nightly backup, and it emails us when a
+         backup fails or does not run. Needs `BACKUP_PING_URL` set on the server: to confirm (backlog R11).
 
 
 7. Testing and code
@@ -65,6 +69,13 @@ Rule: nothing in section 2 is approved. Every new package or service is asked ab
    ii.   Node's own test runner for `frontend/tests/*.mjs`, plus browser checks.
    iii.  Git and GitHub (pull requests, reviews).
    iv.   An AI coding assistant, plus VS Code.
+   v.    GitHub Actions (`.github/workflows/ci.yml`): on every PR runs pytest (with a Postgres service), and for
+         the frontend lint, type check, `npm test` and the build. Wait for green before merging (GitHub does not
+         block the merge button).
+   vi.   GitHub Dependabot (`.github/dependabot.yml`): opens a PR each week when a package has an update.
+         We still review and test each one.
+   vii.  ESLint for the frontend (`frontend/eslint.config.mjs`, `npm run lint`). Errors fail CI.
+   viii. Ruff for Python, set up in `backend/pyproject.toml`. Run by hand only, not in CI yet.
 
 
 
@@ -75,7 +86,7 @@ Rule: nothing in section 2 is approved. Every new package or service is asked ab
 Grouped by when we would need them. Each says what problem it solves and where it is already logged.
 
 
-2.1 Before or right after go-live (11 Dec 2026)
+2.1 Before or right after go-live (go-live was 1 Dec 2026)
 
 1. Uptime checker: UptimeRobot or Better Stack (free plan)
 
@@ -143,26 +154,14 @@ Grouped by when we would need them. Each says what problem it solves and where i
    ii.   Netdata is one container with ready dashboards. Start there.
 
 
-5. Automatic checks on every PR: GitHub Actions (free for our size)
+5. Code style checks: Prettier (frontend), and Ruff inside GitHub Actions
 
-   i.    Problem: tests run only when someone remembers.
-   ii.   Runs pytest (with a Postgres service) and the frontend tests on each PR, and blocks the merge if they fail.
-   iii.  No new package. One file in `.github/workflows/`.
-
-
-6. Dependency updates: GitHub Dependabot (free)
-
-   i.    Problem: security fixes in Next.js, FastAPI etc. are easy to miss.
-   ii.   Opens a PR when a package has an update. We still review and test each one.
+   i.    Problem: two people, two styles. ESLint already runs in CI, and Ruff is set up but only run by hand.
+   ii.   Ruff is already in `requirements-dev.txt`, so it is one more step in `ci.yml`. Prettier would be a
+         new dev package: ask first.
 
 
-7. Code style checks: Ruff (Python) and ESLint / Prettier (frontend)
-
-   i.    Problem: two people, two styles; small bugs (unused names, wrong imports) slip through.
-   ii.   Dev tools only, not shipped to users. Can run inside GitHub Actions.
-
-
-8. Password manager for the team: Bitwarden (free)
+6. Password manager for the team: Bitwarden (free)
 
    i.    Problem: server, R2, Groq, Neon and SMTP keys shared over chat.
    ii.   One shared vault. Nothing to do with the code.

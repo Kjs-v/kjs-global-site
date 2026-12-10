@@ -87,8 +87,8 @@ Project rules, and ready-made prompts to copy and paste.
    iii.  A portal area in `config/modules.ini` + `AREA_PAGES` (`app/core/modules.py`) + `frontend/src/shared/lib/modules.ts`.
    iv.   A permission key in `app/core/permissions.py`; tests for the allowed AND the forbidden user.
    v.    Admin actions write an audit row (`audit_service.record`) in the same transaction.
-   vi.   Migration: the next free number (check `alembic/versions/` AND open PRs; 0027-0029 are taken by the
-         monitoring PRs). Say in the PR that `alembic upgrade head` must run after merging.
+   vi.   Migration: the next free number (check `alembic/versions/` AND open PRs). Say in the PR that
+         `alembic upgrade head` must run after merging.
    vii.  Notes in your temp file; new terms for `kb.md` listed there.
    viii. Frontend: one folder `frontend/src/features/x/` with its components, `api.ts` (its types and calls) and an
          `index.ts` front door. Pages in `app/` stay thin and import the feature. A feature may use another through its
@@ -104,7 +104,7 @@ Project rules, and ready-made prompts to copy and paste.
 
 1. Commits and pull requests never mention the AI assistant (no name, no "Co-Authored-By").
 
-2. Commit or push only when Vineet asks. Push to branch `kjs_v`, or to a new branch for the task.
+2. Commit or push only when Vineet asks. Push to a new branch for the task.
    Vineet or Nishita merges into `main`. The AI assistant never merges.
 
 3. The `docs/` folder is committed for now: the repo is private, and both of us need the docs.

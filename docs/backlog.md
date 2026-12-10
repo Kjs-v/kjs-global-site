@@ -151,7 +151,8 @@ B15. Tailwind 3 audit warning  🟢 (low)
 
 B16. next-intl is installed but not really used yet  🟢 (decided 27 Oct: keep)
 
-   i.    No page calls a translation function; all text is written in the pages. `messages/en.json` is unused.
+   i.    Now used: the Koko widget calls `useTranslations('koko')` (`frontend/src/features/koko/KokoChatWidget.tsx`).
+         Was: no page called a translation function; all text was written in the pages.
    ii.   next-intl 4.5+ brings `@swc/core` + `@parcel/watcher` (about 12 MB). Never in the production build
          or Docker image; their install scripts are blocked.
    iii.  Kept on purpose: Stage 2 languages (AR, ES, FR, 2027) will use it. Revisit when planning Stage 2:
@@ -265,6 +266,8 @@ D17. Folder names  🟢
 
 
 D18. Does KJS expect Stage 2 features on 11 Dec?  🟠
+
+   Go-live happened Tue 1 Dec 2026, not 11 Dec (D8.iii, confirmed by Vineet).
 
    i.    The demo video (23 Oct) shows things that are Stage 2 in our plan:
          a.  Buyer database, data sources, nightly scraping
@@ -1240,6 +1243,7 @@ R4. Re-opening a lead to "new" keeps its old escalation level  🟢
    ii.   18 Nov (go-live review): a plain reset was dropped. The resolve timer counts from `created_at`, so a
          reopened old lead would alert at once, on every reopen. Needs a product decision first: should a reopen
          start a new resolve timer?
+   iii.  In the code: `lead_service` restarts the timer from `reopened_at`. Vineet's OK to confirm.
 
 
 R5. Some lists make one database query per row (N+1)  🟢
@@ -1282,6 +1286,8 @@ R11. Backups: failure alerts, off-site copy, encryption  🟠 (with KJS IT)
 
    i.    A failed nightly backup only writes to `backup.log`. Nobody is told.
    ii.   ✅ Off-site copy, encrypted (PR #42, 9 Nov). Still open: i (nobody is told when a backup fails: R50).
+   iii.  i: code done (`deploy/backup.sh` pings `BACKUP_PING_URL`, PR #115). Setting `BACKUP_PING_URL` on the
+         VPS: to confirm.
 
 
 R12. Failed logins are only in the app log, not in the audit log  🟢
@@ -1369,7 +1375,7 @@ R18. Quick view copies the enquiry modal's overlay  🟢
    i.    Make one shared Modal (portal, Escape, backdrop click) for the quick view and EnquiryButton.
 
 
-R19. Product items stored as text in the description  🟠
+R19. Product items stored as text in the description  ✅ 27 Nov (PR #138, JSONB items column, migration 0036)
 
    27 Nov: fix in PR #138 (products.items + Admin Items box, migration 0036; design OK'd by Vineet). Merged into main 27 Nov (#116/#119 via #139, #118 via #140); anything this line calls open or a Vineet step still is.
 
@@ -1670,7 +1676,7 @@ Found while checking how images are served. Plan only, no code yet. Fixed site i
 
 Suggested order: CR4 and R45 first (small, and we hear about problems before visitors do), then R43, then R44.
 
-R43. Uploaded photos are sent at full size  🟠 next small PR (needs Pillow: ask first)
+R43. Uploaded photos are sent at full size  ✅ 27 Nov (PR #135, shrunk with Pillow in `file_service.py`)
 
    27 Nov: fix in PR #135 (product and profile photos shrunk with the existing image_shrink; Pillow approved 19 Nov). Merged into main 27 Nov (#116/#119 via #139, #118 via #140); anything this line calls open or a Vineet step still is.
 
@@ -1685,7 +1691,7 @@ R43. Uploaded photos are sent at full size  🟠 next small PR (needs Pillow: as
    v.    Where: `file_service.py`, `requirements.txt`, `tests/test_files.py`.
 
 
-R44. With R2, public photo links expire after 5 minutes  🟠 once R2 keys arrive (A54)
+R44. With R2, public photo links expire after 5 minutes  ✅ 27 Nov (PR #130, public photos cached 10 min: `max-age=600`)
 
    27 Nov: fix in PR #130 (small public photos sent by the API, browser-cacheable 10 min). Merged into main 27 Nov (#116/#119 via #139, #118 via #140); anything this line calls open or a Vineet step still is.
 
@@ -1707,6 +1713,7 @@ R45. Nobody hears about crashes or downtime  🟠
 
    i.    Errors only go to the logs, and nothing checks `/api/health` from outside.
    ii.   Fix: a free uptime checker on `/api/health/ready`. Error tracking (Sentry) is a new service: ask first.
+   iii.  The uptime check is written up in `deploy/README.md`; setting it up on the server: to confirm. Sentry is R81.
 
 
 R46. Big videos on the website  🟢
@@ -1786,7 +1793,8 @@ R50. Before and after go-live  🔴 i–iii before go-live
          `BACKUP_PASSPHRASE` in a password manager.
    iii.  Delete the e2e test uploads from `kjs-prod-files` and their copies in `kjs-bkp-prod`. Local e2e runs
          use `STORAGE_DRIVER=local` from now on.
-   iv.   Nobody is told when the nightly backup fails (R11.i): cron mail or an uptime check.
+   iv.   Nobody is told when the nightly backup fails (R11.i): cron mail or an uptime check. Code done
+         (`deploy/backup.sh` pings `BACKUP_PING_URL`, PR #115); setting `BACKUP_PING_URL` on the VPS: to confirm.
    v.    CR9's leave case: an admin "take back batch" button (Nishita, decide first).
    vi.   Duplicate saves: a one-time key per save, so the server ignores a repeat (Nishita, Phase 2). The
          holidays and offers buttons can still be double-clicked.
@@ -1794,7 +1802,7 @@ R50. Before and after go-live  🔴 i–iii before go-live
          extra INSERT per check-in, R2 server-side copy (speed only).
 
 
-R55. `admin` level for batches: auto-assign still gives batches to employees  🟠 before using `admin` (Nishita)
+R55. `admin` level for batches: auto-assign still gives batches to employees  ✅ 27 Nov (PR #129; ii accepted)
 
    27 Nov: fix in PR #129. Merged into main 27 Nov (#116/#119 via #139, #118 via #140); anything this line calls open or a Vineet step still is.
 
@@ -1848,7 +1856,7 @@ R56. `leave_requests` foreign keys differ between model and migration  🟢
    i.    `alembic check` reports `user_id` and `decided_by` (`ondelete`). A separate small fix.
 
 
-R57. Lead Harvester follow-up PR  🟠 before real use
+R57. Lead Harvester follow-up PR  ✅ CLOSED 4 Dec: no longer needed, the Lead Harvester was removed (6ca88ff, #197, migration 0045)
 
    27 Nov: i (all but the multi-process job lock) in PR #136; ii (IPv6, validators once) in PR #137, its download size limit and iii still open. Merged into main 27 Nov (#116/#119 via #139, #118 via #140); anything this line calls open or a Vineet step still is.
 
@@ -2025,6 +2033,7 @@ R71. Koko trusts chat history from the browser  🟠 (raises R1)
    ii.   `summarise_chat` (`koko_service.py:235-249`) puts visitor text into the staff summary without saying
          "this is data, not instructions": indirect prompt injection aimed at the sales team.
    iii.  Fix: keep the history on the server (R1.ii); frame the transcript as data in the summary prompt.
+   iv.   ii done: `koko_service` tells the model the visitor's text is data, not instructions. i still open.
 
 
 R72. Rate limits and the Koko budget reset on every restart  🟠 (raises R2)
@@ -2040,6 +2049,8 @@ R73. No dependency scanning  🟠
 
    i.    Nothing warns about a package with a known hole. Fix: Dependabot + `pip-audit` / `npm audit` in CI
          (see R78).
+   ii.   Dependabot is on (`.github/dependabot.yml`, weekly npm / pip / GitHub Actions). Still to do: a
+         `pip-audit` / `npm audit` step in CI.
 
 
 R74. CSRF header not checked on login, sign-up and logout  🟢
@@ -2048,7 +2059,7 @@ R74. CSRF header not checked on login, sign-up and logout  🟢
    ii.   Risk is small (login/logout CSRF). Fix: same header check.
 
 
-R75. Lead harvester uses the auto-assign permission  🟢
+R75. Lead harvester uses the auto-assign permission  ✅ CLOSED 4 Dec: no longer needed, the Lead Harvester was removed (6ca88ff, #197, migration 0045)
 
    i.    `endpoints/harvest.py:34-39` uses `assign.manage`. Give it its own permission, and add harvest runs
          to the audit log (`harvest.py:160`).
@@ -2080,6 +2091,8 @@ R78. Dependency updates and audits  🟠
 
    i.    `.github/dependabot.yml` (pip, npm, GitHub Actions) and a `pip-audit` / `npm audit` CI step.
    ii.   No new package in the app.
+   iii.  Dependabot is on (`.github/dependabot.yml`, weekly npm / pip / GitHub Actions). Still to do: a
+         `pip-audit` / `npm audit` step in CI.
 
 
 R79. Migration checks in CI  🟠
@@ -2090,7 +2103,8 @@ R79. Migration checks in CI  🟠
 
 R80. Linting in CI  🟠 (new dev tool: ask first)
 
-   i.    No ruff (Python) yet. ESLint (frontend) done 10 Dec (#36 on kjs-global-site, memory decision 76).
+   i.    ruff is set up locally (#18 on kjs-global-site, `backend/pyproject.toml`); still to add a ruff step in CI.
+         ESLint done 10 Dec (#36 on kjs-global-site, memory decision 76).
 
 
 R81. Error tracking  🟠 (new service: ask first; raises R45)
@@ -2142,7 +2156,7 @@ R87. Chat live updates are held in one process  🟢
 
 R88. Job lock is released mid-job  🟢
 
-   i.    `jobs/runner.py:82` takes a transaction lock; jobs that commit part-way (`send_emails`, the harvester)
+   i.    `jobs/runner.py:85` takes a transaction lock; jobs that commit part-way (e.g. `send_emails`)
          run the rest unlocked. Fine with one process.
    ii.   Fix: a small "job lease" table (job name, held until).
 
@@ -2164,7 +2178,7 @@ R89. Slow queries that grow with data  🟢
 Left on purpose by Vineet. None matters with today's values; each one bites only after a config edit.
 
 
-R91. One bad value makes the WHOLE config fall back to defaults on first load  🟠 before the VPS deploy
+R91. One bad value makes the WHOLE config fall back to defaults on first load  ✅ 27 Nov (PR #113, fallback per file in `ini.py`)
 
    27 Nov: fix in PR #113. Merged into main 27 Nov (#116/#119 via #139, #118 via #140); anything this line calls open or a Vineet step still is.
 
@@ -2228,7 +2242,9 @@ R97. VPS-day steps found in the review  🔴 before go-live (Vineet)
    iv.   Secrets (B9, B14, R50.ii, R61), Firebase authorized domain, backups and the restore drill (R50).
 
 
-R98. A disabled employee's open leads stay assigned to them  🔴 before go-live (after UAT)
+R98. A disabled employee's open leads stay assigned to them  ✅ 27 Nov (PR #122)
+
+   Done: on disable, `auth_service.py` calls `lead_service.return_open_leads`.
 
    27 Nov: fix in PR #122. Merged into main 27 Nov (#116/#119 via #139, #118 via #140); anything this line calls open or a Vineet step still is.
 
@@ -2284,7 +2300,7 @@ Coffee-only plan done: photo upload when adding a product (#93), Show/Hide per c
 migration 0030), the site follows the switches (#99). Decisions 58, 59 in `memory.md`.
 
 
-R104. A product with a name over 60 characters can't get a photo  🟠 own PR (Nishita)
+R104. A product with a name over 60 characters can't get a photo  ✅ 27 Nov (PR #124, `owner_id` is now 120)
 
    27 Nov: fix in PR #124 (files.owner_id widened to 120, same bug as CR19). Merged into main 27 Nov (#116/#119 via #139, #118 via #140); anything this line calls open or a Vineet step still is.
 
@@ -2456,7 +2472,7 @@ R122. Koko saved-chat leftovers (#134)  🟢 later
    iv.   A very old browser behind an IP-hiding proxy gets no saved transcript.
 
 
-R123. Harvester leftovers (#136)  🟢 later (harvester is off)
+R123. Harvester leftovers (#136)  ✅ CLOSED 4 Dec: no longer needed, the Lead Harvester was removed (6ca88ff, #197, migration 0045)
 
    i.    The job lock lasts one transaction: fine with one API process (the VPS runs one).
    ii.   The duplicate check scans by phone: add a digits column or index when the tables grow.
@@ -2693,6 +2709,8 @@ R139. Roles screens, small  🟢
 R140. Sidebar group and link colours  🟢 decide
 
    i.    Try-out page: https://claude.ai/artifact/XiZauuFM7jZ1EZw3EAKbWZ (style not chosen yet).
+   ii.   The new portal look's sidebar is live (`portal.ini` `new_look = true`, #38 on kjs-global-site). Whether
+         its colours settle this: to confirm.
 
 
 
@@ -2725,3 +2743,33 @@ R143. ESLint warnings, weekly clean-up PRs (one batch each)  🟢
    ii.   11 unused variables, 1 exhaustive-deps, 1 unused-expressions.
    iii.  Rewrite `load()` in `features/monitoring/shared.tsx` so it needs no eslint-disable comment.
    iv.   TodayCard's 30-second clock could use `useNow()`.
+
+
+
+---------------------------------------------------------------------------------------------------
+
+## 37. Vineet's follow-ups (4-10 Dec: harvester removed, staff portal new look, names open a day)
+
+
+R144. Staff portal new look, not finished  🟠
+
+   i.    On for everyone since #38 (memory decision 79), but these 13 pages only got the new colours, not
+         the prototype's layout: Chat, Tasks, Order boards, one order board, Auto-assign, Employees,
+         Attendance, Monitoring, Products, Text and SEO, Page builder, Koko, Complaints.
+   ii.   The real logo is missing from the sidebar (`/images/kjs/logo/Kjs.png`, white: only on the dark sidebar).
+   iii.  Not checked by eye yet: phone and computer, long names, 0 and 500 rows, Hindi text.
+   iv.   Prototype: https://claude.ai/artifact/HWcpS5yssHMZoGQ1oHq1KW (staff portal side).
+
+
+R145. The repo is public  🔴
+
+   i.    Kjs-v/kjs-global-site was made public for free CI minutes. Make it private again (deploy keys first).
+   ii.   Restrict the Firebase web key to kjsindia.com in Google Cloud (public by design; limit it to our domain).
+
+
+R146. Lead API for the new harvester system (later)  🟢
+
+   i.    The Lead Harvester was removed (memory decision 77); the new system will send leads by API.
+   ii.   Reuse from git history (before 6ca88ff): the duplicate check (leads + buyer records by email / phone)
+         and the DPDP filter (`harvest_filter.py`), the SSRF guard (`harvest_net.py`).
+
