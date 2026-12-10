@@ -15,11 +15,13 @@ import MonitorBell from '@/features/monitoring/MonitorBell';
 import NoticePopups from '@/features/notifications/NoticePopups';
 import ReportProblem from '@/features/notifications/ReportProblem';
 import SidebarNav from './SidebarNav';
+import QuickFind from './QuickFind';
 import { mayOpen, pageName } from './nav';
 import CloseFrom from './CloseFrom';
 import ProfileLink from './ProfileLink';
 import { ToastProvider } from '@/shared/ui/Toast';
 import Loading from '@/shared/ui/Loading';
+import { Icon } from '@/shared/ui/icons';
 import { asset } from '@/shared/lib/assets';
 import { MeContext } from '@/shared/lib/me';
 import { fullAccess } from '@/shared/lib/can';
@@ -76,6 +78,7 @@ export default function PortalShell({ children, requirePerm }: { children: React
   const [confirmLogout, setConfirmLogout] = useState(false); // the "See you soon" popup
   const [loggingOut, setLoggingOut] = useState(false);
   const menuButton = useRef<HTMLButtonElement>(null);
+  const openFind = useRef<(() => void) | null>(null); // Ctrl K quick find (QuickFind), also from the sidebar's button
   const sidebar = useRef<HTMLElement>(null);
   const focusButtonAfterClose = useRef(false);
   const latest = useRef(0); // only the newest answer counts (an older, slower one is ignored)
@@ -247,6 +250,15 @@ export default function PortalShell({ children, requirePerm }: { children: React
             <Image src={asset('/images/kjs/logo/Kjs.png')} alt="KJS India" width={120} height={28} className="h-7 w-auto" />
             <p className="mt-1 text-[11px] uppercase tracking-widest text-gold newlook:font-bold newlook:tracking-[0.1em]">{fullAccess(me) ? 'Admin console' : 'Employee portal'}</p>
           </div>
+          {/* Quick find: the same as Ctrl K, for people who don't use the keyboard */}
+          <div className="px-3 pb-2">
+            <button type="button" onClick={() => { if (isPhone) setMenu(false); openFind.current?.(); }}
+              className="flex w-full items-center gap-2 rounded-lg border border-white/10 bg-white/5 px-3 py-2 text-left text-sm text-stone-400 hover:bg-white/10 hover:text-stone-200">
+              <Icon name="search" className="h-4 w-4 shrink-0" />
+              <span className="flex-1">Find a page</span>
+              <kbd className="hidden rounded border border-current px-1 text-[10px] opacity-75 md:inline">Ctrl K</kbd>
+            </button>
+          </div>
           {/* The links: groups open and close, and can be dragged into any order (SidebarNav) */}
           <SidebarNav me={me} pathname={pathname} onNavigate={() => isPhone && setMenu(false, { focusButton: true })} />
           {/* Profile card: who is logged in (opens your Profile: it has no menu link), and Log out (asks first, like
@@ -308,6 +320,7 @@ export default function PortalShell({ children, requirePerm }: { children: React
           )}
         </div>
         <NoticePopups me={me} />
+        <QuickFind me={me} openRef={openFind} />
         {/* Outside the `inert` page and sidebar, so it works whichever one opened it */}
         <LogoutDialog open={confirmLogout} name={me.name} busy={loggingOut} onConfirm={logout} onClose={() => setConfirmLogout(false)} />
       </div>

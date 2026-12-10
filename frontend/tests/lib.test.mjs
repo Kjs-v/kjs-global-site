@@ -2237,3 +2237,56 @@ test("ringShare uses the server's working-minutes figure, clamped, and falls bac
   assert.equal(ringShare(L('new', 'ok', { timer_used: NaN }), AT('10:10')), 0.5);
   assert.equal(ringShare(L('closed', 'done', { timer_used: 0.5 }), AT('10:10')), null);
 });
+
+// ---------- Ctrl K quick find (Phase 4d) ----------
+const { placesOf, findPlaces } = await load('quick-find');
+const NAVX = [
+  { group: 'My work', items: [{ href: '/employee/dashboard', label: 'Today' }, { href: '/employee/chat', label: 'Chat' }] },
+  { group: 'Employees', items: [
+    { href: '/admin/users', label: 'Employees', tabs: [{ href: '/admin/users', label: 'People' }, { href: '/admin/people', label: 'Team' }] },
+    { href: '/admin/holidays', label: 'Holidays' },
+  ] },
+  { group: 'Reports & settings', items: [{ href: '/admin/settings', label: 'Manage settings' }, { href: '/admin/settings/roles', label: 'Roles' }] },
+];
+
+test('placesOf lists each page once, tabs with their link name', () => {
+  const p = placesOf(NAVX);
+  assert.deepEqual(p.map((x) => x.label), ['Today', 'Chat', 'Employees: People', 'Employees: Team', 'Holidays', 'Manage settings', 'Roles']);
+  assert.equal(new Set(p.map((x) => x.href)).size, p.length);
+  // One tab only: the link itself (navFor already named it after the tab)
+  assert.deepEqual(placesOf([{ group: 'G', items: [{ href: '/a', label: 'A', tabs: [{ href: '/a', label: 'A' }] }] }]).map((x) => x.label), ['A']);
+  assert.deepEqual(placesOf([]), []);
+});
+
+test('findPlaces: a name that starts with the text comes first', () => {
+  const p = placesOf(NAVX);
+  assert.equal(findPlaces(p, 'ho')[0].label, 'Holidays');
+  assert.equal(findPlaces(p, 'team')[0].label, 'Employees: Team'); // a word in the name
+  assert.deepEqual(findPlaces(p, 'settings').map((x) => x.label), ['Manage settings', 'Roles']); // Roles: by its group
+});
+
+test('findPlaces: every word must match; case and spaces do not matter', () => {
+  const p = placesOf(NAVX);
+  assert.deepEqual(findPlaces(p, '  EMPLOYEES   team ').map((x) => x.label), ['Employees: Team']);
+  assert.deepEqual(findPlaces(p, 'holidays zzz'), []);
+});
+
+test('findPlaces: nothing typed lists the first ones, and the list is capped', () => {
+  const p = placesOf(NAVX);
+  assert.equal(findPlaces(p, '').length, 7);
+  assert.equal(findPlaces(p, '', 3).length, 3);
+  assert.equal(findPlaces(p, 'e', 2).length, 2);
+});
+
+test('findPlaces never finds a page the person may not open (it only searches their own menu)', () => {
+  const employeeOnly = placesOf([NAVX[0]]);
+  assert.deepEqual(findPlaces(employeeOnly, 'roles'), []);
+  assert.deepEqual(findPlaces(employeeOnly, 'admin'), []);
+});
+
+test('findPlaces copes with odd input', () => {
+  const p = placesOf(NAVX);
+  assert.deepEqual(findPlaces(p, '.*'), []); // not a regex
+  assert.deepEqual(findPlaces(p, '&'), [placesOf(NAVX)[5], placesOf(NAVX)[6]]); // in "Reports & settings"
+  assert.equal(findPlaces([], 'x').length, 0);
+});
