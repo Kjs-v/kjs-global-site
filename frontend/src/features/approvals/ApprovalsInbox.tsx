@@ -83,7 +83,7 @@ export default function ApprovalsInbox() {
         <section className="space-y-3">
           <div className="flex flex-wrap items-center gap-2">
             <h2 className="mr-2 text-base font-bold text-portal-ink">New staff</h2>
-            <Segmented label="New staff" value={tab} onChange={setTab} options={([['waiting', 'Waiting', inbox.signups.length], ['approved', 'Approved', inbox.approved?.length ?? 0],
+            <Segmented label="Show" value={tab} onChange={setTab} options={([['waiting', 'Waiting', inbox.signups.length], ['approved', 'Approved', inbox.approved?.length ?? 0],
               ['rejected', 'Rejected', inbox.rejected?.length ?? 0]] as [SignupTab, string, number][]).map(([key, label, n]) => ({ key, label: `${label} (${n})` }))} />
           </div>
 
@@ -138,8 +138,8 @@ export default function ApprovalsInbox() {
               <span className="text-slate-500">{f.owner_type} {f.owner_id} · asked by {f.requested_by_name} · uploaded {fmtIST(f.created_at)}</span>
               <span className="text-slate-500">“{f.delete_reason}”</span>
               <span className="ml-auto flex gap-2">
-                <Button size="sm" variant="dark" onClick={() => confirm(`Delete ${f.name} for good?`) && run(`/files/${f.id}/delete-decision`, { approve: true }, `Deleted ${f.name}`)} >Delete</Button>
-                <Button size="sm" onClick={() => run(`/files/${f.id}/delete-decision`, { approve: false }, `Kept ${f.name}`)}>Keep</Button>
+                <Button size="sm" variant="destroy" onClick={() => confirm(`Delete ${f.name} for good?`) && run(`/files/${f.id}/delete-decision`, { approve: true }, `Deleted ${f.name}`)}>Delete<span className="sr-only"> {f.name}</span></Button>
+                <Button size="sm" onClick={() => run(`/files/${f.id}/delete-decision`, { approve: false }, `Kept ${f.name}`)}>Keep<span className="sr-only"> {f.name}</span></Button>
               </span>
             </div>
           ))}
