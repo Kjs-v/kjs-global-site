@@ -112,3 +112,14 @@ One subheading per task. Moved into the shared docs after the PR merges (see `do
    Two new icons in `icons.tsx`: `eye`, `eyeOff`. The eye is `type="button"`, so it never submits the form.
 3. Tests: 2 new in `tests/lib.test.mjs` (passwordView). Our test runner can't click a page, so the logic sits in the helper.
 4. Worked in a separate folder (`kjs-global-site-eye`, a git worktree) because `kjs-global-site` had uncommitted work on chore/ruff.
+
+## 2026-12-10 · Mailing: translate fixes (branch fix/mailing-translate-v2, replaces PR #35)
+
+1. Only 4 files in `frontend/src/features/mailing` changed (copied from auto_mailing).
+2. Clicking a language translates from whatever language the text is in (Telugu text + "English" gives English). Chrome's built-in language detector finds the current language; if Chrome has no direct pair, it goes through English.
+3. A draft always brings back its language after a reload; the English text only when it was kept.
+4. Server translation keeps the English copy only when the text really was English.
+5. Editing the translated text (body or subject) drops the old English copy, so edits are never thrown away; the next language click translates the edited text.
+6. Top bar shows initials instead of the Google photo (the live CSP blocks `lh3.googleusercontent.com`).
+7. Chrome is asked only about languages its translator knows, so the 45 console warnings stop.
+8. Noticed, not changed: the live CSP `img-src` lacks `https://mail.kjsindia.com`, so photos in the email preview don't show in the portal.

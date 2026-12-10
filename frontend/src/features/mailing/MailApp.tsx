@@ -21,6 +21,11 @@ type TabKey = "write" | "cust" | "sent" | "replies" | "team";
  * `portalEmail`: who is signed in to the portal. If Mailing is signed in as somebody else (a shared PC),
  * Mailing signs out at once. Leave it out when running alone.
  */
+function initials(name: string) {
+  const w = name.split("@")[0].split(/[\s._-]+/).filter(Boolean);
+  return ((w[0]?.[0] ?? "") + (w[1]?.[0] ?? "")).toUpperCase() || "?";
+}
+
 export default function MailApp({ fullPage = false, portalEmail }: { fullPage?: boolean; portalEmail?: string | null }) {
   const [mode, setMode] = useMode();
   const [me, setMe] = useState<Me | Access | null>(null);
@@ -150,8 +155,8 @@ export default function MailApp({ fullPage = false, portalEmail }: { fullPage?: 
           </div>
           {me.connected ? (
             <span className={cx("who")}>
-              {/* eslint-disable-next-line @next/next/no-img-element -- a small Google profile picture */}
-              {me.picture ? <img src={me.picture} alt="" referrerPolicy="no-referrer" /> : null}
+              {/* initials, not the Google photo: the portal's security rules block images from Google */}
+              <span className={cx("ini")} aria-hidden="true">{initials(me.name || me.email)}</span>
               <span className={cx("dot")} />
               {me.email}
             </span>
