@@ -252,7 +252,7 @@ export default function PortalShell({ children, requirePerm }: { children: React
           </div>
           {/* Quick find: the same as Ctrl K, for people who don't use the keyboard */}
           <div className="px-3 pb-2">
-            <button type="button" onClick={() => { if (isPhone) setMenu(false); openFind.current?.(); }}
+            <button type="button" onClick={() => openFind.current?.()}
               className="flex w-full items-center gap-2 rounded-lg border border-white/10 bg-white/5 px-3 py-2 text-left text-sm text-stone-400 hover:bg-white/10 hover:text-stone-200">
               <Icon name="search" className="h-4 w-4 shrink-0" />
               <span className="flex-1">Find a page</span>
@@ -320,7 +320,11 @@ export default function PortalShell({ children, requirePerm }: { children: React
           )}
         </div>
         <NoticePopups me={me} />
-        <QuickFind me={me} openRef={openFind} />
+        {/* Opening closes the phone menu (it would stay over the new page); closing puts the focus on ☰ there
+            (the Find a page button is unreachable in the closed menu) */}
+        <QuickFind me={me} openRef={openFind}
+          onOpen={() => { if (isPhone && menuOpen) setMenu(false); }}
+          onClose={() => { if (isPhone) menuButton.current?.focus(); }} />
         {/* Outside the `inert` page and sidebar, so it works whichever one opened it */}
         <LogoutDialog open={confirmLogout} name={me.name} busy={loggingOut} onConfirm={logout} onClose={() => setConfirmLogout(false)} />
       </div>
