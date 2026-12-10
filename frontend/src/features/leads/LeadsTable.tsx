@@ -14,10 +14,19 @@ import { leadSummary, timerShare } from './lead-timers';
 const SOURCE_LABEL: Record<string, string> = { enquiry_form: 'Enquiry', price_sheet: 'Price sheet', koko: 'Koko chat', website_offer: 'Website offer', gated: 'Gated form' };
 const OUTCOMES = ['quote_sent', 'sample_sent', 'order_won', 'not_interested', 'no_reply', 'spam'];
 
+/** A filter from the address (?status=new, ?sla=overdue: the overview's "Needs you" links), only a known value.
+ * Read once when the table starts: it is only drawn in the browser (PortalShell waits for the account). */
+function fromAddress(key: string, allowed: readonly string[]): string {
+  if (typeof window === 'undefined') return '';
+  const v = new URLSearchParams(window.location.search).get(key) ?? '';
+  return allowed.includes(v) ? v : '';
+}
+
 export default function LeadsTable({ admin = false }: { admin?: boolean }) {
   const [leads, setLeads] = useState<Lead[] | null>(null);
-  const [status, setStatus] = useState('');
-  const [sla, setSla] = useState('');
+  const [status, setStatus] = useState(() => fromAddress('status', ['new', 'contacted', 'closed']));
+  // The SLA filter is an admin one (the select below): employees ignore ?sla=
+  const [sla, setSla] = useState(() => (admin ? fromAddress('sla', ['overdue', 'due_soon', 'ok']) : ''));
   const [owner, setOwner] = useState('');
   const [staff, setStaff] = useState<Colleague[]>([]);
   const [open, setOpen] = useState<number | null>(null);
