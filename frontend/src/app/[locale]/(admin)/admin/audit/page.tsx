@@ -33,7 +33,7 @@ export default function AuditPage() {
                 const details = detailWords(r.after);
                 return (
                   <tr key={r.id} className="align-top transition-colors hover:bg-[#fafbfd]">
-                    <td className="whitespace-nowrap px-4 py-3">{new Date(r.at).toLocaleString('en-IN', { timeZone: 'Asia/Kolkata', day: 'numeric', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit' })}</td>
+                    <td className="whitespace-nowrap px-4 py-3">{new Date(r.at).toLocaleString('en-IN', { timeZone: 'Asia/Kolkata', day: 'numeric', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit', second: '2-digit' })}</td>
                     <td className="px-4 py-3">{r.actor_label}</td>
                     <td className="px-4 py-3">
                       <p className="font-semibold text-portal-ink">{actionWords(r.action)}</p>
@@ -42,8 +42,8 @@ export default function AuditPage() {
                     <td className="px-4 py-3 text-xs">
                       {details.length === 0 ? <span className="text-portal-muted">—</span> : (
                         <dl className="grid grid-cols-[auto_1fr] gap-x-3 gap-y-0.5">
-                          {details.map((d) => (
-                            <div key={d.label} className="contents">
+                          {details.map((d, i) => (
+                            <div key={i} className="contents">
                               <dt className="text-portal-muted">{d.label}</dt>
                               <dd className="min-w-0 break-words">{d.value}</dd>
                             </div>

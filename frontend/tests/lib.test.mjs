@@ -2092,8 +2092,8 @@ test('pageName names a portal page for the browser tab, from the menu', async ()
   const { pageName } = await navLib();
   assert.equal(pageName('/admin/dashboard'), 'Admin overview');
   assert.equal(pageName('/admin/holidays'), 'Holidays');
-  assert.equal(pageName('/admin/monitoring'), 'Monitoring'); // a tab's own label
-  assert.equal(pageName('/admin/users/12'), 'People'); // a page under a tab
+  assert.equal(pageName('/admin/monitoring'), 'Employees: Monitoring'); // a tab, named with its link
+  assert.equal(pageName('/admin/users/12'), 'Employees: People'); // a page under a tab (the tab wins the tie)
   assert.equal(pageName('/admin/settings/roles'), 'Roles'); // the longest match, not Manage settings
   assert.equal(pageName('/admin/approvals'), null); // no menu entry
   assert.equal(pageName('/admin/dashboardx'), null); // a different page that only starts the same
