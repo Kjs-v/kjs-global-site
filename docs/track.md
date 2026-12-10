@@ -227,6 +227,12 @@ The simple version for KJS is `trackEXP.md`. Keep both in step.
          (backups, restore drill, SMTP). Follow-ups: `backlog.md` sections 31-35.
 
 
+4zb. Auto Mailing, Employees window, password eye, ESLint (Nishita): merged 4-10 Dec
+
+   i.    #200, #209-#218 on kjs_m; #16, #36, #37 on Kjs-v/kjs-global-site (the repo since 9 Dec).
+         Decisions 73-76. Follow-ups: `backlog.md` section 36 (R141-R143).
+
+
 5. Waiting on
 
    i.    Vineet: review the assumptions in `backlog.md` section 3 (A1–A66). Decide D20. B12, B13 closed; Next.js 16 merged (PR #4).

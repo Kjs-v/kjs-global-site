@@ -2090,7 +2090,7 @@ R79. Migration checks in CI  🟠
 
 R80. Linting in CI  🟠 (new dev tool: ask first)
 
-   i.    No ruff (Python) and no eslint step (frontend). `ci.yml:2` already says so.
+   i.    No ruff (Python) yet. ESLint (frontend) done 10 Dec (#36 on kjs-global-site, memory decision 76).
 
 
 R81. Error tracking  🟠 (new service: ask first; raises R45)
@@ -2693,3 +2693,35 @@ R139. Roles screens, small  🟢
 R140. Sidebar group and link colours  🟢 decide
 
    i.    Try-out page: https://claude.ai/artifact/XiZauuFM7jZ1EZw3EAKbWZ (style not chosen yet).
+
+
+
+---------------------------------------------------------------------------------------------------
+
+## 36. Nishita's follow-ups (4-10 Dec: mailing, Employees window, ESLint)
+
+
+R141. Auto Mailing, left for later  🟢
+
+   i.    No module switch in `config/modules.ini` and no permission: every signed-in staff member can open
+         /employee/mailing (the mail backend itself only lets @kjsindia.com Google accounts in).
+   ii.   A sidebar link next to the Today button.
+   iii.  The live CSP `img-src` lacks `https://mail.kjsindia.com` (photos in the email preview don't show) and
+         `https://lh3.googleusercontent.com` (so the top bar shows initials). The repo's
+         `deploy/nginx/security-headers.conf` already allows both: the server is behind.
+
+
+R142. Employees window, known nits  🟢
+
+   i.    29 Feb is shown as "Feb 29" in non-leap years.
+   ii.   The department tree's "Head" is chosen by name order.
+   iii.  The year of birth shows in audit rows and to admins (never in the Employees window).
+
+
+R143. ESLint warnings, weekly clean-up PRs (one batch each)  🟢
+
+   i.    `react-hooks/set-state-in-effect` (74) and `react-hooks/refs` (17): back to "error" in
+         `eslint.config.mjs` when they reach 0.
+   ii.   11 unused variables, 1 exhaustive-deps, 1 unused-expressions.
+   iii.  Rewrite `load()` in `features/monitoring/shared.tsx` so it needs no eslint-disable comment.
+   iv.   TodayCard's 30-second clock could use `useNow()`.

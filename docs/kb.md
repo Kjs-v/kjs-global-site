@@ -335,6 +335,21 @@ Sections:
    Where  `services/role_service.py`, `effective_permissions()` (memory decision 72).
 
 
+### Auto Mailing / mail backend (kjs-mail stack)
+
+   What   Staff send bulk emails from their own @kjsindia.com Gmail. The screens are in the portal
+          (/employee/mailing); the backend is a separate app on the same server (Docker stack `kjs-mail`, port 8100).
+   Where  `frontend/src/features/mailing/`; `/api/mail/*` (memory decision 73).
+
+
+### Employees window / placed / Can open Employees
+
+   What   The window in the attendance page's bar with the employee and department trees, absences, birthdays
+          and Manage. Placed: has a department and reaches the top admin through active, placed managers; the
+          rest are "Waiting to be placed". "Can open Employees" is the `people.view` tick.
+   Where  `config/people.ini`, module `people` (memory decision 74).
+
+
 
 ===================================================================================================
 
@@ -1356,6 +1371,14 @@ Sections:
    What   A long-open request on which the server keeps sending small messages to the browser (one way, unlike a
           WebSocket).
    Where  `GET /api/v1/monitoring/stream`: open tabs hear about monitoring alerts at once.
+
+
+### ESLint / lint warning vs error
+
+   What   A tool that reads our code (without running it) and points out likely bugs and bad habits. An error
+          fails `npm run lint` and CI; a warning is only shown.
+   Why    Catches things like reading the clock while drawing a page, before they become bugs.
+   Where  `frontend/eslint.config.mjs`, `npm run lint` (memory decision 76).
 
 
 

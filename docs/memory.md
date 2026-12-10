@@ -511,6 +511,38 @@ Don't know a word in here? Search for it in `kb.md` (Ctrl + F).
     frontend uses `can(me, ...)` and `fullAccess(me)`. Screens: Settings > Roles, the role picker on a
     person's page. Rollback: revert the release; `users.role` is still there. Backlog R139.
 
+73. 4 Dec. Auto Mailing inside the portal (Nishita, #200; translate fixes #37 on kjs-global-site, 10 Dec). Staff
+    send bulk emails (catalogues, offers) from their own @kjsindia.com Gmail, so replies come back to them. The
+    backend and database are a separate app (repo Nishita-Shirvi/kjs_mailing), live on the same VPS as its own
+    Docker stack `kjs-mail` (code /srv/kjs-mail/app, port 8100, own Postgres). Only the screens are in the
+    portal: `features/mailing/` (a copy of the mailing app's screens, styles scoped under one root class, own
+    calls to `/api/mail/*`, own cookie `kjs_mail_session`, own Google sign-in; it uses none of the portal's api,
+    login or Firebase), page /employee/mailing, an "Auto Mailing" button on Today. `/api/mail/*` goes to the mail
+    backend: the host nginx on the server (`location /api/mail/` in `deploy/host-nginx/conf.d/kjs.conf`), and
+    `next.config.mjs` (`MAIL_API_URL`, default http://127.0.0.1:8100) on a PC. Nothing is shared (tables, ports,
+    cookies, class names, routes). Fixes to the screens are made in auto_mailing first and copied over.
+    Backlog R141.
+
+74. 7 Dec. People & Hierarchy, the "Employees" window (Nishita, #209-#217; switched on in #218). Opened from the
+    attendance page's bottom bar; tabs All employees, Employee tree, Department tree, Absent today, Upcoming
+    birthdays, Manage. `people.view` opens it; `people.manage` opens it too and adds Manage (place new joiners,
+    move people, tick "Can open Employees", remove, restore). Remove also needs `staff.approve` (the account is
+    switched off and their team moves up); only an admin restores. "Placed": the top is an admin with no
+    manager; everyone else must reach the top through active, placed managers and have a department from
+    `config/people.ini` (departments, birthday_days, birthday_soon_days, name_max); the rest are "Waiting to be
+    placed". Birthdays use the IST date. Module `people` (needs attendance). Example tree on a PC:
+    `python -m app.seed_people_demo` (18 people; `--remove` takes them out; refuses on production or when the
+    MONITORING settings are set). Backlog R142.
+
+75. 9 Dec. Password boxes have an eye button (Nishita, #16 on kjs-global-site): staff login and Profile > Change
+    password. `shared/ui/PasswordInput.tsx` + `shared/lib/password-toggle.ts`; the eye is `type="button"` so it
+    never submits. Left out on purpose: the mailing PIN box and the admin "Add user" one-time password.
+
+76. 10 Dec. ESLint for the frontend (Nishita, #36 on kjs-global-site): `eslint` 9 + `eslint-config-next` 16 (dev
+    only), `frontend/eslint.config.mjs`, `npm run lint`, a lint step in CI. 0 errors; `react-hooks/set-state-in-effect`
+    and `react-hooks/refs` are "warn" until their count reaches 0, then back to "error". Build folders `.next-*/`
+    are skipped. `useNow()` (`shared/lib/now.ts`) is the one way to show a ticking clock. Backlog R143.
+
 
 ---------------------------------------------------------------------------------------------------
 
@@ -608,6 +640,19 @@ Don't know a word in here? Search for it in `kb.md` (Ctrl + F).
 ---------------------------------------------------------------------------------------------------
 
 ## 9. Session log (newest first)
+
+1. 4-10 Dec 2026 (Auto Mailing, Employees window, password eye, ESLint, mailing translate; Nishita)
+
+   i.    PRs #200, #209-#218 (vineet110/kjs_m) and #16, #36, #37 (Kjs-v/kjs-global-site). Decisions 73-76;
+         backlog R141-R143. Since 9 Dec all work goes to Kjs-v/kjs-global-site.
+   ii.   Employees window: 6 stacked PRs; step 6 found and fixed 5 edge cases (only `people.manage` could not open
+         it, birthday "today" in UTC, a fixed 7-day "soon", Escape in a picker closed the window, losing Manage
+         access left an empty tab).
+   iii.  Mailing translate (#37, replaces #35): a language click translates from whatever language the text is in
+         (Chrome's language detector; through English when Chrome has no direct pair). A draft keeps its language
+         after a reload; editing the translation drops the old English copy. Initials instead of the Google photo.
+   iv.   ESLint first run: 114 problems in 70 files, `--fix` fixed none; the 10 small errors fixed by hand.
+   v.    After pulling a main that adds a package (`three`), run `npm ci`.
 
 1. 28 Nov - 3 Dec 2026 (monitoring, breaks, bell, frontend restructure, new website, roles; Vineet, Nishita)
 
