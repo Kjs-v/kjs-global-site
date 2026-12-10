@@ -23,7 +23,7 @@ import LoadError from '@/shared/ui/LoadError';
 import { fullAccess, mayOpenDay } from '@/shared/lib/can';
 import { canSee } from '@/shared/lib/modules';
 import { withFrom } from '@/shared/lib/safe-url';
-import { paramFrom, withParams } from '@/shared/lib/address';
+import { isLinkToPage, paramFrom, withParams } from '@/shared/lib/address';
 import { personLink } from '@/features/monitoring/person';
 
 type Tab = 'active' | 'rejected' | 'pending' | 'disabled' | 'all';
@@ -82,6 +82,18 @@ function Users() {
   const query = useState(() => takeSearch(me.id));
   const q = query[0];
   useEffect(dropSearch, []); // given back once only (here, not in takeSearch: React may run that twice)
+  // A link to this same page (the sidebar's "Employees", the "People" tab) while it is open: Next.js keeps the page
+  // and only changes the address, so the tab follows but the search would stay. Such a click starts a fresh list.
+  // (The search is not kept in the address on purpose: typing would go through the router and could undo a tab
+  // click, review of #39. Not covered: Ctrl K quick find opening this same page keeps the search; rare.)
+  const setQ = query[1];
+  useEffect(() => {
+    const onClick = (e: MouseEvent) => {
+      if (isLinkToPage(e, '/admin/users', window.location.origin)) setQ('');
+    };
+    document.addEventListener('click', onClick, true); // capture: before Next.js handles the link
+    return () => document.removeEventListener('click', onClick, true);
+  }, [setQ]);
   const load = useCallback(() => {
     setLoadErr(null);
     api<StaffUser[]>('/admin/users')

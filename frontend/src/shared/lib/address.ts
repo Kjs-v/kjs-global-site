@@ -17,3 +17,36 @@ export function withParams(href: string, values: Record<string, string>): string
   }
   return u.href;
 }
+
+type ClickLike = {
+  button: number;
+  ctrlKey: boolean;
+  metaKey: boolean;
+  shiftKey: boolean;
+  altKey: boolean;
+  target: EventTarget | null;
+};
+
+/** Was this a plain click (or Enter) on a link to `path` on this site, opening in this tab? A language prefix
+ *  (/en/...) and ?query / #part don't matter; /admin/users/new is NOT /admin/users. Ctrl, Cmd, Shift, Alt and
+ *  other mouse buttons open a new tab or window, so they don't count. */
+export function isLinkToPage(e: ClickLike, path: string, origin: string): boolean {
+  if (e.button !== 0 || e.ctrlKey || e.metaKey || e.shiftKey || e.altKey) return false;
+  const target = e.target as { closest?: (s: string) => unknown } | null;
+  const a = target?.closest?.('a[href]') as
+    | { getAttribute(n: string): string | null; hasAttribute(n: string): boolean }
+    | null
+    | undefined;
+  if (!a || a.hasAttribute('download')) return false;
+  const opensIn = a.getAttribute('target');
+  if (opensIn && opensIn !== '_self') return false;
+  let url: URL;
+  try {
+    url = new URL(a.getAttribute('href') ?? '', origin);
+  } catch {
+    return false;
+  }
+  if (url.origin !== origin) return false;
+  const here = url.pathname.replace(/^\/[a-z]{2}(?=\/)/, '').replace(/\/+$/, '');
+  return here === path;
+}

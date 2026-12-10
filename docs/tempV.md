@@ -27,3 +27,14 @@ Compared: exceljs (unmaintained since Oct 2023, 169 packages, 8 audit findings) 
    a time alone in an old Mac (1904) file shows as a time; times rounded to the second; UTF-16 CSV read;
    "first 1000 rows are empty" instead of "empty" + "cut"; a note under Excel tables: no number formats,
    formula errors (#N/A) show empty (read-excel-file drops them). CI build passed: the library bundles.
+
+## Manage employees: a link to the open page clears its search (10 Dec, `fix/users-menu-clears-search`)
+
+Found in the live test after #43: on /admin/users with a search typed, the sidebar's "Employees" (or the "People"
+tab) reset the tab to Accepted but kept the search (Next.js keeps the page open and only changes the address).
+1. `shared/lib/address.ts` `isLinkToPage(click, path, origin)`: a plain click (or Enter) on a link to exactly that
+   path on this site, opening in this tab (language prefix, ?query and #part ignored; /admin/users/new is not it;
+   Ctrl / Cmd / Shift / Alt, other mouse buttons, target=_blank and download links don't count).
+2. users/page.tsx listens for such clicks (capture) and clears the search. Back from a name still gives it back.
+3. Not covered: Ctrl K quick find opening the same page keeps the search (rare; noted in the code).
+4. Ran: npm test 224 pass (a deliberate break caught), tsc, lint (0 errors).
