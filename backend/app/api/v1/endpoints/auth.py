@@ -30,6 +30,7 @@ async def _me(db: AsyncSession, user: User) -> MeOut:
         permissions=sorted(effective_permissions(user)),
         modules=visible_to(user),
         limits=portal_limits(),
+        new_look=cfg().portal.new_look,
     )
 
 

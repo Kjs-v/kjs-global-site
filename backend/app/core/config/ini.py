@@ -570,6 +570,14 @@ class ModulesIni(BaseModel):
         return self
 
 
+class PortalIni(BaseModel):
+    """The staff portal's look (portal.ini). Display only: safe to send to the browser (/auth/me)."""
+
+    # true = the new portal colours, sidebar and top bar (mine.md plan, Phase 1-2); false = today's look.
+    # Off when the line is missing, so a broken file never switches the new look on by itself.
+    new_look: bool = False
+
+
 class Config(BaseModel):
     app: AppIni = AppIni()
     features: FeaturesIni = FeaturesIni()
@@ -595,6 +603,7 @@ class Config(BaseModel):
     monitoring_link: MonitoringLinkIni = MonitoringLinkIni()
     breaks: BreaksIni = BreaksIni()
     people: PeopleIni = PeopleIni()
+    portal: PortalIni = PortalIni()
 
     # The values the rules below read, per file (_validate puts these back to their last good values when a
     # rule fails because one of these files is bad; a rule is never waived)

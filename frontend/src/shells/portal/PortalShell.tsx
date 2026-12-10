@@ -23,6 +23,7 @@ import Loading from '@/shared/ui/Loading';
 import { asset } from '@/shared/lib/assets';
 import { MeContext } from '@/shared/lib/me';
 import { fullAccess } from '@/shared/lib/can';
+import '@/shared/ui/tokens.css'; // the new portal look's colours (on with config/portal.ini new_look)
 
 
 // "Who am I", asked on every page: loading, ready (the account), or error (server down, unreachable, or no
@@ -212,7 +213,9 @@ export default function PortalShell({ children, requirePerm }: { children: React
   return (
     <MeContext.Provider value={me}>
       <ToastProvider>
-      <div className={isAttendance ? "h-screen w-screen overflow-hidden flex flex-col bg-white select-none" : "min-h-screen bg-paper"}>
+      {/* portal-new: the new look (config/portal.ini new_look): new values for the old colour names, and the
+          newlook: classes (shared/ui/tokens.css, tailwind.config.ts) */}
+      <div className={`${isAttendance ? 'h-screen w-screen overflow-hidden flex flex-col bg-white select-none' : 'min-h-screen bg-paper'} ${me.new_look ? 'portal-new' : ''}`}>
         <aside
           ref={sidebar}
           id="portal-sidebar"
