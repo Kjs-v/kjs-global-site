@@ -11,7 +11,7 @@ import PageTabs from '@/shells/portal/PageTabs';
 import { EMPLOYEE_TABS } from '@/shells/portal/nav';
 import Link from 'next/link';
 import { useSearchParams } from 'next/navigation';
-import { Suspense, useCallback, useEffect, useRef, useState } from 'react';
+import { Suspense, useCallback, useEffect, useState } from 'react';
 import Loading from '@/shared/ui/Loading';
 import DataTable, { type RowAction } from '@/shared/ui/DataTable';
 import { useMe } from '@/shared/lib/me';
@@ -50,31 +50,25 @@ function Users() {
     api<{ id: number; name: string }[]>('/admin/roles').then((r) => setRoleNames(new Map(r.map((x) => [x.id, x.name])))).catch(() => {});
   }, [rolesOn]);
   const [loadErr, setLoadErr] = useState<unknown>(null);
-  const [tab, setTab] = useState<Tab>(() => (fromAddress('tab', TAB_KEYS) || 'active') as Tab);
-  const query = useState(() => fromAddress('q'));
-  const [q, setQ] = query;
-  // The address follows the tab and the search (Accepted, the usual one, and an empty search are left out).
+  // The tab and the search are kept in the address (Accepted, the usual one, and an empty search are left out).
   // replaceState(null, ...): Next copies its own history state and updates its router (useSearchParams), so a
-  // later router update can't write the old address back. Passing window.history.state would skip that.
-  const written = useRef(new Set<string>()); // the queries we wrote, not yet seen back from the router
-  useEffect(() => {
-    const next = withParams(window.location.href, { tab: tab === 'active' ? '' : tab, q });
-    if (next === window.location.href) return;
-    written.current.add(new URL(next).searchParams.toString());
-    window.history.replaceState(null, '', next);
-  }, [tab, q]);
-  // A link changed the address while the page stays open (the "Manage employees" tab from ?tab=disabled):
-  // show what the address says. Our own writes coming back (even late, while typing) are skipped.
+  // later router update can't write the old address back. (Passing window.history.state would skip that.)
+  // - The tab IS the address: a click only changes the address, so Back, a link ("Manage employees" from
+  //   ?tab=disabled) and a reload always show what the address says.
+  // - The search is the page's own (typing never waits for the router, so no letter is lost) and is copied into
+  //   the address; when the router shows an older address (a late update, a link), it is copied again.
   const params = useSearchParams();
+  const tab = (paramFrom(params.toString(), 'tab', TAB_KEYS) || 'active') as Tab;
+  const setTab = (t: Tab) => {
+    const next = withParams(window.location.href, { tab: t === 'active' ? '' : t });
+    if (next !== window.location.href) window.history.replaceState(null, '', next);
+  };
+  const query = useState(() => fromAddress('q'));
+  const q = query[0];
   useEffect(() => {
-    const now = params.toString();
-    if (written.current.has(now)) {
-      if (now === new URLSearchParams(window.location.search).toString()) written.current.clear(); // caught up
-      return;
-    }
-    setTab((paramFrom(now, 'tab', TAB_KEYS) || 'active') as Tab);
-    setQ(paramFrom(now, 'q'));
-  }, [params, setQ]);
+    const next = withParams(window.location.href, { q });
+    if (next !== window.location.href) window.history.replaceState(null, '', next);
+  }, [q, params]);
   const load = useCallback(() => {
     setLoadErr(null);
     api<StaffUser[]>('/admin/users')
