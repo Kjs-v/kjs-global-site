@@ -127,7 +127,7 @@ function RoleEditor({ role, isNew, perms, roles, onSaved, onDeleted, onRefused, 
         </div>
         {role && !role.is_default && !locked && <button type="button" onClick={makeDefault} disabled={busy} className="btn-ghost">New people get this role</button>}
       </div>
-      {locked && <p className="text-sm text-slate-600">The Super admin role has every permission, always (new ones too). It can't be changed or deleted.</p>}
+      {locked && <p className="text-sm text-slate-600">The Super admin role has every permission, always (new ones too). It can&apos;t be changed or deleted.</p>}
       {!locked && groupPermissions(offered).map((g) => (
         <fieldset key={g.area} className="space-y-1">
           <legend className="text-sm font-semibold">{g.area}</legend>

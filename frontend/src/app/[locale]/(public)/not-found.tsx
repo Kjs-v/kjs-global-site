@@ -14,8 +14,10 @@ export default function NotFound() {
       <p className="mx-auto mt-3 max-w-xl text-site-ink">The link may be old, or the product may have moved.</p>
       <div className="mt-6 flex flex-wrap justify-center gap-3">
         {/* Plain links, like ErrorPanel: a full page load is the safest way out of a page that went wrong */}
+        {/* eslint-disable @next/next/no-html-link-for-pages -- on purpose, see the line above */}
         <a href="/products" className={buttonClass('accent', 'md')}>Explore Products</a>
         <a href="/" className={buttonClass('ghost', 'md')}>Go to the home page</a>
+        {/* eslint-enable @next/next/no-html-link-for-pages */}
       </div>
       <HelpLine className="mt-8 text-sm text-site-muted" linkClass="font-semibold text-site-navy underline" />
     </Container>

@@ -6,7 +6,8 @@ import { addDays, fmtDay, Msg, Pill, todayIST } from '@/shared/ui/ui';
 import { api, ApiFailure } from '@/shared/lib/api';
 import { type Holiday, type LeaveRequest, type MonthView, type Regularization, type Shift, type Today, type Week } from '@/features/attendance/api';
 import { shiftMonth } from '@/features/attendance/time';
-import { breakClock, canStartBreak } from '@/features/breaks/breaks';
+import { canStartBreak } from '@/features/breaks/breaks';
+import { BreakTimer } from '@/features/breaks/BreakTimer';
 import PageTabs from '@/shells/portal/PageTabs';
 import { ATTENDANCE_TABS } from '@/shells/portal/nav';
 import PeopleWindow from '@/features/people/PeopleWindow';
@@ -376,7 +377,7 @@ export default function AttendancePage() {
               disabled={busy}
               className="rounded border border-amber-300 bg-amber-50 px-3.5 py-1.5 text-xs font-semibold text-amber-800 shadow-2xs hover:bg-amber-100 disabled:opacity-60"
             >
-              End break ({breakClock(todayData.on_break_since, Date.now())})
+              End break (<BreakTimer since={todayData.on_break_since} />)
             </button>
           ) : isCheckedIn && canStartBreak(me) ? (
             <button

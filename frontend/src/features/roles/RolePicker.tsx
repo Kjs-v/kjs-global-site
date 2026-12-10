@@ -48,7 +48,7 @@ export default function RolePicker<T extends Person>({ user, onSaved }: { user: 
       <h2 id="role-picker" className="font-semibold">Role</h2>
       <p className="text-sm text-slate-600">Now: <span className="font-semibold">{current?.name ?? 'none yet'}</span>. A role is a set of permissions; extra ticks below add to it.</p>
       {offered.length === 0 ? (
-        <p className="text-sm text-slate-500">There's no role you may give to this person.</p>
+        <p className="text-sm text-slate-500">There&apos;s no role you may give to this person.</p>
       ) : (
       <div className="flex flex-wrap items-center gap-2">
         <select value={pick} onChange={(e) => setPick(e.target.value ? Number(e.target.value) : '')} disabled={busy} className="input w-auto" aria-label="New role">

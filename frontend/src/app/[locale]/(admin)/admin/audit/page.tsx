@@ -16,7 +16,7 @@ export default function AuditPage() {
     <div className="space-y-4">
       <div>
         <h1 className="text-2xl font-bold">Activity log</h1>
-        <p className="text-sm text-slate-500">Who changed what, and when. Entries can't be edited or deleted (enforced by the database).</p>
+        <p className="text-sm text-slate-500">Who changed what, and when. Entries can&apos;t be edited or deleted (enforced by the database).</p>
       </div>
       {error && <p className="card p-4 text-sm text-red-700">{error}</p>}
       <div className="card overflow-x-auto">
