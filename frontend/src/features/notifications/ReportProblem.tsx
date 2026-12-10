@@ -83,7 +83,7 @@ export default function ReportProblem() {
   return (
     <>
       <button type="button" onClick={start} aria-label="Report a problem" title="Report a problem"
-        className="flex h-8 items-center gap-1 rounded px-2 text-xs text-slate-600 hover:bg-stone-100">
+        className="flex h-8 items-center gap-1 rounded px-2 text-xs text-slate-600 hover:bg-stone-100 newlook:h-9 newlook:rounded-[10px] newlook:border newlook:border-portal-line newlook:px-3 newlook:text-[13px] newlook:font-medium newlook:text-portal-text newlook:hover:bg-portal-bg">
         <Icon name="info" className="h-4 w-4" />
         <span className="hidden sm:inline">Report a problem</span>
       </button>
