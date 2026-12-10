@@ -15,17 +15,19 @@ import { useMe } from '@/shared/lib/me';
 import { useToast } from '@/shared/ui/Toast';
 import Panel from '@/shared/ui/ClosablePanel';
 import StatTile from '@/shared/ui/StatTile';
-import { buttonClass, Chip, EmptyState } from '@/shared/ui/ui';
+import { buttonClass, Card, Chip, EmptyState } from '@/shared/ui/ui';
 import { Icon, type IconName } from '@/shared/ui/icons';
 import { api } from '@/shared/lib/api';
 import { canSee } from '@/shared/lib/modules';
 import Loading from '@/shared/ui/Loading';
 import LoadError from '@/shared/ui/LoadError';
 import { can, canSeeDay, fullAccess } from '@/shared/lib/can';
+import { ago, needsYou } from '@/shared/lib/needs-you';
+import { actionWords } from '@/shared/lib/plain-words';
 
 type Stats = {
   // null: this person can't see every lead (no leads.view_all), so the lead tiles are hidden
-  leads_total: number | null; leads_people?: number | null; leads_new: number | null; leads_this_week: number | null; leads_last_week: number | null;
+  leads_total: number | null; leads_people?: number | null; leads_overdue?: number | null; leads_new: number | null; leads_this_week: number | null; leads_last_week: number | null;
   // null: All Products is switched off (config/modules.ini)
   staff_pending: number; staff_active: number; products: number | null; categories: number | null;
 };
@@ -51,8 +53,22 @@ export default function AdminDashboardPage() {
   return <Suspense fallback={<Loading />}><AdminDashboard /></Suspense>;
 }
 
+/** A computer-sized screen (Tailwind's lg, 1024 px), kept up to date when the window is resized. */
+function useWide() {
+  const [wide, setWide] = useState(false);
+  useEffect(() => {
+    const q = window.matchMedia('(min-width: 1024px)');
+    setWide(q.matches);
+    const change = () => setWide(q.matches);
+    q.addEventListener('change', change);
+    return () => q.removeEventListener('change', change);
+  }, []);
+  return wide;
+}
+
 function AdminDashboard() {
   const me = useMe();
+  const wide = useWide();
   const open = useSearchParams().get('open'); // 'approvals' | 'staff' | anything else = no panel
   const router = useRouter();
   const updates = useUpdates(me.id);
@@ -126,6 +142,7 @@ function AdminDashboard() {
       {staffTable(`${HERE}?open=staff`)}
     </Panel>
   );
+  const showActivity = can(me, 'audit.view') && canSee(me, 'audit');
   // Links only to pages this person can open (the sidebar hides the others too)
   const leadsHref = can(me, 'leads.view_all') ? '/admin/leads' : '/employee/dashboard';
 
@@ -200,6 +217,15 @@ function AdminDashboard() {
         )}
       </div>
 
+      {/* Computer: what needs this person, and the latest changes. Not drawn at all on a phone (it keeps today's
+          layout), so a phone asks the server nothing for them. */}
+      {wide && (
+        <div className={`grid gap-4 ${showActivity ? 'grid-cols-2' : ''}`}>
+          <NeedsYou waiting={waiting} newLeads={stats.leads_new} overdue={stats.leads_overdue ?? null} leadsHref={leadsHref} />
+          {showActivity && <RecentActivity />}
+        </div>
+      )}
+
       {/* Computer: the lists, each in a white box with a heading row */}
       <section id="approvals" className="hidden scroll-mt-6 space-y-3 rounded-2xl border border-portal-line bg-portal-card p-5 shadow-portal lg:block">
         <div className="flex flex-wrap items-center justify-between gap-2">
@@ -218,6 +244,64 @@ function AdminDashboard() {
         {staffTable(HERE)}
       </section>
     </div>
+  );
+}
+
+/** "Needs you": overdue leads, approvals waiting, new leads not contacted, most urgent first (shared/lib/needs-you).
+ * The counts come with the overview's numbers (/admin/stats), so they refresh with them; null (may not see every
+ * lead) is left out, never shown as 0. */
+function NeedsYou({ waiting, newLeads, overdue, leadsHref }: { waiting: number; newLeads: number | null; overdue: number | null; leadsHref: string }) {
+  const items = needsYou({ overdueLeads: overdue, approvals: waiting, newLeads },
+    { leads: leadsHref, approvals: `${HERE}?open=approvals` });
+  const dot = { bad: 'bg-red-500', warn: 'bg-amber-500', info: 'bg-sky-500' } as const;
+  return (
+    <Card title="Needs you" sub="What is waiting, most urgent first">
+      {items.length === 0 ? <p className="text-sm text-portal-muted">Nothing needs you right now.</p> : (
+        <ul className="divide-y divide-portal-line-soft">
+          {items.map((i) => (
+            <li key={i.key}>
+              <Link href={i.href} className="flex items-center gap-3 rounded-lg px-1 py-2.5 text-sm text-portal-text hover:bg-portal-bg">
+                <span aria-hidden className={`h-2 w-2 shrink-0 rounded-full ${dot[i.tone]}`} />
+                <b className="font-display text-base text-portal-ink">{i.count}{i.more ? '+' : ''}</b>
+                <span className="flex-1">{i.label}</span>
+                <span aria-hidden className="text-portal-muted">›</span>
+              </Link>
+            </li>
+          ))}
+        </ul>
+      )}
+    </Card>
+  );
+}
+
+type AuditRow = { id: number; at: string; actor_label: string; action: string };
+
+/** The latest changes (the Activity log's newest), in plain words. A failed load hides the box's list, not the page. */
+function RecentActivity() {
+  const [rows, setRows] = useState<AuditRow[] | null>(null);
+  const [failed, setFailed] = useState(false);
+  useEffect(() => {
+    api<AuditRow[]>('/admin/audit?limit=6').then(setRows).catch(() => setFailed(true));
+  }, []);
+  const now = Date.now();
+  return (
+    <Card title="Recent activity" action={<Link href="/admin/audit" className="text-[13px] font-semibold text-portal-gold-text hover:underline">Activity log ›</Link>}>
+      {failed ? <p className="text-sm text-portal-muted">Could not load the latest changes.</p>
+        : rows === null ? <Loading />
+        : rows.length === 0 ? <p className="text-sm text-portal-muted">Nothing logged yet.</p> : (
+          <ol className="space-y-2.5">
+            {rows.map((r) => (
+              <li key={r.id} className="flex gap-3 text-sm">
+                <span aria-hidden className="mt-1.5 h-2 w-2 shrink-0 rounded-full bg-portal-gold" />
+                <div className="min-w-0 flex-1">
+                  <p className="text-portal-ink"><b className="font-semibold">{r.actor_label}</b> · {actionWords(r.action)}</p>
+                  <p className="text-xs text-portal-muted"><time dateTime={r.at}>{ago(r.at, now)}</time></p>
+                </div>
+              </li>
+            ))}
+          </ol>
+        )}
+    </Card>
   );
 }
 

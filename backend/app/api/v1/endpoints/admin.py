@@ -57,6 +57,7 @@ async def stats(
         # The same enquiries as people (same phone or email = one person, as the Leads page groups them):
         # "14 enquiries from 5 people", so the two pages' numbers explain each other
         "leads_people": await lead_service.people_count(db) if see_leads else None,
+        "leads_overdue": await lead_service.overdue_count(db) if see_leads else None,  # Needs you
         "leads_new": leads.get("new", 0) if see_leads else None,
         "leads_this_week": this_week,
         "leads_last_week": last_week,

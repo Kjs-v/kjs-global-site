@@ -2190,6 +2190,44 @@ test('timerShare: no ring when closed, without a deadline, or with bad dates', (
   assert.equal(timerShare(L('new', 'ok', { respond_due_at: '2026-12-10T09:00:00Z' }), AT('10:10')), 1); // due before it came in
 });
 
+// ---------- Admin overview: Needs you and recent activity (Phase 4c) ----------
+const { needsYou, ago } = await load('needs-you');
+const LINKS = { leads: '/admin/leads', approvals: '/admin/dashboard?open=approvals' };
+
+test('needsYou lists what waits, most urgent first, in plain words', () => {
+  const items = needsYou({ overdueLeads: 2, approvals: 1, newLeads: 5 }, LINKS);
+  assert.deepEqual(items.map((i) => i.key), ['overdue', 'approvals', 'new']);
+  assert.equal(items[0].label, 'leads are overdue');
+  assert.equal(items[0].href, '/admin/leads?sla=overdue');
+  assert.equal(items[1].label, 'thing waits for your approval'); // one: singular
+  assert.equal(items[2].href, '/admin/leads?status=new');
+});
+
+test('needsYou: nothing waiting is an empty list', () => {
+  assert.deepEqual(needsYou({ overdueLeads: 0, approvals: 0, newLeads: 0 }, LINKS), []);
+});
+
+test('needsYou never lists what the person may not see (null) or nonsense counts', () => {
+  assert.deepEqual(needsYou({ overdueLeads: null, approvals: null, newLeads: null }, LINKS), []);
+  assert.deepEqual(needsYou({ overdueLeads: -3, approvals: NaN, newLeads: 0 }, LINKS), []);
+});
+
+test('needsYou marks a full first page as "more"', () => {
+  assert.equal(needsYou({ overdueLeads: 200, overdueFull: true, approvals: 0, newLeads: 0 }, LINKS)[0].more, true);
+  assert.equal(needsYou({ overdueLeads: 3, approvals: 0, newLeads: 0 }, LINKS)[0].more, false);
+});
+
+test('ago says how long ago, and copes with clocks and bad dates', () => {
+  const now = Date.parse('2026-12-10T12:00:00Z');
+  assert.equal(ago('2026-12-10T11:59:30Z', now), 'just now');
+  assert.equal(ago('2026-12-10T12:05:00Z', now), 'just now'); // in the future: a clock that is off
+  assert.equal(ago('2026-12-10T11:55:00Z', now), '5 min ago');
+  assert.equal(ago('2026-12-10T09:00:00Z', now), '3 h ago');
+  assert.equal(ago('2026-12-09T10:00:00Z', now), 'yesterday');
+  assert.equal(ago('2026-12-01T12:00:00Z', now), '9 days ago');
+  assert.equal(ago('soon', now), '');
+});
+
 test("ringShare uses the server's working-minutes figure, clamped, and falls back to the clock guess", async () => {
   const { ringShare } = await load('lead-timers');
   assert.equal(ringShare(L('new', 'ok', { timer_used: 0.25 }), AT('10:19')), 0.25); // not the clock's 0.95
