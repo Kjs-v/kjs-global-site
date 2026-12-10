@@ -826,6 +826,20 @@ async def counts(db: AsyncSession) -> dict[str, int]:
     return {s: n for s, n in rows.all()}
 
 
+async def overdue_count(db: AsyncSession, now: datetime | None = None) -> int:
+    """Open leads past their SLA deadline right now (the overview's "Needs you"). Every open lead, not a page:
+    only the few columns sla() reads, so it stays light."""
+    now = now or datetime.now(timezone.utc)
+    holidays = await holiday_set(db, now.year - 1, now.year + 1)
+    rows = await db.execute(
+        select(Lead.status, Lead.created_at, Lead.reopened_at).where(Lead.status != "closed")
+    )
+    return sum(
+        sla(SimpleNamespace(status=s, created_at=c, reopened_at=r), now, holidays)["sla_state"] == "overdue"  # type: ignore[arg-type]
+        for s, c, r in rows.all()
+    )
+
+
 async def people_count(db: AsyncSession) -> int:
     """How many people sent the leads (group_contacts: same phone or email = one person), the number the Leads
     page lists. The same 5000 newest as contacts(), so the two always agree."""
