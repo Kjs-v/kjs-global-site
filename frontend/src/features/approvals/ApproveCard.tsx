@@ -80,10 +80,10 @@ export default function ApproveCard({ user, perms, onDone }: { user: StaffUser; 
         {rejecting && (
           <>
             <button disabled={busy || reason.trim().length < 3} onClick={() => decide('reject', { reason: reason.trim() }, `${user.name}'s sign-up was rejected`)}
-              className="btn-dark bg-red-700 hover:bg-red-800 disabled:opacity-50">
+              className={buttonClass('destroy')}>
               Reject sign-up
             </button>
-            <button disabled={busy} onClick={() => { setRejecting(false); setReason(''); }} className="btn-ghost">Cancel</button>
+            <button disabled={busy} onClick={() => { setRejecting(false); setReason(''); }} className={buttonClass('outline')}>Cancel</button>
           </>
         )}
       </div>
