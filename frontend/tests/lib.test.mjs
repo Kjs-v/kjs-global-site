@@ -2226,6 +2226,7 @@ test('ago says how long ago, and copes with clocks and bad dates', () => {
   assert.equal(ago('2026-12-09T10:00:00Z', now), 'yesterday');
   assert.equal(ago('2026-12-01T12:00:00Z', now), '9 days ago');
   assert.equal(ago('soon', now), '');
+});
 
 test("ringShare uses the server's working-minutes figure, clamped, and falls back to the clock guess", async () => {
   const { ringShare } = await load('lead-timers');
