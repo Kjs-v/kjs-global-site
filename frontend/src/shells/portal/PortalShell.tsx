@@ -220,7 +220,7 @@ export default function PortalShell({ children, requirePerm }: { children: React
           ref={sidebar}
           id="portal-sidebar"
           inert={!menuOpen}
-          className={`fixed inset-y-0 left-0 z-40 print:hidden flex w-64 flex-col border-r border-white/5 bg-gradient-to-b from-ink to-ink-soft text-stone-200 transition-transform duration-300 ease-out motion-reduce:transition-none md:w-60 ${menuOpen ? 'translate-x-0 shadow-xl' : '-translate-x-full'}`}
+          className={`fixed inset-y-0 left-0 z-40 print:hidden flex w-64 flex-col border-r border-white/5 bg-gradient-to-b from-ink to-ink-soft text-stone-200 newlook:bg-[radial-gradient(120%_40%_at_0%_0%,rgb(244_185_82/0.10),transparent_60%),linear-gradient(180deg,rgb(var(--portal-navy)),rgb(var(--portal-navy-2)))] transition-transform duration-300 ease-out motion-reduce:transition-none md:w-60 ${menuOpen ? 'translate-x-0 shadow-xl' : '-translate-x-full'}`}
         >
           <div className="relative p-4">
             {/* Phone: the open sidebar covers the ☰/✕ button in the top bar, so it has its own */}
@@ -232,7 +232,7 @@ export default function PortalShell({ children, requirePerm }: { children: React
               <span aria-hidden>✕</span>
             </button>
             <Image src={asset('/images/kjs/logo/Kjs.png')} alt="KJS India" width={120} height={28} className="h-7 w-auto" />
-            <p className="mt-1 text-[11px] uppercase tracking-widest text-gold">{fullAccess(me) ? 'Admin console' : 'Employee portal'}</p>
+            <p className="mt-1 text-[11px] uppercase tracking-widest text-gold newlook:font-bold newlook:tracking-[0.1em]">{fullAccess(me) ? 'Admin console' : 'Employee portal'}</p>
           </div>
           {/* The links: groups open and close, and can be dragged into any order (SidebarNav) */}
           <SidebarNav me={me} pathname={pathname} onNavigate={() => isPhone && setMenu(false, { focusButton: true })} />
@@ -240,7 +240,7 @@ export default function PortalShell({ children, requirePerm }: { children: React
               the top-right menu) */}
           <div className="border-t border-white/10 p-3">
             <ProfileLink onOpen={() => isPhone && setMenu(false, { focusButton: true })}
-              className="flex items-center gap-3 rounded-lg bg-white/5 p-2 transition-colors hover:bg-white/10 focus-visible:outline focus-visible:outline-2 focus-visible:outline-gold">
+              className="flex items-center gap-3 rounded-lg bg-white/5 p-2 transition-colors hover:bg-white/10 newlook:rounded-xl newlook:border newlook:border-white/[0.08] focus-visible:outline focus-visible:outline-2 focus-visible:outline-gold">
               <Avatar name={me.name} className="h-9 w-9 text-sm ring-offset-ink" />
               <div className="min-w-0 flex-1">
                 <p className="truncate text-sm font-semibold text-white">{me.name}</p>
@@ -259,7 +259,8 @@ export default function PortalShell({ children, requirePerm }: { children: React
         </aside>
         {menuOpen && <div aria-hidden className="fixed inset-0 z-30 bg-black/30 md:hidden" onClick={() => setMenu(false, { focusButton: true })} />}
         <div inert={overlay} className={`min-w-0 ${isAttendance ? 'flex-1 flex flex-col overflow-hidden' : ''} ${menuOpen ? 'md:pl-60 print:!pl-0' : ''}`}>
-          <header className={`sticky top-0 z-20 print:hidden flex h-11 items-center justify-between gap-2 border-b border-stone-200 bg-white px-4 shrink-0 ${isAttendance ? 'shadow-none' : 'backdrop-blur'}`}>
+          {/* New look (config/portal.ini new_look): taller, see-through white with a blur, softer line */}
+          <header className={`sticky top-0 z-20 print:hidden flex h-11 items-center justify-between gap-2 border-b border-stone-200 bg-white px-4 shrink-0 newlook:h-14 newlook:border-portal-line newlook:md:px-6 ${isAttendance ? 'shadow-none' : 'backdrop-blur newlook:bg-white/85 newlook:backdrop-saturate-150'}`}>
             <div className="flex items-center gap-3">
               <button
                 ref={menuButton}
@@ -267,11 +268,11 @@ export default function PortalShell({ children, requirePerm }: { children: React
                 aria-expanded={menuOpen}
                 aria-controls="portal-sidebar"
                 aria-label={menuOpen ? 'Close menu' : 'Open menu'}
-                className="flex h-8 w-8 items-center justify-center rounded text-base hover:bg-stone-100"
+                className="flex h-8 w-8 items-center justify-center rounded text-base hover:bg-stone-100 newlook:h-9 newlook:w-9 newlook:rounded-[10px] newlook:border newlook:border-portal-line newlook:text-portal-text newlook:hover:bg-portal-bg"
               >
                 <span aria-hidden>{menuOpen ? '✕' : '☰'}</span>
               </button>
-              <span className="font-semibold text-sm text-slate-800">KJS {fullAccess(me) ? 'Admin' : 'Portal'}</span>
+              <span className="font-semibold text-sm text-slate-800 newlook:font-display newlook:text-[15px] newlook:font-bold newlook:text-portal-ink">KJS {fullAccess(me) ? 'Admin' : 'Portal'}</span>
             </div>
             <div className="ml-auto flex items-center gap-2">
               <ReportProblem />

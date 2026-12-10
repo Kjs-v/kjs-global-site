@@ -198,10 +198,10 @@ export default function SidebarNav({ me, pathname, onNavigate }: { me: Me; pathn
                   onClick={() => toggle(g.group)}
                   aria-expanded={shown}
                   aria-controls={listId}
-                  className="flex flex-1 items-center gap-2 rounded-md py-2 pl-1 pr-2 text-left text-[11px] font-bold uppercase tracking-widest text-[#d93030] hover:bg-white/5 hover:brightness-125"
+                  className="flex flex-1 items-center gap-2 rounded-md py-2 pl-1 pr-2 text-left text-[11px] font-bold uppercase tracking-widest text-[#d93030] hover:bg-white/5 hover:brightness-125 newlook:text-[10.5px] newlook:tracking-[0.09em] newlook:text-[#8a94a6] newlook:hover:text-white newlook:hover:brightness-100"
                 >
                   {/* Small bar before the group name, same colour as the name */}
-                  <span aria-hidden className="h-3 w-[3px] shrink-0 rounded-full bg-[#d93030]" />
+                  <span aria-hidden className="h-3 w-[3px] shrink-0 rounded-full bg-[#d93030] newlook:hidden" />
                   <span className="flex-1">{g.group}</span>
                   {/* Closed: the count still shows on the group, so nothing waiting gets hidden */}
                   {!shown && waiting > 0 && (
@@ -225,10 +225,11 @@ export default function SidebarNav({ me, pathname, onNavigate }: { me: Me; pathn
                       href={n.href}
                       aria-current={active ? 'page' : undefined}
                       onClick={onNavigate}
-                      // Active link: a light lavender background and a lavender bar on its left edge
-                      className={`relative flex items-center gap-3 rounded-md px-3 py-2 text-sm transition-colors ${active ? 'bg-[#d8c1e1]/10 font-semibold text-white before:absolute before:inset-y-1.5 before:left-0 before:w-1 before:rounded-full before:bg-[#d8c1e1]' : 'text-[#D6D3D1] hover:bg-white/5 hover:text-white'}`}
+                      // Active link: a light lavender background and a lavender bar on its left edge. New look
+                      // (config/portal.ini new_look): a soft gold fade and a gold bar, gold icon
+                      className={`relative flex items-center gap-3 rounded-md px-3 py-2 text-sm transition-colors motion-reduce:transition-none newlook:min-h-[38px] newlook:rounded-lg ${active ? 'bg-[#d8c1e1]/10 font-semibold text-white before:absolute before:inset-y-1.5 before:left-0 before:w-1 before:rounded-full before:bg-[#d8c1e1] newlook:bg-transparent newlook:bg-gradient-to-r newlook:from-portal-gold/20 newlook:to-portal-gold/[0.03] newlook:before:inset-y-2 newlook:before:w-[3px] newlook:before:bg-portal-gold' : 'text-[#D6D3D1] hover:bg-white/5 hover:text-white newlook:text-[#a9b2c3] newlook:hover:bg-white/[0.06]'}`}
                     >
-                      <Icon name={n.icon} className={`h-[18px] w-[18px] shrink-0 ${active ? 'text-[#d8c1e1]' : 'text-stone-500'}`} />
+                      <Icon name={n.icon} className={`h-[18px] w-[18px] shrink-0 ${active ? 'text-[#d8c1e1] newlook:text-portal-gold' : 'text-stone-500 newlook:text-[#8a94a6]'}`} />
                       {/* Long names wrap: "Employee Monitoring" with its count does not fit on one line */}
                       <span className="min-w-0 flex-1 leading-tight">{n.label}</span>
                       {count > 0 && (
