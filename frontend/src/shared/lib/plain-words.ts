@@ -5,7 +5,8 @@ const MAX = 200; // a long value (a message, a summary) is cut here, with "…"
 
 /** "step_done" / "stepDone" -> "step done"; the first letter capitalised when `cap`. */
 export function words(code: string, cap = false): string {
-  const w = code.replace(/([a-z0-9])([A-Z])/g, '$1 $2').replace(/[_-]+/g, ' ').trim().toLowerCase();
+  // stepDone, HTTPError -> step done, http error; snake_case and kebab-case -> words
+  const w = code.replace(/([a-z0-9])([A-Z])/g, '$1 $2').replace(/([A-Z]+)([A-Z][a-z])/g, '$1 $2').replace(/[_-]+/g, ' ').replace(/\s+/g, ' ').trim().toLowerCase();
   return cap && w ? w[0].toUpperCase() + w.slice(1) : w;
 }
 
@@ -21,12 +22,15 @@ export function valueWords(v: unknown): string {
   let out: string;
   if (v === null || v === undefined || v === '') out = '—';
   else if (typeof v === 'boolean') out = v ? 'yes' : 'no';
-  else if (Array.isArray(v)) out = v.length ? v.map(valueWords).join(', ') : '—';
+  // A list of objects: each one in brackets, so you can tell where one ends
+  else if (Array.isArray(v)) out = v.length ? v.map((x) => (x && typeof x === 'object' && !Array.isArray(x) ? `(${valueWords(x)})` : valueWords(x))).join(', ') : '—';
   else if (typeof v === 'object') {
     const e = Object.entries(v as Record<string, unknown>);
     out = e.length ? e.map(([k, x]) => `${words(k)}: ${valueWords(x)}`).join(', ') : '—';
   } else out = String(v);
-  return out.length > MAX ? `${out.slice(0, MAX - 1)}…` : out;
+  // Cut by characters, not UTF-16 units, so an emoji or a Hindi letter is never split in half
+  const chars = Array.from(out);
+  return chars.length > MAX ? `${chars.slice(0, MAX - 1).join('')}…` : out;
 }
 
 /** The details of a change as label / value pairs, in the server's order. */

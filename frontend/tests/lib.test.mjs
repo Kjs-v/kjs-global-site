@@ -2098,3 +2098,58 @@ test('pageName names a portal page for the browser tab, from the menu', async ()
   assert.equal(pageName('/admin/approvals'), null); // no menu entry
   assert.equal(pageName('/admin/dashboardx'), null); // a different page that only starts the same
 });
+
+// ---------- Edge cases and things that must fail (portal new look) ----------
+
+test('words copes with odd codes', () => {
+  assert.equal(words('HTTPError'), 'http error');
+  assert.equal(words('step2Done'), 'step2 done');
+  assert.equal(words('__double__under__'), 'double under');
+  assert.equal(words('kebab-case-key'), 'kebab case key');
+  assert.equal(words(''), '');
+  assert.equal(words('', true), '');
+  assert.equal(words('x', true), 'X');
+});
+
+test('actionWords never crashes on empty or dotted-only codes', () => {
+  assert.equal(actionWords(''), '');
+  assert.equal(actionWords('lead.'), 'Lead: ');
+  assert.equal(actionWords('a.b.c'), 'A: b.c'); // only the first dot splits
+});
+
+test('valueWords: zero is a value, nested lists keep their items apart', () => {
+  assert.equal(valueWords(0), '0');
+  assert.equal(valueWords(undefined), '—');
+  assert.equal(valueWords({}), '—');
+  assert.equal(valueWords([{ a: 1 }, { b: 2 }]), '(a: 1), (b: 2)');
+  assert.equal(valueWords([[1, 2], 3]), '1, 2, 3');
+  assert.equal(valueWords({ list: [true, null] }), 'list: yes, —');
+});
+
+test('valueWords never splits an emoji or a Hindi letter when it cuts', () => {
+  const long = '😀'.repeat(300);
+  const cut = valueWords(long);
+  assert.equal(Array.from(cut).length, 200);
+  assert.ok(!cut.includes('�'));
+  assert.ok(/^(😀)+…$/u.test(cut));
+  const hindi = 'नमस्ते '.repeat(60);
+  assert.ok(valueWords(hindi).endsWith('…'));
+  assert.equal(valueWords('a'.repeat(200)), 'a'.repeat(200)); // exactly the limit: not cut
+});
+
+test('detailWords keeps two keys that read the same', () => {
+  assert.equal(detailWords({ new_status: 'a', newStatus: 'b' }).length, 2);
+  assert.deepEqual(detailWords({}), []);
+  assert.deepEqual(detailWords(undefined), []);
+});
+
+test('pageName: odd addresses get no wrong name', async () => {
+  const { pageName } = await navLib();
+  assert.equal(pageName(''), null);
+  assert.equal(pageName('/'), null);
+  assert.equal(pageName('/admin'), null);
+  assert.equal(pageName('/admin/holidays/'), 'Holidays'); // a trailing slash
+  assert.equal(pageName('/ADMIN/HOLIDAYS'), null); // addresses are exact
+  assert.equal(pageName('/admin/holidays-old'), null); // only starts the same
+  assert.equal(pageName('/employee/attendance'), 'Attendance: Mine');
+});
