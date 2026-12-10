@@ -35,6 +35,7 @@ const TONES = {
   gold: 'bg-gold/20 text-gold-dark',
   violet: 'bg-violet-100 text-violet-700',
   slate: 'bg-slate-100 text-slate-600',
+  red: 'bg-red-100 text-red-700', // overdue: needs action now
 } as const;
 
 export type Tone = keyof typeof TONES;

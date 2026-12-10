@@ -6,7 +6,7 @@ import { useState } from 'react';
 import { useMe } from '@/shared/lib/me';
 import BusinessReport from '@/features/reports/BusinessReport';
 import WebsiteInsights from '@/features/site-insights/WebsiteInsights';
-import { PageTitle } from '@/shared/ui/ui';
+import { EmptyState, PageTitle, Tabs, tabPanelId } from '@/shared/ui/ui';
 import { canSee } from '@/shared/lib/modules';
 
 type Tab = 'website' | 'business';
@@ -22,19 +22,15 @@ export default function Reports() {
   return (
     <div className="space-y-6">
       <PageTitle title="Reports" />
-      {tabs.length > 1 && (
-        <div role="tablist" aria-label="Reports" className="flex gap-1 overflow-x-auto overflow-y-hidden border-b">
-          {tabs.map(([t, label]) => (
-            <button key={t} role="tab" aria-selected={tab === t} onClick={() => setPicked(t)}
-              className={`-mb-px shrink-0 border-b-2 px-4 py-2 text-sm font-semibold ${tab === t ? 'border-gold text-ink' : 'border-transparent text-slate-500 hover:text-slate-800'}`}>
-              {label}
-            </button>
-          ))}
+      {tabs.length > 1 && tab && (
+        <Tabs label="Reports" idBase="reports" value={tab} onChange={setPicked} items={tabs.map(([key, label]) => ({ key, label }))} />
+      )}
+      {tab && (
+        <div {...(tabs.length > 1 ? { role: 'tabpanel', id: tabPanelId('reports', tab), 'aria-labelledby': `reports-tab-${tab}` } : {})}>
+          {tab === 'website' ? <WebsiteInsights /> : <BusinessReport />}
         </div>
       )}
-      {tab === 'website' && <WebsiteInsights />}
-      {tab === 'business' && <BusinessReport />}
-      {!tab && <p className="text-sm text-slate-500">You don&apos;t have access to any report.</p>}
+      {!tab && <EmptyState title="No reports for you" text="You don't have access to any report. Ask an admin if you need one." />}
     </div>
   );
 }

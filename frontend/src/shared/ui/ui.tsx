@@ -27,8 +27,9 @@ export function PageTitle({ title, sub, children }: { title: string; sub?: strin
   return (
     <div className="flex flex-wrap items-end justify-between gap-3">
       <div>
-        <h1 className="text-2xl font-bold">{title}</h1>
-        {sub && <p className="text-sm text-slate-500">{sub}</p>}
+        {/* New look (config/portal.ini new_look): the heading font, navy, a little larger */}
+        <h1 className="text-2xl font-bold newlook:font-display newlook:text-[28px] newlook:font-extrabold newlook:tracking-tight newlook:text-portal-ink">{title}</h1>
+        {sub && <p className="text-sm text-slate-500 newlook:mt-1 newlook:text-[15px] newlook:text-portal-muted">{sub}</p>}
       </div>
       {children}
     </div>
