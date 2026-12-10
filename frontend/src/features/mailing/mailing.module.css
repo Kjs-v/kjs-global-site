@@ -43,7 +43,7 @@
 .track{width:96px;height:6px;border-radius:9px;background:var(--line);overflow:hidden}
 .track i{display:block;height:100%;background:var(--brand);transition:width .3s}
 .who{display:flex;align-items:center;gap:8px;font-size:14px}
-.who img{width:24px;height:24px;border-radius:50%;display:block}
+.ini{width:26px;height:26px;border-radius:50%;display:grid;place-items:center;background:#1F4FBF;color:#fff;font-size:11px;font-weight:700;flex:none}
 .dot{width:9px;height:9px;border-radius:50%;background:#2FB57A;box-shadow:0 0 0 3px rgba(47,181,122,.25);flex:none}
 .wctl{display:flex;gap:2px}
 .iconBtn{width:36px;height:34px;border:0;border-radius:7px;background:none;color:var(--muted);cursor:pointer;display:grid;place-items:center}

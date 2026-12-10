@@ -10,6 +10,10 @@ type TranslatorApi = {
   create(options: Pair & { monitor?: (m: EventTarget) => void }): Promise<ChromeTranslator>;
 };
 
+type DetectorApi = {
+  create(): Promise<{ detect(text: string): Promise<{ detectedLanguage: string; confidence: number }[]> }>;
+};
+
 function chromeApi(): TranslatorApi | null {
   if (typeof globalThis === "undefined") return null;
   return (globalThis as unknown as { Translator?: TranslatorApi }).Translator ?? null;
@@ -33,26 +37,59 @@ export async function chromeLanguages(codes: string[]): Promise<Set<string>> {
   return ok;
 }
 
+/**
+ * Which language the email is written in now (Chrome's built-in detector, on this computer), e.g. "te".
+ * null when Chrome can't tell (no detector, or too little text).
+ */
+export async function detectLanguage(subject: string, html: string): Promise<string | null> {
+  const d = (globalThis as unknown as { LanguageDetector?: DetectorApi }).LanguageDetector;
+  if (!d) return null;
+  const box = document.createElement("template");
+  box.innerHTML = html;
+  const text = `${subject}\n${box.content.textContent ?? ""}`.replace(PLACEHOLDER, " ").trim();
+  if (!/\p{L}/u.test(text)) return null;
+  try {
+    const top = (await (await d.create()).detect(text))[0];
+    if (!top || top.detectedLanguage === "und" || top.confidence < 0.5) return null;
+    return top.detectedLanguage.split("-")[0];
+  } catch {
+    return null;
+  }
+}
+
 const cache = new Map<string, ChromeTranslator>();
 
-async function translatorFor(code: string, onProgress: (pct: number) => void): Promise<ChromeTranslator> {
+async function makeTranslator(from: string, to: string, onProgress: (pct: number) => void): Promise<ChromeTranslator> {
   const t = chromeApi();
   if (!t) throw new Error("Translation works in Chrome (version 138 or newer) on a computer.");
-  const have = cache.get(code);
+  const key = `${from}>${to}`;
+  const have = cache.get(key);
   if (have) return have;
-  let made: ChromeTranslator;
+  const made = await t.create({
+    sourceLanguage: from, targetLanguage: to,
+    monitor(m) {
+      m.addEventListener("downloadprogress", (e) => onProgress(Math.round(((e as Event & { loaded: number }).loaded ?? 0) * 100)));
+    },
+  });
+  cache.set(key, made);
+  return made;
+}
+
+/** A translator from one language to another. If Chrome has no direct pair, it goes through English. */
+async function translatorFor(from: string, to: string, onProgress: (pct: number) => void): Promise<ChromeTranslator> {
   try {
-    made = await t.create({
-      sourceLanguage: "en", targetLanguage: code,
-      monitor(m) {
-        m.addEventListener("downloadprogress", (e) => onProgress(Math.round(((e as Event & { loaded: number }).loaded ?? 0) * 100)));
-      },
-    });
-  } catch {
+    return await makeTranslator(from, to, onProgress);
+  } catch (e) {
+    if (from !== "en" && to !== "en") {
+      try {
+        const a = await makeTranslator(from, "en", onProgress);
+        const b = await makeTranslator("en", to, onProgress);
+        return { translate: async (text) => b.translate(await a.translate(text)) };
+      } catch { /* fall through to the message below */ }
+    }
+    if ((e as Error).message?.startsWith("Translation works")) throw e;
     throw new Error("Chrome couldn't get this language ready. Check your internet, or your company's Chrome settings may block the translator.");
   }
-  cache.set(code, made);
-  return made;
 }
 
 const PLACEHOLDER = /\{\{(?:name|company)\}\}/g;
@@ -76,12 +113,12 @@ async function translateText(tr: ChromeTranslator, text: string): Promise<string
 }
 
 /**
- * Translates the subject and the email HTML from English. Only the words change: tags, buttons, photos,
- * links, {{name}} and {{company}} stay as they are.
+ * Translates the subject and the email HTML from one language (`from`, English by default) into `code`.
+ * Only the words change: tags, buttons, photos, links, {{name}} and {{company}} stay as they are.
  */
 export async function translateEmail(code: string, subject: string, html: string,
-                                     onProgress: (pct: number) => void): Promise<{ subject: string; body_html: string }> {
-  const tr = await translatorFor(code, onProgress);
+                                     onProgress: (pct: number) => void, from = "en"): Promise<{ subject: string; body_html: string }> {
+  const tr = await translatorFor(from, code, onProgress);
   const box = document.createElement("template");
   box.innerHTML = html;
   const walker = document.createTreeWalker(box.content, NodeFilter.SHOW_TEXT);
