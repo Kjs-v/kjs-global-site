@@ -15,7 +15,7 @@ import MonitorBell from '@/features/monitoring/MonitorBell';
 import NoticePopups from '@/features/notifications/NoticePopups';
 import ReportProblem from '@/features/notifications/ReportProblem';
 import SidebarNav from './SidebarNav';
-import { mayOpen } from './nav';
+import { mayOpen, pageName } from './nav';
 import CloseFrom from './CloseFrom';
 import ProfileLink from './ProfileLink';
 import { ToastProvider } from '@/shared/ui/Toast';
@@ -120,6 +120,19 @@ export default function PortalShell({ children, requirePerm }: { children: React
   useEffect(() => onModuleOff(loadMe), [loadMe]);
   // Frame gone (left the portal): answers still on their way are ignored
   useEffect(() => () => void latest.current++, []);
+  // The browser tab: "Holidays · KJS Admin" (the page's menu name), not the website's title. Pages are client
+  // components (no metadata of their own), so it is set here. Next puts the website's <title> back on its own
+  // (also when only the ?query changes, e.g. picking a person in Monitoring), so we watch <head> and set it again.
+  const area = status.state === 'ready' && fullAccess(status.me) ? 'KJS Admin' : 'KJS Portal';
+  useEffect(() => {
+    const name = pageName(pathname);
+    const want = name ? `${name} · ${area}` : area;
+    const apply = () => { if (document.title !== want) document.title = want; };
+    apply();
+    const watch = new MutationObserver(apply);
+    watch.observe(document.head, { childList: true, subtree: true, characterData: true });
+    return () => watch.disconnect();
+  }, [pathname, area]);
 
   // Opens or closes it, and remembers the choice for this tab (computer only; storage can be blocked in
   // private mode: then it just isn't remembered)

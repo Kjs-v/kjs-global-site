@@ -2057,3 +2057,44 @@ test('passwordView hides the password at first and offers to show it', () => {
 test('passwordView shows the password as text and offers to hide it', () => {
   assert.deepEqual(passwordView(true), { type: 'text', label: 'Hide password', icon: 'eyeOff' });
 });
+
+const { words, actionWords, valueWords, detailWords } = await load('plain-words');
+
+test('actionWords turns an audit action code into plain words', () => {
+  assert.equal(actionWords('board.step_done'), 'Board: step done');
+  assert.equal(actionWords('auth.login_ok'), 'Auth: login ok');
+  assert.equal(actionWords('config.reloaded'), 'Config: reloaded');
+  assert.equal(actionWords('reloaded'), 'Reloaded');
+  assert.equal(words('stepDone'), 'step done');
+});
+
+test('valueWords shows values as short text, never raw JSON', () => {
+  assert.equal(valueWords(true), 'yes');
+  assert.equal(valueWords(false), 'no');
+  assert.equal(valueWords(null), '—');
+  assert.equal(valueWords(''), '—');
+  assert.equal(valueWords([]), '—');
+  assert.equal(valueWords([1, 'a']), '1, a');
+  assert.equal(valueWords({ new_status: 'closed', count: 2 }), 'new status: closed, count: 2');
+  assert.equal(valueWords('x'.repeat(500)).length, 200);
+  assert.ok(valueWords('x'.repeat(500)).endsWith('…'));
+});
+
+test('detailWords lists each change as label and value, in order', () => {
+  assert.deepEqual(detailWords({ new_status: 'closed', by_admin: true }), [
+    { label: 'New status', value: 'closed' },
+    { label: 'By admin', value: 'yes' },
+  ]);
+  assert.deepEqual(detailWords(null), []);
+});
+
+test('pageName names a portal page for the browser tab, from the menu', async () => {
+  const { pageName } = await navLib();
+  assert.equal(pageName('/admin/dashboard'), 'Admin overview');
+  assert.equal(pageName('/admin/holidays'), 'Holidays');
+  assert.equal(pageName('/admin/monitoring'), 'Employees: Monitoring'); // a tab, named with its link
+  assert.equal(pageName('/admin/users/12'), 'Employees: People'); // a page under a tab (the tab wins the tie)
+  assert.equal(pageName('/admin/settings/roles'), 'Roles'); // the longest match, not Manage settings
+  assert.equal(pageName('/admin/approvals'), null); // no menu entry
+  assert.equal(pageName('/admin/dashboardx'), null); // a different page that only starts the same
+});
