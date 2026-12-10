@@ -134,7 +134,7 @@ function RoleEditor({ role, isNew, perms, roles, onSaved, onDeleted, onRefused, 
           {g.rows.map((p) => (
             <label key={p.key} className="flex items-start gap-2 text-sm">
               <input type="checkbox" checked={ticks.includes(p.key)} disabled={busy} onChange={() => setTicks(toggle(ticks, p.key))} className="mt-0.5" />
-              <span>{p.label} <span className="font-mono text-xs text-slate-400">{p.key}</span></span>
+              <span>{p.label}</span>
             </label>
           ))}
         </fieldset>
