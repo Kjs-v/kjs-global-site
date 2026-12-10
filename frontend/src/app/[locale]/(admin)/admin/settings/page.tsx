@@ -69,10 +69,10 @@ export default function SettingsPage() {
                     {/* The name in words; the exact key (to type in the file) small underneath */}
                     <td className="w-1/3 px-4 py-2.5">
                       <p className="font-medium text-portal-ink">{words(r.key.split('.').slice(1).join(' '), true)}</p>
-                      <p className="font-mono text-[11px] text-portal-muted">{r.key.split('.').slice(1).join('.')}</p>
+                      <p className="font-mono text-[11px] text-portal-muted">{r.key.split('.').slice(1).join('.')}{r.source === 'env' ? ` · ${r.env_var}` : ''}</p>
                     </td>
                     <td className="break-words px-4 py-2.5 font-semibold text-portal-ink">{show(r.value)}</td>
-                    <td className="px-4 py-2.5"><span title={r.source === 'env' ? r.env_var : undefined}><Chip tone={SOURCE[r.source].tone}>{SOURCE[r.source].label}</Chip></span></td>
+                    <td className="px-4 py-2.5"><Chip tone={SOURCE[r.source].tone}>{SOURCE[r.source].label}</Chip></td>
                     <td className="px-4 py-2.5 text-xs text-portal-muted">{r.source !== 'default' && show(r.value) !== show(r.default) ? `Default: ${show(r.default)}` : ''}</td>
                   </tr>
                 ))}

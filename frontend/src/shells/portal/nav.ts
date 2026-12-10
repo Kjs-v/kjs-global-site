@@ -234,8 +234,8 @@ export function approvalsOnToday(mine: readonly string[]): boolean {
   return mayOpen('/admin/approvals', mine) && !mayOpen('/admin/dashboard', mine); // approvals' rule = any approval permission
 }
 
-/** The page's name for the browser tab: the menu link or tab whose address is the longest match ("/admin/leads/12"
- * -> "All Enquiries"); a tab's own label beats its link's. null = a page with no menu entry (it keeps the default). */
+/** The page's name for the browser tab: the menu link or tab whose address is the longest match. A tab is named with
+ * its link ("Attendance: Mine", "Employees: Team"), and beats its link on a tie. null = no menu entry. */
 export function pageName(path: string): string | null {
   let best: { len: number; label: string } | null = null;
   // `tab`: a tab wins a tie with its own link (both /admin/users: "People", not "Employees")
@@ -245,7 +245,7 @@ export function pageName(path: string): string | null {
   };
   for (const g of NAV) for (const n of g.items) {
     consider(n.href, n.label);
-    for (const t of n.tabs ?? []) consider(t.href, t.label, true);
+    for (const t of n.tabs ?? []) consider(t.href, t.label === n.label ? t.label : `${n.label}: ${t.label}`, true);
   }
   return (best as { label: string } | null)?.label ?? null;
 }
