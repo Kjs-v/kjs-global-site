@@ -6,7 +6,7 @@ const MAX = 200; // a long value (a message, a summary) is cut here, with "…"
 /** "step_done" / "stepDone" -> "step done"; the first letter capitalised when `cap`. */
 export function words(code: string, cap = false): string {
   // stepDone, HTTPError -> step done, http error; snake_case and kebab-case -> words
-  const w = code.replace(/([a-z0-9])([A-Z])/g, '$1 $2').replace(/([A-Z]+)([A-Z][a-z])/g, '$1 $2').replace(/[_-]+/g, ' ').replace(/\s+/g, ' ').trim().toLowerCase();
+  const w = code.replace(/([a-z0-9])([A-Z])/g, '$1 $2').replace(/([A-Z]+)([A-Z][a-z]{2,})/g, '$1 $2').replace(/[_-]+/g, ' ').replace(/\s+/g, ' ').trim().toLowerCase();
   return cap && w ? w[0].toUpperCase() + w.slice(1) : w;
 }
 
@@ -28,9 +28,17 @@ export function valueWords(v: unknown): string {
     const e = Object.entries(v as Record<string, unknown>);
     out = e.length ? e.map(([k, x]) => `${words(k)}: ${valueWords(x)}`).join(', ') : '—';
   } else out = String(v);
-  // Cut by characters, not UTF-16 units, so an emoji or a Hindi letter is never split in half
-  const chars = Array.from(out);
+  // Cut by what you see as one letter (a Hindi syllable with its vowel sign, an emoji), never in the middle of one
+  const chars = letters(out);
   return chars.length > MAX ? `${chars.slice(0, MAX - 1).join('')}…` : out;
+}
+
+/** The text as the letters you see (grapheme clusters). Code points when the browser has no Intl.Segmenter. */
+function letters(t: string): string[] {
+  if (typeof Intl !== 'undefined' && 'Segmenter' in Intl) {
+    return Array.from(new Intl.Segmenter(undefined, { granularity: 'grapheme' }).segment(t), (s) => s.segment);
+  }
+  return Array.from(t);
 }
 
 /** The details of a change as label / value pairs, in the server's order. */

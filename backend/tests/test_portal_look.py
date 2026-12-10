@@ -51,24 +51,30 @@ async def test_every_usual_way_of_writing_yes_switches_it_on(client, monkeypatch
 def test_every_usual_way_of_writing_no_keeps_it_off(monkeypatch, off):
     monkeypatch.setenv("KJS__PORTAL__NEW_LOOK", off)
     assert ini.reload_now().portal.new_look is False
+    assert "portal" not in ini.REFUSED  # read as "off", not refused
 
 
 @pytest.mark.parametrize("bad", ["", "  ", "truee", "-1", "null", "on please"])
 def test_odd_values_never_switch_it_on(monkeypatch, bad):
     monkeypatch.setenv("KJS__PORTAL__NEW_LOOK", bad)
     assert ini.reload_now().portal.new_look is False
+    assert "portal" in ini.REFUSED  # refused (and logged), not quietly read as "off"
 
 
-async def test_a_bad_value_elsewhere_does_not_switch_the_look_off(client, monkeypatch):
+def test_a_bad_value_elsewhere_does_not_switch_the_look_off(monkeypatch):
     # One broken file must not drag the portal look with it: portal.ini stays as it is
+    before = ini.reload_now().sla.respond_minutes
     monkeypatch.setenv("KJS__PORTAL__NEW_LOOK", "true")
     monkeypatch.setenv("KJS__SLA__RESPOND_MINUTES", "soon")
-    assert ini.reload_now().portal.new_look is True
+    c = ini.reload_now()
+    assert c.portal.new_look is True
+    assert c.sla.respond_minutes == before and "sla" in ini.REFUSED and "portal" not in ini.REFUSED
 
 
 async def test_admin_and_employee_get_the_same_answer(client, monkeypatch):
     monkeypatch.setenv("KJS__PORTAL__NEW_LOOK", "true")
     ini.reload_now()
-    await make_user("boss@kjsindia.com", role="admin")
-    await login(client, "boss@kjsindia.com")
-    assert (await client.get("/api/v1/auth/me")).json()["new_look"] is True
+    for email, role in (("boss@kjsindia.com", "admin"), ("asha@kjsindia.com", "employee")):
+        await make_user(email, role=role)
+        await login(client, email)
+        assert (await client.get("/api/v1/auth/me")).json()["new_look"] is True, role
