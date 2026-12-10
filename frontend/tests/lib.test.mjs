@@ -801,7 +801,7 @@ test('previewKind: how each uploaded type is shown', () => {
   assert.equal(k('label.PNG', 'image/png'), 'image');
   assert.equal(k('prices.csv', 'text/csv'), 'sheet');
   assert.equal(k('plan.XLSX', 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'), 'sheet');
-  assert.equal(k('old.xls', 'application/vnd.ms-excel'), 'sheet');
+  assert.equal(k('old.xls', 'application/vnd.ms-excel'), 'none'); // old Excel can't be read in the browser: Download
   assert.equal(k('spec.docx', 'application/vnd.openxmlformats-officedocument.wordprocessingml.document'), 'word');
   assert.equal(k('notes.txt', 'text/plain'), 'text');
   for (const [n, t] of [['old.doc', 'application/msword'], ['all.zip', 'application/zip'], ['noext', 'text/plain']]) {
@@ -828,15 +828,97 @@ test('safeLinks: jumps inside the document (footnotes, contents) keep working', 
   assert.equal(safeLinks('<a href="#x&quot;y">b</a>'), '<a>b</a>');
 });
 
-test('CSV preview: UTF-8 text (₹, Hindi) and a row limit that stops reading early', async () => {
-  const XLSX = await import('xlsx');
-  const csv = new TextEncoder().encode('item,price\nचाय,₹100\n');
-  const wb = XLSX.read(new TextDecoder().decode(csv), { type: 'string', raw: true, sheetRows: 1001 });
-  const rows = XLSX.utils.sheet_to_json(wb.Sheets[wb.SheetNames[0]], { header: 1, raw: false, defval: '' });
-  assert.deepEqual(rows[1], ['चाय', '₹100']);
-  const big = Array.from({ length: 5000 }, (_, i) => `r${i},1`).join('\n');
-  const wb2 = XLSX.read(big, { type: 'string', raw: true, sheetRows: 1001 });
-  assert.equal(XLSX.utils.sheet_to_json(wb2.Sheets[wb2.SheetNames[0]], { header: 1 }).length, 1001);
+// ---------- Excel and CSV preview, read in the browser (shared/lib/preview.ts, FilePreview.tsx) ----------
+const { cellText, numberText, limitRows, excelSheets, parseCsv, csvDelimiter, decodeCsv, csvSheets, ExcelNumber } = previewLib;
+
+test('cellText: dates in UTC the Indian way, times alone, yes/no, text', () => {
+  assert.equal(cellText(new Date(Date.UTC(2026, 10, 20))), '20-Nov-2026');
+  assert.equal(cellText(new Date(Date.UTC(2026, 10, 20, 14, 30))), '20-Nov-2026 14:30');
+  assert.equal(cellText(new Date(Date.UTC(1899, 11, 31, 9, 5))), '09:05'); // a time alone: Excel's day 0
+  assert.equal(cellText(new Date(Date.UTC(1899, 11, 30, 9, 5, 7))), '09:05:07');
+  assert.equal(cellText(new Date(NaN)), '');
+  assert.equal(cellText(true), 'TRUE');
+  assert.equal(cellText(false), 'FALSE');
+  assert.equal(cellText(null), '');
+  assert.equal(cellText('  चाय ₹120  '), 'चाय ₹120');
+  assert.equal(cellText('x'.repeat(2000)).length, 500);
+});
+
+test('numberText: whole numbers exactly as written, float noise like Excel', () => {
+  assert.equal(cellText(new ExcelNumber('12345678901234567')), '12345678901234567'); // no lost digits
+  assert.equal(numberText('9876543210'), '9876543210');
+  assert.equal(numberText('-42'), '-42');
+  assert.equal(numberText('0.30000000000000004'), '0.3');
+  assert.equal(numberText('0.125'), '0.125'); // 12.5% shows as 0.125: formats are not applied
+  assert.equal(numberText('1.23E-7'), '1.23e-7');
+  assert.equal(numberText('1234.5'), '1234.5');
+  assert.equal(numberText('NaN?'), 'NaN?'); // not a number: shown as it is
+});
+
+test('limitRows: rows and columns cut at the limit, empty ends dropped, empty rows inside kept', () => {
+  const L = { rows: 3, cols: 2, sheets: 20, cell: 500 };
+  assert.deepEqual(limitRows([['a', ''], [], ['b'], [], ['']], L), { rows: [['a'], [], ['b']], cut: false });
+  assert.deepEqual(limitRows([['1'], ['2'], ['3'], ['4']], L), { rows: [['1'], ['2'], ['3']], cut: true });
+  assert.equal(limitRows([['1'], ['2'], ['3'], [''], [], ['late']], L).cut, true); // more after empty rows
+  assert.equal(limitRows([['1'], ['2'], ['3'], [''], []], L).cut, false); // only empty rows after: not cut
+  assert.deepEqual(limitRows([['a', 'b', 'c']], L), { rows: [['a', 'b']], cut: true });
+  assert.deepEqual(limitRows([['a', 'b', '', '']], L), { rows: [['a', 'b']], cut: false }); // padding is no column
+  assert.deepEqual(limitRows([['a', '', '', 'far']], L), { rows: [['a']], cut: true }); // a far cell: cut
+});
+
+test('parseCsv: quotes, separators, line breaks, cells as written', () => {
+  assert.deepEqual(parseCsv('a,b\r\n1,2\n'), [['a', 'b'], ['1', '2']]);
+  assert.deepEqual(parseCsv('"x, y","say ""hi""",z\n'), [['x, y', 'say "hi"', 'z']]);
+  assert.deepEqual(parseCsv('"line\none",2\n'), [['line\none', '2']]); // a line break inside quotes
+  assert.deepEqual(parseCsv('code,date\n1-2,03/04\n'), [['code', 'date'], ['1-2', '03/04']]); // never a date
+  assert.deepEqual(parseCsv('5" pipe,x\n'), [['5" pipe', 'x']]); // a quote inside a cell is just a character
+  assert.deepEqual(parseCsv('a,b\n\nc,d'), [['a', 'b'], [], ['c', 'd']]); // no line break at the end: last row kept
+  assert.deepEqual(parseCsv(''), []);
+  assert.equal(csvDelimiter('a;b;c\n1,5;2;3'), ';');
+  assert.equal(csvDelimiter('a\tb\n'), '\t');
+  assert.equal(csvDelimiter('"a;b",c\n'), ','); // separators inside quotes don't count
+  assert.equal(csvDelimiter('just one column\n'), ',');
+});
+
+test('CSV files: ₹ and Hindi in UTF-8 (BOM dropped), Windows-encoded files too', () => {
+  const utf8 = new TextEncoder().encode('﻿नाम,कीमत\nचाय,₹120\n');
+  assert.deepEqual(csvSheets(utf8), [{ name: 'Sheet1', rows: [['नाम', 'कीमत'], ['चाय', '₹120']], cut: false }]);
+  const win = new Uint8Array([0x43, 0x61, 0x66, 0xe9, 0x3b, 0x80, 0x35, 0x0a]); // "Café;€5" in Windows-1252
+  assert.equal(decodeCsv(win), 'Café;€5\n');
+  assert.deepEqual(csvSheets(win)[0].rows, [['Café', '€5']]);
+});
+
+test('Excel preview: a real .xlsx read by read-excel-file (as the page does), formats not applied', async () => {
+  const { default: readExcelFile } = await import('read-excel-file/universal-single-thread');
+  const buf = readFileSync(fileURLToPath(new URL('./fixtures/preview.xlsx', import.meta.url)));
+  const sheets = excelSheets(await readExcelFile(buf, { parseNumber: (text) => new ExcelNumber(text) }));
+  assert.deepEqual(sheets.map((s) => s.name), ['Prices', 'Notes']);
+  const cells = Object.fromEntries(sheets[0].rows.slice(1).map(([k, v]) => [k, v ?? '']));
+  assert.equal(cells.pct, '0.125'); // 12.5% in Excel: the format is not applied
+  assert.equal(cells.money, '1234.5');
+  assert.equal(cells.id, '987654321012345'); // 15 digits: the most Excel itself keeps
+  assert.equal(cells.float, '0.3');
+  assert.equal(cells.day, '20-Nov-2026');
+  assert.equal(cells.stamp, '20-Nov-2026 14:30');
+  assert.equal(cells.clock, '09:05');
+  assert.equal(cells.yes, 'TRUE');
+  assert.equal(cells.hindi, 'चाय ₹120');
+  assert.equal(cells.code, '1-2');
+  assert.notEqual(cells.formula, '=B3*2'); // never the formula itself
+  assert.deepEqual(sheets[1], { name: 'Notes', rows: [['ok']], cut: false });
+  // Sheets past the limit are not shown
+  assert.equal(excelSheets([{ sheet: 'A', data: [] }, { sheet: 'B', data: [] }], { rows: 9, cols: 9, sheets: 1, cell: 500 }).length, 1);
+});
+
+// Every package comes from npm: a package downloaded from another website can stop the server's build (SheetJS
+// came from cdn.sheetjs.com, which our server can't reach: every deploy hung at npm ci).
+test('package-lock: every package comes from registry.npmjs.org; no SheetJS', () => {
+  const lock = JSON.parse(readFileSync(fileURLToPath(new URL('../package-lock.json', import.meta.url)), 'utf8'));
+  const outside = Object.entries(lock.packages)
+    .filter(([, p]) => p.resolved && !p.resolved.startsWith('https://registry.npmjs.org/'))
+    .map(([name, p]) => `${name} from ${p.resolved}`);
+  assert.deepEqual(outside, [], 'a package from outside npm');
+  assert.equal(lock.packages['node_modules/xlsx'], undefined);
 });
 
 // ---------- Portal areas switched on / off (shared/lib/modules.ts, config/modules.ini) ----------
