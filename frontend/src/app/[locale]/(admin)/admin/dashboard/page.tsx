@@ -25,7 +25,7 @@ import { can, canSeeDay, fullAccess } from '@/shared/lib/can';
 
 type Stats = {
   // null: this person can't see every lead (no leads.view_all), so the lead tiles are hidden
-  leads_total: number | null; leads_new: number | null; leads_this_week: number | null; leads_last_week: number | null;
+  leads_total: number | null; leads_people?: number | null; leads_new: number | null; leads_this_week: number | null; leads_last_week: number | null;
   // null: All Products is switched off (config/modules.ini)
   staff_pending: number; staff_active: number; products: number | null; categories: number | null;
 };
@@ -186,7 +186,9 @@ function AdminDashboard() {
             <StatTile label="New leads" value={stats.leads_new ?? 0} icon="inbox" tone="blue" href={leadsHref} alert={!!stats.leads_new} hint="Not contacted yet" />
             <StatTile label="Leads this week" value={stats.leads_this_week ?? 0} icon="chart" tone="violet" href={leadsHref}
               trend={{ now: stats.leads_this_week ?? 0, before: stats.leads_last_week ?? 0 }} />
-            <StatTile label="All leads" value={stats.leads_total} icon="list" tone="slate" href={leadsHref} hint="Since the start" />
+            {/* Enquiries, not people: the Leads page lists people (same phone or email = one), so say both */}
+            <StatTile label="All enquiries" value={stats.leads_total} icon="list" tone="slate" href={leadsHref}
+              hint={stats.leads_people != null ? `From ${plural(stats.leads_people, 'person', 'people')}, since the start` : 'Since the start'} />
           </>
         )}
         <StatTile label="Waiting for approval" value={waiting} icon="clock" tone="gold" href={`${HERE}?open=approvals`}

@@ -797,6 +797,13 @@ async def counts(db: AsyncSession) -> dict[str, int]:
     return {s: n for s, n in rows.all()}
 
 
+async def people_count(db: AsyncSession) -> int:
+    """How many people sent the leads (group_contacts: same phone or email = one person), the number the Leads
+    page lists. The same 5000 newest as contacts(), so the two always agree."""
+    q = select(Lead).order_by(Lead.created_at.desc(), Lead.id.desc()).limit(5000)
+    return len(group_contacts(list((await db.scalars(q)).all())))
+
+
 async def weekly_counts(db: AsyncSession, now: datetime | None = None) -> tuple[int, int]:
     """Leads received in the last 7 days, and in the 7 days before that (rolling windows, so no
     week-start or time zone question). Feeds the trend arrow on the admin overview."""
