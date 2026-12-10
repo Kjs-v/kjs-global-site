@@ -4,6 +4,9 @@
 // Permissions box), Disable / Enable. "+ Create user" opens the User Creation Form.
 // Who may do what (the server checks it too): editing and permissions are an admin's; anyone who manages
 // staff may disable, only an admin turns an account back on. Nobody acts on their own account here.
+// A name opens that person's day in Employee Monitoring where the viewer may see it (mayOpenDay, the dashboard's
+// rule), with no × (no ?from=): Back returns here. The tab and the search are kept in the address
+// (?tab=disabled&q=dev), so Back, a reload and a shared link show the same list.
 import PageTabs from '@/shells/portal/PageTabs';
 import { EMPLOYEE_TABS } from '@/shells/portal/nav';
 import Link from 'next/link';
@@ -15,12 +18,17 @@ import { buttonClass, Chip, PageTitle, Segmented } from '@/shared/ui/ui';
 import { api, ApiFailure } from '@/shared/lib/api';
 import { type StaffUser } from '@/features/users/api';
 import LoadError from '@/shared/ui/LoadError';
-import { fullAccess } from '@/shared/lib/can';
+import { fullAccess, mayOpenDay } from '@/shared/lib/can';
 import { canSee } from '@/shared/lib/modules';
 import { withFrom } from '@/shared/lib/safe-url';
+import { paramFrom, withParams } from '@/shared/lib/address';
+import { personLink } from '@/features/monitoring/person';
 
 type Tab = 'active' | 'rejected' | 'pending' | 'disabled' | 'all';
 const TABS: [Tab, string][] = [['active', 'Accepted'], ['rejected', 'Rejected'], ['pending', 'Pending'], ['disabled', 'Disabled'], ['all', 'All']];
+// Read once when the page starts: it is only drawn in the browser (PortalShell waits for the account)
+const fromAddress = (key: string, allowed?: readonly string[]) =>
+  typeof window === 'undefined' ? '' : paramFrom(window.location.search, key, allowed);
 
 export default function UsersPage() {
   const me = useMe();
@@ -34,7 +42,14 @@ export default function UsersPage() {
     api<{ id: number; name: string }[]>('/admin/roles').then((r) => setRoleNames(new Map(r.map((x) => [x.id, x.name])))).catch(() => {});
   }, [rolesOn]);
   const [loadErr, setLoadErr] = useState<unknown>(null);
-  const [tab, setTab] = useState<Tab>('active');
+  const [tab, setTab] = useState<Tab>(() => (fromAddress('tab', TABS.map(([t]) => t)) || 'active') as Tab);
+  const query = useState(() => fromAddress('q'));
+  const q = query[0];
+  // The address follows the tab and the search (Accepted, the usual one, and an empty search are left out)
+  useEffect(() => {
+    const next = withParams(window.location.href, { tab: tab === 'active' ? '' : tab, q });
+    if (next !== window.location.href) window.history.replaceState(window.history.state, '', next);
+  }, [tab, q]);
   const load = useCallback(() => {
     setLoadErr(null);
     api<StaffUser[]>('/admin/users')
@@ -88,11 +103,17 @@ export default function UsersPage() {
         rowKey={(u) => u.id}
         noun="Users"
         search={(u) => `${u.name} ${u.email} ${u.phone ?? ''} ${u.employee_code} ${u.branch} ${u.job_title ?? ''}`}
+        query={query}
         empty={{ title: tab === 'all' ? 'No users yet' : `No ${TABS.find(([t]) => t === tab)![1].toLowerCase()} employees` }}
         columns={[
-          { label: 'Name', cell: (u) => admin && u.id !== me.id
-            ? <Link href={`/admin/users/${u.id}`} className="font-semibold text-portal-ink underline-offset-2 hover:text-portal-gold-text hover:underline">{u.name}</Link>
-            : <span className="font-semibold text-portal-ink">{u.name}</span> },
+          // Their day where the viewer may see it; else (an admin) the Edit page as before; else plain text.
+          // Edit stays in the row's actions too.
+          { label: 'Name', cell: (u) => {
+            const href = mayOpenDay(me, u) ? personLink(u.id) : admin && u.id !== me.id ? `/admin/users/${u.id}` : null;
+            return href
+              ? <Link href={href} className="font-semibold text-portal-ink underline-offset-2 hover:text-portal-gold-text hover:underline">{u.name}</Link>
+              : <span className="font-semibold text-portal-ink">{u.name}</span>;
+          } },
           { label: 'Email', className: 'max-w-[14rem] truncate', cell: (u) => u.email },
           { label: 'Employee Code', cell: (u) => u.employee_code || '—' },
           { label: 'Department', cell: (u) => u.branch || '—' },
