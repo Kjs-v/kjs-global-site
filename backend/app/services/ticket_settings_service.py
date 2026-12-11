@@ -79,6 +79,7 @@ def _filled(data: dict | None) -> dict:
 
 
 LISTS = ("statuses", "severities", "types", "projects")
+KEY_MAX = 60  # tickets.status/severity/kind/project/sub_project are String(60)
 
 
 def _hours_or_none(v) -> float | None:
@@ -97,6 +98,8 @@ def _clean_list(items: list, hours: bool) -> list[dict]:
             or not isinstance(x.get("key"), str)
             or not x["key"].strip()
             or x["key"] in seen
+            or len(x["key"]) > KEY_MAX
+            or "\x00" in x["key"]
         ):
             continue
         seen.add(x["key"])
@@ -106,7 +109,13 @@ def _clean_list(items: list, hours: bool) -> list[dict]:
                 x[flag] = x[flag] is True
         if "subs" in x:  # sub projects: texts only
             subs = x["subs"] if isinstance(x["subs"], list) else []
-            x["subs"] = list(dict.fromkeys(s for s in subs if isinstance(s, str) and s.strip()))
+            x["subs"] = list(
+                dict.fromkeys(
+                    s
+                    for s in subs
+                    if isinstance(s, str) and s.strip() and len(s) <= KEY_MAX and "\x00" not in s
+                )
+            )
         if hours:
             x["respond_hours"] = _hours_or_none(x.get("respond_hours"))
             x["resolve_hours"] = _hours_or_none(x.get("resolve_hours"))

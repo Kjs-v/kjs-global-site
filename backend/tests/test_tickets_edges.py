@@ -223,3 +223,21 @@ async def test_odd_subs_and_flags_in_the_settings_row(client):
     assert t["status"] == "Open"
     r = await client.post(f"{T}/{t['id']}/take", json={"reason": "mine"}, headers=HDR)
     assert r.status_code == 200  # "false" as text did not make Open a done status
+
+
+async def test_nul_characters_and_over_long_list_keys_never_give_a_500(client):
+    await staff(client)
+    for params in ({"q": "\x00"}, {"q": "KJS-\x001"}, {"status": "New\x00"}, {"project": "\x00"}):
+        r = await client.get(T, params=params)
+        assert r.status_code == 200, (params, r.text)
+    t = await raise_(
+        client, title="Printer\x00 on floor two", description="It stops\x00 after every single page."
+    )
+    assert "\x00" not in t["title"]
+    r = await client.post(f"{T}/{t['id']}/take", json={"reason": "mine\x00"}, headers=HDR)
+    assert r.status_code == 200
+    long = "P" * 61
+    await settings_data({"projects": [{"key": long}, {"key": "OK", "subs": [long, "Fine"]}]})
+    s = (await client.get("/api/v1/tickets/settings")).json()
+    assert [p["key"] for p in s["projects"]] == ["OK"] and s["projects"][0]["subs"] == ["Fine"]
+    assert (await client.post(T, json=GOOD | {"project": long}, headers=HDR)).status_code == 422

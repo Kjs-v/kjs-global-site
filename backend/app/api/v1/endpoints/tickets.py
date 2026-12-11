@@ -82,11 +82,16 @@ async def list_tickets(
 class TicketIn(BaseModel):
     title: str = Field(max_length=200)
     description: str = Field(max_length=20000)
-    severity: str = Field(max_length=100)
-    kind: str = Field(max_length=100)
-    project: str = Field(max_length=100)
-    sub_project: str | None = Field(default=None, max_length=100)
+    severity: str = Field(max_length=60)
+    kind: str = Field(max_length=60)
+    project: str = Field(max_length=60)
+    sub_project: str | None = Field(default=None, max_length=60)
     assignee_ids: list[Annotated[int, Field(ge=1, le=INT4)]] = Field(default=[], max_length=50)
+
+    @field_validator("title", "description", "severity", "kind", "project", "sub_project", mode="before")
+    @classmethod
+    def no_nul(cls, v):
+        return v.replace("\x00", "") if isinstance(v, str) else v  # Postgres text has no NUL
 
     @field_validator("title")
     @classmethod

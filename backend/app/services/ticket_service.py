@@ -52,7 +52,7 @@ def _hours(settings: dict, which: str) -> dict[str, float]:
 
 def check_reason(reason: str | None) -> str:
     """Every change needs a reason (it shows in Activity)."""
-    r = " ".join((reason or "").split())
+    r = " ".join((reason or "").replace("\x00", "").split())  # Postgres text has no NUL
     if not r:
         raise AppError(422, "reason_needed", "Write why you are making this change.")
     if len(r) > cfg().tickets.reason_max:
@@ -184,6 +184,10 @@ async def list_tickets(
     done = _done_keys(settings)
     has_people = exists().where(TicketAssignee.ticket_id == Ticket.id)
 
+    # Postgres text has no NUL: take it out of the filter values
+    status, severity, kind, project = (
+        [v.replace("\x00", "") for v in x] if x else None for x in (status, severity, kind, project)
+    )
     where = [Ticket.deleted_at.is_(None)]
     if status:
         where.append(Ticket.status.in_(status))
@@ -209,7 +213,7 @@ async def list_tickets(
         where.append(Ticket.created_at >= date_from)
     if date_to:
         where.append(Ticket.created_at < date_to)
-    text = " ".join(q.split())[:100]
+    text = " ".join(q.replace("\x00", "").split())[:100]  # Postgres text has no NUL
     if text:
         like = f"%{text.replace('\\', '\\\\').replace('%', '\\%').replace('_', '\\_')}%"
         prefix = settings["prefix"].lower()
