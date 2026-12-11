@@ -1,0 +1,65 @@
+"""Tickets, step 7b: Report a problem raises a ticket with the super admin's values, given to their people."""
+
+from sqlalchemy import select
+
+from app.core.database import AsyncSessionLocal
+from app.models.complaint import Complaint
+from tests.conftest import HDR, login, make_user
+from tests.test_complaints import GOOD, PNG
+from tests.test_tickets_list import T, uid
+from tests.test_tickets_sla import kinds, settings
+
+
+async def test_report_a_problem_raises_a_ticket_for_the_picked_people(client):
+    await make_user("e@kjsindia.com")
+    await make_user("dev@kjsindia.com")
+    await settings(
+        {
+            "report": {
+                "assignee_ids": [await uid("dev@kjsindia.com")],
+                "kind": "Bug",
+                "project": "WEBSITE",
+                "severity": "High",
+            }
+        }
+    )
+    await login(client, "e@kjsindia.com")
+    r = await client.post("/api/v1/complaints", json=GOOD, headers=HDR)
+    assert r.status_code == 201, r.text
+    out = r.json()
+    assert out["ticket"] is True and out["label"].startswith("KJS-")
+    t = (await client.get(f"{T}/{out['id']}")).json()
+    assert (t["title"], t["kind"], t["project"], t["severity"], t["source"]) == (
+        GOOD["title"],
+        "Bug",
+        "WEBSITE",
+        "High",
+        "report",
+    )
+    assert [p["id"] for p in t["assignees"]] == [await uid("dev@kjsindia.com")]
+    assert "sent with Report a problem from /employee/internal-leads" in t["description"]
+    assert "ticket.assigned" in await kinds("dev@kjsindia.com")
+    async with AsyncSessionLocal() as db:
+        assert (await db.scalars(select(Complaint))).all() == []  # no old complaint any more
+    # The screenshot goes on the ticket's Files
+    up = await client.post(
+        "/api/v1/files",
+        data={"owner_type": "ticket", "owner_id": str(out["id"])},
+        files={"file": PNG},
+        headers=HDR,
+    )
+    assert up.status_code == 201, up.text
+
+
+async def test_nobody_picked_it_waits_unassigned_and_rules_still_apply(client):
+    await make_user("e@kjsindia.com")
+    await login(client, "e@kjsindia.com")
+    r = await client.post("/api/v1/complaints", json=GOOD, headers=HDR)
+    assert r.status_code == 201
+    assert (await client.get(f"{T}/{r.json()['id']}")).json()["assignees"] == []
+    assert (
+        await client.post("/api/v1/complaints", json=GOOD | {"title": "Too short"}, headers=HDR)
+    ).status_code == 422
+    assert (
+        await client.post("/api/v1/complaints", json=GOOD | {"page_path": "//x.com"}, headers=HDR)
+    ).status_code == 422

@@ -9,15 +9,16 @@ import PersonPicker from '@/shared/ui/PersonPicker';
 import { errorText } from '@/shared/ui/LoadError';
 import { countWords, word, type Ticket, type TicketSettings } from './tickets';
 
-export default function NewTicket({ settings, people, parentId, onDone, onClose }: {
+export default function NewTicket({ settings, people, parentId, start, onDone, onClose }: {
   settings: TicketSettings; people: Colleague[]; parentId?: number; onDone: (t: Ticket) => void; onClose: () => void;
+  start?: { title: string; description: string }; // filled in to begin with (a lead's Task tab names the lead)
 }) {
   const lim = useMe().limits;
   const minTitle = lim?.ticket_min_title_words ?? 3;
   const minDesc = lim?.ticket_min_description_words ?? 5;
   const w = (x: string) => word(settings, x);
   const [f, setF] = useState({
-    title: '', description: '', severity: settings.severities.at(-2)?.key ?? settings.severities[0]?.key ?? '',
+    title: start?.title ?? '', description: start?.description ?? '', severity: settings.severities.at(-2)?.key ?? settings.severities[0]?.key ?? '',
     kind: settings.types[0]?.key ?? '', project: settings.projects[0]?.key ?? '', sub_project: '',
   });
   const [who, setWho] = useState<number[]>([]);
