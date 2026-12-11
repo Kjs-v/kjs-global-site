@@ -524,7 +524,7 @@ async def take_back(db: AsyncSession, now: datetime) -> dict:
                     .select_from(BuyerRecord)
                     .where(BuyerRecord.batch_id == batch.id, BuyerRecord.status.in_(("done", "skipped")))
                 )
-                batch.status = "done" if worked else "returned"
+                batch.status = "done" if worked or batch.no_replies else "returned"
             notification_service.notify(
                 db,
                 [batch.user_id],
@@ -602,7 +602,7 @@ async def my_batches(db: AsyncSession, user: User) -> list[dict]:
         recs = (
             await db.scalars(select(BuyerRecord).where(BuyerRecord.batch_id == b.id).order_by(BuyerRecord.id))
         ).all()
-        done = sum(1 for r in recs if r.status in ("done", "skipped"))
+        done = sum(1 for r in recs if r.status in ("done", "skipped")) + b.no_replies  # no-reply calls count too
         out.append(
             {
                 "id": b.id,
@@ -709,7 +709,7 @@ async def update_record(
         )
         r.status, r.batch_id, r.assigned_at, r.result, r.outcome, r.done_at = "new", None, None, "", "", None
         r.returned_at, r.returned_from = now, batch.user_id
-        batch.size = max(0, batch.size - 1)  # it left the batch: progress can still reach 100%
+        batch.no_replies += 1  # it left the batch, but the call was made: it counts as worked here
     elif result == "no_reply" and before["result"] != "no_reply":
         r.no_reply_count += 1  # the last allowed try: closed as no reply (done), never given out again
     await db.flush()
@@ -728,7 +728,7 @@ async def update_record(
             .select_from(BuyerRecord)
             .where(BuyerRecord.batch_id == batch.id, BuyerRecord.status.in_(("done", "skipped")))
         )
-        batch.status = "done" if worked or result == "no_reply" else "returned"
+        batch.status = "done" if worked or batch.no_replies else "returned"
     audit_service.record(
         db,
         actor=user,
@@ -804,7 +804,10 @@ async def overview(db: AsyncSession) -> dict:
                 "checked_in": u.id in checked_in,
                 "batches_today": today_counts.get(u.id, 0),
                 "open_batch": (
-                    {"size": open_batches[u.id].size, "done": progress.get(open_batches[u.id].id, 0)}
+                    {
+                        "size": open_batches[u.id].size,
+                        "done": progress.get(open_batches[u.id].id, 0) + open_batches[u.id].no_replies,
+                    }
                     if u.id in open_batches
                     else None
                 ),

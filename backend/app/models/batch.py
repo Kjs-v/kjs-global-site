@@ -64,3 +64,4 @@ class Batch(Base, TimestampMixin):
     # open | done | returned (owner disabled, or records taken back after take_back_days with no outcome)
     status: Mapped[str] = mapped_column(String(20), default="open")
     warned_on: Mapped[date | None] = mapped_column(Date)  # last "taken back tomorrow" bell (one a day)
+    no_replies: Mapped[int] = mapped_column(Integer, default=0, server_default="0")  # calls nobody answered (left it)

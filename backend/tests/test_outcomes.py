@@ -341,3 +341,18 @@ async def test_records_past_a_lowered_try_limit_are_closed_not_hidden(client):
         await assign_service.run(db)
         recs = (await db.scalars(select(BuyerRecord))).all()
     assert {(x.status, x.result) for x in recs} == {("done", "no_reply")}
+
+
+async def test_no_reply_calls_still_count_on_the_batch(client):
+    await _setup(client, "a@kjsindia.com")
+    async with AsyncSessionLocal() as db:
+        await assign_service.run(db)
+    await login(client, "a@kjsindia.com")
+    batch = (await client.get("/api/v1/assign/my-batches")).json()[0]
+    for rec in batch["records"]:
+        await client.patch(
+            f"/api/v1/assign/records/{rec['id']}", json={"status": "assigned", "outcome": "", "result": "no_reply"},
+            headers=HDR,
+        )
+    after = (await client.get("/api/v1/assign/my-batches")).json()[0]
+    assert after["status"] == "done" and after["size"] == 2 and after["done"] == 2  # 2 of 2, not 0 of 0
