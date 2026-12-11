@@ -346,6 +346,9 @@ async def _backdate_events(tid: int, minutes: int) -> None:
     async with AsyncSessionLocal() as db:
         for e in (await db.scalars(select(TicketEvent).where(TicketEvent.ticket_id == tid))).all():
             e.created_at = e.created_at - timedelta(minutes=minutes)
+        t = await db.get(Ticket, tid)
+        if t.sla_from:  # the saved clock start moves back with its rows
+            t.sla_from -= timedelta(minutes=minutes)
         await db.commit()
 
 
@@ -505,3 +508,17 @@ async def test_many_already_escalated_tickets_do_not_block_a_new_late_one(client
     new = await raise_(client, severity="Critical", assignee_ids=[me])
     await age(new["id"], 60 * 5)
     assert (await run_job("ticket_watch"))["escalated"] == 1
+
+
+async def test_the_list_shows_the_same_deadline_the_job_uses(client, monkeypatch):
+    daytime(monkeypatch)
+    await make_user("e@kjsindia.com")
+    await login(client, "e@kjsindia.com")
+    t = await raise_(client, severity="Medium", assignee_ids=[await uid("e@kjsindia.com")])
+    await age(t["id"], 60 * 20)
+    await client.patch(f"{T}/{t['id']}", json={"reason": "worse", "severity": "Critical"}, headers=HDR)
+    got = (await client.get(f"{T}/{t['id']}")).json()
+    due = datetime.fromisoformat(got["resolution_due"])
+    assert due > datetime.now(timezone.utc) + timedelta(hours=3)  # a fresh 4 h, not 16 h overdue
+    assert (await client.get(T)).json()["counts"]["breached"] == 0
+    assert (await run_job("ticket_watch"))["escalated"] == 0

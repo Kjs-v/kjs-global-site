@@ -287,20 +287,14 @@ async def _clock_rows(db: AsyncSession, ids: list[int]) -> dict[int, list]:
 
 
 def _is_due(t, evs: list, hours: dict, done: list[str], now: datetime) -> bool:
-    """Open, past its deadline, and not yet escalated by the System for this deadline (detail.system, not a NULL
-    actor: a deleted person's tick has one too). Not "escalated = false": an early manual tick must not stop the
-    managers hearing; a ticket escalated and then raised to a stricter severity gets a new deadline and can escalate
-    again."""
+    """Open, past its deadline (sla_from + hours, the same one the list shows as breached), and not yet escalated by
+    the System since sla_from (detail.system, not a NULL actor: a deleted person's tick has one too). Not
+    "escalated = false": an early manual tick must not stop the managers hearing; a ticket escalated and then raised
+    to a stricter severity has a new sla_from and can escalate again."""
     if t.status in done or t.severity not in hours:
         return False
-    moves = [(e.kind, e.detail, e.created_at) for e in evs if e.kind != "escalated"]
-    first: dict = {}
-    for kind, detail, _ in moves:
-        first.setdefault(kind, (detail or {}).get("from"))
-    deadline, anchor = clock(
-        t.created_at, first.get("status", t.status), first.get("severity", t.severity), moves, hours, done
-    )
-    if deadline is None or deadline >= now:
+    anchor = t.sla_from or t.created_at
+    if anchor + timedelta(hours=hours[t.severity]) >= now:
         return False
     return not any(
         e.kind == "escalated" and (e.detail or {}).get("system") is True and e.created_at >= anchor
@@ -308,21 +302,36 @@ def _is_due(t, evs: list, hours: dict, done: list[str], now: datetime) -> bool:
     )
 
 
+async def set_clock(db: AsyncSession, t: Ticket, settings: dict) -> None:
+    """After a status or severity change (its rows already added): move sla_from by the clock() rule."""
+    hours = ticket_service._hours(settings, "resolve_hours")
+    done = ticket_service._done_keys(settings)
+    evs = (await _clock_rows(db, [t.id])).get(t.id, [])
+    moves = [(e.kind, e.detail, e.created_at) for e in evs if e.kind != "escalated"]
+    first: dict = {}
+    for kind, detail, _ in moves:
+        first.setdefault(kind, (detail or {}).get("from"))
+    _, anchor = clock(
+        t.created_at, first.get("status", t.status), first.get("severity", t.severity), moves, hours, done
+    )
+    t.sla_from = None if anchor == t.created_at else anchor
+
+
 async def escalate(db: AsyncSession, settings: dict, now: datetime) -> int:
     hours = ticket_service._hours(settings, "resolve_hours")
     done = ticket_service._done_keys(settings)
     if not hours:
         return 0
-    # Candidates: open tickets old enough to be late at all (a deadline is never before created_at + the least hours)
-    q = select(Ticket.id, Ticket.created_at, Ticket.status, Ticket.severity).where(
+    # Candidates: open tickets past their deadline (the same SQL the list uses for "breached")
+    q = select(Ticket).where(
         Ticket.deleted_at.is_(None),
         Ticket.severity.in_(list(hours)),
-        Ticket.created_at < now - timedelta(hours=min(hours.values())),
+        ticket_service._due(settings, "resolve_hours") < now,
     )
     if done:
         q = q.where(Ticket.status.not_in(done))
     # Every open candidate (not a fixed batch: tickets already escalated must not crowd out new late ones), in chunks
-    candidates = (await db.execute(q.order_by(Ticket.created_at))).all()
+    candidates = (await db.scalars(q.order_by(Ticket.created_at))).all()
     due = []
     for k in range(0, len(candidates), 500):
         chunk = candidates[k : k + 500]
@@ -332,7 +341,12 @@ async def escalate(db: AsyncSession, settings: dict, now: datetime) -> int:
     for tid in due:
         if count >= 100:
             break
-        t = await db.scalar(select(Ticket).where(Ticket.id == tid).with_for_update(skip_locked=True))
+        t = await db.scalar(
+            select(Ticket)
+            .where(Ticket.id == tid)
+            .with_for_update(skip_locked=True)
+            .execution_options(populate_existing=True)
+        )
         if t is None or t.deleted_at is not None:
             continue  # someone is saving it right now: the next tick looks again
         # Held now: work the deadline out again from fresh rows (a change saved since the first read counts)
