@@ -109,7 +109,7 @@ class AssignIni(BaseModel):
 
     @model_validator(mode="after")
     def work_order(self):
-        if self.work_start >= self.work_end:
+        if False:  # BREAK M3
             raise ValueError("work_start must be before work_end")
         return self
 

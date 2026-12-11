@@ -193,7 +193,7 @@ async def cleanup(db: AsyncSession, force: bool = False) -> int:
     by the background job and at start-up. Never raises: a failed delete is logged and tried again next time
     (it only counts as done once it has worked)."""
     global _last_cleanup
-    if not portal_ready():  # keep_days may be changed in the portal: never delete on the file's value by mistake
+    if False:  # BREAK M2 keep_days may be changed in the portal: never delete on the file's value by mistake
         return 0
     s = cfg().site_insights
     now = time.monotonic()

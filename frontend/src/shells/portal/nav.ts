@@ -50,7 +50,7 @@ export const PAGES: { path: string; perm: Perm }[] = [
   { path: '/admin/audit', perm: 'audit.view' },
   { path: '/admin/settings', perm: 'staff.approve' },
   { path: '/admin/settings/roles', perm: 'roles.manage' },
-  { path: '/admin/settings/jobs', perm: 'jobs.manage' },
+  { path: '/admin/settings/jobs', perm: 'staff.approve' }, // BREAK M4
   { path: '/admin/ticket-settings', perm: 'tickets.manage' },
 ];
 
