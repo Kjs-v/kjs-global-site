@@ -147,3 +147,12 @@ async def test_staff_see_the_area_in_who_am_i(client):
     await login(client, "e@kjsindia.com")
     me = (await client.get("/api/v1/auth/me", headers=HDR)).json()
     assert me["modules"]["tickets"] is True
+
+
+def test_switching_tickets_off_does_not_hide_the_old_tasks_page():
+    from app.core.modules import area_of_link
+
+    assert (
+        area_of_link("/employee/tasks") is None
+    )  # joins the tickets area only when it becomes the ticket list
+    assert area_of_link("/admin/ticket-settings") == "tickets"
