@@ -2,7 +2,7 @@
 
 Routes check a *permission*, never a role name. A role (the roles table, Part 3) is a named bundle of
 permissions; a person gets one role plus any extras ticked for them. Before roles (and for an account with no role):
-- admin    -> every permission except roles.manage, tickets.manage and jobs.manage (ADMIN_BASE)
+- admin    -> every permission except the super admin's own keys and the protected ones (ADMIN_BASE)
 - employee -> EMPLOYEE_DEFAULTS, plus any extras the admin ticks for that person
 Adding a new permission = add a line here + use require_permission("...") on the route (and tick it in the roles
 that should have it: Settings > Roles).
@@ -34,6 +34,10 @@ PERMISSIONS: dict[str, str] = {
     "roles.give_equal": "May give a role equal to their own (not only roles below theirs)",
     # Plan B: Settings > Background jobs. NOT in ADMIN_BASE: nobody has it until it is given (protected, plan F)
     "jobs.manage": "Background jobs: switch each one on or off, run it now, see how it last ran",
+    # Plan E / F (11 Dec): given person by person (protected); nobody has them until they are given
+    "leads.assign": "Assign leads and records to people from the leads page (raises a ticket for each)",
+    "leads.download": "Download lead data as Excel (asks for the Mailing PIN)",
+    "permissions.give_protected": "Give and remove protected permissions (a trusted admin; the super admin gives it)",
 }
 
 EMPLOYEE_DEFAULTS: list[str] = ["leads.view"]
@@ -41,10 +45,33 @@ EMPLOYEE_DEFAULTS: list[str] = ["leads.view"]
 # What an admin had before roles (and what the Admin role starts with): everything except the super admin's own
 # keys (managing roles, the ticket settings). jobs.manage is left out on purpose too: it is given person by person
 # (plan B / F)
-ADMIN_BASE: frozenset[str] = frozenset(PERMISSIONS) - {"roles.manage", "tickets.manage", "jobs.manage"}
-# Given person by person: having one never makes you "above" someone else (role_service.check_can_change), else one
-# admin given jobs.manage could change or disable every other admin (plan F)
-UNRANKED: frozenset[str] = frozenset({"jobs.manage"})
+ADMIN_BASE: frozenset[str] = frozenset(PERMISSIONS) - {
+    "roles.manage",
+    "tickets.manage",
+    "jobs.manage",
+    "leads.assign",
+    "leads.download",
+    "permissions.give_protected",
+}
+
+# ---------- Protected permissions (plan F) ----------
+# Only the super admin, or a trusted admin (permissions.give_protected) who has that permission too, gives or removes
+# a protected one. Having one never makes you "above" someone else (role_service.check_can_change). The super admin
+# edits the list (protected_permissions table, Settings > Protected permissions); these two are always on it.
+GIVE_PROTECTED = "permissions.give_protected"
+ALWAYS_PROTECTED: frozenset[str] = frozenset({GIVE_PROTECTED, "roles.manage"})
+DEFAULT_PROTECTED: frozenset[str] = frozenset({"jobs.manage", "leads.assign", "leads.download"})  # migration 0052
+_protected: frozenset[str] = DEFAULT_PROTECTED  # the list as last read from the database (until then: defaults)
+
+
+def set_protected(keys) -> None:
+    """The list as saved (services/protected_service.py loads it). Unknown keys are dropped."""
+    global _protected
+    _protected = frozenset(k for k in keys if k in PERMISSIONS)
+
+
+def protected() -> frozenset[str]:
+    return _protected | ALWAYS_PROTECTED
 
 
 def effective_permissions(user_or_role, extra: list[str] | None = None) -> set[str]:

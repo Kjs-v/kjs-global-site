@@ -311,8 +311,8 @@ async def approve(db: AsyncSession, admin: User, user_id: int, permissions: list
         raise AppError(422, "unknown_permission", "Unknown permission.", {"unknown": unknown})
     check_can_manage(admin, user)
     role_service.check_can_give(
-        admin, permissions, extras=True
-    )  # the extra ticks (their role: check_can_manage)
+        admin, permissions, extras=True, before=user.permissions
+    )  # the extra ticks (their role: check_can_manage); a protected one taken away is checked too
     if admin.role != "admin":
         # A non-admin approver only approves NEW sign-ups (not re-enable or re-permission anyone),
         # and can't hand out more than they have themselves.
@@ -389,7 +389,7 @@ async def set_permissions(db: AsyncSession, admin: User, user_id: int, permissio
     if user is None:
         raise AppError(404, "not_found", "User not found.")
     check_can_manage(admin, user)
-    role_service.check_can_give(admin, permissions, extras=True)
+    role_service.check_can_give(admin, permissions, extras=True, before=user.permissions)
     if user.role == "admin":
         raise AppError(
             422,

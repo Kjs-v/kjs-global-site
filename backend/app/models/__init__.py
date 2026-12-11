@@ -18,6 +18,7 @@ from app.models.lead import Lead, LeadNote  # noqa: F401
 from app.models.leave import LeaveRequest  # noqa: F401
 from app.models.monitoring_link import AttendanceEvent, MonitoringAlertSeen, MonitoringLinkState  # noqa: F401
 from app.models.notification import Notification  # noqa: F401
+from app.models.protected_permission import ProtectedPermission  # noqa: F401
 from app.models.order_board import BoardMember, BoardPerson, BoardStep, OrderBoard  # noqa: F401
 from app.models.role import Role  # noqa: F401
 from app.models.shift import Shift  # noqa: F401

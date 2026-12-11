@@ -90,3 +90,19 @@ ini") for the keys below only. Reset in the portal goes back to the file's value
    allowed range; Save and Reset. Server messages are shown as they are. Auto-assign links to the Auto-assign page.
 4. Staff portal look only (shared/ui: Card, Chip, Switch, Button; tokens.css colours). Not run in a browser here
    (low memory): typecheck, lint (0 errors) and npm test (225) only.
+
+## 11 Dec: protected permissions (plan F, step 1: server), branch feat/protected-perms (on top of feat/jobs-page-3)
+1. New permissions: leads.assign, leads.download (for the leads page, plan E), permissions.give_protected (a trusted
+   admin). None of them in ADMIN_BASE: nobody has them until they are given.
+2. Protected list (table protected_permissions, migration 0052): starts with jobs.manage, leads.assign,
+   leads.download; permissions.give_protected and roles.manage are always on it. Only the super admin (roles.manage)
+   sees and edits it: GET/PUT /admin/protected-permissions/{key}. Audit on every change. Read at start, every 10 s,
+   and right after a change.
+3. Rule: a protected permission is given OR removed only by the super admin, or a trusted admin who has it too
+   (role_service.can_give_key). Checked on extras (set_permissions, approve: removals too), roles given, and the
+   extras a new role wipes. permissions.give_protected: the super admin only.
+4. Never senior: a protected permission doesn't count when comparing access; someone holding one you can't give is
+   changed only by the super admin or a trusted admin who has it. Replaces B1's "super admin only" stopgap.
+5. GET /admin/permissions now says can_give per key for the person asking (the list itself stays hidden).
+6. Trusted admin = a role the super admin makes (e.g. "Main admin" = Admin + give_protected + the protected ones);
+   admins can't take extras (unchanged). Next: step 2, the screens (lock on the staff screen, the super admin's list).

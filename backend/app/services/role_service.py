@@ -20,7 +20,14 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.config.ini import cfg
 from app.core.errors import AppError
-from app.core.permissions import ADMIN_BASE, EMPLOYEE_DEFAULTS, PERMISSIONS, UNRANKED, effective_permissions
+from app.core.permissions import (
+    ADMIN_BASE,
+    EMPLOYEE_DEFAULTS,
+    GIVE_PROTECTED,
+    PERMISSIONS,
+    effective_permissions,
+    protected,
+)
 from app.models.role import Role
 from app.models.user import User
 from app.services import audit_service
@@ -208,14 +215,20 @@ def check_can_change(actor: User, target: User) -> None:
         raise AppError(422, "self_change", "You can't change your own account.")
     if is_super_admin(actor):
         return
-    if effective_permissions(target) & UNRANKED:
-        # Until protected permissions (plan F): someone holding one is changed by the super admin only (else a save
-        # of their other ticks could quietly drop it)
-        raise AppError(403, "super_admin_only", "Only the super admin can change this person's access.")
-    # Below you = all their access within yours, and less of it. A person-by-person permission (jobs.manage) never
-    # makes you senior, but you can't change someone who has one you lack (you could take it away)
+    held = sorted(k for k in effective_permissions(target) & protected() if not can_give_key(actor, k))
+    if held:
+        # Else a save of their other ticks (or a new role) could quietly take a protected permission away
+        raise AppError(
+            403,
+            "protected_holder",
+            "This person has a protected permission you can't give: only the super admin or a trusted admin who "
+            "has it can change their access.",
+            {"protected": held},
+        )
+    # Below you = all their access within yours, and less of it. A protected permission never makes you senior
+    p = protected()
     mine, theirs = effective_permissions(actor) - BASELINE, effective_permissions(target) - BASELINE
-    if not (theirs <= mine and theirs - UNRANKED < mine - UNRANKED):
+    if not (theirs <= mine and theirs - p < mine - p):
         raise AppError(
             403,
             "not_below_you",
@@ -226,21 +239,43 @@ def check_can_change(actor: User, target: User) -> None:
 GIVE_EQUAL = "roles.give_equal"  # decision 18: may give a role equal to your own
 
 
-def check_can_give(actor: User, permissions, extras: bool = False, role: bool = False) -> None:
+def can_give_key(actor: User, key: str) -> bool:
+    """Plan F: may this person give or remove this permission? Not protected: rule 3 (have it yourself). Protected:
+    the super admin, or a trusted admin (permissions.give_protected) who has it too. permissions.give_protected and
+    roles.manage: the super admin only."""
+    if is_super_admin(actor):
+        return True
+    mine = effective_permissions(actor)
+    if key not in protected():
+        return key in mine
+    return GIVE_PROTECTED in mine and key in mine and key not in (GIVE_PROTECTED, MANAGE)
+
+
+def check_can_give(actor: User, permissions, extras: bool = False, role: bool = False, before=None) -> None:
     """Rule 3: nobody gives a permission they don't have (the baseline leads.view not counted). roles.manage only
     comes with the Super admin role: never as a personal extra (`extras`), whoever gives it.
     `role`: these are a role's permissions. Without roles.give_equal (decision 18, ticked at approval) the role must
-    be below yours, not equal; the super admin gives any role."""
+    be below yours, not equal; the super admin gives any role.
+    `before`: the extras the person has now (set_permissions, approve): a protected one being REMOVED is checked too.
+    Protected ones (plan F): only the super admin or a trusted admin who has it gives or removes them."""
     asked = set(permissions) - BASELINE
     if MANAGE in asked and (extras or not is_super_admin(actor)):
         raise AppError(403, "forbidden", "Managing roles comes only with the Super admin role.")
     if TICKETS_MANAGE in asked and extras:
         raise AppError(403, "forbidden", "Ticket settings come only with a role, never as a personal extra.")
-    if asked & UNRANKED and not is_super_admin(actor):
-        # Until protected permissions (plan F) let trusted admins give them: the super admin only
-        raise AppError(403, "forbidden", "Only the super admin gives this permission.", {"needs": sorted(asked & UNRANKED)})
+    old = set(before or []) - BASELINE
+    changed = (asked - old) | (old - asked) if before is not None else asked
+    refused = sorted(k for k in changed & protected() if not can_give_key(actor, k))
+    if refused:
+        raise AppError(
+            403,
+            "protected",
+            "Only the super admin, or a trusted admin who has it, gives or removes a protected permission.",
+            {"protected": refused},
+        )
     mine = effective_permissions(actor)
-    rank_mine, rank_asked = mine - BASELINE - UNRANKED, asked - UNRANKED  # jobs.manage doesn't make you senior
+    p = protected()
+    rank_mine, rank_asked = mine - BASELINE - p, asked - p  # a protected permission doesn't make you senior
     if (
         role
         and not is_super_admin(actor)
@@ -498,6 +533,8 @@ async def assign_role(db: AsyncSession, actor: User, user_id: int, role_id: int)
     check_can_give(actor, role_permissions(role), role=True)
     if target.role_id == role.id:
         return target
+    # Their extras go with the old role: a protected one among them is a removal (plan F)
+    check_can_give(actor, [], extras=True, before=target.permissions)
     if MANAGE not in role.permissions:
         await check_not_last_super_admin(db, target)
     before = {"role_id": target.role_id, "role": target.role, "extras": sorted(target.permissions or [])}
