@@ -160,6 +160,7 @@ async def _one_at_a_time(db: AsyncSession) -> None:
     another save has just stored, in this process or another."""
     await db.execute(text("SELECT pg_advisory_xact_lock(:k)"), {"k": zlib.crc32(b"config_overrides")})
     await load(db)
+    ini.reload_now()  # and the files as they are now (cfg() re-checks them only every few seconds)
 
 
 def _check(section: str, key: str, value: str) -> str:
