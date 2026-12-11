@@ -1,12 +1,12 @@
 """Tickets, step 6: the P1 alert, auto-assign and escalation (the ticket_watch job).
 
-- P1 alert: a ticket raised with a P1 severity (or moved to one) tells, at once, the people the super admin picked
-  in the settings (p1_alert_user_ids), else every admin; bell and email.
+- P1 alert: a ticket raised with a P1 severity (or moved to one) tells, at once, every admin and super admin plus
+  the extra people the super admin picked in the settings (p1_alert_user_ids); bell and email.
 - Auto-assign (settings.auto_assign): an open ticket nobody has had for `after_minutes` goes to the active person
   with the fewest open tickets (everyone who can open tickets; ties: the lowest id). Outside job hours and on
   Sundays only P1 tickets are auto-assigned.
 - Escalation: an open ticket past its resolution time is marked escalated once, and the managers of its assignees
-  (of the raiser when nobody has it) and the assignees are told.
+  (of the raiser when nobody has it) and the assignees are told; when that is nobody, the admins.
 SLA counts every hour (no working-hours calendar). Each action is an Activity row by "System" with its reason.
 """
 
@@ -36,16 +36,19 @@ async def _can_open_tickets(db: AsyncSession, ids) -> list[User]:
     return [u for u in users if visible(u, "tickets")]
 
 
+async def _admins(db: AsyncSession) -> list[int]:
+    return list(
+        (await db.scalars(select(User.id).where(User.role == "admin", User.status == "active"))).all()
+    )
+
+
 async def p1_alert(db: AsyncSession, t: Ticket, actor: User | None, settings: dict) -> None:
     """Adds the P1 bells (with email) to the current transaction. The caller commits."""
-    picked = settings.get("p1_alert_user_ids") or []
-    if picked:
-        people = await _can_open_tickets(db, [i for i in picked if isinstance(i, int)])
-    else:
-        admins = (
-            await db.scalars(select(User.id).where(User.role == "admin", User.status == "active"))
-        ).all()
-        people = await _can_open_tickets(db, admins)
+    # Every admin and super admin, plus the extra people the super admin picked (ids only: true is not user 1)
+    picked = [
+        i for i in settings.get("p1_alert_user_ids") or [] if isinstance(i, int) and not isinstance(i, bool)
+    ]
+    people = await _can_open_tickets(db, set(await _admins(db)) | set(picked))
     who = {u.id for u in people} - ({actor.id} if actor else set())
     if who:
         notification_service.notify(
@@ -145,7 +148,17 @@ async def escalate(db: AsyncSession, settings: dict, now: datetime) -> int:
     if not hours:
         return 0
     late = [(Ticket.severity == k) & (Ticket.created_at + timedelta(hours=h) < now) for k, h in hours.items()]
-    q = select(Ticket).where(Ticket.deleted_at.is_(None), Ticket.escalated.is_(False), or_(*late))
+    # Once per ticket: not again after someone clears the flag (a System "escalated" row is already there)
+    already = (
+        select(TicketEvent.id)
+        .where(
+            TicketEvent.ticket_id == Ticket.id,
+            TicketEvent.kind == "escalated",
+            TicketEvent.actor_id.is_(None),
+        )
+        .exists()
+    )
+    q = select(Ticket).where(Ticket.deleted_at.is_(None), Ticket.escalated.is_(False), ~already, or_(*late))
     if done:
         q = q.where(Ticket.status.not_in(done))
     tickets = (
@@ -180,6 +193,8 @@ async def escalate(db: AsyncSession, settings: dict, now: datetime) -> int:
             else set()
         )
         told = await _can_open_tickets(db, people | bosses)
+        if not told:  # nobody on it and no manager to tell: the admins hear about it
+            told = await _can_open_tickets(db, await _admins(db))
         if told:
             notification_service.notify(
                 db,

@@ -57,16 +57,16 @@ async def test_p1_tells_every_admin_at_once_with_email(client):
     assert await kinds("boss@kjsindia.com") == ["ticket.p1"]
 
 
-async def test_p1_goes_to_the_picked_people_and_when_raised_to_p1(client):
+async def test_p1_goes_to_admins_plus_the_picked_people_and_when_raised_to_p1(client):
     await make_user("e@kjsindia.com")
     await make_user("boss@kjsindia.com", role="admin")
     await make_user("oncall@kjsindia.com")
-    await settings({"p1_alert_user_ids": [await uid("oncall@kjsindia.com")]})
+    await settings({"p1_alert_user_ids": [await uid("oncall@kjsindia.com"), True, "x"]})  # odd values ignored
     await login(client, "e@kjsindia.com")
     t = await raise_(client, severity="Medium")
     await client.patch(f"{T}/{t['id']}", json={"reason": "line down", "severity": "Critical"}, headers=HDR)
     assert await kinds("oncall@kjsindia.com") == ["ticket.p1"]
-    assert await kinds("boss@kjsindia.com") == []  # the picked list replaces "all admins"
+    assert await kinds("boss@kjsindia.com") == ["ticket.p1"]  # admins always, the picked people on top
     await client.patch(f"{T}/{t['id']}", json={"reason": "typo", "status": "Open"}, headers=HDR)
     assert await kinds("oncall@kjsindia.com") == ["ticket.p1"]  # still P1, nothing new
 
@@ -189,3 +189,26 @@ async def test_job_does_nothing_with_the_area_off(client, monkeypatch):
     async with AsyncSessionLocal() as db:
         assert (await db.scalars(select(TicketAssignee))).all() == []
         assert (await db.get(TicketSettings, 1)) is not None
+
+
+async def test_a_cleared_escalation_stays_cleared(client, monkeypatch):
+    daytime(monkeypatch)
+    await make_user("e@kjsindia.com")
+    await login(client, "e@kjsindia.com")
+    t = await raise_(client, severity="Critical", assignee_ids=[await uid("e@kjsindia.com")])
+    await age(t["id"], 600)
+    assert (await run_job("ticket_watch"))["escalated"] == 1
+    await client.patch(f"{T}/{t['id']}", json={"reason": "handled", "escalated": False}, headers=HDR)
+    assert (await run_job("ticket_watch"))["escalated"] == 0
+
+
+async def test_escalation_with_nobody_to_tell_goes_to_the_admins(client, monkeypatch):
+    daytime(monkeypatch)
+    await make_user("e@kjsindia.com")  # no manager, nobody assigned
+    await settings({"auto_assign": {"enabled": False, "after_minutes": 30}})  # stays unassigned
+    await make_user("boss@kjsindia.com", role="admin")
+    await login(client, "e@kjsindia.com")
+    t = await raise_(client, severity="High")  # not P1: the admin has no bell yet
+    await age(t["id"], 60 * 10)  # High resolves in 9 h
+    assert (await run_job("ticket_watch"))["escalated"] == 1
+    assert "ticket.escalated" in await kinds("boss@kjsindia.com")
