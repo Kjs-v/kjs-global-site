@@ -370,7 +370,7 @@ async def list_roles(db: AsyncSession, actor: User | None = None) -> list[dict]:
     if actor is not None:
         for r, o in zip(rows, out):
             try:
-                if r.is_locked:
+                if r.is_locked and not is_super_admin(actor):  # the super admin makes another super admin
                     raise AppError(403, "locked", "")
                 check_can_give(actor, role_permissions(r), role=True)
                 o["can_give"] = True

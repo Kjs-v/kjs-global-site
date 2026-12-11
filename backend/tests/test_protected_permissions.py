@@ -186,3 +186,10 @@ async def test_an_older_read_of_the_list_never_replaces_a_newer_one():
     await protected_service.load()  # ...a newer one, which is applied
     assert "catalog.edit" in protected()
     assert old < protected_service._applied
+
+
+async def test_the_super_admin_may_give_every_role_even_super_admin(client):
+    await _setup()
+    await login(client, SUPER)
+    roles = (await client.get("/api/v1/admin/roles")).json()
+    assert all(r["can_give"] for r in roles)  # incl. Super admin: rule 5 needs a second one before a demotion
