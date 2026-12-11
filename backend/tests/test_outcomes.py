@@ -280,3 +280,19 @@ def test_same_phone_rules():
     assert not same("123", "", "123", "")
     assert same("+380 67 123 4567", "", "+380 67 123 4567", "")  # a 0 inside the country code stays
     assert same("+33 (0)6 12 34 56 78", "", "+33 6 12 34 56 78", "")
+
+
+async def test_another_email_on_the_same_line_is_another_person(client):
+    from datetime import datetime, timezone
+
+    from app.models.lead import Lead
+
+    async with AsyncSessionLocal() as db:
+        db.add(Lead(name="b1", email="buyer1@acme.com", phone="+91 40 1111 1111", source="koko", status="new",
+                    consent=True, consent_at=datetime.now(timezone.utc)))
+        await db.commit()
+    await make_user("boss@kjsindia.com", permissions=["leads.view", "assign.manage"])
+    await login(client, "boss@kjsindia.com")
+    csv = "Company,Email,Phone,Category\nAcme,buyer2@acme.com,040-1111-1111,coffee\n"
+    r = await client.post("/api/v1/assign/import", files={"file": ("b.csv", csv.encode(), "text/csv")}, headers=HDR)
+    assert r.json()["added"] == 1

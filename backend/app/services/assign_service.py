@@ -215,7 +215,7 @@ async def import_records(
     # The same steps as _phone for the last 10 digits ("(0)" out, then digits only): both sides always agree
     lead_digits = func.regexp_replace(func.replace(Lead.phone, "(0)", ""), r"\D", "", "g")
     lead_keys = set()
-    lead_phones: dict[str, list[tuple[str, str]]] = {}  # last 10 digits -> (phone, country) of matching leads
+    lead_phones: dict[str, list[tuple[str, str]]] = {}  # last 10 digits -> (phone, email) of matching leads
     for i in range(0, max(len(file_emails), len(file_tails), 1), 1000):
         em, tl = file_emails[i : i + 1000], file_tails[i : i + 1000]
         conds = ([func.lower(func.trim(Lead.email)).in_(em)] if em else []) + ([func.right(lead_digits, 10).in_(tl)] if tl else [])
@@ -229,7 +229,7 @@ async def import_records(
             if e:
                 lead_keys.add("e:" + e.strip().lower())
             if k := _phone(p)[0]:
-                lead_phones.setdefault(k[-10:], []).append((p, ctry))
+                lead_phones.setdefault(k[-10:], []).append((p, (e or "").strip().lower()))
     added, skipped = 0, []
     for n, r in enumerate(rows, start=2):  # row 1 = headers
         cat = cats.get((r["category"] or default_category).strip().lower())
@@ -240,8 +240,11 @@ async def import_records(
             skipped.append({"row": n, "reason": f"unknown category '{r['category'] or default_category}'"})
             continue
         row_phone = _phone(r["phone"])[0]
+        row_email = (r["email"] or "").strip().lower()
+        # Another email on the same line (a company's switchboard) is another person, as the import's own rule
         same_phone = bool(row_phone) and any(
-            _same_phone(r["phone"], r["country"], p, c) for p, c in lead_phones.get(row_phone[-10:], [])
+            _same_phone(r["phone"], "", p, "") and not (row_email and le and row_email != le)
+            for p, le in lead_phones.get(row_phone[-10:], [])
         )
         if ("e:" + (r["email"] or "").strip().lower() in lead_keys and (r["email"] or "").strip()) or same_phone:
             skipped.append({"row": n, "reason": "already a lead"})
