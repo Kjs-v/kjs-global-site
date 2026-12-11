@@ -131,3 +131,26 @@ async def test_sub_tickets(client):
 async def test_logged_out(client):
     for path in ("links", "link-messages", "children"):
         assert (await client.get(f"{T}/1/{path}")).status_code == 401
+
+
+async def test_a_deleted_parent_is_not_offered_on_its_sub_tickets(client):
+    await staff(client)
+    parent = await raise_(client)
+    child = (
+        await client.post(
+            T,
+            json={
+                "title": "Child of a parent ticket",
+                "description": "This one stays after the parent goes.",
+                "severity": "Low",
+                "kind": "Task",
+                "project": "KOKO",
+                "parent_id": parent["id"],
+            },
+            headers=HDR,
+        )
+    ).json()
+    async with AsyncSessionLocal() as db:
+        (await db.get(Ticket, parent["id"])).deleted_at = datetime.now(timezone.utc)
+        await db.commit()
+    assert (await client.get(f"{T}/{child['id']}")).json()["parent_id"] is None

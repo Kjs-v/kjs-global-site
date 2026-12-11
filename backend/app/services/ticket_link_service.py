@@ -70,6 +70,14 @@ async def add_link(db: AsyncSession, user: User, ticket_id: int, ref: str, kind:
     if other.id == t.id:
         raise AppError(422, "self_link", "A ticket can't be linked to itself.")
     await _lock_pair(db, t.id, other.id)
+    # Read again now that both are locked: one may have been deleted while we waited
+    live = (
+        await db.scalars(
+            select(Ticket.id).where(Ticket.id.in_([t.id, other.id]), Ticket.deleted_at.is_(None))
+        )
+    ).all()
+    if len(live) != 2:
+        raise AppError(404, "not_found", "This ticket doesn't exist or was deleted.")
     # Both rows or neither; a link that is already there (either way round) is refused
     exists = await db.scalar(
         select(TicketLink.id).where(TicketLink.ticket_id == t.id, TicketLink.other_id == other.id)

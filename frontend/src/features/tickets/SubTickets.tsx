@@ -9,13 +9,16 @@ import LoadError from '@/shared/ui/LoadError';
 import NewTicket from './NewTicket';
 import { isDone, type Ticket, type TicketSettings } from './tickets';
 
-export default function SubTickets({ ticketId, settings, people, w, onOpen, onChanged }: {
+export default function SubTickets({ ticketId, settings, people, w, onOpen, onChanged, onDialog }: {
   ticketId: number; settings: TicketSettings; people: Colleague[]; w: (x: string) => string;
   onOpen: (id: number) => void; onChanged: () => void;
+  onDialog: (open: boolean) => void; // the panel ignores Escape while the New sub-ticket form is open
 }) {
   const [kids, setKids] = useState<Ticket[] | null>(null);
   const [err, setErr] = useState<unknown>(null);
-  const [creating, setCreating] = useState(false);
+  const [creating, setCreatingState] = useState(false);
+  const setCreating = (v: boolean) => { setCreatingState(v); onDialog(v); };
+  useEffect(() => () => onDialog(false), [onDialog]);
   const load = useCallback(() => {
     setErr(null);
     api<Ticket[]>(`/tickets/${ticketId}/children`).then(setKids).catch(setErr);

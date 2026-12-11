@@ -33,6 +33,7 @@ export default function TicketPanel({ id, settings, people, onChanged, onClose, 
   const [tab, setTab] = useState<Tab>('Details');
   const [full, setFull] = useState(false);
   const [pending, setPending] = useState<Pending | null>(null);
+  const [dialog, setDialog] = useState(false); // a form open inside a tab (New sub-ticket): Escape is its own
   const [editing, setEditing] = useState<{ title: string; description: string } | null>(null);
   const [events, setEvents] = useState<TicketEvent[] | null>(null);
 
@@ -44,10 +45,10 @@ export default function TicketPanel({ id, settings, people, onChanged, onClose, 
   useEffect(load, [load]);
 
   useEffect(() => {
-    const key = (e: KeyboardEvent) => e.key === 'Escape' && !pending && !e.defaultPrevented && onClose();
+    const key = (e: KeyboardEvent) => e.key === 'Escape' && !pending && !dialog && !e.defaultPrevented && onClose();
     window.addEventListener('keydown', key);
     return () => window.removeEventListener('keydown', key);
-  }, [pending, onClose]);
+  }, [pending, dialog, onClose]);
 
   /** Ask why, then send the change; on success reload this ticket and the list. */
   function ask(title: string, body: TicketChange, action = 'Save') {
@@ -97,7 +98,7 @@ export default function TicketPanel({ id, settings, people, onChanged, onClose, 
   };
 
   return (
-    <div className="fixed inset-0 z-40 flex justify-end bg-slate-900/40 backdrop-blur-md" onMouseDown={(e) => e.target === e.currentTarget && !pending && onClose()}>
+    <div className="fixed inset-0 z-40 flex justify-end bg-slate-900/40 backdrop-blur-md" onMouseDown={(e) => e.target === e.currentTarget && !pending && !dialog && onClose()}>
       <aside role="dialog" aria-modal="true" aria-label={t ? `${t.label} ${t.title}` : 'Ticket'}
         className={`flex h-full flex-col bg-white shadow-2xl transition-[width] ${full ? 'w-full' : 'w-full md:w-1/2 md:min-w-[560px]'}`}>
         <header className="bg-portal-navy px-5 pt-4 text-white">
@@ -211,7 +212,7 @@ export default function TicketPanel({ id, settings, people, onChanged, onClose, 
             </div>
           )}
           {t && tab === 'Links' && <Links ticketId={id} label={t.label} prefix={settings.prefix} w={w} onOpen={onOpen} onChanged={load} />}
-          {t && tab === 'Sub-tickets' && <SubTickets ticketId={id} settings={settings} people={people} w={w} onOpen={onOpen} onChanged={() => { load(); onChanged(); }} />}
+          {t && tab === 'Sub-tickets' && <SubTickets ticketId={id} settings={settings} people={people} w={w} onOpen={onOpen} onChanged={() => { load(); onChanged(); }} onDialog={setDialog} />}
           {t && tab === 'Activity' && (
             <ol className="space-y-3">
               {events === null && <Loading />}
