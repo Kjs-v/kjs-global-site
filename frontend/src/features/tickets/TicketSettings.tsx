@@ -116,7 +116,7 @@ export default function TicketSettingsPage() {
         <Button size="sm" onClick={() => set({ terms: [...d.terms, ['', '']] })}>+ Rename a word</Button>
       </Section>
 
-      <Section title="Statuses" hint="The first one is what a new ticket gets. Finished = the SLA clock stops and the ticket leaves the open counts.">
+      <Section title="Statuses" hint="The first one is what a new ticket gets. Finished = the SLA clock stops and the ticket leaves the open counts. A status tickets use can't be removed or change Finished.">
         {d.statuses.map((s, i) => (
           <div key={i} className="flex flex-wrap items-center gap-3">
             <input className={input} aria-label="Status name" value={s.key} maxLength={60}
@@ -184,7 +184,7 @@ export default function TicketSettingsPage() {
       </Section>
 
       <div className="grid gap-5 lg:grid-cols-2">
-        <Section title="Ticket number" hint="Shown before every number, e.g. KJS-12. 1 to 12 characters, no spaces.">
+        <Section title="Ticket number" hint="Shown before every number, e.g. KJS-12. Up to 12 letters, digits, - or _; starts with a letter and does not end with a digit.">
           <input className={input} aria-label="Number prefix" value={d.prefix} maxLength={12} onChange={(e) => set({ prefix: e.target.value })} />
         </Section>
 

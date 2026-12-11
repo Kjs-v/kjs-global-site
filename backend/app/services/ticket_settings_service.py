@@ -13,6 +13,7 @@ List items have a `key` that never changes (tickets store it). The super admin r
 """
 
 import copy
+import re
 
 from sqlalchemy import select
 from sqlalchemy.dialects.postgresql import insert
@@ -193,6 +194,19 @@ async def _in_use(db: AsyncSession, old: dict, new: dict) -> dict[str, list[str]
     """Values tickets still use that the new settings drop (a ticket keeps its value: it can't be orphaned)."""
     live = Ticket.deleted_at.is_(None)
     gone: dict[str, list[str]] = {}
+    # A status tickets use can't change Finished either: their done time and open counts would be wrong
+    was_done = {o["key"]: bool(o.get("done")) for o in old["statuses"]}
+    flipped = {
+        x["key"]
+        for x in new["statuses"]
+        if x["key"] in was_done and bool(x.get("done")) != was_done[x["key"]]
+    }
+    if flipped:
+        used = (
+            await db.scalars(select(Ticket.status).where(live, Ticket.status.in_(flipped)).distinct())
+        ).all()
+        if used:
+            gone["finished"] = sorted(used)
     for name, col in (("statuses", Ticket.status), ("severities", Ticket.severity), ("types", Ticket.kind)):
         dropped = {x["key"] for x in old[name]} - {x["key"] for x in new[name]}
         if dropped:
@@ -224,12 +238,12 @@ async def _in_use(db: AsyncSession, old: dict, new: dict) -> dict[str, list[str]
     return gone
 
 
-async def _active_users(db: AsyncSession, ids: list[int], field: str) -> list[int]:
+async def _active_users(db: AsyncSession, ids: list[int]) -> list[int]:
+    """The ids of people still active, in order. Someone who left is dropped quietly: a person deactivated after
+    being picked must not block every later save (the page can't even show their name any more)."""
     ids = list(dict.fromkeys(ids))
     found = set((await db.scalars(select(User.id).where(User.id.in_(ids), User.status == "active"))).all())
-    if set(ids) - found:
-        raise _bad(field, "Pick active people only.")
-    return ids
+    return [i for i in ids if i in found]
 
 
 async def save_settings(db: AsyncSession, user: User, data: dict, version: int) -> dict:
@@ -244,9 +258,13 @@ async def save_settings(db: AsyncSession, user: User, data: dict, version: int) 
     old = _filled(row.data)
     new = copy.deepcopy(data)
 
+    # Starts with a letter and doesn't end with a digit: with a prefix "1", typing 12 would find ticket 2
     prefix = new["prefix"].replace("\x00", "").strip()
-    if not prefix or len(prefix) > 12 or any(c.isspace() for c in prefix):
-        raise _bad("prefix", "The number prefix is 1 to 12 characters, no spaces.")
+    if not re.fullmatch(r"[A-Za-z]([A-Za-z0-9_-]{0,10}[A-Za-z_-])?", prefix):
+        raise _bad(
+            "prefix",
+            "The number prefix: 1 to 12 letters, digits, - or _; starts with a letter, no digit last.",
+        )
     new["prefix"] = prefix
     for name in LISTS:
         new[name] = _keys(new[name], name)
@@ -269,15 +287,16 @@ async def save_settings(db: AsyncSession, user: User, data: dict, version: int) 
     for field, name in (("kind", "types"), ("project", "projects"), ("severity", "severities")):
         if rep[field] not in {x["key"] for x in new[name]}:
             raise _bad("report", f"Report a problem: pick a {field} from the list.")
-    rep["assignee_ids"] = await _active_users(db, rep["assignee_ids"], "report")
-    new["p1_alert_user_ids"] = await _active_users(db, new["p1_alert_user_ids"], "p1_alert_user_ids")
+    rep["assignee_ids"] = await _active_users(db, rep["assignee_ids"])
+    new["p1_alert_user_ids"] = await _active_users(db, new["p1_alert_user_ids"])
 
     gone = await _in_use(db, old, new)
     if gone:
         raise AppError(
             409,
             "in_use",
-            "Some values you removed are still on tickets. Move those tickets first, or rename the value instead.",
+            "Some values you removed or changed are still on tickets. Move those tickets first, or rename the value"
+            " instead.",
             gone,
         )
 

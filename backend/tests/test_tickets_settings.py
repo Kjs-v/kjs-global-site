@@ -101,8 +101,6 @@ async def test_broken_lists_are_refused(client):
         {"prefix": "TOO LONG"},
         {"prefix": "X" * 13},
         {"report": {**cur["report"], "kind": "Nope"}},
-        {"report": {**cur["report"], "assignee_ids": [999999]}},
-        {"p1_alert_user_ids": [999999]},
         {"terms": {"Severity": ""}},
     ]
     for change in cases:
@@ -147,3 +145,42 @@ async def test_saved_values_are_cleaned_and_people_picked(client):
     assert got["prefix"] == "T-" and [t["key"] for t in got["types"]] == ["Bug report", "Task"]
     assert got["terms"] == {"Severity": "Priority"} and got["hidden_tabs"] == ["Links"]
     assert got["p1_alert_user_ids"] == [oc] and got["auto_assign"] == {"enabled": False, "after_minutes": 45}
+
+
+async def test_a_person_who_left_never_blocks_a_save(client):
+    cur = await boss(client)
+    await make_user("gone@kjsindia.com")
+    gone = await uid("gone@kjsindia.com")
+    r = await save(
+        client, body(cur, p1_alert_user_ids=[gone], report={**cur["report"], "assignee_ids": [gone]})
+    )
+    assert r.status_code == 200
+    from app.models.user import User
+
+    async with AsyncSessionLocal() as db:
+        (await db.get(User, gone)).status = "disabled"
+        await db.commit()
+    cur = r.json()
+    r = await save(client, body(cur, prefix="NEW-"))
+    assert r.status_code == 200, r.text
+    assert r.json()["p1_alert_user_ids"] == [] and r.json()["report"]["assignee_ids"] == []
+
+
+async def test_finished_cant_flip_on_a_status_in_use(client):
+    cur = await boss(client)
+    t = await raise_(client)
+    await client.patch(f"{T}/{t['id']}", json={"reason": "done", "status": "Resolved"}, headers=HDR)
+    st = [{**s, "done": False} if s["key"] == "Resolved" else s for s in cur["statuses"]]
+    r = await save(client, body(cur, statuses=st))
+    assert r.status_code == 409 and r.json()["details"] == {"finished": ["Resolved"]}, r.text
+    st = [{**s, "done": True} if s["key"] == "On hold" else s for s in cur["statuses"]]  # unused: fine
+    st += [{"key": "Parked", "done": True}]  # a new one: fine
+    assert (await save(client, body(cur, statuses=st))).status_code == 200
+
+
+async def test_prefix_rules(client):
+    cur = await boss(client)
+    for bad in ("1", "K1", "#", "KJS#", "-KJS", "K J"):
+        assert (await save(client, body(cur, prefix=bad))).status_code == 422, bad
+    r = await save(client, body(cur, prefix="T"))
+    assert r.status_code == 200 and r.json()["prefix"] == "T"
