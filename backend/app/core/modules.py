@@ -41,9 +41,15 @@ AREA_PAGES = {
     "website_builder": ("/admin/website-builder",),
     "roles": ("/admin/settings/roles",),
     "people": ("/admin/people",),  # Employees › Team (also opened from the attendance page's bottom bar)
+    "tickets": ("/employee/tasks", "/admin/ticket-settings"),  # Tasks & Track is the ticket list
 }
 # Who owns a stored file -> its area (user photos have no area: always on)
-AREA_OF_FILE_OWNER = {"board": "order_boards", "product": "website_admin", "website": "website_admin"}
+AREA_OF_FILE_OWNER = {
+    "board": "order_boards",
+    "product": "website_admin",
+    "website": "website_admin",
+    "ticket": "tickets",
+}
 # A folder of an owner that belongs to another area: client pack photos follow the Website builder's switch
 AREA_OF_FILE_FOLDER = {("website", "client-packs"): "website_builder"}
 

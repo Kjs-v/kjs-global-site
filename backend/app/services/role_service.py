@@ -28,6 +28,9 @@ from app.services import audit_service
 SUPER_ADMIN_EMAIL = "tech@kjsindia.com"  # the first super admin (decision 16)
 SUPER = "Super admin"
 MANAGE = "roles.manage"  # only the locked Super admin role has it
+# Ticket settings: never a personal extra tick. In a role it follows rule 3 like any key (you give it only if you
+# have it), so approving or re-roling someone whose role has it works as for any other role.
+TICKETS_MANAGE = "tickets.manage"
 
 
 def starting_roles() -> list[tuple[str, list[str], bool, bool]]:
@@ -231,6 +234,8 @@ def check_can_give(actor: User, permissions, extras: bool = False, role: bool = 
     asked = set(permissions) - BASELINE
     if MANAGE in asked and (extras or not is_super_admin(actor)):
         raise AppError(403, "forbidden", "Managing roles comes only with the Super admin role.")
+    if TICKETS_MANAGE in asked and extras:
+        raise AppError(403, "forbidden", "Ticket settings come only with a role, never as a personal extra.")
     if asked & UNRANKED and not is_super_admin(actor):
         # Until protected permissions (plan F) let trusted admins give them: the super admin only
         raise AppError(403, "forbidden", "Only the super admin gives this permission.", {"needs": sorted(asked & UNRANKED)})

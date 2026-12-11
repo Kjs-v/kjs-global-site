@@ -59,7 +59,7 @@ def test_all_on_by_default(config_dir):
     # site_insights is off when its line is missing: it needs analytics, which a file may switch off.
     # monitoring too: a missing line must never open the feed for the laptop-monitoring server. breaks and
     # website_builder and people: opt-in.
-    off = ("site_insights", "monitoring", "breaks", "website_builder", "people")
+    off = ("site_insights", "monitoring", "breaks", "website_builder", "people", "tickets")
     assert all(getattr(ini.cfg().modules, a) == ("off" if a in off else "on") for a in AREAS)
 
 

@@ -8,6 +8,7 @@ export type Colleague = { id: number; name: string };
 export type PortalLimits = {
   chat_body_max: number; chat_page_max: number; complaint_min_title_words: number; complaint_min_description_words: number;
   leads_page_employee: number; leads_page_admin: number; // leads per page (config/leads.ini)
+  ticket_min_title_words?: number; ticket_min_description_words?: number; ticket_body_max?: number; ticket_reason_max?: number; // config/tickets.ini
   popup_max?: number; popup_seconds?: number; confirm_seconds?: number; // pop-ups for new notifications (config/notifications.ini)
 };
 export type Me = { id: number; name: string; email: string; role: 'admin' | 'employee'; role_name?: string | null; permissions: string[]; modules?: Record<string, boolean>; limits?: PortalLimits; new_look?: boolean };
