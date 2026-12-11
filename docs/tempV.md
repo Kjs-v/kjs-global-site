@@ -109,3 +109,13 @@ ini") for the keys below only. Reset in the portal goes back to the file's value
 7. Screens (same PR): the staff permission ticks and the approval form grey out (🔒) the ones the person looking
    can't give or remove; Settings › Protected permissions (/admin/settings/protected, the super admin only) switches
    each permission on or off the list (two always on; "See and work on leads" not shown: everyone has it).
+
+## 11 Dec: outcomes (plan C, step 1), branch feat/outcomes (on top of feat/protected-perms)
+1. One outcome list on the server (app/core/outcomes.py: worked / waste), GET /employee/outcomes. The two copies
+   in the frontend are gone (LeadsTable, the lead page): both read it (features/leads/outcomes.ts).
+2. Leads still accept any text when closed (old values kept; nothing that works today is refused); the screens
+   offer the list.
+3. Imported records: new `result` (from the list; migration 0053). The free-text outcome stays as the note. A
+   record with a result is never taken back.
+4. Import: a row whose email (any case) or phone (every digit) is already a lead is skipped ("already a lead").
+5. Next: step 2 = call_back with a date (status + date, bell on the day: tasks are gone), "Make a lead", export.

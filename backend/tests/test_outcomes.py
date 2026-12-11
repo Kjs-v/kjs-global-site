@@ -1,0 +1,79 @@
+"""Plan C, step 1: one outcome list on the server, results on imported records, import skips what is a lead."""
+
+from sqlalchemy import select
+
+from app.core.database import AsyncSessionLocal
+from app.models.batch import BuyerRecord
+from app.services import assign_service
+from tests.conftest import HDR, login, make_user
+from tests.test_job_fixes import _at, _setup, take_back_3  # noqa: F401 (fixture)
+
+
+async def test_everyone_logged_in_reads_the_one_list(client):
+    await make_user("e@kjsindia.com")
+    await login(client, "e@kjsindia.com")
+    rows = (await client.get("/api/v1/employee/outcomes")).json()
+    keys = {r["key"]: r["kind"] for r in rows}
+    assert keys["spam"] == "waste" and keys["wrong_number"] == "waste" and keys["call_back"] == "worked"
+
+
+async def test_logged_out_cant_read_it(client):
+    assert (await client.get("/api/v1/employee/outcomes")).status_code == 401
+
+
+async def test_a_record_result_must_be_from_the_list(client):
+    await _setup(client, "a@kjsindia.com")
+    async with AsyncSessionLocal() as db:
+        await assign_service.run(db)
+    await login(client, "a@kjsindia.com")
+    rec = (await client.get("/api/v1/assign/my-batches")).json()[0]["records"][0]
+    url = f"/api/v1/assign/records/{rec['id']}"
+    bad = await client.patch(url, json={"status": "done", "outcome": "x", "result": "great"}, headers=HDR)
+    assert bad.status_code == 422 and bad.json()["code"] == "bad_result"
+    ok = await client.patch(url, json={"status": "skipped", "outcome": "Fake firm", "result": "spam"}, headers=HDR)
+    assert ok.status_code == 200 and ok.json()["record"]["result"] == "spam"
+    assert ok.json()["record"]["outcome"] == "Fake firm"  # the note stays apart
+
+
+async def test_a_record_with_a_result_is_never_taken_back(client, take_back_3):
+    await _setup(client, "a@kjsindia.com")
+    async with AsyncSessionLocal() as db:
+        await assign_service.run(db)
+    await login(client, "a@kjsindia.com")
+    first, _ = (await client.get("/api/v1/assign/my-batches")).json()[0]["records"]
+    await client.patch(
+        f"/api/v1/assign/records/{first['id']}",
+        json={"status": "assigned", "outcome": "", "result": "call_back"},
+        headers=HDR,
+    )
+    async with AsyncSessionLocal() as db:
+        back = await assign_service.take_back(db, await _at(3))
+        await db.commit()
+        kept = await db.get(BuyerRecord, first["id"])
+    assert back["taken_back"] == 1 and kept.status == "assigned" and kept.result == "call_back"
+
+
+async def test_import_skips_rows_that_are_already_leads(client):
+    from datetime import datetime, timezone
+
+    from app.models.lead import Lead
+
+    now = datetime.now(timezone.utc)
+    async with AsyncSessionLocal() as db:
+        db.add(Lead(name="Omar", email="Omar@AlNoor.ae", phone="", source="enquiry_form", status="new", consent=True, consent_at=now))
+        db.add(Lead(name="Ada", email="", phone="+234 801 234 5678", source="koko", status="new", consent=True, consent_at=now))
+        await db.commit()
+    await make_user("boss@kjsindia.com", permissions=["leads.view", "assign.manage"])
+    await login(client, "boss@kjsindia.com")
+    csv = (
+        "Company,Email,Phone,Category\n"
+        "Al Noor,omar@alnoor.ae,,coffee\n"  # same email as a lead (any case)
+        "Lagos Foods,,2348012345678,coffee\n"  # same phone digits as a lead
+        "Cairo Beans,new@cb.eg,,coffee\n"  # new
+    )
+    r = await client.post("/api/v1/assign/import", files={"file": ("b.csv", csv.encode(), "text/csv")}, headers=HDR)
+    body = r.json()
+    assert r.status_code == 201 and body["added"] == 1
+    assert [s["reason"] for s in body["skipped"]] == ["already a lead", "already a lead"]
+    async with AsyncSessionLocal() as db:
+        assert [x.company for x in (await db.scalars(select(BuyerRecord))).all()] == ["Cairo Beans"]
