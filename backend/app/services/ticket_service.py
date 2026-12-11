@@ -291,8 +291,10 @@ async def list_tickets(
     }
 
 
-async def get_ticket(db: AsyncSession, ticket_id: int) -> Ticket:
-    t = await db.get(Ticket, ticket_id)
+async def get_ticket(db: AsyncSession, ticket_id: int, lock: bool = False) -> Ticket:
+    """lock: hold the row until commit (changes to one ticket then go one after the other)."""
+    q = select(Ticket).where(Ticket.id == ticket_id)
+    t = await db.scalar(q.with_for_update() if lock else q)
     if t is None or t.deleted_at is not None:
         raise AppError(404, "not_found", "This ticket doesn't exist or was deleted.")
     return t
@@ -373,7 +375,7 @@ async def create_ticket(
 async def take(db: AsyncSession, user: User, ticket_id: int, reason: str) -> dict:
     """Adds me to the ticket's assignees (others stay). Taking a ticket you already have changes nothing."""
     why = check_reason(reason)
-    t = await get_ticket(db, ticket_id)
+    t = await get_ticket(db, ticket_id, lock=True)  # same lock as update_ticket: the two never deadlock
     if t.status in _done_keys(await ticket_settings_service.get_settings(db)):
         raise AppError(409, "ticket_done", "This ticket is already done. Reopen it first.")
     # Two clicks at once (or two tabs) add one row only: the second insert does nothing
@@ -394,6 +396,7 @@ async def take(db: AsyncSession, user: User, ticket_id: int, reason: str) -> dic
             )
         )
         t.updated_at = datetime.now(timezone.utc)
+        responded(t, user, t.updated_at)
         audit_service.record(
             db, actor=user, action="ticket.take", entity_type="ticket", entity_id=t.id, after={"reason": why}
         )
@@ -416,6 +419,13 @@ async def _assignee_ids(db: AsyncSession, ticket_id: int) -> list[int]:
     )
 
 
+def responded(t: Ticket, user: User, now: datetime) -> None:
+    """The response SLA is met by the first action of someone other than the raiser (a change, Take it, and from
+    step 4 a comment)."""
+    if t.first_response_at is None and user.id != t.created_by:
+        t.first_response_at = now
+
+
 def may_reopen(user: User, t: Ticket) -> bool:
     """A done ticket goes back to an open status only by the person who raised it or an admin."""
     return user.role == "admin" or t.created_by == user.id
@@ -436,9 +446,7 @@ async def update_ticket(
     The row is locked while it changes, so two people saving at once are applied one after the other."""
     why = check_reason(reason)
     settings = await ticket_settings_service.get_settings(db)
-    t = await db.scalar(select(Ticket).where(Ticket.id == ticket_id).with_for_update())
-    if t is None or t.deleted_at is not None:
-        raise AppError(404, "not_found", "This ticket doesn't exist or was deleted.")
+    t = await get_ticket(db, ticket_id, lock=True)
     people = await _assignee_ids(db, t.id)
     before = _snapshot(t, people)
 
@@ -515,6 +523,7 @@ async def update_ticket(
     for e in events:
         db.add(e)
     t.updated_at = now
+    responded(t, user, now)
     after = _snapshot(t, [i for i in people if i not in removing] + adding)
     audit_service.record(
         db,

@@ -194,3 +194,35 @@ async def test_a_disabled_person_cannot_be_added(client):
     assert r.status_code == 422
     async with AsyncSessionLocal() as db:
         assert (await db.scalars(select(TicketAssignee))).all() == []
+
+
+async def test_take_and_a_change_adding_the_same_person_at_once_never_fail(client):
+    await make_user("e@kjsindia.com")
+    await login(client, "e@kjsindia.com")
+    me = await uid("e@kjsindia.com")
+    for _ in range(3):
+        t = await raise_(client)
+        rs = await asyncio.gather(
+            client.post(f"{T}/{t['id']}/take", json={"reason": "mine"}, headers=HDR),
+            patch(client, t["id"], add_assignees=[me]),
+        )
+        assert all(r.status_code in (200, 422) for r in rs), [
+            r.text for r in rs
+        ]  # 422: already added by the other
+        assert [p["id"] for p in (await client.get(f"{T}/{t['id']}")).json()["assignees"]] == [me]
+
+
+async def test_first_response_is_the_first_action_of_someone_other_than_the_raiser(client):
+    await make_user("raiser@kjsindia.com")
+    await make_user("helper@kjsindia.com")
+    await login(client, "raiser@kjsindia.com")
+    t = await raise_(client)
+    assert (await patch(client, t["id"], severity="High")).json()["first_response_at"] is None  # the raiser
+    await login(client, "helper@kjsindia.com")
+    first = (await patch(client, t["id"], status="In progress")).json()["first_response_at"]
+    assert first is not None
+    assert (await patch(client, t["id"], status="On hold")).json()["first_response_at"] == first  # kept
+    t2 = await raise_(client)  # helper raised t2; the raiser taking it is a response
+    await login(client, "raiser@kjsindia.com")
+    r = await client.post(f"{T}/{t2['id']}/take", json={"reason": "on it"}, headers=HDR)
+    assert r.json()["first_response_at"] is not None
