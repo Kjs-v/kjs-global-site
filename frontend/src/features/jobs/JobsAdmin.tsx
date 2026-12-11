@@ -34,6 +34,7 @@ export default function JobsAdmin() {
   const busy = useRef(false);
   const again = useRef(false);
   const shown = useRef(false);
+  const warned = useRef(false); // a failed refresh is said once, until one works again (Run now polls every 3 s)
   const load = useCallback(async (): Promise<void> => {
     if (busy.current) { again.current = true; return; }
     busy.current = true;
@@ -43,11 +44,12 @@ export default function JobsAdmin() {
       try {
         const p = await api<JobsPage>('/admin/jobs');
         shown.current = true;
+        warned.current = false;
         setPage(p);
       } catch (e) {
         // The page is already there: keep it (and anything typed), just say the refresh failed
-        if (shown.current) toast(fail(e, 'Could not refresh the jobs.'), 'error');
-        else setErr(e);
+        if (!shown.current) setErr(e);
+        else if (!warned.current) { warned.current = true; toast(fail(e, 'Could not refresh the jobs.'), 'error'); }
       }
     } while (again.current);
     busy.current = false;
