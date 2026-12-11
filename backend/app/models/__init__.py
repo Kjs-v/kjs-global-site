@@ -23,4 +23,13 @@ from app.models.showcase import ActivityLine, BrandPartner  # noqa: F401
 from app.models.site_builder import ClientPack, SiteSection  # noqa: F401
 from app.models.site_event import SiteEvent  # noqa: F401
 from app.models.task import Task  # noqa: F401
+from app.models.ticket import (  # noqa: F401
+    Ticket,
+    TicketAssignee,
+    TicketComment,
+    TicketEvent,
+    TicketLink,
+    TicketLinkMessage,
+    TicketSettings,
+)
 from app.models.user import AvailabilityLog, User, UserSession  # noqa: F401

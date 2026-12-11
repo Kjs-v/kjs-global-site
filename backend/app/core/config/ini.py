@@ -192,6 +192,22 @@ class ComplaintsIni(BaseModel):
     list_limit: int = Field(200, ge=50, le=2000)  # newest first on /admin/complaints (no paging yet)
 
 
+class TicketsIni(BaseModel):
+    """Safe limits for tickets (tickets.ini). What the super admin changes (words, lists, SLA hours, auto-assign,
+    P1) is saved in the database from the Ticket settings page, not here."""
+
+    min_title_words: int = Field(3, ge=1, le=20)
+    min_description_words: int = Field(5, ge=1, le=100)
+    page_size_max: int = Field(100, ge=10, le=500)  # most tickets one list request may ask for
+    list_items_max: int = Field(30, ge=5, le=200)  # most items in one settings list (statuses, projects...)
+    word_max: int = Field(
+        40, ge=10, le=60
+    )  # characters in a renamed word or a list item (the columns hold 60)
+    reason_max: int = Field(500, ge=50, le=5000)  # characters in the "Why?" reason of a change
+    body_max: int = Field(5000, ge=500, le=20000)  # characters in a comment or link-chat message
+    comments_max: int = Field(500, ge=50, le=5000)  # newest comments shown on one ticket
+
+
 class ChatIni(BaseModel):
     send_per_minute: int = Field(30, ge=1, le=600)  # messages one person may send per minute
     page_max: int = Field(100, ge=10, le=500)  # most messages one request may ask for
@@ -553,6 +569,7 @@ class ModulesIni(BaseModel):
     website_builder: ModuleLevel = "off"
     roles: ModuleLevel = "on"  # Settings > Roles; on by default: people's access depends on roles
     people: ModuleLevel = "off"  # the Employees window on the attendance page. Off when the line is missing.
+    tickets: ModuleLevel = "off"  # Tasks & Track (tickets) and Ticket settings. Off when the line is missing.
 
     @field_validator("*", mode="before")
     @classmethod
@@ -590,6 +607,7 @@ class Config(BaseModel):
     storage: StorageIni = StorageIni()
     modules: ModulesIni = ModulesIni()
     complaints: ComplaintsIni = ComplaintsIni()
+    tickets: TicketsIni = TicketsIni()
     chat: ChatIni = ChatIni()
     leads: LeadsIni = LeadsIni()
     attendance: AttendanceIni = AttendanceIni()
