@@ -1,7 +1,7 @@
 """Job fixes (plan A): take-back after N working days, fresh records first, returned batches don't count,
 leave doesn't switch "receiving tasks" off, disabled people get no SLA bells, purge jobs."""
 
-from datetime import datetime, time, timezone
+from datetime import datetime, time, timedelta, timezone
 
 import pytest
 from sqlalchemy import select
@@ -108,7 +108,7 @@ async def test_worked_records_are_never_taken_back(client, take_back_3):
     assert back["taken_back"] == 1
     assert done.status == "done" and done.batch_id is not None  # finished work stays where it is
     assert gone.status == "new" and gone.batch_id is None
-    assert batch.status == "returned"
+    assert batch.status == "done"  # partly worked: not "returned" (that means none of it was worked)
 
 
 async def test_fresh_first_and_never_back_to_the_same_person(client, monkeypatch):
@@ -204,8 +204,13 @@ async def test_the_previous_holder_gets_it_back_when_nobody_else_can(client):
         await assign_service.run(db)
         await assign_service.return_open_batch(db, a)
         await db.commit()
-        again = await assign_service.run(db)
-    assert again["given"] == [{"user_id": a, "name": "a", "records": 2}]  # not stuck in the pool for ever
+        same_day = await assign_service.run(db)  # not straight back the moment they were taken
+        for r in (await db.scalars(select(BuyerRecord))).all():
+            r.returned_at = r.returned_at - timedelta(days=1)
+        await db.commit()
+        later = await assign_service.run(db)
+    assert same_day["batches"] == 0
+    assert later["given"] == [{"user_id": a, "name": "a", "records": 2}]  # not stuck in the pool for ever
 
 
 async def test_leave_approved_after_check_in_means_no_batch(client):
@@ -223,3 +228,19 @@ async def test_leave_approved_after_check_in_means_no_batch(client):
         await leave_service.decide_leave(db, admin, req.id, True)
         await db.commit()
         assert (await assign_service.run(db))["batches"] == 0
+
+
+async def test_approved_leave_stops_the_take_back_clock(client, take_back_3):
+    from app.models.leave import LeaveRequest
+
+    (a,) = await _setup(client, "a@kjsindia.com")
+    async with AsyncSessionLocal() as db:
+        await assign_service.run(db)
+        start, end = (await _at(1)).date(), (await _at(2)).date()
+        db.add(LeaveRequest(user_id=a, leave_type="casual", start_date=start, end_date=end, reason="x", status="approved"))
+        await db.commit()
+        during = await assign_service.take_back(db, await _at(3))  # 3 working days, but 2 of them on leave
+        await db.commit()
+        after = await assign_service.take_back(db, await _at(5))
+        await db.commit()
+    assert during["taken_back"] == 0 and after["taken_back"] == 2

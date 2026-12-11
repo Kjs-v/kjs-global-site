@@ -20,10 +20,10 @@ import logging
 import re
 import zipfile
 import zlib
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 
 from openpyxl import load_workbook
-from sqlalchemy import func, select, text, update
+from sqlalchemy import and_, func, or_, select, text, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core import modules
@@ -36,7 +36,7 @@ from app.models.catalog import Category
 from app.models.leave import LeaveRequest
 from app.models.user import User
 from app.services import audit_service, notification_service
-from app.services.attendance_service import local_day, tz
+from app.services.attendance_service import local_day, to_utc, tz
 from app.services.calendar_service import CalendarService, holiday_set
 
 log = logging.getLogger(__name__)
@@ -321,16 +321,26 @@ async def run(db: AsyncSession, actor: User | None = None, now: datetime | None 
     await db.execute(text("SELECT pg_advisory_xact_lock(:k)"), {"k": zlib.crc32(b"auto_assign")})
     taken = await take_back(db, now)
     size, given = cfg().assign.batch_size, []
-    for user, _ in await _eligible(db, now):
+    people = await _eligible(db, now)
+    day_start = to_utc(local_day(now), "00:00")
+    for user, _ in people:
+        # A taken-back record goes back to the person it came from only as a last resort: nobody else in this run
+        # works its category, and it came back before today (not the same moment it was taken from them).
+        others = {c for u, _ in people if u.id != user.id for c in u.categories}
+        solo = [c for c in user.categories if c not in others]
         records = (
             await db.scalars(
                 select(BuyerRecord)
                 .where(
                     BuyerRecord.status == "new",
                     BuyerRecord.category.in_(user.categories),
+                    or_(
+                        BuyerRecord.returned_from.is_(None),
+                        BuyerRecord.returned_from != user.id,
+                        and_(BuyerRecord.category.in_(solo), BuyerRecord.returned_at < day_start),
+                    ),
                 )
-                # Fresh first, then taken-back ones; the person a record came back from gets it only as a last
-                # resort (else, with one person on a category, it would sit in the pool for ever)
+                # Fresh first, then taken-back ones (the person's own last)
                 .order_by(
                     func.coalesce(BuyerRecord.returned_from == user.id, False),
                     BuyerRecord.returned_at.asc().nulls_first(),
@@ -405,10 +415,25 @@ async def take_back(db: AsyncSession, now: datetime) -> dict:
         # A record with an outcome written on it (still "assigned", e.g. "call back Friday") has been worked: it
         # stays with its person and its note is never handed to someone else.
         open_recs = [r for r in recs if not (r.outcome or "").strip()]
+        # The person's approved leave doesn't count: the clock stops while they are away
+        away = set(holidays)
+        for lv in (
+            await db.scalars(
+                select(LeaveRequest).where(
+                    LeaveRequest.user_id == batch.user_id,
+                    LeaveRequest.status == "approved",
+                    LeaveRequest.end_date >= batch.day,
+                )
+            )
+        ).all():
+            d = lv.start_date
+            while d <= lv.end_date:
+                away.add(d)
+                d += timedelta(days=1)
         due_now, due_tomorrow = [], 0
         for r in open_recs:
             given = local_day(r.assigned_at or batch.created_at)
-            due = CalendarService.add_working_days(given, days, holidays)
+            due = CalendarService.add_working_days(given, days, away)
             if today >= due:
                 due_now.append(r)
             elif tomorrow >= due:
@@ -419,7 +444,14 @@ async def take_back(db: AsyncSession, now: datetime) -> dict:
         if due_now:
             back += len(due_now)
             if len(due_now) == len(recs):
-                batch.status = "returned"  # nothing left to work: the person can get a new batch
+                # Nothing left to work: the person can get a new batch. "done" if they finished some of it,
+                # "returned" if none of it was worked (so the history reads right)
+                worked = await db.scalar(
+                    select(func.count())
+                    .select_from(BuyerRecord)
+                    .where(BuyerRecord.batch_id == batch.id, BuyerRecord.status.in_(("done", "skipped")))
+                )
+                batch.status = "done" if worked else "returned"
             notification_service.notify(
                 db,
                 [batch.user_id],

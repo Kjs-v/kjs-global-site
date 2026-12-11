@@ -3,8 +3,9 @@
 Revision ID: 0049
 Revises: 0047 (0048 is taken by the open tickets PR #46: whichever merges second points down_revision at the other)
 
-- buyer_records.assigned_at: when the record was given to its current batch. Records already assigned get their
-  batch's created_at, so their clock starts from when they were really given out.
+- buyer_records.assigned_at: when the record was given to its current batch. Records already assigned get the
+  deploy time (not their batch's age): else the first run after deploy would take back every old batch at once,
+  with no warning first.
 - buyer_records.returned_at / returned_from: when (and from whom) it last came back. Auto-assign gives fresh
   records first (returned_at empty), and never gives a record back to the person it was taken from.
 - batches.warned_on: the day its person was last told "these will be taken back tomorrow" (one bell a day).
@@ -30,8 +31,7 @@ def upgrade() -> None:
     )
     op.add_column("batches", sa.Column("warned_on", sa.Date(), nullable=True))
     op.execute(
-        "UPDATE buyer_records r SET assigned_at = b.created_at FROM batches b "
-        "WHERE r.batch_id = b.id AND r.status = 'assigned'"
+        "UPDATE buyer_records SET assigned_at = now() WHERE batch_id IS NOT NULL AND status = 'assigned'"
     )
 
 
