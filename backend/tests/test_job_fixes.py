@@ -244,3 +244,22 @@ async def test_approved_leave_stops_the_take_back_clock(client, take_back_3):
         after = await assign_service.take_back(db, await _at(5))
         await db.commit()
     assert during["taken_back"] == 0 and after["taken_back"] == 2
+
+
+async def test_an_update_to_a_record_taken_back_meanwhile_is_refused(client, take_back_3):
+    """The click read the record before the take-back moved it: the write must not land on it."""
+    await _setup(client, "a@kjsindia.com")
+    async with AsyncSessionLocal() as db:
+        await assign_service.run(db)
+    await login(client, "a@kjsindia.com")
+    first, second = (await client.get("/api/v1/assign/my-batches")).json()[0]["records"]
+    # 1 done keeps the batch open after the take-back of the other... then try to update the taken one
+    await client.patch(f"/api/v1/assign/records/{first['id']}", json={"status": "assigned", "outcome": "Note"}, headers=HDR)
+    async with AsyncSessionLocal() as db:
+        await assign_service.take_back(db, await _at(3))
+        await db.commit()
+    r = await client.patch(f"/api/v1/assign/records/{second['id']}", json={"status": "done", "outcome": "x"}, headers=HDR)
+    assert r.status_code in (404, 409)
+    async with AsyncSessionLocal() as db:
+        rec = await db.get(BuyerRecord, second["id"])
+    assert rec.status == "new" and rec.outcome == ""

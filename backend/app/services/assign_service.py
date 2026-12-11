@@ -395,7 +395,6 @@ async def take_back(db: AsyncSession, now: datetime) -> dict:
     today = local_day(now)
     days = cfg().assign.take_back_days
     holidays = await holiday_set(db, today.year - 1, today.year + 1)
-    tomorrow = CalendarService.add_working_days(today, 1, holidays)
     batch_ids = (await db.scalars(select(Batch.id).where(Batch.status == "open"))).all()
     back = warned = 0
     for batch_id in batch_ids:
@@ -430,6 +429,7 @@ async def take_back(db: AsyncSession, now: datetime) -> dict:
             while d <= lv.end_date:
                 away.add(d)
                 d += timedelta(days=1)
+        tomorrow = CalendarService.add_working_days(today, 1, away)  # their next working day
         due_now, due_tomorrow = [], 0
         for r in open_recs:
             given = local_day(r.assigned_at or batch.created_at)
@@ -468,7 +468,7 @@ async def take_back(db: AsyncSession, now: datetime) -> dict:
                 entity_id=batch.id,
                 after={"records": [r.id for r in due_now], "user_id": batch.user_id, "days": days},
             )
-        if due_tomorrow and batch.warned_on != today:
+        if due_tomorrow and batch.warned_on != today and today not in away:  # not while on leave
             batch.warned_on = today
             warned += 1
             notification_service.notify(
@@ -574,6 +574,15 @@ async def update_record(db: AsyncSession, user: User, record_id: int, status: st
     batch = await db.get(Batch, r.batch_id, with_for_update=True) if r and r.batch_id else None
     if r is None or batch is None or batch.user_id != user.id:
         raise AppError(404, "not_found", "Record not found.")
+    # Read it again under the batch lock: a take-back may have just moved it to the pool (or to someone else)
+    r = await db.scalar(
+        select(BuyerRecord)
+        .where(BuyerRecord.id == record_id)
+        .with_for_update()
+        .execution_options(populate_existing=True)
+    )
+    if r.batch_id != batch.id:
+        raise AppError(409, "taken_back", "This record was taken back (no outcome in time) and is no longer yours.")
     if batch.status != "open":
         # A finished batch stays finished; reopening it would also block this person from new batches.
         raise AppError(409, "batch_closed", "This batch is already finished.")
