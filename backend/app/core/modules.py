@@ -41,8 +41,7 @@ AREA_PAGES = {
     "website_builder": ("/admin/website-builder",),
     "roles": ("/admin/settings/roles",),
     "people": ("/admin/people",),  # Employees › Team (also opened from the attendance page's bottom bar)
-    # /employee/tasks joins this area in step 2, when the Tasks & Track page becomes the ticket list
-    "tickets": ("/admin/ticket-settings",),
+    "tickets": ("/employee/tasks", "/admin/ticket-settings"),  # Tasks & Track is the ticket list
 }
 # Who owns a stored file -> its area (user photos have no area: always on)
 AREA_OF_FILE_OWNER = {"board": "order_boards", "product": "website_admin", "website": "website_admin"}

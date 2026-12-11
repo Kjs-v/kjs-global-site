@@ -2481,3 +2481,47 @@ test('findPlaces copes with odd input', () => {
   assert.deepEqual(findPlaces(p, '&'), [placesOf(NAVX)[5], placesOf(NAVX)[6]]); // in "Reports & settings"
   assert.equal(findPlaces([], 'x').length, 0);
 });
+
+// ---------- tickets: words, the list's query, sorting, SLA ----------
+const tk = await load('features/tickets/tickets');
+
+test('word: the super admin renamed it, or the word itself (blank or odd values ignored)', () => {
+  assert.equal(tk.word({ terms: { 'New ticket': 'Raise request' } }, 'New ticket'), 'Raise request');
+  assert.equal(tk.word({ terms: { 'New ticket': '   ' } }, 'New ticket'), 'New ticket');
+  assert.equal(tk.word({ terms: { 'New ticket': 5 } }, 'New ticket'), 'New ticket');
+  assert.equal(tk.word(null, 'Open'), 'Open');
+  assert.equal(tk.word({ terms: {} }, 'constructor'), 'constructor'); // not the object's own property names
+});
+
+test('ticketQuery: lists repeat their key, empty values are left out, search is trimmed and encoded', () => {
+  const q = new URLSearchParams(tk.ticketQuery({ ...tk.EMPTY_FILTER, q: '  a&b=c ', status: ['New', 'On hold'], assignee: [0, 7] }));
+  assert.deepEqual(q.getAll('status'), ['New', 'On hold']);
+  assert.deepEqual(q.getAll('assignee'), ['0', '7']);
+  assert.equal(q.get('q'), 'a&b=c');
+  assert.equal(q.get('severity'), null);
+  assert.equal(q.get('date_from'), null);
+  assert.equal(q.get('page'), '1');
+});
+
+test('nextSort: same column flips, another column sorts by it, and both go back to page 1', () => {
+  const f = { ...tk.EMPTY_FILTER, page: 4 };
+  assert.deepEqual([tk.nextSort(f, 'created').desc, tk.nextSort(f, 'created').page], [false, 1]);
+  assert.deepEqual([tk.nextSort(f, 'title').sort, tk.nextSort(f, 'title').desc], ['title', true]);
+});
+
+test('slaState: met, breached (open or done late), due, or none', () => {
+  const due = '2026-12-11T10:00:00Z', at = Date.parse(due);
+  assert.equal(tk.slaState(null, null), null);
+  assert.equal(tk.slaState(due, null, at - 1), 'due');
+  assert.equal(tk.slaState(due, null, at + 1), 'breached');
+  assert.equal(tk.slaState(due, '2026-12-11T09:59:00Z'), 'met');
+  assert.equal(tk.slaState(due, '2026-12-11T10:01:00Z'), 'breached');
+});
+
+test('countWords and isDone', () => {
+  assert.equal(tk.countWords('  printer   is\njammed '), 3);
+  assert.equal(tk.countWords(''), 0);
+  const s = { statuses: [{ key: 'New' }, { key: 'Closed', done: true }] };
+  assert.equal(tk.isDone(s, 'Closed'), true);
+  assert.equal(tk.isDone(s, 'Gone'), false);
+});

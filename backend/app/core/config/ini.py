@@ -199,7 +199,9 @@ class TicketsIni(BaseModel):
     min_description_words: int = Field(5, ge=1, le=100)
     page_size_max: int = Field(100, ge=10, le=500)  # most tickets one list request may ask for
     list_items_max: int = Field(30, ge=5, le=200)  # most items in one settings list (statuses, projects...)
-    word_max: int = Field(40, ge=10, le=100)  # characters in a renamed word or a list item
+    word_max: int = Field(
+        40, ge=10, le=60
+    )  # characters in a renamed word or a list item (the columns hold 60)
     reason_max: int = Field(500, ge=50, le=5000)  # characters in the "Why?" reason of a change
     body_max: int = Field(5000, ge=500, le=20000)  # characters in a comment or link-chat message
 
