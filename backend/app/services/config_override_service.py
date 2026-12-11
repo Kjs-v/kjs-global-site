@@ -179,23 +179,32 @@ def _check(section: str, key: str, value: str) -> str:
 
 
 def _check_reset(section: str, key: str) -> None:
-    """Without this portal value, the file's value comes back: it must still fit the other portal values that are
-    saved (else one of them would quietly stop being used)."""
+    """Without this portal value, the file's value comes back: refused only when that is what breaks the other
+    saved values (with it they fit, without it they don't). A clash that is there anyway is not this reset's."""
     raw = ini._read_raw()
-    rest = {k: v for k, v in ini.portal_values().get(section, {}).items() if k != key}
-    values = {**raw.get(ini.FILE_ONLY, {}).get(section, {}), **rest, **raw.get(ini.FROM_ENV, {}).get(section, {})}
+    mine = ini.portal_values().get(section, {})
+    rest = {k: v for k, v in mine.items() if k != key}
+    file_vals = raw.get(ini.FILE_ONLY, {}).get(section, {})
+    env_vals = raw.get(ini.FROM_ENV, {}).get(section, {})
     model = ini.Config.model_fields[section].annotation
-    try:
-        new_section = model.model_validate(values)
-        current = ini.cfg()
-        ini.Config(**{**{s: getattr(current, s) for s in ini.Config.model_fields}, section: new_section})
-    except ValidationError as e:
-        others = ", ".join(sorted(rest)) or "the file"
+    current = ini.cfg()
+
+    def fits(portal: dict) -> ValidationError | None:
+        try:
+            new_section = model.model_validate({**file_vals, **portal, **env_vals})
+            ini.Config(**{**{s: getattr(current, s) for s in ini.Config.model_fields}, section: new_section})
+        except ValidationError as e:
+            return e
+        return None
+
+    without = fits(rest)
+    if without is not None and fits(mine) is None:
         raise AppError(
             422,
             "reset_clash",
-            f"Resetting this would clash with {others} ({ini._reason(e, section)}). Change or reset that first.",
-        ) from e
+            f"Resetting this would clash with {', '.join(sorted(rest)) or 'the file'} "
+            f"({ini._reason(without, section)}). Change or reset that first.",
+        ) from without
 
 
 async def set_value(db: AsyncSession, actor: User, job: str, setting: str, value: str) -> list[dict]:

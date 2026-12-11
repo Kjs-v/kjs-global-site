@@ -200,3 +200,18 @@ async def test_reset_refused_when_it_would_quietly_drop_another_portal_value(cli
     r = await client.delete(f"{base}/assign.work_start", headers=HDR)  # the file's 09:30 would be after 08:00
     assert r.status_code == 422 and r.json()["code"] == "reset_clash"
     assert ini.cfg().assign.work_start == "07:00" and ini.cfg().assign.work_end == "08:00"
+
+
+async def test_reset_is_not_blocked_by_a_clash_it_doesnt_cause(client, monkeypatch):
+    await _manager(client)
+    base = "/api/v1/admin/jobs/auto_assign/settings"
+    await client.put(f"{base}/assign.work_end", json={"value": "12:00"}, headers=HDR)
+    await client.put(f"{base}/assign.batch_size", json={"value": "30"}, headers=HDR)
+    monkeypatch.setenv("KJS__ASSIGN__WORK_START", "13:00")  # now work_end 12:00 is dropped anyway
+    ini.reload_now()
+    try:
+        r = await client.delete(f"{base}/assign.batch_size", headers=HDR)
+        assert r.status_code == 200
+    finally:
+        monkeypatch.undo()
+        ini.reload_now()
