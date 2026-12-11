@@ -10,6 +10,7 @@ import Loading from '@/shared/ui/Loading';
 import LoadError from '@/shared/ui/LoadError';
 import NewTicket from './NewTicket';
 import ReasonDialog from './ReasonDialog';
+import TicketPanel from './TicketPanel';
 import {
   EMPTY_FILTER, isDone, nextSort, slaState, ticketQuery, toggle, word,
   type Ticket, type TicketFilter, type TicketPage, type TicketSettings,
@@ -30,6 +31,7 @@ export default function TicketList() {
   const [loadErr, setLoadErr] = useState<unknown>(null);
   const [creating, setCreating] = useState(false);
   const [taking, setTaking] = useState<Ticket | null>(null);
+  const [openId, setOpenId] = useState<number | null>(null);
   const [note, setNote] = useState('');
   const asked = useRef(0);
   const w = (x: string) => word(settings, x);
@@ -154,10 +156,11 @@ export default function TicketList() {
                 const late = slaState(t.resolution_due, t.done_at) === 'breached';
                 const mine = t.assignees.some((p) => p.id === me.id);
                 return (
-                  <tr key={t.id} className="border-t border-slate-100 align-top hover:bg-slate-50">
+                  <tr key={t.id} onClick={() => setOpenId(t.id)} className="cursor-pointer border-t border-slate-100 align-top hover:bg-slate-50">
                     <td className="whitespace-nowrap px-3 py-2 font-mono text-xs font-semibold text-portal-ink">{t.label}</td>
                     <td className="px-3 py-2">
-                      <div className={`font-medium ${done ? 'text-slate-400' : 'text-portal-ink'}`}>{t.title}</div>
+                      {/* A real button too, so the keyboard can open it (the row click is for the mouse) */}
+                      <button onClick={(e) => { e.stopPropagation(); setOpenId(t.id); }} className={`text-left font-medium hover:underline ${done ? 'text-slate-400' : 'text-portal-ink'}`}>{t.title}</button>
                       <div className="mt-0.5 flex flex-wrap gap-1">
                         {t.escalated && <Chip tone="bad">{w('Escalated')}</Chip>}
                         {late && !done && <Chip tone="warn">{w('Past SLA')}</Chip>}
@@ -171,7 +174,7 @@ export default function TicketList() {
                     <td className="px-3 py-2">{t.assignees.length ? t.assignees.map((p) => p.name).join(', ') : <span className="text-slate-400">{w('Unassigned')}</span>}</td>
                     <td className="whitespace-nowrap px-3 py-2 text-xs text-slate-500">{fmtIST(t.created_at)}{t.created_by ? <div>{t.created_by.name}</div> : null}</td>
                     <td className="whitespace-nowrap px-3 py-2 text-right">
-                      {!mine && !done && <Button size="sm" onClick={() => setTaking(t)}>{w('Take it')}</Button>}
+                      {!mine && !done && <Button size="sm" onClick={(e) => { e.stopPropagation(); setTaking(t); }}>{w('Take it')}</Button>}
                     </td>
                   </tr>
                 );
@@ -189,9 +192,12 @@ export default function TicketList() {
         </div>
       )}
 
+      {openId !== null && (
+        <TicketPanel id={openId} settings={settings} people={people} onChanged={load} onClose={() => setOpenId(null)} />
+      )}
       {creating && (
         <NewTicket settings={settings} people={people} onClose={() => setCreating(false)}
-          onDone={(t) => { setCreating(false); setNote(`${t.label} raised.`); load(); }} />
+          onDone={(t) => { setCreating(false); setNote(`${t.label} raised.`); load(); setOpenId(t.id); }} />
       )}
       {taking && (
         <ReasonDialog title={`${w('Take it')}: ${taking.label}`} action={w('Take it')} onClose={() => setTaking(null)}
