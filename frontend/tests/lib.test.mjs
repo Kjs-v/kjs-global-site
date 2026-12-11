@@ -2530,6 +2530,8 @@ test('eventText: each Activity line in words, renamed words used, odd details ne
   const w = (x) => ({ Status: 'Stage', Open: 'Live' })[x] ?? x;
   assert.equal(tk.eventText({ kind: 'status', detail: { from: 'New', to: 'Open' } }, w), 'changed Stage from New to Live');
   assert.equal(tk.eventText({ kind: 'sub_project', detail: { from: null, to: 'Network' } }), 'changed Sub project from — to Network');
+  assert.equal(tk.eventText({ kind: 'p1_alert', detail: { system: true } }), 'sent the P1 alert');
+  assert.equal(tk.eventText({ kind: 'escalated', detail: { from: false, to: true, system: true } }), 'escalated it (past its resolution time)');
   assert.equal(tk.eventText({ kind: 'escalated', detail: { from: false, to: true } }), 'changed Escalated from no to yes');
   assert.equal(tk.eventText({ kind: 'assignees', detail: { added: [2], removed: [3] }, names: { 2: 'Asha', 3: '' } }), 'Assignees: added Asha; removed #3');
   assert.equal(tk.eventText({ kind: 'assignees', detail: {} }), 'Assignees: no change');

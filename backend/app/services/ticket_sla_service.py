@@ -13,16 +13,14 @@ SLA counts every hour (no working-hours calendar). Each action is an Activity ro
 from datetime import datetime, timedelta, timezone
 from zoneinfo import ZoneInfo
 
-from sqlalchemy import DateTime, false, func, or_, select
+from sqlalchemy import func, select
 from sqlalchemy.dialects.postgresql import insert as pg_insert
 from sqlalchemy.ext.asyncio import AsyncSession
-from sqlalchemy.orm import aliased
 
 from app.core.config.ini import cfg
 from app.core.modules import visible
 from app.jobs.runner import in_job_hours, job
 from app.models.calendar import Holiday
-from app.models.notification import Notification
 from app.models.ticket import Ticket, TicketAssignee, TicketEvent
 from app.models.user import User
 from app.services import audit_service, notification_service, ticket_service, ticket_settings_service
@@ -80,16 +78,16 @@ async def p1_sent(db: AsyncSession, t: Ticket, done: list[str], p1: set[str]) ->
             p1_at_close, changed_while_closed = severity in p1, False
         elif was_done and status not in done and not (p1_at_close and not changed_while_closed):
             start = e.created_at
-    q = select(Notification.id).where(
-        Notification.kind == "ticket.p1",
-        Notification.link == ticket_service.link(t.id),
-        Notification.created_at >= start,
+    # The alert is a System Activity row (it stays even when nobody could get it, or a person who got it is deleted)
+    q = select(TicketEvent.id).where(
+        TicketEvent.ticket_id == t.id, TicketEvent.kind == "p1_alert", TicketEvent.created_at >= start
     )
     return await db.scalar(q.limit(1)) is not None
 
 
 async def p1_alert(db: AsyncSession, t: Ticket, actor: User | None, settings: dict) -> None:
-    """Adds the P1 bells (with email) to the current transaction. The caller commits."""
+    """Adds the P1 bells (with email) and its System Activity row to the current transaction. The caller commits."""
+    db.add(TicketEvent(ticket_id=t.id, actor_id=None, kind="p1_alert", detail={"system": True}, reason=None))
     # Every admin and super admin, plus the extra people the super admin picked (ids only: true is not user 1)
     picked = [
         i for i in settings.get("p1_alert_user_ids") or [] if isinstance(i, int) and not isinstance(i, bool)
@@ -243,62 +241,86 @@ async def auto_assign(db: AsyncSession, settings: dict, now: datetime) -> int:
     return given
 
 
+def clock(
+    created_at: datetime, status: str, severity: str, rows: list, hours: dict, done: list[str]
+) -> tuple[datetime | None, datetime]:
+    """(deadline, clock start) of a ticket from its status and severity rows, oldest first.
+
+    The clock starts when the ticket is raised and again when it is reopened. The deadline for the current severity
+    counts from the first moment since then that the ticket was at least that urgent: raising Medium to Critical
+    late starts a fresh 4 h, but lowering a late Critical to High and back to Critical buys no time. A severity with
+    no resolve time has no deadline."""
+    start = created_at
+    seen = [(created_at, severity)]
+    for kind, detail, at in rows:
+        to = (detail or {}).get("to")
+        if kind == "severity":
+            severity = to
+            seen.append((at, severity))
+        elif kind == "status":
+            reopened = status in done and to not in done
+            status = to
+            if reopened:
+                start, seen = at, [(at, severity)]
+    if severity not in hours:
+        return None, start
+    h = hours[severity]
+    first = min(at for at, s in seen if s in hours and hours[s] <= h)
+    return first + timedelta(hours=h), start
+
+
 async def escalate(db: AsyncSession, settings: dict, now: datetime) -> int:
     hours = ticket_service._hours(settings, "resolve_hours")
     done = ticket_service._done_keys(settings)
     if not hours:
         return 0
-    # The clock starts when the ticket was raised, or later when it was reopened or moved to a stricter severity (a
-    # ticket reopened after a week, or raised to Critical late, is not late the moment that happens; lowering it
-    # and raising it back does not buy time)
-    stricter = [
-        (TicketEvent.detail["from"].astext == a) & (TicketEvent.detail["to"].astext == b)
-        for a, ha in hours.items()
-        for b, hb in hours.items()
-        if hb < ha
-    ]
-    # From a severity with no SLA (or one since renamed) into one with an SLA: the clock starts there too
-    stricter.append(
-        TicketEvent.detail["from"].astext.not_in(list(hours))
-        & TicketEvent.detail["to"].astext.in_(list(hours))
+    # Candidates: open tickets old enough to be late at all (a deadline is never before created_at + the least hours)
+    q = select(Ticket.id, Ticket.created_at, Ticket.status, Ticket.severity).where(
+        Ticket.deleted_at.is_(None),
+        Ticket.severity.in_(list(hours)),
+        Ticket.created_at < now - timedelta(hours=min(hours.values())),
     )
-    restarted = (
-        select(func.max(TicketEvent.created_at))
-        .where(
-            TicketEvent.ticket_id == Ticket.id,
-            or_(
-                (TicketEvent.kind == "severity") & or_(false(), *stricter),
-                (TicketEvent.kind == "status") & TicketEvent.detail["from"].astext.in_(done or [""]),
-            ),
-        )
-        .scalar_subquery()
-    )
-    start = func.greatest(
-        Ticket.created_at, func.coalesce(restarted, Ticket.created_at), type_=DateTime(timezone=True)
-    )
-    late = [(Ticket.severity == k) & (start + timedelta(hours=h) < now) for k, h in hours.items()]
-    # Once per clock: not again after someone clears the flag (a System "escalated" row since the clock started)
-    # (its own alias: the clock's subquery also reads ticket_events and must stay tied to the ticket)
-    # System rows carry detail.system, not just a NULL actor: a deleted person's tick has a NULL actor too
-    ev = aliased(TicketEvent)
-    already = (
-        select(ev.id)
-        .where(
-            ev.ticket_id == Ticket.id,
-            ev.kind == "escalated",
-            ev.detail["system"].astext == "true",
-            ev.created_at >= start,
-        )
-        .exists()
-    )
-    # Not "escalated = false": someone ticking it early by hand must not stop the managers hearing at the deadline
-    q = select(Ticket).where(Ticket.deleted_at.is_(None), ~already, or_(*late))
     if done:
         q = q.where(Ticket.status.not_in(done))
-    tickets = (
-        await db.scalars(q.order_by(Ticket.created_at).limit(100).with_for_update(skip_locked=True))
-    ).all()
-    for t in tickets:
+    candidates = (await db.execute(q.order_by(Ticket.created_at).limit(2000))).all()
+    if not candidates:
+        return 0
+    rows: dict[int, list] = {}
+    for e in (
+        await db.scalars(
+            select(TicketEvent)
+            .where(
+                TicketEvent.ticket_id.in_([c.id for c in candidates]),
+                TicketEvent.kind.in_(("status", "severity", "escalated")),
+            )
+            .order_by(TicketEvent.id)
+        )
+    ).all():
+        rows.setdefault(e.ticket_id, []).append(e)
+    due = []
+    for c in candidates:
+        evs = rows.get(c.id, [])
+        moves = [(e.kind, e.detail, e.created_at) for e in evs if e.kind != "escalated"]
+        first = {}
+        for kind, detail, _ in moves:
+            first.setdefault(kind, (detail or {}).get("from"))
+        deadline, start = clock(
+            c.created_at, first.get("status", c.status), first.get("severity", c.severity), moves, hours, done
+        )
+        # Once per clock: a System row (detail.system, not a NULL actor: a deleted person's tick has one too) since
+        # the clock started. Not "escalated = false": an early manual tick must not stop the managers hearing.
+        already = any(
+            e.kind == "escalated" and (e.detail or {}).get("system") is True and e.created_at >= start
+            for e in evs
+        )
+        if deadline is not None and deadline < now and not already:
+            due.append(c.id)
+    count = 0
+    for tid in due[:100]:
+        t = await db.scalar(select(Ticket).where(Ticket.id == tid).with_for_update(skip_locked=True))
+        if t is None or t.deleted_at is not None or (done and t.status in done) or t.severity not in hours:
+            continue  # someone is saving it right now, or it changed since: the next tick looks again
+        count += 1
         was = t.escalated
         t.escalated = True
         audit_service.record(
@@ -353,7 +375,7 @@ async def escalate(db: AsyncSession, settings: dict, now: datetime) -> int:
                 why,
                 ticket_service.link(t.id),
             )
-    return len(tickets)
+    return count
 
 
 @job("ticket_watch", any_time=True, module="tickets")

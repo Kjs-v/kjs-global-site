@@ -366,11 +366,9 @@ async def test_escalates_again_after_a_reopen_and_lowering_buys_no_time(client, 
     await age(t2["id"], 60 * 5)
     for sev in ("High", "Critical"):
         await client.patch(f"{T}/{t2['id']}", json={"reason": "x", "severity": sev}, headers=HDR)
-    await _backdate_events(t2["id"], 60 * 3)  # the Critical move was 3 h ago, the raise 5 h ago
-    out = await run_job("ticket_watch")
-    assert out["escalated"] == 0  # High->Critical is stricter: clock from 3 h ago, not late yet
-    await _backdate_events(t2["id"], 60 * 2)
-    assert (await run_job("ticket_watch"))["escalated"] == 1
+    assert (await run_job("ticket_watch"))[
+        "escalated"
+    ] == 1  # 5 h at Critical level: late, toggling buys nothing
 
 
 async def test_a_deleted_persons_manual_tick_is_not_the_system_escalation(client, monkeypatch):
@@ -423,3 +421,44 @@ async def test_moving_from_a_severity_without_sla_starts_the_clock(client, monke
     await age(t["id"], 60 * 24 * 3)
     await client.patch(f"{T}/{t['id']}", json={"reason": "worse", "severity": "Critical"}, headers=HDR)
     assert (await run_job("ticket_watch"))["escalated"] == 0
+
+
+def test_clock_rules():
+    from app.services.ticket_sla_service import clock
+
+    t0 = datetime(2026, 1, 1, tzinfo=timezone.utc)
+    h = {"Critical": 4, "High": 9, "Low": 45}
+    at = lambda m: t0 + timedelta(minutes=m)  # noqa: E731
+    sev = lambda a, b, m: ("severity", {"from": a, "to": b}, at(m))  # noqa: E731
+    st = lambda a, b, m: ("status", {"from": a, "to": b}, at(m))  # noqa: E731
+    done = ["Closed"]
+    assert clock(t0, "Open", "Critical", [], h, done) == (at(240), t0)
+    # Medium-like (High) raised to Critical late: fresh 4 h from the raise
+    assert clock(t0, "Open", "High", [sev("High", "Critical", 300)], h, done)[0] == at(540)
+    # Critical lowered and raised back: still from the start
+    assert clock(
+        t0, "Open", "Critical", [sev("Critical", "High", 200), sev("High", "Critical", 210)], h, done
+    )[0] == at(240)
+    # Lowered only: the looser deadline counts from the raise
+    assert clock(t0, "Open", "Critical", [sev("Critical", "Low", 200)], h, done)[0] == at(45 * 60)
+    # No SLA, then Critical: from the move
+    assert clock(t0, "Open", "Info", [sev("Info", "Critical", 600)], h, done)[0] == at(840)
+    assert clock(t0, "Open", "Info", [], h, done)[0] is None
+    # Reopened: a new clock from the reopen
+    assert clock(t0, "Open", "Critical", [st("Open", "Closed", 60), st("Closed", "Open", 1000)], h, done) == (
+        at(1240),
+        at(1000),
+    )
+
+
+async def test_p1_alert_is_an_activity_row_even_when_nobody_gets_it(client):
+    await make_user("only@kjsindia.com", role="admin")  # the only admin raises it: nobody else to tell
+    await login(client, "only@kjsindia.com")
+    t = await raise_(client, severity="Critical")
+    ev = [e["kind"] for e in (await client.get(f"{T}/{t['id']}/events")).json()]
+    assert "p1_alert" in ev
+    await make_user("oncall@kjsindia.com")
+    await settings({"p1_alert_user_ids": [await uid("oncall@kjsindia.com")]})
+    for sev in ("High", "Critical"):  # same incident: no 'first' alert now
+        await client.patch(f"{T}/{t['id']}", json={"reason": "x", "severity": sev}, headers=HDR)
+    assert await kinds("oncall@kjsindia.com") == []
