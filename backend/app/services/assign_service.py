@@ -681,8 +681,12 @@ async def update_record(
     if batch.status != "open":
         # A finished batch stays finished; reopening it would also block this person from new batches.
         raise AppError(409, "batch_closed", "This batch is already finished.")
-    if r.result == "no_reply" and r.no_reply_count >= cfg().assign.no_reply_tries and not result and status != "done":
-        # Closed after its last no-reply try: its note can still change, but it is never reopened
+    if (
+        r.result == "no_reply"
+        and r.no_reply_count >= cfg().assign.no_reply_tries
+        and (status != "done" or (result is not None and result != "no_reply"))
+    ):
+        # Closed after its last no-reply try: only its note can change (not its status, not its result)
         raise AppError(409, "no_reply_closed", "Nobody answered on any of its tries: it stays closed as no reply.")
     before = {"status": r.status, "outcome": r.outcome, "result": r.result}
     if result:

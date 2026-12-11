@@ -328,6 +328,8 @@ async def test_a_closed_no_reply_keeps_its_note_editable_but_not_reopenable(clie
     assert note.status_code == 200 and note.json()["record"]["outcome"] == "left voicemail"
     sneaky = await client.patch(url, json={"status": "assigned", "outcome": "", "result": ""}, headers=HDR)
     assert sneaky.status_code == 409
+    two_step = await client.patch(url, json={"status": "done", "outcome": "x", "result": ""}, headers=HDR)
+    assert two_step.status_code == 409  # its result can't be wiped first either
 
 
 async def test_records_past_a_lowered_try_limit_are_closed_not_hidden(client):
