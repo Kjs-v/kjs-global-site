@@ -162,6 +162,8 @@ def _file_ok(section: str) -> None:
 async def _one_at_a_time(db: AsyncSession) -> None:
     """Lock (until this save commits), then read the saved portal values afresh: the check below then sees what
     another save has just stored, in this process or another."""
+    # Wait at most 10 s for another save: a stuck one never freezes every later save (an error instead)
+    await db.execute(text("SET LOCAL lock_timeout = '10s'"))
     await db.execute(text("SELECT pg_advisory_xact_lock(:k)"), {"k": zlib.crc32(b"config_overrides")})
     await load(db)
     ini.reload_now()  # and the files as they are now (cfg() re-checks them only every few seconds)
