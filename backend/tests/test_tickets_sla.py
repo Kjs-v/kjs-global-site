@@ -1,0 +1,191 @@
+"""Tickets, step 6: P1 alert, auto-assign after N minutes (night: P1 only), escalation to managers."""
+
+from datetime import datetime, timedelta, timezone
+
+from sqlalchemy import select
+
+from app.core.database import AsyncSessionLocal
+from app.jobs.runner import run_job
+from app.models.notification import Notification
+from app.models.ticket import Ticket, TicketAssignee, TicketSettings
+from app.models.user import User
+from app.services import ticket_settings_service, ticket_sla_service
+from tests.conftest import HDR, login, make_user
+from tests.test_tickets_list import T, raise_, uid
+
+
+async def kinds(email: str) -> list[str]:
+    async with AsyncSessionLocal() as db:
+        rows = await db.scalars(
+            select(Notification.kind)
+            .where(Notification.user_id == await uid(email))
+            .order_by(Notification.id)
+        )
+        return list(rows.all())
+
+
+async def age(tid: int, minutes: int) -> None:
+    async with AsyncSessionLocal() as db:
+        (await db.get(Ticket, tid)).created_at = datetime.now(timezone.utc) - timedelta(minutes=minutes)
+        await db.commit()
+
+
+async def settings(data: dict) -> None:
+    async with AsyncSessionLocal() as db:
+        row = await ticket_settings_service.get_row(db)
+        row.data = {**row.data, **data}
+        await db.commit()
+
+
+def daytime(monkeypatch, day=True):
+    monkeypatch.setattr(ticket_sla_service, "in_job_hours", lambda: day)
+
+
+# ---------- P1 alert ----------
+
+
+async def test_p1_tells_every_admin_at_once_with_email(client):
+    await make_user("e@kjsindia.com")
+    await make_user("boss@kjsindia.com", role="admin")
+    await login(client, "e@kjsindia.com")
+    await raise_(client, severity="Critical")
+    assert await kinds("boss@kjsindia.com") == ["ticket.p1"]
+    async with AsyncSessionLocal() as db:
+        n = (await db.scalars(select(Notification).where(Notification.kind == "ticket.p1"))).one()
+        assert n.email_status == "pending" and n.title.startswith("P1 KJS-")
+    await raise_(client, severity="High")  # not P1: no alert
+    assert await kinds("boss@kjsindia.com") == ["ticket.p1"]
+
+
+async def test_p1_goes_to_the_picked_people_and_when_raised_to_p1(client):
+    await make_user("e@kjsindia.com")
+    await make_user("boss@kjsindia.com", role="admin")
+    await make_user("oncall@kjsindia.com")
+    await settings({"p1_alert_user_ids": [await uid("oncall@kjsindia.com")]})
+    await login(client, "e@kjsindia.com")
+    t = await raise_(client, severity="Medium")
+    await client.patch(f"{T}/{t['id']}", json={"reason": "line down", "severity": "Critical"}, headers=HDR)
+    assert await kinds("oncall@kjsindia.com") == ["ticket.p1"]
+    assert await kinds("boss@kjsindia.com") == []  # the picked list replaces "all admins"
+    await client.patch(f"{T}/{t['id']}", json={"reason": "typo", "status": "Open"}, headers=HDR)
+    assert await kinds("oncall@kjsindia.com") == ["ticket.p1"]  # still P1, nothing new
+
+
+# ---------- Auto-assign ----------
+
+
+async def test_auto_assign_after_the_minutes_to_the_least_busy(client, monkeypatch):
+    daytime(monkeypatch)
+    for e in ("busy@kjsindia.com", "free@kjsindia.com"):
+        await make_user(e)
+    await login(client, "busy@kjsindia.com")
+    busy = await uid("busy@kjsindia.com")
+    await raise_(client, assignee_ids=[busy])
+    waiting = await raise_(client)
+    fresh = await raise_(client)
+    await age(waiting["id"], 31)
+    await age(fresh["id"], 5)
+    out = await run_job("ticket_watch")
+    assert out["auto_assigned"] == 1, out
+    got = (await client.get(f"{T}/{waiting['id']}")).json()
+    assert [p["id"] for p in got["assignees"]] == [await uid("free@kjsindia.com")]
+    ev = (await client.get(f"{T}/{waiting['id']}/events")).json()[-1]
+    assert ev["actor"] is None and "30 minutes" in ev["reason"]
+    assert (await client.get(f"{T}/{fresh['id']}")).json()["assignees"] == []
+    assert "ticket.assigned" in await kinds("free@kjsindia.com")
+    assert (await run_job("ticket_watch"))["auto_assigned"] == 0  # done once
+
+
+async def test_auto_assign_off_or_done_tickets_are_left_alone(client, monkeypatch):
+    daytime(monkeypatch)
+    await make_user("e@kjsindia.com")
+    await login(client, "e@kjsindia.com")
+    t = await raise_(client)
+    await age(t["id"], 120)
+    await settings({"auto_assign": {"enabled": False, "after_minutes": 30}})
+    assert (await run_job("ticket_watch"))["auto_assigned"] == 0
+    await settings({"auto_assign": {"enabled": True, "after_minutes": 30}})
+    async with AsyncSessionLocal() as db:
+        (await db.get(Ticket, t["id"])).status = "Closed"
+        await db.commit()
+    assert (await run_job("ticket_watch"))["auto_assigned"] == 0
+
+
+async def test_at_night_only_p1_is_auto_assigned(client, monkeypatch):
+    daytime(monkeypatch, day=False)
+    await make_user("e@kjsindia.com")
+    await login(client, "e@kjsindia.com")
+    low = await raise_(client, severity="Low")
+    p1 = await raise_(client, severity="Critical")
+    await age(low["id"], 60)
+    await age(p1["id"], 60)
+    assert (await run_job("ticket_watch"))["auto_assigned"] == 1
+    assert (await client.get(f"{T}/{p1['id']}")).json()["assignees"] != []
+    assert (await client.get(f"{T}/{low['id']}")).json()["assignees"] == []
+
+
+async def test_removing_everyone_restarts_the_clock(client, monkeypatch):
+    daytime(monkeypatch)
+    await make_user("e@kjsindia.com")
+    await login(client, "e@kjsindia.com")
+    t = await raise_(client, assignee_ids=[await uid("e@kjsindia.com")])
+    await age(t["id"], 120)
+    await client.patch(
+        f"{T}/{t['id']}",
+        json={"reason": "not mine", "remove_assignees": [await uid("e@kjsindia.com")]},
+        headers=HDR,
+    )
+    assert (await run_job("ticket_watch"))["auto_assigned"] == 0  # unassigned only a moment ago
+
+
+async def test_a_broken_minutes_value_uses_30(client, monkeypatch):
+    daytime(monkeypatch)
+    await make_user("e@kjsindia.com")
+    await login(client, "e@kjsindia.com")
+    t = await raise_(client)
+    await age(t["id"], 31)
+    await settings({"auto_assign": {"enabled": True, "after_minutes": "soon"}})
+    assert (await run_job("ticket_watch"))["auto_assigned"] == 1
+
+
+# ---------- Escalation ----------
+
+
+async def test_late_tickets_escalate_once_to_the_managers(client, monkeypatch):
+    daytime(monkeypatch)
+    for e in ("boss@kjsindia.com", "worker@kjsindia.com", "raiser@kjsindia.com"):
+        await make_user(e)
+    async with AsyncSessionLocal() as db:
+        (await db.get(User, await uid("worker@kjsindia.com"))).reporting_to = await uid("boss@kjsindia.com")
+        await db.commit()
+    await login(client, "raiser@kjsindia.com")
+    t = await raise_(
+        client, severity="Critical", assignee_ids=[await uid("worker@kjsindia.com")]
+    )  # resolve 4 h
+    on_time = await raise_(client, severity="Low", assignee_ids=[await uid("worker@kjsindia.com")])
+    await age(t["id"], 5 * 60)
+    await age(on_time["id"], 5 * 60)  # Low resolves in 45 h
+    assert (await run_job("ticket_watch"))["escalated"] == 1
+    got = (await client.get(f"{T}/{t['id']}")).json()
+    assert got["escalated"] is True
+    assert "ticket.escalated" in await kinds("boss@kjsindia.com")
+    assert "ticket.escalated" in await kinds("worker@kjsindia.com")
+    ev = (await client.get(f"{T}/{t['id']}/events")).json()[-1]
+    assert ev["kind"] == "escalated" and ev["actor"] is None and "4 h" in ev["reason"]
+    assert (await run_job("ticket_watch"))["escalated"] == 0  # once only
+
+
+async def test_job_does_nothing_with_the_area_off(client, monkeypatch):
+    await make_user("e@kjsindia.com")
+    await login(client, "e@kjsindia.com")
+    t = await raise_(client, severity="Critical")
+    await age(t["id"], 600)
+    from app.core.config import ini
+    from app.jobs import runner
+
+    monkeypatch.setenv("KJS__MODULES__TICKETS", "off")
+    ini.reload_now()
+    assert runner.should_run("ticket_watch", True) is False
+    async with AsyncSessionLocal() as db:
+        assert (await db.scalars(select(TicketAssignee))).all() == []
+        assert (await db.get(TicketSettings, 1)) is not None

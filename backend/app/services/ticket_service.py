@@ -391,6 +391,10 @@ async def create_ticket(
     )
     await db.refresh(t, ["number"])  # made by the database at the insert
     await tell(db, t, user, people, "ticket.assigned", "assigned to you", t.description, settings["prefix"])
+    from app.services import ticket_sla_service  # here: it imports this module
+
+    if t.severity in ticket_sla_service.p1_keys(settings):
+        await ticket_sla_service.p1_alert(db, t, user, settings)
     await db.commit()
     await db.refresh(t)
     return (await _out(db, [t], settings))[0]
@@ -561,6 +565,11 @@ async def update_ticket(
         after=_json(after),
     )
     p = settings["prefix"]
+    from app.services import ticket_sla_service  # here: it imports this module
+
+    p1 = ticket_sla_service.p1_keys(settings)
+    if t.severity in p1 and before["severity"] not in p1:  # raised to P1: the alert goes out now
+        await ticket_sla_service.p1_alert(db, t, user, settings)
     await tell(db, t, user, adding, "ticket.assigned", f"{user.name} assigned it to you", why, p)
     if before["status"] != t.status:  # the raiser and the people on it hear about a new status
         told = ({t.created_by} | set(after["assignees"])) - set(adding)  # the newly added already heard

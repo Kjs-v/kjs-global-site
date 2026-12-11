@@ -1,0 +1,204 @@
+"""Tickets, step 6: the P1 alert, auto-assign and escalation (the ticket_watch job).
+
+- P1 alert: a ticket raised with a P1 severity (or moved to one) tells, at once, the people the super admin picked
+  in the settings (p1_alert_user_ids), else every admin; bell and email.
+- Auto-assign (settings.auto_assign): an open ticket nobody has had for `after_minutes` goes to the active person
+  with the fewest open tickets (everyone who can open tickets; ties: the lowest id). Outside job hours and on
+  Sundays only P1 tickets are auto-assigned.
+- Escalation: an open ticket past its resolution time is marked escalated once, and the managers of its assignees
+  (of the raiser when nobody has it) and the assignees are told.
+SLA counts every hour (no working-hours calendar). Each action is an Activity row by "System" with its reason.
+"""
+
+from datetime import datetime, timedelta, timezone
+
+from sqlalchemy import func, or_, select
+from sqlalchemy.ext.asyncio import AsyncSession
+
+from app.core.modules import visible
+from app.jobs.runner import in_job_hours, job
+from app.models.ticket import Ticket, TicketAssignee, TicketEvent
+from app.models.user import User
+from app.services import notification_service, ticket_service, ticket_settings_service
+
+ROBOT_REASON_ASSIGN = "Nobody took it for {m} minutes: given to the person with the fewest open tickets"
+ROBOT_REASON_ESCALATE = "Past its resolution time ({h} h)"
+
+
+def p1_keys(settings: dict) -> set[str]:
+    return {s["key"] for s in settings["severities"] if s.get("p1")}
+
+
+async def _can_open_tickets(db: AsyncSession, ids) -> list[User]:
+    if not ids:
+        return []
+    users = (await db.scalars(select(User).where(User.id.in_(set(ids)), User.status == "active"))).all()
+    return [u for u in users if visible(u, "tickets")]
+
+
+async def p1_alert(db: AsyncSession, t: Ticket, actor: User | None, settings: dict) -> None:
+    """Adds the P1 bells (with email) to the current transaction. The caller commits."""
+    picked = settings.get("p1_alert_user_ids") or []
+    if picked:
+        people = await _can_open_tickets(db, [i for i in picked if isinstance(i, int)])
+    else:
+        admins = (
+            await db.scalars(select(User.id).where(User.role == "admin", User.status == "active"))
+        ).all()
+        people = await _can_open_tickets(db, admins)
+    who = {u.id for u in people} - ({actor.id} if actor else set())
+    if who:
+        notification_service.notify(
+            db,
+            who,
+            "ticket.p1",
+            f"P1 {settings['prefix']}{t.number}: {t.title}"[:200],
+            f"{t.severity} · {t.project}. {t.description}"[:500],
+            ticket_service.link(t.id),
+        )
+
+
+async def _open_counts(db: AsyncSession, done: list[str]) -> dict[int, int]:
+    q = (
+        select(TicketAssignee.user_id, func.count())
+        .join(Ticket, Ticket.id == TicketAssignee.ticket_id)
+        .where(Ticket.deleted_at.is_(None))
+        .group_by(TicketAssignee.user_id)
+    )
+    if done:
+        q = q.where(Ticket.status.not_in(done))
+    return dict((await db.execute(q)).all())
+
+
+async def auto_assign(db: AsyncSession, settings: dict, now: datetime) -> int:
+    rule = settings["auto_assign"]
+    if not rule.get("enabled"):
+        return 0
+    minutes = rule.get("after_minutes")
+    if not isinstance(minutes, int) or isinstance(minutes, bool) or not 1 <= minutes <= 10080:
+        minutes = 30  # a broken value in the settings row: the starting value
+    done = ticket_service._done_keys(settings)
+    since = now - timedelta(minutes=minutes)
+    has_people = select(TicketAssignee.ticket_id).where(TicketAssignee.ticket_id == Ticket.id).exists()
+    # The last time it lost its last assignee counts like the time it was raised
+    last_change = (
+        select(func.max(TicketEvent.created_at))
+        .where(TicketEvent.ticket_id == Ticket.id, TicketEvent.kind == "assignees")
+        .scalar_subquery()
+    )
+    q = select(Ticket).where(
+        Ticket.deleted_at.is_(None),
+        ~has_people,
+        Ticket.created_at <= since,
+        func.coalesce(last_change, Ticket.created_at) <= since,
+    )
+    if done:
+        q = q.where(Ticket.status.not_in(done))
+    if not in_job_hours():  # night and Sundays: only P1
+        keys = p1_keys(settings)
+        if not keys:
+            return 0
+        q = q.where(Ticket.severity.in_(keys))
+    tickets = (
+        await db.scalars(q.order_by(Ticket.created_at).limit(100).with_for_update(skip_locked=True))
+    ).all()
+    if not tickets:
+        return 0
+    staff = await _can_open_tickets(
+        db, (await db.scalars(select(User.id).where(User.status == "active"))).all()
+    )
+    if not staff:
+        return 0
+    load = await _open_counts(db, done)
+    given = 0
+    for t in tickets:
+        person = min(staff, key=lambda u: (load.get(u.id, 0), u.id))
+        db.add(TicketAssignee(ticket_id=t.id, user_id=person.id, assigned_by=None))
+        why = ROBOT_REASON_ASSIGN.format(m=minutes)
+        db.add(
+            TicketEvent(
+                ticket_id=t.id,
+                actor_id=None,
+                kind="assignees",
+                detail={"added": [person.id], "removed": []},
+                reason=why,
+            )
+        )
+        t.updated_at = now
+        load[person.id] = load.get(person.id, 0) + 1
+        notification_service.notify(
+            db,
+            {person.id},
+            "ticket.assigned",
+            f"{settings['prefix']}{t.number} {t.title}: given to you (nobody took it)"[:200],
+            t.description[:500],
+            ticket_service.link(t.id),
+        )
+        given += 1
+    await db.commit()
+    return given
+
+
+async def escalate(db: AsyncSession, settings: dict, now: datetime) -> int:
+    hours = ticket_service._hours(settings, "resolve_hours")
+    done = ticket_service._done_keys(settings)
+    if not hours:
+        return 0
+    late = [(Ticket.severity == k) & (Ticket.created_at + timedelta(hours=h) < now) for k, h in hours.items()]
+    q = select(Ticket).where(Ticket.deleted_at.is_(None), Ticket.escalated.is_(False), or_(*late))
+    if done:
+        q = q.where(Ticket.status.not_in(done))
+    tickets = (
+        await db.scalars(q.order_by(Ticket.created_at).limit(100).with_for_update(skip_locked=True))
+    ).all()
+    for t in tickets:
+        t.escalated = True
+        t.updated_at = now
+        why = ROBOT_REASON_ESCALATE.format(h=f"{hours[t.severity]:g}")
+        db.add(
+            TicketEvent(
+                ticket_id=t.id,
+                actor_id=None,
+                kind="escalated",
+                detail={"from": False, "to": True},
+                reason=why,
+            )
+        )
+        people = set(
+            (await db.scalars(select(TicketAssignee.user_id).where(TicketAssignee.ticket_id == t.id))).all()
+        )
+        base = people or ({t.created_by} - {None})
+        bosses = (
+            set(
+                (
+                    await db.scalars(
+                        select(User.reporting_to).where(User.id.in_(base), User.reporting_to.is_not(None))
+                    )
+                ).all()
+            )
+            if base
+            else set()
+        )
+        told = await _can_open_tickets(db, people | bosses)
+        if told:
+            notification_service.notify(
+                db,
+                {u.id for u in told},
+                "ticket.escalated",
+                f"Escalated {settings['prefix']}{t.number}: {t.title}"[:200],
+                why,
+                ticket_service.link(t.id),
+            )
+    await db.commit()
+    return len(tickets)
+
+
+@job("ticket_watch", any_time=True, module="tickets")
+async def ticket_watch(db: AsyncSession) -> dict:
+    """Runs every jobs tick, day and night (at night it only auto-assigns P1)."""
+    settings = await ticket_settings_service.get_settings(db)
+    now = datetime.now(timezone.utc)
+    return {
+        "auto_assigned": await auto_assign(db, settings, now),
+        "escalated": await escalate(db, settings, now),
+    }
