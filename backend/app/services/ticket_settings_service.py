@@ -104,7 +104,11 @@ def _filled(data: dict | None) -> dict:
     ]
     out["types"] = [{"key": x["key"]} for x in out["types"]]
     out["projects"] = [{"key": x["key"], "subs": x.get("subs", [])} for x in out["projects"]]
-    out["hidden_tabs"] = [t for t in dict.fromkeys(out["hidden_tabs"]) if t in TABS and t != "Details"]
+    out["hidden_tabs"] = [
+        t
+        for t in dict.fromkeys(x for x in out["hidden_tabs"] if isinstance(x, str))
+        if t in TABS and t != "Details"
+    ]
     out["terms"] = {k: v for k, v in out["terms"].items() if isinstance(k, str) and isinstance(v, str)}
     out["prefix"] = out["prefix"] if out["prefix"].strip() else STARTING["prefix"]
     out["p1_alert_user_ids"] = _ids(out["p1_alert_user_ids"])

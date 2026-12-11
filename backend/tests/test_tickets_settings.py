@@ -200,7 +200,7 @@ async def test_hours_are_strict_and_a_hand_edited_row_can_still_be_saved(client)
         row.data = {
             **row.data,
             "statuses": [{"key": "New"}, {"key": "Done", "done": True}] + row.data["statuses"][1:],
-            "hidden_tabs": ["Details", "Nope", "Links"],
+            "hidden_tabs": ["Details", "Nope", "Links", {"x": 1}, [2]],
         }
         await db.commit()
     cur = (await client.get(S)).json()
