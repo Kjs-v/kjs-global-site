@@ -62,3 +62,18 @@ tab) reset the tab to Accepted but kept the search (Next.js keeps the page open 
 4. API: GET /admin/jobs, PUT /admin/jobs/{name} {enabled}, POST /admin/jobs/{name}/run (background; refused while
    the master switch or the job's area is off). Switches and Run now are in the audit log.
 5. Next: B2 job settings from the portal, B3 the page.
+
+## 11 Dec: Background jobs page, step 2 (plan B2), branch feat/jobs-page-2 (on top of feat/jobs-page-1)
+DECISION (Vineet, 11 Dec), for memory.md at the next docs update: job settings can be changed from BOTH the ini
+files and the portal. Order: default < ini file < portal < KJS__ env. This changes decision 56 ("config lives in
+ini") for the keys below only. Reset in the portal goes back to the file's value.
+1. `config_overrides` (migration 0051): section, key, value. Read at start and every 10 s by every API process
+   (config_override_service.refresh_loop), and right after a save.
+2. ini.py: a portal layer between the files and env (`set_portal_values`); a bad combination falls back the same way
+   a bad env value does (one by one), so an impossible pair is never used. Admin > Settings shows "portal".
+3. Only these keys, per job (single values; no lists, secrets, security limits or cross-file rule values): sla x3,
+   assign batch_size / max_batches_per_day / work_start / work_end / take_back_days, notifications email_attempts /
+   stuck_retry_minutes / admin_copy_days, breaks x2, monitoring_link auto-out x3 / keep_events_days /
+   alerts_catchup_hours, site_insights keep_days / cleanup_every_hours.
+4. API (jobs.manage): GET /admin/jobs/{name}/settings, PUT .../settings/{section.key} {value}, DELETE (reset).
+   Same checks as the file (type, range, rules); a key the env sets is refused (409). Audit on set and reset.

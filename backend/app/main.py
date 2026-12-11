@@ -17,6 +17,7 @@ from app.jobs import runner
 from app.services import (  # noqa: F401  (importing them registers their background jobs)
     assign_service,
     board_service,
+    config_override_service,
     file_service,
     jobs_service,
     lead_service,
@@ -43,6 +44,8 @@ async def lifespan(_: FastAPI):
     log.info("app.started", extra={"env": settings.APP_ENV, "jobs": list(runner.JOBS)})
     # Tests run jobs directly (runner.run_job), never on a timer.
     task = None if settings.APP_ENV == "test" else asyncio.create_task(runner.loop())
+    # Job settings changed in the portal (plan B2): read now, then every few seconds (every API process the same)
+    refresher = None if settings.APP_ENV == "test" else asyncio.create_task(config_override_service.refresh_loop())
     if settings.APP_ENV != "test":
         # Old visitor events go even while background jobs are off (app.ini jobs_enabled). Never blocks start-up.
         try:
@@ -56,6 +59,10 @@ async def lifespan(_: FastAPI):
         task.cancel()
         with suppress(asyncio.CancelledError):
             await task
+    if refresher:
+        refresher.cancel()
+        with suppress(asyncio.CancelledError):
+            await refresher
     await jobs_service.stop_running()  # Run now clicks still going: stopped and saved as cancelled first
     await engine.dispose()  # close DB connections cleanly
     log.info("app.stopped")

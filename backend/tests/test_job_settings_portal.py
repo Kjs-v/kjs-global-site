@@ -1,0 +1,126 @@
+"""Job settings changed in the portal (plan B2): jobs.manage only, same checks as the ini file, order
+default < ini < portal < env, Reset, audit."""
+
+import pytest
+from sqlalchemy import select
+
+from app.core.config import ini
+from app.core.database import AsyncSessionLocal
+from app.models.audit import AuditLog
+from app.services import config_override_service
+from tests.conftest import HDR, login, make_user
+
+URL = "/api/v1/admin/jobs/sla_check/settings"
+
+
+async def _manager(client):
+    await make_user("ops@kjsindia.com", permissions=["leads.view", "jobs.manage"])
+    await login(client, "ops@kjsindia.com")
+
+
+def _row(rows, setting):
+    return next(r for r in rows if r["setting"] == setting)
+
+
+async def test_without_jobs_manage_everything_is_refused(client):
+    await make_user("admin@kjsindia.com", role="admin")
+    await make_user("e@kjsindia.com")
+    for who in ("admin@kjsindia.com", "e@kjsindia.com"):
+        await login(client, who)
+        assert (await client.get(URL)).status_code == 403
+        r = await client.put(f"{URL}/sla.respond_minutes", json={"value": "15"}, headers=HDR)
+        assert r.status_code == 403
+        assert (await client.delete(f"{URL}/sla.respond_minutes", headers=HDR)).status_code == 403
+    assert ini.cfg().sla.respond_minutes != 15 or ini.portal_values() == {}
+
+
+async def test_lists_the_jobs_settings_with_where_each_comes_from(client):
+    await _manager(client)
+    rows = (await client.get(URL)).json()
+    assert [r["setting"] for r in rows] == [
+        "sla.respond_minutes",
+        "sla.resolve_minutes",
+        "sla.escalate_after_minutes",
+    ]
+    assert all(r["source"] in ("ini", "default", "env") for r in rows)
+    assert _row(rows, "sla.respond_minutes")["ge"] == 1
+
+
+async def test_a_portal_value_applies_now_and_is_logged(client):
+    await _manager(client)
+    r = await client.put(f"{URL}/sla.respond_minutes", json={"value": "17"}, headers=HDR)
+    assert r.status_code == 200, r.text
+    row = _row(r.json(), "sla.respond_minutes")
+    assert row["source"] == "portal" and row["value"] == 17
+    assert ini.cfg().sla.respond_minutes == 17
+    async with AsyncSessionLocal() as db:
+        log = (await db.scalars(select(AuditLog).where(AuditLog.action == "config.portal_set"))).one()
+    assert log.entity_id == "sla.respond_minutes" and log.after == {"portal_value": "17"}
+
+
+@pytest.mark.parametrize("bad", ["0", "abc", "-5", "1.5", "  "])
+async def test_bad_values_are_refused_like_in_the_ini_file(client, bad):
+    await _manager(client)
+    before = ini.cfg().sla.respond_minutes
+    r = await client.put(f"{URL}/sla.respond_minutes", json={"value": bad}, headers=HDR)
+    assert r.status_code == 422
+    assert ini.cfg().sla.respond_minutes == before and ini.portal_values() == {}
+
+
+async def test_a_rule_between_two_keys_is_checked(client):
+    await _manager(client)
+    r = await client.put(
+        "/api/v1/admin/jobs/auto_assign/settings/assign.work_start", json={"value": "23:00"}, headers=HDR
+    )
+    assert r.status_code == 422 and "work_start must be before work_end" in r.json()["message"]
+
+
+async def test_only_the_jobs_own_settings(client):
+    await _manager(client)
+    for url in (f"{URL}/assign.batch_size", f"{URL}/app.jobs_enabled", "/api/v1/admin/jobs/purge_deleted_files/settings/sla.respond_minutes"):
+        assert (await client.put(url, json={"value": "5"}, headers=HDR)).status_code == 404
+    assert (await client.get("/api/v1/admin/jobs/nope/settings")).status_code == 404
+    assert (await client.put(f"{URL}/sla", json={"value": "5"}, headers=HDR)).status_code == 422  # no key
+
+
+async def test_env_beats_the_portal_and_cant_be_changed_here(client, monkeypatch):
+    await _manager(client)
+    monkeypatch.setenv("KJS__SLA__RESPOND_MINUTES", "40")
+    ini.reload_now()
+    try:
+        r = await client.put(f"{URL}/sla.respond_minutes", json={"value": "17"}, headers=HDR)
+        assert r.status_code == 409 and r.json()["code"] == "set_by_env"
+        assert _row((await client.get(URL)).json(), "sla.respond_minutes")["locked_by_env"] is True
+    finally:
+        monkeypatch.undo()
+        ini.reload_now()
+
+
+async def test_reset_brings_back_the_file_value(client):
+    await _manager(client)
+    file_value = ini.cfg().sla.resolve_minutes
+    await client.put(f"{URL}/sla.resolve_minutes", json={"value": str(file_value + 7)}, headers=HDR)
+    assert ini.cfg().sla.resolve_minutes == file_value + 7
+    r = await client.delete(f"{URL}/sla.resolve_minutes", headers=HDR)
+    assert r.status_code == 200 and _row(r.json(), "sla.resolve_minutes")["source"] != "portal"
+    assert ini.cfg().sla.resolve_minutes == file_value
+    async with AsyncSessionLocal() as db:
+        actions = (await db.scalars(select(AuditLog.action).where(AuditLog.entity_type == "config"))).all()
+    assert sorted(actions) == ["config.portal_reset", "config.portal_set"]
+
+
+async def test_a_stray_row_for_a_key_not_allowed_is_ignored(client):
+    from app.models.config_override import ConfigOverride
+
+    async with AsyncSessionLocal() as db:
+        db.add(ConfigOverride(section="app", key="jobs_enabled", value="true"))
+        await db.commit()
+        await config_override_service.load(db)
+    assert ini.portal_values() == {}
+
+
+async def test_a_portal_value_later_broken_by_the_file_falls_back_safely():
+    """The portal says work_end 12:00; if the file's work_start became 13:00, the section keeps working values."""
+    ini.set_portal_values({"assign": {"work_end": "12:00", "work_start": "13:00"}})  # an impossible pair
+    c = ini.cfg().assign
+    assert c.work_start < c.work_end  # never an impossible pair in use

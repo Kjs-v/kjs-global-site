@@ -1,0 +1,193 @@
+"""Job settings changed in the portal (plan B2, Settings > Background jobs). Needs `jobs.manage`.
+
+Order: default < ini file < portal < KJS__ env. The same checks as the ini file (type, range, rules between two keys
+of a file and between files); a value the server env sets can't be changed here (it would do nothing). Reset deletes
+the portal value, so the file's value is back. Every change and reset goes in the audit log.
+
+Only the keys below, per job: single values that tune that job. Never lists, secrets, security limits (rule 11.iv)
+or values a rule between files reads (job timeout, email budget)."""
+
+import asyncio
+import logging
+import os
+
+from pydantic import ValidationError
+from sqlalchemy import delete, select
+from sqlalchemy.dialects.postgresql import insert
+from sqlalchemy.ext.asyncio import AsyncSession
+
+from app.core.config import ini
+from app.core.database import AsyncSessionLocal
+from app.core.errors import AppError
+from app.jobs import runner
+from app.models.config_override import ConfigOverride
+from app.models.user import User
+from app.services import audit_service
+
+log = logging.getLogger(__name__)
+REFRESH_SECONDS = 10  # other API processes pick up a portal change within this
+
+JOB_KEYS: dict[str, list[tuple[str, str]]] = {
+    "sla_check": [("sla", "respond_minutes"), ("sla", "resolve_minutes"), ("sla", "escalate_after_minutes")],
+    "auto_assign": [
+        ("assign", "batch_size"),
+        ("assign", "max_batches_per_day"),
+        ("assign", "work_start"),
+        ("assign", "work_end"),
+        ("assign", "take_back_days"),
+    ],
+    "send_emails": [("notifications", "email_attempts"), ("notifications", "stuck_retry_minutes")],
+    "notification_copies_purge": [("notifications", "admin_copy_days")],
+    "break_reminders": [("breaks", "remind_minutes"), ("breaks", "manager_minutes")],
+    "monitoring_auto_out": [
+        ("monitoring_link", "auto_out_grace_minutes"),
+        ("monitoring_link", "overtime_auto_out_hours"),
+        ("monitoring_link", "auto_out_notify_hours"),
+    ],
+    "monitoring_events_purge": [("monitoring_link", "keep_events_days")],
+    "monitoring_alerts_catchup": [("monitoring_link", "alerts_catchup_hours")],
+    "site_events_cleanup": [("site_insights", "keep_days"), ("site_insights", "cleanup_every_hours")],
+}
+ALLOWED = {k for keys in JOB_KEYS.values() for k in keys}
+
+
+def _env_name(section: str, key: str) -> str:
+    return f"{ini.ENV_PREFIX}{section.upper()}__{key.upper()}"
+
+
+def _field(section: str, key: str):
+    return ini.Config.model_fields[section].annotation.model_fields[key]
+
+
+def _bounds(section: str, key: str) -> dict:
+    out: dict = {"type": _field(section, key).annotation.__name__}
+    for m in _field(section, key).metadata:
+        for name in ("ge", "gt", "le", "lt", "pattern"):
+            if getattr(m, name, None) is not None:
+                out[name] = getattr(m, name)
+    return out
+
+
+async def load(db: AsyncSession | None = None) -> None:
+    """Read the portal values and hand them to the config (only allowed keys: a stray row is ignored)."""
+
+    async def _read(s: AsyncSession) -> dict:
+        out: dict[str, dict[str, str]] = {}
+        for r in (await s.scalars(select(ConfigOverride))).all():
+            if (r.section, r.key) in ALLOWED:
+                out.setdefault(r.section, {})[r.key] = r.value
+        return out
+
+    if db is not None:
+        values = await _read(db)
+    else:
+        async with AsyncSessionLocal() as s:
+            values = await _read(s)
+    ini.set_portal_values(values)
+
+
+async def refresh_loop() -> None:
+    """Every few seconds: the portal values, so every API process uses the same settings. Never ends on its own."""
+    while True:
+        try:
+            await load()
+        except Exception:
+            log.exception("config_overrides.refresh_failed")
+        await asyncio.sleep(REFRESH_SECONDS)
+
+
+def _keys_of(job: str) -> list[tuple[str, str]]:
+    if job not in runner.JOBS:
+        raise AppError(404, "not_found", "No background job by that name.")
+    return JOB_KEYS.get(job, [])
+
+
+def _split(job: str, setting: str) -> tuple[str, str]:
+    section, _, key = setting.partition(".")
+    if (section, key) not in _keys_of(job):
+        raise AppError(404, "not_found", "This job has no setting by that name that can be changed here.")
+    return section, key
+
+
+async def list_for_job(db: AsyncSession, job: str) -> list[dict]:
+    keys = _keys_of(job)
+    sources = {r["key"]: r for r in ini.effective_with_sources()}
+    portal = ini.portal_values()
+    out = []
+    for section, key in keys:
+        r = sources[f"{section}.{key}"]
+        out.append(
+            {
+                "setting": f"{section}.{key}",
+                "value": r["value"],
+                "default": r["default"],
+                "source": r["source"],  # env | portal | ini | default
+                "portal_value": portal.get(section, {}).get(key),
+                "file": r["file"],
+                "locked_by_env": r["source"] == "env",
+                "note": r["note"],
+                **_bounds(section, key),
+            }
+        )
+    return out
+
+
+def _check(section: str, key: str, value: str) -> None:
+    """The same checks as the ini file: this key's type and range, the rules of its file, the rules between files."""
+    current = ini.cfg()
+    model = ini.Config.model_fields[section].annotation
+    try:
+        new_section = model.model_validate({**getattr(current, section).model_dump(), key: value})
+    except ValidationError as e:
+        raise AppError(422, "bad_value", ini._reason(e, section)) from e
+    try:
+        ini.Config(**{**{s: getattr(current, s) for s in ini.Config.model_fields}, section: new_section})
+    except ValidationError as e:
+        raise AppError(422, "bad_value", ini._reason(e)) from e
+
+
+async def set_value(db: AsyncSession, actor: User, job: str, setting: str, value: str) -> list[dict]:
+    section, key = _split(job, setting)
+    if os.environ.get(_env_name(section, key)) is not None:
+        raise AppError(409, "set_by_env", "The server's environment sets this one; a change here would do nothing.")
+    value = value.strip()
+    _check(section, key, value)
+    before = ini.portal_values().get(section, {}).get(key)
+    await db.execute(
+        insert(ConfigOverride)
+        .values(section=section, key=key, value=value, updated_by=actor.id)
+        .on_conflict_do_update(index_elements=["section", "key"], set_={"value": value, "updated_by": actor.id})
+    )
+    audit_service.record(
+        db,
+        actor=actor,
+        action="config.portal_set",
+        entity_type="config",
+        entity_id=f"{section}.{key}",
+        before={"portal_value": before, "in_use": str(getattr(getattr(ini.cfg(), section), key))},
+        after={"portal_value": value},
+    )
+    await db.commit()
+    await load(db)
+    return await list_for_job(db, job)
+
+
+async def reset(db: AsyncSession, actor: User, job: str, setting: str) -> list[dict]:
+    section, key = _split(job, setting)
+    before = ini.portal_values().get(section, {}).get(key)
+    gone = (
+        await db.execute(delete(ConfigOverride).where(ConfigOverride.section == section, ConfigOverride.key == key))
+    ).rowcount
+    if gone:
+        audit_service.record(
+            db,
+            actor=actor,
+            action="config.portal_reset",
+            entity_type="config",
+            entity_id=f"{section}.{key}",
+            before={"portal_value": before},
+            after={"portal_value": None},
+        )
+    await db.commit()
+    await load(db)
+    return await list_for_job(db, job)

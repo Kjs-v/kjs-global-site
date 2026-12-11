@@ -655,6 +655,28 @@ LIST_FIELDS = _list_fields()
 BROKEN = "__broken__"  # raw[BROKEN] = {section: reason}: files that could not even be read (syntax error)
 FROM_ENV = "__from_env__"  # raw[FROM_ENV] = {section: {key: value}}: what the KJS__ env values set
 FILE_ONLY = "__file_only__"  # raw[FILE_ONLY] = {section: {key: value}}: each file's own values, before env
+FROM_PORTAL = "__from_portal__"  # raw[FROM_PORTAL] = {section: {key: value}}: values set in the portal
+
+# Values set in the portal (Settings > Background jobs; table config_overrides), loaded by
+# services/config_override_service.py. Order: default < ini file < portal < KJS__ env. Only the keys that service
+# allows ever get here (single values, no secrets, no security limits, no rules between files).
+_PORTAL: dict[str, dict[str, str]] = {}
+_portal_version = 0
+
+
+def set_portal_values(values: dict[str, dict[str, str]]) -> None:
+    """Replace the portal values (called after a save and every few seconds) and re-check the config now."""
+    global _PORTAL, _portal_version
+    clean = {s: dict(v) for s, v in values.items() if v}
+    if clean == _PORTAL:
+        return
+    _PORTAL = clean
+    _portal_version += 1
+    _store.load(force=True)
+
+
+def portal_values() -> dict[str, dict[str, str]]:
+    return {s: dict(v) for s, v in _PORTAL.items()}
 
 
 def _read_raw() -> dict:
@@ -698,6 +720,10 @@ def _read_raw() -> dict:
     file_only = {
         s: dict(v) for s, v in raw.items()
     }  # each file's own values, before env (for _validate's fallback)
+    from_portal = portal_values()  # on top of the files, under env
+    for section, values in from_portal.items():
+        if section in raw:
+            raw[section].update(values)
     from_env: dict[str, dict] = {}
     for key, value in os.environ.items():
         if key.startswith(ENV_PREFIX):
@@ -715,6 +741,7 @@ def _read_raw() -> dict:
         raw[BROKEN] = broken
     raw[FROM_ENV] = from_env
     raw[FILE_ONLY] = file_only
+    raw[FROM_PORTAL] = from_portal
     return raw
 
 
@@ -760,7 +787,8 @@ def _validate(raw: dict, last: Config | None = None, strict: bool = False) -> Co
     broken: dict[str, str] = raw.get(BROKEN, {})
     from_env: dict[str, dict] = raw.get(FROM_ENV, {})
     file_only: dict[str, dict] = raw.get(FILE_ONLY, {})
-    raw = {k: v for k, v in raw.items() if k not in (BROKEN, FROM_ENV, FILE_ONLY)}
+    from_portal: dict[str, dict] = raw.get(FROM_PORTAL, {})
+    raw = {k: v for k, v in raw.items() if k not in (BROKEN, FROM_ENV, FILE_ONLY, FROM_PORTAL)}
     if strict and broken:
         raise ValueError(next(iter(broken.values())))
     if not broken:
@@ -795,7 +823,7 @@ def _validate(raw: dict, last: Config | None = None, strict: bool = False) -> Co
                     left = _apply_one_by_one(model, values, file_only.get(section, {}))
                     how = f"the file's valid keys (refused: {', '.join(sorted(left))})"
                 # else: the file itself is bad: its last good values (logged above)
-        env = dict(from_env.get(section, {}))
+        env = {**from_portal.get(section, {}), **from_env.get(section, {})}  # portal values, then env on top
         try:
             return model.model_validate({**values, **env}), how + (" + its KJS__ env values" if env else "")
         except ValidationError:
@@ -913,6 +941,7 @@ class _Store:
         self.lock = threading.Lock()
         self.listeners: list[Callable[[Config], None]] = []
         self.loaded_from_files = False
+        self.portal_version = 0  # set_portal_values bumps it: a portal change reloads like a file change
         self.tried = False  # the files were read at least once (even if that try failed)
 
     def _current_mtimes(self) -> dict[str, float]:
@@ -927,12 +956,12 @@ class _Store:
     def load(self, force: bool = False) -> None:
         with self.lock:
             mtimes = self._current_mtimes()
-            if not force and mtimes == self.mtimes and self.loaded_from_files:
+            if not force and mtimes == self.mtimes and self.loaded_from_files and self.portal_version == _portal_version:
                 return  # nothing changed since the last good load
             # With no good config yet, a failed load is tried again (on defaults jobs_enabled is true: never
             # settle for them quietly), but its error is logged only once per set of files
             repeat = not force and mtimes == self.mtimes and self.tried
-            self.mtimes, self.tried = mtimes, True
+            self.mtimes, self.tried, self.portal_version = mtimes, True, _portal_version
             try:
                 new = _validate(_read_raw(), self.config if self.loaded_from_files else None)
             except ValueError as e:
@@ -1000,7 +1029,7 @@ def public_config() -> dict:
 
 
 def effective_with_sources() -> list[dict]:
-    """Every tunable setting, its current value and where it came from (env / ini / default).
+    """Every tunable setting, its current value and where it came from (env / portal / ini / default).
     For the admin Settings page. Nothing here is secret (secrets live in .env, not ini)."""
     current = _flatten(cfg())
     defaults = _flatten(Config())
@@ -1027,6 +1056,8 @@ def effective_with_sources() -> list[dict]:
         source = (
             "env"
             if env in os.environ and (section, name) not in NO_ENV
+            else "portal"
+            if name in _PORTAL.get(section, {})
             else "ini"
             if key in in_files
             else "default"

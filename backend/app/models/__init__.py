@@ -7,6 +7,7 @@ from app.models.calendar import Holiday  # noqa: F401
 from app.models.catalog import Category, Product  # noqa: F401
 from app.models.chat import ChatChannel, ChatMember, ChatMessage  # noqa: F401
 from app.models.complaint import Complaint  # noqa: F401
+from app.models.config_override import ConfigOverride  # noqa: F401
 from app.models.content import KokoChat, Offer, PartnerApplication, SiteText  # noqa: F401
 from app.models.file import StoredFile  # noqa: F401
 from app.models.hero import HeroSlide, HeroStat  # noqa: F401
