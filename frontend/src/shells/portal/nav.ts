@@ -50,6 +50,7 @@ export const PAGES: { path: string; perm: Perm }[] = [
   { path: '/admin/audit', perm: 'audit.view' },
   { path: '/admin/settings', perm: 'staff.approve' },
   { path: '/admin/settings/roles', perm: 'roles.manage' },
+  { path: '/admin/settings/jobs', perm: 'jobs.manage' },
 ];
 
 const permOf = (path: string): Perm | undefined => PAGES.find((p) => p.path === path)?.perm;
@@ -153,6 +154,7 @@ export const NAV: NavGroup[] = [
       { href: '/admin/audit', label: 'Activity log', icon: 'file', perm: page('/admin/audit') },
       { href: '/admin/settings', label: 'Manage settings', icon: 'settings', perm: page('/admin/settings') },
       { href: '/admin/settings/roles', label: 'Roles', icon: 'users', perm: page('/admin/settings/roles') },
+      { href: '/admin/settings/jobs', label: 'Background jobs', icon: 'settings', perm: page('/admin/settings/jobs') },
     ],
   },
 ];

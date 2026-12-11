@@ -550,6 +550,7 @@ const BEFORE = {
   '/admin/complaints': ['staff.approve'], '/admin/audit': ['audit.view'], '/admin/settings': ['staff.approve'],
   '/admin/settings/roles': ['roles.manage'],
   '/admin/people': ['people.view', 'people.manage'], // new 7 Dec (step 6): Employees › Team
+  '/admin/settings/jobs': ['jobs.manage'], // new 11 Dec (plan B3): Settings › Background jobs
 };
 const EVERY_PERM = [...new Set(Object.values(BEFORE).flat())];
 
@@ -617,6 +618,9 @@ test('page rules: sub-pages, the longest match, a locale, a trailing slash; non-
   assert.equal(nav.mayOpen('/admin/settings/roles/x', ['staff.approve']), false);
   assert.equal(nav.mayOpen('/admin/settings/roles', ['roles.manage']), true);
   assert.equal(nav.mayOpen('/admin/settings', ['roles.manage']), false);
+  // Background jobs needs jobs.manage: staff.approve (Settings) and an admin's usual permissions are not enough
+  assert.equal(nav.mayOpen('/admin/settings/jobs', ['staff.approve', 'roles.manage']), false);
+  assert.equal(nav.mayOpen('/admin/settings/jobs', ['jobs.manage']), true);
   // /admin/website-builder is not under /admin/website
   assert.equal(nav.mayOpen('/admin/website-builder', ['content.edit']), false);
   // A locale prefix never skips the check: lower or upper case, with a region
@@ -2484,4 +2488,19 @@ test('findPlaces copes with odd input', () => {
   assert.deepEqual(findPlaces(p, '.*'), []); // not a regex
   assert.deepEqual(findPlaces(p, '&'), [placesOf(NAVX)[5], placesOf(NAVX)[6]]); // in "Reports & settings"
   assert.equal(findPlaces([], 'x').length, 0);
+});
+
+test('jobs: plain words for job names, setting labels, ranges and results', async () => {
+  const { jobTitle, settingLabel, rangeText, resultText } = await load('jobs');
+  assert.equal(jobTitle('sla_check'), 'Lead SLA alerts');
+  assert.equal(jobTitle('some_new_job'), 'some new job', 'an unknown job still reads');
+  assert.equal(settingLabel('sla.respond_minutes'), 'Respond minutes');
+  assert.equal(rangeText({ type: 'int', ge: 1, le: 30 }), '1 to 30');
+  assert.equal(rangeText({ type: 'int', ge: 0 }), 'at least 0');
+  assert.equal(rangeText({ type: 'int', gt: 0, lt: 10 }), '1 to 9');
+  assert.equal(rangeText({ type: 'str', pattern: '^x$' }), 'HH:MM, 24-hour');
+  assert.equal(rangeText({ type: 'int' }), '');
+  assert.equal(resultText({ deleted: 0, taken_back: 2 }), 'deleted: 0 · taken back: 2');
+  assert.equal(resultText({ given: [{ a: 1 }], skipped: 'outside assign hours' }), 'skipped: outside assign hours', 'lists and objects left out');
+  for (const junk of [null, undefined, 'x']) assert.equal(resultText(junk), '');
 });
