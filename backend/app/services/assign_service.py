@@ -387,6 +387,12 @@ async def run(db: AsyncSession, actor: User | None = None, now: datetime | None 
     # waits for the first click), so nobody gets two open batches.
     await db.execute(text("SELECT pg_advisory_xact_lock(:k)"), {"k": zlib.crc32(b"auto_assign")})
     taken = await take_back(db, now)
+    # Tries used up (e.g. assign.ini no_reply_tries was lowered): close them as no reply, never left out of sight
+    await db.execute(
+        update(BuyerRecord)
+        .where(BuyerRecord.status == "new", BuyerRecord.no_reply_count >= cfg().assign.no_reply_tries)
+        .values(status="done", result="no_reply", done_at=now)
+    )
     size, given = cfg().assign.batch_size, []
     people = await _eligible(db, now)
     day_start = to_utc(local_day(now), "00:00")
@@ -675,13 +681,14 @@ async def update_record(
     if batch.status != "open":
         # A finished batch stays finished; reopening it would also block this person from new batches.
         raise AppError(409, "batch_closed", "This batch is already finished.")
+    if r.result == "no_reply" and r.no_reply_count >= cfg().assign.no_reply_tries and not result and status != "done":
+        # Closed after its last no-reply try: its note can still change, but it is never reopened
+        raise AppError(409, "no_reply_closed", "Nobody answered on any of its tries: it stays closed as no reply.")
     before = {"status": r.status, "outcome": r.outcome, "result": r.result}
     if result:
         # A result is final (until call-back dates, step 2): the status follows it, so the two never disagree and
         # the record never keeps the batch open. Waste (spam, wrong number...) = skipped, the rest = done.
         status = "skipped" if result in WASTE else "done"
-    elif result is None and r.result == "no_reply" and r.no_reply_count >= cfg().assign.no_reply_tries:
-        raise AppError(409, "no_reply_closed", "Nobody answered on any of its tries: it stays closed as no reply.")
     elif result is None and r.result and status != ("skipped" if r.result in WASTE else "done"):
         result = ""  # the status changed away from what its result says (reopened...): the old result goes
     r.status, r.outcome = status, outcome.strip()

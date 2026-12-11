@@ -311,3 +311,31 @@ async def test_a_record_closed_after_its_last_no_reply_cant_be_reopened(client):
     await client.patch(url, json={"status": "assigned", "outcome": "", "result": "no_reply"}, headers=HDR)
     r = await client.patch(url, json={"status": "assigned", "outcome": "try again"}, headers=HDR)
     assert r.status_code == 409 and r.json()["code"] == "no_reply_closed"
+
+
+async def test_a_closed_no_reply_keeps_its_note_editable_but_not_reopenable(client):
+    await _setup(client, "a@kjsindia.com")
+    async with AsyncSessionLocal() as db:
+        await assign_service.run(db)
+    await login(client, "a@kjsindia.com")
+    first, _ = (await client.get("/api/v1/assign/my-batches")).json()[0]["records"]
+    async with AsyncSessionLocal() as db:
+        (await db.get(BuyerRecord, first["id"])).no_reply_count = 2
+        await db.commit()
+    url = f"/api/v1/assign/records/{first['id']}"
+    await client.patch(url, json={"status": "assigned", "outcome": "", "result": "no_reply"}, headers=HDR)
+    note = await client.patch(url, json={"status": "done", "outcome": "left voicemail"}, headers=HDR)
+    assert note.status_code == 200 and note.json()["record"]["outcome"] == "left voicemail"
+    sneaky = await client.patch(url, json={"status": "assigned", "outcome": "", "result": ""}, headers=HDR)
+    assert sneaky.status_code == 409
+
+
+async def test_records_past_a_lowered_try_limit_are_closed_not_hidden(client):
+    await _setup(client, "a@kjsindia.com")
+    async with AsyncSessionLocal() as db:
+        for rec in (await db.scalars(select(BuyerRecord))).all():
+            rec.no_reply_count = 5  # more than the limit (3)
+        await db.commit()
+        await assign_service.run(db)
+        recs = (await db.scalars(select(BuyerRecord))).all()
+    assert {(x.status, x.result) for x in recs} == {("done", "no_reply")}
