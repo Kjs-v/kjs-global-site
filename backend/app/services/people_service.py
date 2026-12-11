@@ -29,7 +29,7 @@ from app.core.permissions import ADMIN_BASE, EMPLOYEE_DEFAULTS, PERMISSIONS, eff
 from app.models.attendance import Attendance
 from app.models.shift import Shift
 from app.models.user import User
-from app.services import attendance_service, audit_service, auth_service, protected_service, role_service
+from app.services import attendance_service, audit_service, auth_service, role_service
 from app.services.calendar_service import holiday_set
 
 VIEW, MANAGE = "people.view", "people.manage"

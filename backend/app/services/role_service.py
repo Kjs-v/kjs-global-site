@@ -287,7 +287,7 @@ def check_can_give(actor: User, permissions, extras: bool = False, role: bool = 
             "You may give only roles below your own: giving your own role needs the "
             '"May give a role equal to their own" permission.',
         )
-    missing = sorted(asked - mine)
+    missing = sorted(asked - mine) if not is_super_admin(actor) else []  # their copy may lack keys added since login
     if missing:
         raise AppError(403, "forbidden", "You can't give permissions you don't have.", {"not_yours": missing})
 
