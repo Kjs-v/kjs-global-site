@@ -32,7 +32,7 @@ export default function ReasonDialog({ title, action, onSend, onClose }: {
   }
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/40 p-4 backdrop-blur-sm" onKeyDown={(e) => e.key === 'Escape' && !busy && onClose()}>
+    <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/40 p-4 backdrop-blur-sm" onKeyDown={(e) => e.key === 'Escape' && !e.defaultPrevented && !busy && onClose()}>
       <form onSubmit={send} role="dialog" aria-modal="true" aria-labelledby="reason-title" className="w-full max-w-md space-y-3 rounded-xl bg-white p-5 shadow-xl">
         <h2 id="reason-title" className="text-base font-semibold text-portal-ink">{title}</h2>
         <label className="label" htmlFor="reason-box">Why?</label>
