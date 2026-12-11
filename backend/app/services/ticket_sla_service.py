@@ -262,26 +262,40 @@ def clock(
 
     The clock starts when the ticket is raised and again when it is reopened. The deadline for the current severity
     counts from the first moment since then that the ticket was at least that urgent: raising Medium to Critical
-    late starts a fresh 4 h, but lowering a late Critical to High and back to Critical buys no time. A severity with
-    no resolve time has no deadline. The anchor is the moment the deadline counts from (an escalation before it
-    belongs to an earlier deadline)."""
+    late starts a fresh 4 h, but lowering a late Critical to High and back to Critical buys no time. Becoming more
+    urgent never gives more time: the deadline is the earlier of the old one and the raise + the new hours (a Low
+    ticket raised to High just before it is late stays due when it was). A severity with no resolve time has no
+    deadline. The anchor (deadline - the hours) is what sla_from saves; an escalation before it belongs to an
+    earlier deadline."""
     start = created_at
     seen = [(created_at, severity)]
+
+    def fresh() -> datetime | None:
+        if severity not in hours:
+            return None
+        h = hours[severity]
+        return min(at for at, s in seen if s in hours and hours[s] <= h) + timedelta(hours=h)
+
+    deadline = fresh()
     for kind, detail, at in rows:
         to = (detail or {}).get("to")
         if kind == "severity":
+            was, was_deadline = severity, deadline
             severity = to
             seen.append((at, severity))
+            deadline = fresh()
+            stricter = was in hours and severity in hours and hours[severity] < hours[was]
+            if stricter and deadline and was_deadline:
+                deadline = min(deadline, was_deadline)
         elif kind == "status":
             reopened = status in done and to not in done
             status = to
             if reopened:
                 start, seen = at, [(at, severity)]
-    if severity not in hours:
+                deadline = fresh()
+    if deadline is None:
         return None, start
-    h = hours[severity]
-    first = min(at for at, s in seen if s in hours and hours[s] <= h)
-    return first + timedelta(hours=h), first
+    return deadline, deadline - timedelta(hours=hours[severity])
 
 
 async def _clock_rows(db: AsyncSession, ids: list[int]) -> dict[int, list]:
