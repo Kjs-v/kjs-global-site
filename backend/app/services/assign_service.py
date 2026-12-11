@@ -155,6 +155,16 @@ def _buyer_keys(
     return ((company, email) if email else (company, "phone:" + digits)), by_phone
 
 
+def _giveable() -> tuple:
+    """A record that may be handed out: new, not waste, its no-reply tries not used up. One place for run(), the
+    preview and the overview's "unassigned" count, so they never disagree."""
+    return (
+        BuyerRecord.status == "new",
+        BuyerRecord.result.not_in(WASTE),  # never sent again, whatever happened to its status
+        BuyerRecord.no_reply_count < cfg().assign.no_reply_tries,  # its tries are used up
+    )
+
+
 def _phone(phone: str | None) -> tuple[str, bool]:
     """(its digits in one form, is it written without a country code). No "(0)" (only when written so: +380 keeps
     its 0), no "00" in front, no trunk 0 of a local number (098765 43210). "" when too short to compare."""
@@ -347,7 +357,7 @@ async def preview(db: AsyncSession, now: datetime | None = None) -> list[dict]:
         (
             await db.execute(
                 select(BuyerRecord.category, func.count())
-                .where(BuyerRecord.status == "new")
+                .where(*_giveable())
                 .group_by(BuyerRecord.category)
             )
         ).all()
@@ -389,9 +399,7 @@ async def run(db: AsyncSession, actor: User | None = None, now: datetime | None 
             await db.scalars(
                 select(BuyerRecord)
                 .where(
-                    BuyerRecord.status == "new",
-                    BuyerRecord.result.not_in(WASTE),  # never sent again, whatever happened to its status
-                    BuyerRecord.no_reply_count < cfg().assign.no_reply_tries,  # its tries are used up, even if undone
+                    *_giveable(),
                     BuyerRecord.category.in_(user.categories),
                     or_(
                         BuyerRecord.returned_from.is_(None),
@@ -672,6 +680,8 @@ async def update_record(
         # A result is final (until call-back dates, step 2): the status follows it, so the two never disagree and
         # the record never keeps the batch open. Waste (spam, wrong number...) = skipped, the rest = done.
         status = "skipped" if result in WASTE else "done"
+    elif result is None and r.result == "no_reply" and r.no_reply_count >= cfg().assign.no_reply_tries:
+        raise AppError(409, "no_reply_closed", "Nobody answered on any of its tries: it stays closed as no reply.")
     elif result is None and r.result and status != ("skipped" if r.result in WASTE else "done"):
         result = ""  # the status changed away from what its result says (reopened...): the old result goes
     r.status, r.outcome = status, outcome.strip()
@@ -763,7 +773,7 @@ async def overview(db: AsyncSession) -> dict:
         (
             await db.execute(
                 select(BuyerRecord.category, func.count())
-                .where(BuyerRecord.status == "new")
+                .where(*_giveable())
                 .group_by(BuyerRecord.category)
             )
         ).all()

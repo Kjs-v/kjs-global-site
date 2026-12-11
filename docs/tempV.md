@@ -125,3 +125,5 @@ ini") for the keys below only. Reset in the portal goes back to the file's value
    two numbers are not matched to a lead; "no reply" avoids only the last person, not everyone who tried.
    Also a known limit: phones are compared as 10-digit national numbers (India-like). Countries with other lengths
    (UAE 9, Singapore 8) can miss a match or, rarely, match wrongly; a country-code table would be needed.
+   Accepted (Vineet's rule: fix crucial only): an importer (assign.manage) can tell a row matched something already
+   in the system (leads included); the reason is neutral ("already in the system"), not "a lead of X".
