@@ -87,7 +87,8 @@ function JobCard({ job, masterOn, waitSeconds, onChanged }: {
   const sign = `${job.saved_at}|${job.last_finished_at}|${job.last_status}`;
   const [waiting, setWaiting] = useState<{ before: string; at: number } | null>(null);
   const st = STATUS[job.last_status] ?? STATUS[''];
-  const done = waiting !== null && sign !== waiting.before;
+  // A scheduled run in between is not this click's result: only a manual one (Run now) counts
+  const done = waiting !== null && sign !== waiting.before && job.last_manual;
   useEffect(() => {
     if (waiting === null || done) return;
     const timer = setInterval(() => {
