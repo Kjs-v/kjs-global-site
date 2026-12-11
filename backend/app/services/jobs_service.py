@@ -66,6 +66,7 @@ async def list_jobs(db: AsyncSession) -> dict:
                 "last_result": r.last_result if r else None,
                 "last_error": r.last_error if r else "",
                 "last_manual": r.last_manual if r else False,
+                "saved_at": r.updated_at if r else None,  # moves with every saved run or skipped click
             }
         )
     c = cfg().app

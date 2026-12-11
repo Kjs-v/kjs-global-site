@@ -13,6 +13,7 @@ export type Job = {
   last_result: Record<string, unknown> | null;
   last_error: string;
   last_manual: boolean;
+  saved_at: string | null; // moves with every saved run or skipped click (Run now waits for it to change)
 };
 
 export type JobsPage = {

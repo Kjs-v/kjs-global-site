@@ -82,7 +82,7 @@ function JobCard({ job, masterOn, waitSeconds, onChanged }: {
   // Run now clicked: what the server said about the last run then, and when (this browser's clock, only to stop
   // waiting after the server's job time limit). Done = the server reports a different last run: a new finish time,
   // or a new "skipped" (a click while it was already running). Never compares the two clocks.
-  const sign = `${job.last_finished_at}|${job.last_status}|${job.last_manual}`;
+  const sign = `${job.saved_at}|${job.last_finished_at}|${job.last_status}`;
   const [waiting, setWaiting] = useState<{ before: string; at: number } | null>(null);
   const st = STATUS[job.last_status] ?? STATUS[''];
   const done = waiting !== null && sign !== waiting.before;
