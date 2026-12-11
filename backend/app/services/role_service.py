@@ -27,6 +27,7 @@ from app.core.permissions import (
     PERMISSIONS,
     effective_permissions,
     protected,
+    unranked,
 )
 from app.models.role import Role
 from app.models.user import User
@@ -225,7 +226,7 @@ def check_can_change(actor: User, target: User) -> None:
             "has it can change their access.",
         )  # which one is not said: the list is the super admin's only
     # Below you = all their access within yours, and less of it. A protected permission never makes you senior
-    p = protected()
+    p = unranked()
     mine, theirs = effective_permissions(actor) - BASELINE, effective_permissions(target) - BASELINE
     if not (theirs <= mine and theirs - p < mine - p):
         raise AppError(
@@ -272,7 +273,7 @@ def check_can_give(actor: User, permissions, extras: bool = False, role: bool = 
             "Only the super admin, or a trusted admin who has it, gives or removes a protected permission.",
         )  # which one is not said: the list is the super admin's only
     mine = effective_permissions(actor)
-    p = protected()
+    p = unranked()
     rank_mine, rank_asked = mine - BASELINE - p, asked - p  # a protected permission doesn't make you senior
     if (
         role

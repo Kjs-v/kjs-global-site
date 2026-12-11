@@ -74,6 +74,16 @@ def protected() -> frozenset[str]:
     return _protected | ALWAYS_PROTECTED
 
 
+# Given person by person: never count towards who is "above" whom, even if taken off the protected list (else one
+# admin holding jobs.manage could change or disable every other admin again)
+PERSON_BY_PERSON: frozenset[str] = frozenset({"jobs.manage", "leads.assign", "leads.download", GIVE_PROTECTED})
+
+
+def unranked() -> frozenset[str]:
+    """Keys left out when comparing two people's access: the protected list, plus the person-by-person keys."""
+    return protected() | PERSON_BY_PERSON
+
+
 def effective_permissions(user_or_role, extra: list[str] | None = None) -> set[str]:
     """What a person may do (Part 3, real roles): their role's permissions plus their own extra ticks.
 

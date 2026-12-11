@@ -193,3 +193,17 @@ async def test_the_super_admin_may_give_every_role_even_super_admin(client):
     await login(client, SUPER)
     roles = (await client.get("/api/v1/admin/roles")).json()
     assert all(r["can_give"] for r in roles)  # incl. Super admin: rule 5 needs a second one before a demotion
+
+
+def test_jobs_manage_never_makes_someone_senior_even_off_the_list():
+    from app.core.errors import AppError
+    from app.core.permissions import set_protected
+    from app.services import role_service
+
+    set_protected([])  # the super admin took everything off the list
+    holder = User(id=951, email="h@kjsindia.com", name="h", role="admin", status="active", permissions=[])
+    other = User(id=952, email="o@kjsindia.com", name="o", role="admin", status="active", permissions=[])
+    holder.role_id, holder.role_permissions = 2, sorted(ADMIN_BASE | {"jobs.manage"})
+    other.role_id, other.role_permissions = 3, sorted(ADMIN_BASE)
+    with pytest.raises(AppError):
+        role_service.check_can_change(holder, other)
