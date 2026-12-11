@@ -118,7 +118,7 @@ ini") for the keys below only. Reset in the portal goes back to the file's value
 3. Imported records: new `result` (from the list; migration 0053; "call back" refused until step 2 adds dates). The free-text outcome stays as the note. A
    record with a result is never taken back.
 4. Import: a row whose email (any case) or phone (same digits, or written without a code and the same last 10) is
-   already a lead is skipped ("already a lead"); a lead closed as spam or wrong number does not count. "No reply"
+   already a lead is skipped ("already in the system": the importer may not see that lead); a lead closed as spam or wrong number does not count. "No reply"
    sends a record back for someone else, up to assign.ini no_reply_tries, then it is closed as no reply.
 5. Next: step 2 = call_back with a date (status + date, bell on the day: tasks are gone), "Make a lead", export.
    Known limits (agreed: not crucial): a foreign number written with "(0)" (e.g. +44 (0) 20...) and a cell with

@@ -70,7 +70,7 @@ async def test_import_skips_rows_that_are_already_leads(client):
     r = await client.post("/api/v1/assign/import", files={"file": ("b.csv", csv.encode(), "text/csv")}, headers=HDR)
     body = r.json()
     assert r.status_code == 201 and body["added"] == 1
-    assert [s["reason"] for s in body["skipped"]] == ["already a lead", "already a lead"]
+    assert [s["reason"] for s in body["skipped"]] == ["already in the system", "already in the system"]
     async with AsyncSessionLocal() as db:
         assert [x.company for x in (await db.scalars(select(BuyerRecord))).all()] == ["Cairo Beans"]
 
@@ -106,7 +106,7 @@ async def test_import_knows_a_lead_phone_with_or_without_the_country_code(client
     await login(client, "boss@kjsindia.com")
     csv = "Company,Phone,Category\nAcme,+91 (0) 98765 43210,coffee\n"
     r = await client.post("/api/v1/assign/import", files={"file": ("b.csv", csv.encode(), "text/csv")}, headers=HDR)
-    assert r.json()["added"] == 0 and r.json()["skipped"][0]["reason"] == "already a lead"
+    assert r.json()["added"] == 0 and r.json()["skipped"][0]["reason"] == "already in the system"
 
 
 async def test_a_final_result_finishes_the_record_even_when_sent_without_it_later(client):
@@ -188,7 +188,7 @@ async def test_import_knows_a_lead_saved_without_a_country_code(client):
     await login(client, "boss@kjsindia.com")
     csv = "Company,Phone,Category\nAcme,+91 98765 43210,coffee\n"
     r = await client.post("/api/v1/assign/import", files={"file": ("b.csv", csv.encode(), "text/csv")}, headers=HDR)
-    assert r.json()["added"] == 0 and r.json()["skipped"][0]["reason"] == "already a lead"
+    assert r.json()["added"] == 0 and r.json()["skipped"][0]["reason"] == "already in the system"
 
 
 async def test_a_status_change_without_a_result_never_leaves_them_disagreeing(client):

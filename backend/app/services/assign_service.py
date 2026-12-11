@@ -247,7 +247,8 @@ async def import_records(
             for p, le in lead_phones.get(row_phone[-10:], [])
         )
         if ("e:" + (r["email"] or "").strip().lower() in lead_keys and (r["email"] or "").strip()) or same_phone:
-            skipped.append({"row": n, "reason": "already a lead"})
+            # Said like this on purpose: the importer may not see other people's leads
+            skipped.append({"row": n, "reason": "already in the system"})
             continue
         key, by_phone = _buyer_keys(r["company"], r["email"], r["phone"])
         # Also already imported: the same company and phone saved earlier with no email (this file adds one)
@@ -390,6 +391,7 @@ async def run(db: AsyncSession, actor: User | None = None, now: datetime | None 
                 .where(
                     BuyerRecord.status == "new",
                     BuyerRecord.result.not_in(WASTE),  # never sent again, whatever happened to its status
+                    BuyerRecord.no_reply_count < cfg().assign.no_reply_tries,  # its tries are used up, even if undone
                     BuyerRecord.category.in_(user.categories),
                     or_(
                         BuyerRecord.returned_from.is_(None),
