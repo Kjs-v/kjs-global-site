@@ -246,3 +246,19 @@ async def test_a_ticket_raised_while_its_value_is_removed_blocks_the_removal(cli
         lows = (await db.scalars(select(Ticket).where(Ticket.severity == "Low"))).all()
     keys = [s["key"] for s in (await client.get(S)).json()["severities"]]
     assert not lows or "Low" in keys, (rs[-1], len(lows), keys)
+
+
+async def test_a_comma_in_a_sub_project_is_refused_and_old_renames_pass(client):
+    cur = await boss(client)
+    projects = [
+        {**p, "subs": p["subs"] + ["Leads, CRM"]} if p["key"] == "WEBSITE" else p for p in cur["projects"]
+    ]
+    assert (await save(client, body(cur, projects=projects))).status_code == 422
+    from app.services import ticket_settings_service
+
+    async with AsyncSessionLocal() as db:
+        row = await ticket_settings_service.get_row(db)
+        row.data = {**row.data, "terms": {"Severity": "P" * 50}}  # saved when the limit was higher
+        await db.commit()
+    cur = (await client.get(S)).json()
+    assert (await save(client, body(cur, prefix="Z-"))).status_code == 200
