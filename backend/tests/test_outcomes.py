@@ -77,3 +77,37 @@ async def test_import_skips_rows_that_are_already_leads(client):
     assert [s["reason"] for s in body["skipped"]] == ["already a lead", "already a lead"]
     async with AsyncSessionLocal() as db:
         assert [x.company for x in (await db.scalars(select(BuyerRecord))).all()] == ["Cairo Beans"]
+
+
+async def test_a_waste_result_finishes_the_record_and_never_comes_back(client):
+    (a,) = await _setup(client, "a@kjsindia.com")
+    async with AsyncSessionLocal() as db:
+        await assign_service.run(db)
+    await login(client, "a@kjsindia.com")
+    first, second = (await client.get("/api/v1/assign/my-batches")).json()[0]["records"]
+    r = await client.patch(
+        f"/api/v1/assign/records/{first['id']}", json={"status": "assigned", "outcome": "", "result": "spam"}, headers=HDR
+    )
+    assert r.json()["record"]["status"] == "skipped"  # finished: it never keeps the batch open
+    async with AsyncSessionLocal() as db:
+        await assign_service.return_open_batch(db, a)  # e.g. the person leaves
+        await db.commit()
+        spam = await db.get(BuyerRecord, first["id"])
+        other = await db.get(BuyerRecord, second["id"])
+    assert spam.status == "skipped" and other.status == "new"
+
+
+async def test_import_knows_a_lead_phone_with_or_without_the_country_code(client):
+    from datetime import datetime, timezone
+
+    from app.models.lead import Lead
+
+    async with AsyncSessionLocal() as db:
+        db.add(Lead(name="Ada", phone="+234 801 234 5678", source="koko", status="new", consent=True,
+                    consent_at=datetime.now(timezone.utc)))
+        await db.commit()
+    await make_user("boss@kjsindia.com", permissions=["leads.view", "assign.manage"])
+    await login(client, "boss@kjsindia.com")
+    csv = "Company,Phone,Category\nLagos Foods,0801 234 5678,coffee\n"
+    r = await client.post("/api/v1/assign/import", files={"file": ("b.csv", csv.encode(), "text/csv")}, headers=HDR)
+    assert r.json()["added"] == 0 and r.json()["skipped"][0]["reason"] == "already a lead"

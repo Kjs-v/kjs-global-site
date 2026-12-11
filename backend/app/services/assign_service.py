@@ -30,6 +30,7 @@ from app.core import modules
 from app.core.config.ini import cfg
 from app.core.errors import AppError
 from app.core.outcomes import KEYS as OUTCOME_KEYS
+from app.core.outcomes import WASTE
 from app.jobs.runner import job
 from app.models.attendance import Attendance
 from app.models.batch import Batch, BuyerRecord, RecordList
@@ -195,6 +196,7 @@ async def import_records(
         digits = re.sub(r"\D", "", p or "")
         if len(digits) >= 6:
             lead_keys.add("p:" + digits)
+            lead_keys.add("p10:" + digits[-10:])  # the same number with or without the country code / a 0
     added, skipped = 0, []
     for n, r in enumerate(rows, start=2):  # row 1 = headers
         cat = cats.get((r["category"] or default_category).strip().lower())
@@ -206,7 +208,8 @@ async def import_records(
             continue
         row_digits = re.sub(r"\D", "", r["phone"] or "")
         if ("e:" + (r["email"] or "").strip().lower() in lead_keys and (r["email"] or "").strip()) or (
-            len(row_digits) >= 6 and "p:" + row_digits in lead_keys
+            len(row_digits) >= 6
+            and ("p:" + row_digits in lead_keys or (len(row_digits) >= 10 and "p10:" + row_digits[-10:] in lead_keys))
         ):
             skipped.append({"row": n, "reason": "already a lead"})
             continue
@@ -350,6 +353,7 @@ async def run(db: AsyncSession, actor: User | None = None, now: datetime | None 
                 select(BuyerRecord)
                 .where(
                     BuyerRecord.status == "new",
+                    BuyerRecord.result.not_in(WASTE),  # never sent again, whatever happened to its status
                     BuyerRecord.category.in_(user.categories),
                     or_(
                         BuyerRecord.returned_from.is_(None),
@@ -569,6 +573,12 @@ async def return_open_batch(db: AsyncSession, user_id: int) -> int:
     )
     if batch is None:
         return 0
+    # A waste result (spam, wrong number...) is finished, never sent to anyone again
+    await db.execute(
+        update(BuyerRecord)
+        .where(BuyerRecord.batch_id == batch.id, BuyerRecord.status == "assigned", BuyerRecord.result.in_(WASTE))
+        .values(status="skipped", done_at=datetime.now(timezone.utc))
+    )
     back = (
         await db.execute(
             update(BuyerRecord)
@@ -609,6 +619,8 @@ async def update_record(
         # A finished batch stays finished; reopening it would also block this person from new batches.
         raise AppError(409, "batch_closed", "This batch is already finished.")
     before = {"status": r.status, "outcome": r.outcome, "result": r.result}
+    if result in WASTE and status == "assigned":
+        status = "skipped"  # spam, wrong number...: finished, so it never keeps the batch open
     r.status, r.outcome = status, outcome.strip()
     if result is not None:
         r.result = result

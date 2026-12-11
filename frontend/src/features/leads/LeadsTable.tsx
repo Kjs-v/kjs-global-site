@@ -206,7 +206,7 @@ function LeadActions({ lead, staff, admin, onDone }: { lead: Lead; staff: Collea
             className="input w-auto py-1 text-base md:text-xs"
           >
             <option value="">Close with outcome…</option>
-            {outcomes.map((o) => <option key={o.key} value={o.key}>{o.label}</option>)}
+            {outcomes.filter((o) => o.key !== 'call_back').map((o) => <option key={o.key} value={o.key}>{o.label}</option>)}
           </select>
         )}
         {lead.status === 'closed' && <button disabled={busy} onClick={() => run(() => api(`/employee/leads/${lead.id}`, { method: 'PATCH', body: { status: 'contacted' } }))} className="btn-ghost py-1 text-xs">Reopen</button>}
