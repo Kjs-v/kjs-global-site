@@ -1,6 +1,6 @@
 'use client';
 // The ticket's side panel: half the screen (⛶ makes it full screen), the rest of the page blurred behind it.
-// Tabs: Details, Comments, Files and Activity (links and sub-tickets come in step 5). Every change asks
+// Tabs: Details, Comments, Files, Links (with the link chat), Sub-tickets and Activity. Every change asks
 // "Why?" (ReasonDialog) and shows in Activity with the reason.
 import { useCallback, useEffect, useState } from 'react';
 import { api, type Colleague } from '@/shared/lib/api';
@@ -11,17 +11,20 @@ import LoadError from '@/shared/ui/LoadError';
 import PersonPicker from '@/shared/ui/PersonPicker';
 import ReasonDialog from './ReasonDialog';
 import Comments from './Comments';
+import Links from './Links';
+import SubTickets from './SubTickets';
 import FileList from '@/shared/ui/FileList';
 import {
   eventText, isDone, slaState, word,
   type Ticket, type TicketChange, type TicketEvent, type TicketSettings,
 } from './tickets';
 
-type Tab = 'Details' | 'Comments' | 'Files' | 'Activity';
+type Tab = 'Details' | 'Comments' | 'Files' | 'Links' | 'Sub-tickets' | 'Activity';
 type Pending = { title: string; action: string; send: (reason: string) => Promise<void> };
 
-export default function TicketPanel({ id, settings, people, onChanged, onClose }: {
+export default function TicketPanel({ id, settings, people, onChanged, onClose, onOpen }: {
   id: number; settings: TicketSettings; people: Colleague[]; onChanged: () => void; onClose: () => void;
+  onOpen: (id: number) => void; // open another ticket (a link, a sub-ticket, the parent)
 }) {
   const me = useMe();
   const w = (x: string) => word(settings, x);
@@ -30,6 +33,7 @@ export default function TicketPanel({ id, settings, people, onChanged, onClose }
   const [tab, setTab] = useState<Tab>('Details');
   const [full, setFull] = useState(false);
   const [pending, setPending] = useState<Pending | null>(null);
+  const [dialog, setDialog] = useState(false); // a form open inside a tab (New sub-ticket): Escape is its own
   const [editing, setEditing] = useState<{ title: string; description: string } | null>(null);
   const [events, setEvents] = useState<TicketEvent[] | null>(null);
 
@@ -41,10 +45,10 @@ export default function TicketPanel({ id, settings, people, onChanged, onClose }
   useEffect(load, [load]);
 
   useEffect(() => {
-    const key = (e: KeyboardEvent) => e.key === 'Escape' && !pending && !e.defaultPrevented && onClose();
+    const key = (e: KeyboardEvent) => e.key === 'Escape' && !pending && !dialog && !e.defaultPrevented && onClose();
     window.addEventListener('keydown', key);
     return () => window.removeEventListener('keydown', key);
-  }, [pending, onClose]);
+  }, [pending, dialog, onClose]);
 
   /** Ask why, then send the change; on success reload this ticket and the list. */
   function ask(title: string, body: TicketChange, action = 'Save') {
@@ -60,7 +64,7 @@ export default function TicketPanel({ id, settings, people, onChanged, onClose }
     });
   }
 
-  const tabs: Tab[] = (['Details', 'Comments', 'Files', 'Activity'] as Tab[]).filter((x) => !settings.hidden_tabs.includes(x));
+  const tabs: Tab[] = (['Details', 'Comments', 'Files', 'Links', 'Sub-tickets', 'Activity'] as Tab[]).filter((x) => !settings.hidden_tabs.includes(x));
   const done = t ? isDone(settings, t.status) : false;
   const canDelete = me.permissions.includes('tickets.manage');
   const subs = settings.projects.find((p) => p.key === t?.project)?.subs ?? [];
@@ -94,7 +98,7 @@ export default function TicketPanel({ id, settings, people, onChanged, onClose }
   };
 
   return (
-    <div className="fixed inset-0 z-40 flex justify-end bg-slate-900/40 backdrop-blur-md" onMouseDown={(e) => e.target === e.currentTarget && !pending && onClose()}>
+    <div className="fixed inset-0 z-40 flex justify-end bg-slate-900/40 backdrop-blur-md" onMouseDown={(e) => e.target === e.currentTarget && !pending && !dialog && onClose()}>
       <aside role="dialog" aria-modal="true" aria-label={t ? `${t.label} ${t.title}` : 'Ticket'}
         className={`flex h-full flex-col bg-white shadow-2xl transition-[width] ${full ? 'w-full' : 'w-full md:w-1/2 md:min-w-[560px]'}`}>
         <header className="bg-portal-navy px-5 pt-4 text-white">
@@ -150,6 +154,10 @@ export default function TicketPanel({ id, settings, people, onChanged, onClose }
                 <div className="space-y-1.5 rounded-lg border border-slate-200 p-3">
                   {due('Response due', t.response_due, t.first_response_at)}
                   {due('Resolution due', t.resolution_due, t.done_at)}
+                  {t.parent_id && (
+                    <div className="flex justify-between text-sm"><span className="text-slate-500">{w('Sub-ticket of')}</span>
+                      <button onClick={() => onOpen(t.parent_id as number)} className="font-medium hover:underline">{w('Open parent')}</button></div>
+                  )}
                   <div className="flex justify-between text-sm"><span className="text-slate-500">{w('Raised by')}</span><span>{t.created_by?.name || '—'}</span></div>
                   <div className="flex justify-between text-sm"><span className="text-slate-500">{w('Created')}</span><span>{fmtIST(t.created_at)}</span></div>
                   {t.done_at && <div className="flex justify-between text-sm"><span className="text-slate-500">{w('Done')}</span><span>{fmtIST(t.done_at)}</span></div>}
@@ -203,12 +211,14 @@ export default function TicketPanel({ id, settings, people, onChanged, onClose }
               <FileList ownerType="ticket" ownerId={String(id)} canDecide={Boolean(t.can_decide_files)} />
             </div>
           )}
+          {t && tab === 'Links' && <Links ticketId={id} label={t.label} prefix={settings.prefix} w={w} onOpen={onOpen} onChanged={load} />}
+          {t && tab === 'Sub-tickets' && <SubTickets ticketId={id} settings={settings} people={people} w={w} onOpen={onOpen} onChanged={() => { load(); onChanged(); }} onDialog={setDialog} />}
           {t && tab === 'Activity' && (
             <ol className="space-y-3">
               {events === null && <Loading />}
               {events?.map((e) => (
                 <li key={e.id} className="border-l-2 border-slate-200 pl-3">
-                  <div className="text-sm"><b>{e.actor?.name || 'System'}</b> {eventText(e, w)}</div>
+                  <div className="text-sm"><b>{e.actor?.name || 'System'}</b> {eventText(e, w, settings.prefix)}</div>
                   {e.reason && <div className="mt-0.5 text-sm italic text-slate-600">“{e.reason}”</div>}
                   <div className="text-xs text-slate-400">{fmtIST(e.created_at)}</div>
                 </li>

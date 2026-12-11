@@ -92,7 +92,7 @@ const FIELD_WORDS: Record<string, string> = {
 };
 
 /** One Activity line in words ("changed Status from New to Open"); renamed words go through `w`. */
-export function eventText(e: Pick<TicketEvent, 'kind' | 'detail' | 'names'>, w: (x: string) => string = (x) => x): string {
+export function eventText(e: Pick<TicketEvent, 'kind' | 'detail' | 'names'>, w: (x: string) => string = (x) => x, prefix = ''): string {
   const d = e.detail ?? {};
   const v = (x: unknown) => (x === null || x === undefined || x === '' ? '—' : typeof x === 'boolean' ? (x ? 'yes' : 'no') : w(String(x)));
   const who = (ids: unknown) => (Array.isArray(ids) ? ids.map((i) => e.names?.[String(i)] || `#${i}`).join(', ') : '');
@@ -104,6 +104,12 @@ export function eventText(e: Pick<TicketEvent, 'kind' | 'detail' | 'names'>, w: 
     if (Array.isArray(d.removed) && d.removed.length) parts.push(`removed ${who(d.removed)}`);
     return `${w('Assignees')}: ${parts.join('; ') || 'no change'}`;
   }
+  const num = (x: unknown) => (typeof x === 'number' ? `${prefix}${x}` : 'a ticket');
+  if (e.kind === 'link' || e.kind === 'unlink') {
+    const how = w(LINK_WORDS[d.kind as LinkKind] ?? 'Relates to').toLowerCase();
+    return `${e.kind === 'link' ? 'linked' : 'unlinked'}: ${how} ${num(d.number)}`;
+  }
+  if (e.kind === 'sub_ticket') return `added sub-ticket ${num(d.number)}`;
   if (e.kind === 'title' || e.kind === 'description') return `changed the ${w(FIELD_WORDS[e.kind]).toLowerCase()}`;
   if (e.kind in FIELD_WORDS) return `changed ${w(FIELD_WORDS[e.kind])} from ${v(d.from)} to ${v(d.to)}`;
   return e.kind;
@@ -131,4 +137,17 @@ export function keptMentions(text: string, picked: PersonRef[]): number[] {
     }
   }
   return [...kept];
+}
+
+export type LinkKind = 'blocks' | 'blocked_by' | 'relates';
+export type TicketLinkRow = { other_id: number; label: string; title: string; status: string; kind: LinkKind; created_at: string };
+export type LinkMessage = { id: number; body: string; author: PersonRef | null; created_at: string };
+export const LINK_WORDS: Record<LinkKind, string> = { blocks: 'Blocks', blocked_by: 'Blocked by', relates: 'Relates to' };
+
+/** Where the linked tickets sit around this one in the picture: evenly on a circle, the first one on top. */
+export function ringPoints(n: number, cx: number, cy: number, r: number): { x: number; y: number }[] {
+  return Array.from({ length: n }, (_, i) => {
+    const a = -Math.PI / 2 + (2 * Math.PI * i) / Math.max(n, 1);
+    return { x: Math.round(cx + r * Math.cos(a)), y: Math.round(cy + r * Math.sin(a)) };
+  });
 }
