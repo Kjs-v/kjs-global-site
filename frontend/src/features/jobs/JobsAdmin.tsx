@@ -26,7 +26,8 @@ const SOURCE: Record<JobSetting['source'], string> = {
 };
 
 export default function JobsAdmin() {
-  const [page, setPage] = useState<JobsPage | null>(null);
+  const [page, setPage] = useState<{ data: JobsPage; read: number } | null>(null);
+  const reads = useRef(0); // reads started so far: each page remembers which read brought it
   const [err, setErr] = useState<unknown>(null);
   const toast = useToast();
   // One read at a time: a refresh asked for meanwhile runs once right after (so it sees the latest change), and an
@@ -42,10 +43,11 @@ export default function JobsAdmin() {
     do {
       again.current = false;
       try {
+        const n = ++reads.current;
         const p = await api<JobsPage>('/admin/jobs');
         shown.current = true;
         warned.current = false;
-        setPage(p);
+        setPage({ data: p, read: n });
       } catch (e) {
         // The page is already there: keep it (and anything typed), just say the refresh failed
         if (!shown.current) setErr(e);
@@ -57,40 +59,42 @@ export default function JobsAdmin() {
   useEffect(() => { load(); }, [load]);
   if (err) return <LoadError error={err} onRetry={load} />;
   if (!page) return <Loading />;
+  const data = page.data;
   return (
     <div className="space-y-4">
       <Card>
         <div className="flex flex-wrap items-center gap-3 text-sm text-portal-text">
-          {page.jobs_enabled
+          {data.jobs_enabled
             ? <Chip tone="ok">Background jobs are on</Chip>
             : <Chip tone="bad">All background jobs are off (app.ini jobs_enabled)</Chip>}
-          <span>Job hours {page.jobs_hours}, Monday to Saturday{page.in_job_hours ? ' (now inside them)' : ' (now outside them)'}.</span>
-          <span>Each job is checked every {page.interval_seconds} seconds.</span>
+          <span>Job hours {data.jobs_hours}, Monday to Saturday{data.in_job_hours ? ' (now inside them)' : ' (now outside them)'}.</span>
+          <span>Each job is checked every {data.interval_seconds} seconds.</span>
         </div>
       </Card>
-      {page.jobs.map((j) => (
-        <JobCard key={j.name} job={j} masterOn={page.jobs_enabled} waitSeconds={page.job_timeout_seconds + 30} onChanged={load} />
+      {data.jobs.map((j) => (
+        <JobCard key={j.name} job={j} read={page.read} readsStarted={() => reads.current}
+          masterOn={data.jobs_enabled} waitSeconds={data.job_timeout_seconds + 30} onChanged={load} />
       ))}
     </div>
   );
 }
 
-function JobCard({ job, masterOn, waitSeconds, onChanged }: {
-  job: Job; masterOn: boolean; waitSeconds: number; onChanged: () => void;
+function JobCard({ job, read, readsStarted, masterOn, waitSeconds, onChanged }: {
+  job: Job; read: number; readsStarted: () => number; masterOn: boolean; waitSeconds: number; onChanged: () => void;
 }) {
   const toast = useToast();
   const [busy, setBusy] = useState(false);
   const [open, setOpen] = useState(false);
-  // Run now clicked: wait until a fresh answer from the server says the run it started has ended
-  // (manual_running false). `from` = the job as shown at the click (a newer answer is a different object);
-  // `at` = this browser's clock, only to stop after the server's job time limit.
-  const [waiting, setWaiting] = useState<{ at: number; from: Job } | null>(null);
+  // Run now clicked: wait until an answer from a read started AFTER the server took the click says the run it
+  // started has ended (manual_running false). `after` = reads started when the click was accepted (an answer already
+  // on its way can't end the wait); `at` = this browser's clock, only to stop after the server's job time limit.
+  const [waiting, setWaiting] = useState<{ at: number; after: number } | null>(null);
   const st = STATUS[job.last_status] ?? STATUS[''];
   const areaOff = job.area_level === 'off';
-  const running = waiting !== null && (job === waiting.from || job.manual_running);
+  const running = waiting !== null && (read <= waiting.after || job.manual_running);
   useEffect(() => {
-    if (waiting !== null && job !== waiting.from && !job.manual_running) setWaiting(null); // ended: result shown
-  }, [job, waiting]);
+    if (waiting !== null && read > waiting.after && !job.manual_running) setWaiting(null); // ended: result shown
+  }, [read, job.manual_running, waiting]);
   useEffect(() => {
     if (waiting === null) return;
     const timer = setInterval(() => {
@@ -112,7 +116,7 @@ function JobCard({ job, masterOn, waitSeconds, onChanged }: {
   const runNow = () => {
     setBusy(true);
     api(`/admin/jobs/${job.name}/run`, { method: 'POST' })
-      .then(() => { toast(`${jobTitle(job.name)} started. Its result shows here when it finishes.`); setWaiting({ at: Date.now(), from: job }); onChanged(); })
+      .then(() => { toast(`${jobTitle(job.name)} started. Its result shows here when it finishes.`); setWaiting({ at: Date.now(), after: readsStarted() }); onChanged(); })
       .catch((e) => toast(fail(e, 'Could not start it.'), 'error'))
       .finally(() => setBusy(false));
   };
