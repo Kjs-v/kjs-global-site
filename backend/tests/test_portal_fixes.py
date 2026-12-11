@@ -133,9 +133,14 @@ async def test_profile_photo_extension_case_and_no_extension(client):
             ]
 
 
-async def test_a_file_you_may_not_see_looks_missing_everywhere(client):
+async def test_a_file_you_may_not_see_looks_missing_everywhere(client, monkeypatch):
     """download, view and delete-request: the same 404 answer as an id that was never used (TC-FILE-11)."""
+    from app.core.config import ini
     from tests.test_complaints import GOOD, PNG
+
+    # A complaint's screenshot (tickets off: with tickets on, Report a problem raises a ticket instead)
+    monkeypatch.setenv("KJS__MODULES__TICKETS", "off")
+    ini.reload_now()
 
     await make_user("e@kjsindia.com")
     await make_user("other@kjsindia.com")

@@ -7,13 +7,15 @@ import Link from 'next/link';
 import { useParams } from 'next/navigation';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import FileList from '@/shared/ui/FileList';
-import { useMe } from '@/shared/lib/me';
+import { useMe } from '@/shared/lib/me';
+import { canSee } from '@/shared/lib/modules';
 import { Icon, type IconName } from '@/shared/ui/icons';
 import { EmptyState, fmtIST, Msg, Pill } from '@/shared/ui/ui';
 import Loading from '@/shared/ui/Loading';
 import LoadError from '@/shared/ui/LoadError';
 import { api, ApiFailure, type Colleague } from '@/shared/lib/api';
-import { type Task } from '@/features/tasks/api';
+import NewTicket from '@/features/tickets/NewTicket';
+import { type Ticket, type TicketSettings } from '@/features/tickets/tickets';
 import { type ContactDetail, type Lead, type LeadNote } from '@/features/leads/api';
 
 const SOURCE: Record<string, string> = {
@@ -334,61 +336,35 @@ function Notes({ lead, notes, onChange }: { lead: Lead; notes: LeadNote[] | null
   );
 }
 
+// The Task tab raises a ticket about this lead (tasks became tickets: Tasks & Track). Old lead tasks are not shown.
 function Tasks({ lead }: { lead: Lead }) {
-  const [tasks, setTasks] = useState<Task[] | null>(null);
-  const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null);
+  const [ready, setReady] = useState<{ settings: TicketSettings; people: Colleague[] } | null>(null);
+  const [open, setOpen] = useState(false);
+  const [made, setMade] = useState<Ticket | null>(null);
   const [loadErr, setLoadErr] = useState<unknown>(null);
-  const load = useCallback(() => {
+  const start = useCallback(() => {
     setLoadErr(null);
-    api<Task[]>(`/employee/leads/${lead.id}/tasks`).then(setTasks).catch(setLoadErr);
-  }, [lead.id]);
-  useEffect(() => {
-    load();
-  }, [load]);
-  async function add(e: React.FormEvent<HTMLFormElement>) {
-    e.preventDefault();
-    const form = e.currentTarget;
-    const f = Object.fromEntries(new FormData(form)) as Record<string, string>;
-    try {
-      await api(`/employee/leads/${lead.id}/tasks`, { method: 'POST', body: { title: f.title, due_at: f.due ? new Date(`${f.due}:00+05:30`).toISOString() : null } }); // the box is IST, whatever the computer's zone
-      form.reset();
-      setMsg({ ok: true, text: 'Task added. It is also in your Tasks page.' });
-      load();
-    } catch (err) {
-      setMsg({ ok: false, text: err instanceof ApiFailure ? err.message : 'Could not add the task.' });
-    }
-  }
-  async function done(t: Task, yes: boolean) {
-    // Only the person the task is for (or who made it) may tick it: say so instead of quietly undoing the tick
-    try {
-      await api(`/tasks/${t.id}`, { method: 'PATCH', body: { status: yes ? 'done' : 'todo' } });
-      setMsg(null);
-    } catch (err) {
-      const notYours = err instanceof ApiFailure && err.status === 404; // the server hides tasks you can't change
-      setMsg({ ok: false, text: notYours ? 'Only the person this task is for, or who added it, can tick it.'
-        : err instanceof ApiFailure ? err.message : 'Could not update the task.' });
-    }
-    load();
-  }
+    Promise.all([api<TicketSettings>('/tickets/settings'), api<Colleague[]>('/employee/colleagues')])
+      .then(([settings, people]) => { setReady({ settings, people }); setOpen(true); })
+      .catch(setLoadErr);
+  }, []);
+  // Only the lead's number in the ticket: leads are private to their owner, tickets are seen by everyone
+  const ticketsOn = canSee(useMe(), 'tickets');
+  if (!ticketsOn) return <p className="text-sm text-slate-500">Tasks are tickets now, and tickets are switched off for you.</p>;
   return (
     <div className="space-y-4">
-      <form method="post" onSubmit={add} className="grid gap-2 sm:grid-cols-[1fr_14rem_auto]">
-        <input name="title" required minLength={2} maxLength={200} placeholder="e.g. Send the price sheet" className="input" aria-label="Task" />
-        <input name="due" type="datetime-local" className="input" aria-label="Due (IST)" />
-        <button className="btn-dark">Add task</button>
-      </form>
-      <Msg msg={msg} />
-      {loadErr ? <LoadError error={loadErr} onRetry={load} /> : tasks === null ? <Loading /> : tasks.length === 0 ? <p className="text-sm text-slate-500">No tasks on this lead.</p> : (
-        <ul className="divide-y divide-slate-100 rounded-lg border border-slate-100">
-          {tasks.map((t) => (
-            <li key={t.id} className="flex flex-wrap items-center gap-2 p-3 text-sm">
-              <input type="checkbox" aria-label="Done" checked={t.status === 'done'} onChange={(e) => done(t, e.target.checked)} />
-              <span className={t.status === 'done' ? 'text-slate-400 line-through' : 'font-medium'}>{t.title}</span>
-              {t.overdue && <Pill value="overdue" />}
-              <span className="ml-auto text-xs text-slate-500">{t.assignee_name} · {t.due_at ? `Due ${fmtIST(t.due_at)}` : 'No due date'}</span>
-            </li>
-          ))}
-        </ul>
+      <p className="text-sm text-slate-600">A job for this lead is a ticket in <Link href="/employee/tasks" className="font-medium text-orange-700 underline">Tasks &amp; Track</Link>: give it to someone, set its severity and follow it there.</p>
+      <button type="button" className="btn-dark" onClick={start}>Raise a ticket for this lead</button>
+      {loadErr ? <LoadError error={loadErr} onRetry={start} /> : null}
+      {made && (
+        <p role="status" className="rounded-lg bg-emerald-50 p-3 text-sm text-emerald-800">
+          Ticket <Link href={`/employee/tasks?ticket=${made.id}`} className="font-semibold underline">{made.label}</Link> raised.
+        </p>
+      )}
+      {open && ready && (
+        <NewTicket settings={ready.settings} people={ready.people} onClose={() => setOpen(false)}
+          start={{ title: `Follow up lead #${lead.id}`, description: `About lead #${lead.id} (open it from Leads). ` }}
+          onDone={(t) => { setMade(t); setOpen(false); }} />
       )}
     </div>
   );
