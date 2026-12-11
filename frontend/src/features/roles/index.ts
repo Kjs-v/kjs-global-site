@@ -4,5 +4,6 @@
 // the names used outside the feature.
 export { default as RolePicker } from './RolePicker';
 export { default as RolesAdmin } from './RolesAdmin';
+export { default as ProtectedAdmin } from './ProtectedAdmin';
 export * from './api';
 export * from './roles';

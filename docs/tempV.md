@@ -106,3 +106,6 @@ ini") for the keys below only. Reset in the portal goes back to the file's value
 5. GET /admin/permissions now says can_give per key for the person asking (the list itself stays hidden).
 6. Trusted admin = a role the super admin makes (e.g. "Main admin" = Admin + give_protected + the protected ones);
    admins can't take extras (unchanged). Next: step 2, the screens (lock on the staff screen, the super admin's list).
+7. Screens (same PR): the staff permission ticks and the approval form grey out (🔒) the ones the person looking
+   can't give or remove; Settings › Protected permissions (/admin/settings/protected, the super admin only) switches
+   each permission on or off the list (two always on; "See and work on leads" not shown: everyone has it).

@@ -551,6 +551,7 @@ const BEFORE = {
   '/admin/settings/roles': ['roles.manage'],
   '/admin/people': ['people.view', 'people.manage'], // new 7 Dec (step 6): Employees › Team
   '/admin/settings/jobs': ['jobs.manage'], // new 11 Dec (plan B3): Settings › Background jobs
+  '/admin/settings/protected': ['roles.manage'], // new 11 Dec (plan F): Settings › Protected permissions
   '/admin/ticket-settings': ['tickets.manage'], // new 11 Dec: Settings › Ticket settings (super admin)
 };
 const EVERY_PERM = [...new Set(Object.values(BEFORE).flat())];
