@@ -9,9 +9,10 @@ or values a rule between files reads (job timeout, email budget)."""
 
 import asyncio
 import logging
+import zlib
 
 from pydantic import ValidationError
-from sqlalchemy import delete, select
+from sqlalchemy import delete, select, text
 from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -135,6 +136,13 @@ async def list_for_job(db: AsyncSession, job: str) -> list[dict]:
     return out
 
 
+async def _one_at_a_time(db: AsyncSession) -> None:
+    """Lock (until this save commits), then read the saved portal values afresh: the check below then sees what
+    another save has just stored, in this process or another."""
+    await db.execute(text("SELECT pg_advisory_xact_lock(:k)"), {"k": zlib.crc32(b"config_overrides")})
+    await load(db)
+
+
 def _check(section: str, key: str, value: str) -> None:
     """The same checks as the ini file: this key's type and range, the rules of its file, the rules between files."""
     current = ini.cfg()
@@ -154,6 +162,7 @@ async def set_value(db: AsyncSession, actor: User, job: str, setting: str, value
     if ini.env_sets(section, key):
         raise AppError(409, "set_by_env", "The server's environment sets this one; a change here would do nothing.")
     value = value.strip()
+    await _one_at_a_time(db)  # two saves at once (start and end time) are checked one after the other
     _check(section, key, value)
     before = ini.portal_values().get(section, {}).get(key)
     await db.execute(
@@ -177,6 +186,7 @@ async def set_value(db: AsyncSession, actor: User, job: str, setting: str, value
 
 async def reset(db: AsyncSession, actor: User, job: str, setting: str) -> list[dict]:
     section, key = _split(job, setting)
+    await _one_at_a_time(db)
     before = ini.portal_values().get(section, {}).get(key)
     gone = (
         await db.execute(delete(ConfigOverride).where(ConfigOverride.section == section, ConfigOverride.key == key))
