@@ -156,23 +156,24 @@ async def test_keep_days_deletes_wait_until_the_portal_values_were_read(monkeypa
         assert (await notification_service.delete_old_copies(db))["skipped"]
 
 
-async def test_changes_wait_while_the_file_itself_is_refused(client, monkeypatch):
-    await _manager(client)
+def test_changes_wait_while_the_file_itself_is_refused(monkeypatch):
+    """sla.ini has a mistake and is not in use: a change or Reset would not do what the page says."""
+    from app.core.errors import AppError
+
     real = ini._read_raw
 
     def broken_file():
         raw = real()
-        raw["sla"] = {**raw.get("sla", {}), "resolve_minutes": "abc"}  # what is read
         raw[ini.FILE_ONLY]["sla"] = {**raw[ini.FILE_ONLY].get("sla", {}), "resolve_minutes": "abc"}
         return raw
 
-    monkeypatch.setattr(ini, "_read_raw", broken_file)  # sla.ini has a mistake right now: not in use
-    try:
-        r = await client.put(f"{URL}/sla.respond_minutes", json={"value": "17"}, headers=HDR)
-        assert r.status_code == 409 and r.json()["code"] == "file_refused"
-    finally:
-        monkeypatch.undo()
-        ini.reload_now()
+    monkeypatch.setattr(ini, "_read_raw", broken_file)
+    monkeypatch.setitem(ini.REFUSED, "sla", "its last good values")
+    with pytest.raises(AppError) as e:
+        config_override_service._file_ok("sla")
+    assert e.value.code == "file_refused"
+    monkeypatch.delitem(ini.REFUSED, "sla")  # the file alone is bad, but with the portal values it is in use
+    config_override_service._file_ok("sla")
 
 
 async def test_reset_works_when_only_a_portal_value_clashes(client, monkeypatch):
