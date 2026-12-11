@@ -1,0 +1,105 @@
+"""Settings > Background jobs (plan B): see every job, switch one on or off, run one now. Needs `jobs.manage`.
+
+- Off here = the loop skips it (job_settings.enabled). app.ini `jobs_enabled` stays the master switch for all.
+- Run now: in the background (the page doesn't wait), still refused while the master switch is off or the job's
+  portal area is off (config/modules.ini). Outside job hours it runs anyway: that is what the button is for.
+- Every switch and every Run now goes in the audit log."""
+
+import asyncio
+import logging
+
+from sqlalchemy import select
+from sqlalchemy.ext.asyncio import AsyncSession
+
+from app.core.config import settings
+from app.core.config.ini import cfg
+from app.core.errors import AppError
+from app.core.modules import level
+from app.jobs import runner
+from app.models.job_setting import JobSetting
+from app.models.user import User
+from app.services import audit_service
+
+log = logging.getLogger(__name__)
+_running: set[asyncio.Task] = set()  # keeps Run now tasks alive until they finish
+
+
+def _about(name: str) -> str:
+    doc = (runner.JOBS[name].__doc__ or "").strip()
+    return doc.split("\n\n")[0].replace("\n", " ").strip()[:300]
+
+
+def _check(name: str) -> None:
+    if name not in runner.JOBS:
+        raise AppError(404, "not_found", "No background job by that name.")
+
+
+async def list_jobs(db: AsyncSession) -> dict:
+    rows = {r.name: r for r in (await db.scalars(select(JobSetting))).all()}
+    jobs = []
+    for name in sorted(runner.JOBS):
+        r, area = rows.get(name), runner.JOB_MODULE.get(name)
+        jobs.append(
+            {
+                "name": name,
+                "about": _about(name),
+                "area": area,
+                "area_level": level(area) if area else None,  # on | admin | off
+                "any_time": name in runner.ANY_TIME,
+                "enabled": r.enabled if r else True,
+                "last_started_at": r.last_started_at if r else None,
+                "last_finished_at": r.last_finished_at if r else None,
+                "last_status": r.last_status if r else "",
+                "last_result": r.last_result if r else None,
+                "last_error": r.last_error if r else "",
+                "last_manual": r.last_manual if r else False,
+            }
+        )
+    c = cfg().app
+    return {
+        "jobs_enabled": c.jobs_enabled,
+        "in_job_hours": runner.in_job_hours(),
+        "jobs_hours": c.jobs_hours,
+        "interval_seconds": c.jobs_interval_seconds,
+        "jobs": jobs,
+    }
+
+
+async def set_enabled(db: AsyncSession, actor: User, name: str, enabled: bool) -> dict:
+    _check(name)
+    row = await db.get(JobSetting, name, with_for_update=True)
+    before = row.enabled if row else True
+    if row is None:
+        row = JobSetting(name=name)
+        db.add(row)
+    row.enabled, row.updated_by = enabled, actor.id
+    if before != enabled:
+        audit_service.record(
+            db,
+            actor=actor,
+            action="job.switched",
+            entity_type="job",
+            entity_id=name,
+            before={"enabled": before},
+            after={"enabled": enabled},
+        )
+    await db.commit()
+    return {"name": name, "enabled": enabled}
+
+
+async def run_now(db: AsyncSession, actor: User, name: str) -> dict:
+    _check(name)
+    if not cfg().app.jobs_enabled:
+        raise AppError(409, "jobs_off", "Background jobs are switched off for the whole server (app.ini).")
+    area = runner.JOB_MODULE.get(name)
+    if area and level(area) == "off":
+        raise AppError(409, "module_off", f"This job's area ({area}) is switched off.")
+    audit_service.record(db, actor=actor, action="job.run_now", entity_type="job", entity_id=name)
+    await db.commit()
+    if settings.APP_ENV == "test":
+        await runner.run_job(name, manual=True)  # tests: the result is there when the call returns
+    else:
+        task = asyncio.create_task(runner.run_job(name, manual=True))
+        _running.add(task)
+        task.add_done_callback(_running.discard)
+    return {"name": name, "started": True}

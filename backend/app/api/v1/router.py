@@ -12,6 +12,7 @@ from app.api.v1.endpoints import (
     employee,
     files,
     hero,
+    jobs,
     koko,
     monitoring,
     monitoring_link,
@@ -75,6 +76,8 @@ api_router.include_router(
 )
 # Roles (Part 3): /admin/roles, /admin/roles/people/{user_id}
 api_router.include_router(roles.router, prefix="/admin", tags=["Roles"], dependencies=area("roles"))
+# Settings > Background jobs (plan B): /admin/jobs. Settings have no area switch
+api_router.include_router(jobs.router, prefix="/admin", tags=["Background jobs"])
 api_router.include_router(chat.router, prefix="/chat", tags=["Chat"], dependencies=area("chat"))
 # The live connection has no Request, so a route dependency would break it: it checks the area itself
 api_router.include_router(chat.ws_router, prefix="/chat", tags=["Chat"])

@@ -1,0 +1,106 @@
+"""Settings > Background jobs (plan B1): jobs.manage only, switch a job off, Run now, last run saved."""
+
+import pytest
+from sqlalchemy import select
+
+from app.core.config import ini
+from app.core.database import AsyncSessionLocal
+from app.core.permissions import ADMIN_BASE
+from app.jobs import runner
+from app.models.audit import AuditLog
+from app.models.job_setting import JobSetting
+from tests.conftest import HDR, login, make_user
+
+CHEAP = "notification_copies_purge"  # quick, touches nothing in an empty test database
+
+
+@pytest.fixture
+def jobs_on(monkeypatch):
+    monkeypatch.setenv("KJS__APP__JOBS_ENABLED", "true")
+    ini.reload_now()
+    yield
+    monkeypatch.undo()
+    ini.reload_now()
+
+
+async def _manager(client):
+    await make_user("ops@kjsindia.com", permissions=["leads.view", "jobs.manage"])
+    await login(client, "ops@kjsindia.com")
+
+
+async def test_without_jobs_manage_everything_is_refused(client):
+    await make_user("admin@kjsindia.com", role="admin")  # admins don't get it by themselves
+    await make_user("e@kjsindia.com")
+    assert "jobs.manage" not in ADMIN_BASE
+    for who in ("admin@kjsindia.com", "e@kjsindia.com"):
+        await login(client, who)
+        assert (await client.get("/api/v1/admin/jobs")).status_code == 403
+        r = await client.put(f"/api/v1/admin/jobs/{CHEAP}", json={"enabled": False}, headers=HDR)
+        assert r.status_code == 403
+        assert (await client.post(f"/api/v1/admin/jobs/{CHEAP}/run", headers=HDR)).status_code == 403
+
+
+async def test_lists_every_job(client):
+    await _manager(client)
+    body = (await client.get("/api/v1/admin/jobs")).json()
+    assert {j["name"] for j in body["jobs"]} == set(runner.JOBS)
+    assert all(j["enabled"] for j in body["jobs"])  # no row = on
+    auto = next(j for j in body["jobs"] if j["name"] == "auto_assign")
+    assert auto["area"] == "batches"
+
+
+async def test_switch_off_skips_it_in_the_loop_and_is_logged(client):
+    await _manager(client)
+    r = await client.put(f"/api/v1/admin/jobs/{CHEAP}", json={"enabled": False}, headers=HDR)
+    assert r.status_code == 200 and r.json() == {"name": CHEAP, "enabled": False}
+    assert await runner.disabled_jobs() == {CHEAP}
+    again = await client.put(f"/api/v1/admin/jobs/{CHEAP}", json={"enabled": True}, headers=HDR)
+    assert again.status_code == 200 and await runner.disabled_jobs() == set()
+    async with AsyncSessionLocal() as db:
+        actions = (await db.scalars(select(AuditLog.action).where(AuditLog.entity_id == CHEAP))).all()
+    assert actions.count("job.switched") == 2
+
+
+async def test_unknown_job_is_404(client):
+    await _manager(client)
+    assert (await client.put("/api/v1/admin/jobs/nope", json={"enabled": False}, headers=HDR)).status_code == 404
+    assert (await client.post("/api/v1/admin/jobs/nope/run", headers=HDR)).status_code == 404
+
+
+async def test_run_now_refused_while_master_switch_is_off(client, monkeypatch):
+    monkeypatch.setenv("KJS__APP__JOBS_ENABLED", "false")
+    ini.reload_now()
+    try:
+        await _manager(client)
+        r = await client.post(f"/api/v1/admin/jobs/{CHEAP}/run", headers=HDR)
+        assert r.status_code == 409 and r.json()["code"] == "jobs_off"
+    finally:
+        monkeypatch.undo()
+        ini.reload_now()
+
+
+async def test_run_now_refused_when_its_area_is_off(client, jobs_on, monkeypatch):
+    monkeypatch.setenv("KJS__MODULES__BATCHES", "off")
+    ini.reload_now()
+    await _manager(client)
+    r = await client.post("/api/v1/admin/jobs/auto_assign/run", headers=HDR)
+    assert r.status_code == 409 and r.json()["code"] == "module_off"
+
+
+async def test_run_now_saves_how_it_went(client, jobs_on):
+    await _manager(client)
+    r = await client.post(f"/api/v1/admin/jobs/{CHEAP}/run", headers=HDR)
+    assert r.status_code == 202
+    job = next(j for j in (await client.get("/api/v1/admin/jobs")).json()["jobs"] if j["name"] == CHEAP)
+    assert job["last_status"] == "ok" and job["last_manual"] is True and job["last_result"] == {"deleted": 0}
+
+
+async def test_a_failing_job_keeps_its_error(client, monkeypatch):
+    async def broken(db):
+        raise RuntimeError("storage is down")
+
+    monkeypatch.setitem(runner.JOBS, "broken_job", broken)
+    assert await runner.run_job("broken_job") is None
+    async with AsyncSessionLocal() as db:
+        row = await db.get(JobSetting, "broken_job")
+    assert row.last_status == "failed" and "storage is down" in row.last_error

@@ -10,6 +10,7 @@ from app.models.complaint import Complaint  # noqa: F401
 from app.models.content import KokoChat, Offer, PartnerApplication, SiteText  # noqa: F401
 from app.models.file import StoredFile  # noqa: F401
 from app.models.hero import HeroSlide, HeroStat  # noqa: F401
+from app.models.job_setting import JobSetting  # noqa: F401
 from app.models.job_title import JobTitle  # noqa: F401
 from app.models.koko_usage import KokoUsage  # noqa: F401
 from app.models.lead import Lead, LeadNote  # noqa: F401
