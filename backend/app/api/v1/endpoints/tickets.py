@@ -20,7 +20,10 @@ router = APIRouter()
 INT4 = 2**31 - 1  # ids are database "integer": a bigger number is a 422, never a 500
 TicketId = Annotated[int, Path(ge=1, le=INT4)]
 UserId = Annotated[int, Field(ge=0, le=INT4)]
-LAST_DAY = date(9998, 12, 31)  # date_to + 1 day must still be a date  # tickets.id is a database "integer"
+FIRST_DAY, LAST_DAY = (
+    date(1900, 1, 1),
+    date(9998, 12, 31),
+)  # IST midnight and date_to + 1 day stay real dates  # tickets.id is a database "integer"
 
 
 @router.get("/settings")
@@ -42,8 +45,10 @@ async def list_tickets(
     kind: list[str] = Query(default=[]),
     project: list[str] = Query(default=[]),
     assignee: list[UserId] = Query(default=[], description="user ids; 0 = unassigned"),
-    date_from: date | None = Query(default=None, le=LAST_DAY),
-    date_to: date | None = Query(default=None, le=LAST_DAY, description="last day included (IST)"),
+    date_from: date | None = Query(default=None, ge=FIRST_DAY, le=LAST_DAY),
+    date_to: date | None = Query(
+        default=None, ge=FIRST_DAY, le=LAST_DAY, description="last day included (IST)"
+    ),
     q: str = Query(default="", max_length=200),
     escalated: bool | None = None,
     sort: Literal[SORTS] = "created",  # type: ignore[valid-type]

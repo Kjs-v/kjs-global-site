@@ -222,6 +222,7 @@ async def test_odd_input_is_a_422_or_empty_never_a_500(client):
     await login(client, "e@kjsindia.com")
     await raise_(client)
     assert (await client.get(T, params={"date_to": "9999-12-31"})).status_code == 422
+    assert (await client.get(T, params={"date_from": "0001-01-01"})).status_code == 422
     assert (await client.get(T, params={"assignee": 99999999999})).status_code == 422
     r = await client.post(T, json=GOOD | {"assignee_ids": [99999999999]}, headers=HDR)
     assert r.status_code == 422

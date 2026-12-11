@@ -61,7 +61,8 @@ export default function TicketList() {
   const one = (k: 'severity' | 'kind' | 'project') => (e: React.ChangeEvent<HTMLSelectElement>) => change({ [k]: e.target.value ? [e.target.value] : [] });
   const filtered = JSON.stringify({ ...f, sort: '', desc: true, size: 0, page: 0 }) !== JSON.stringify({ ...EMPTY_FILTER, sort: '', desc: true, size: 0, page: 0 });
 
-  if (loadErr && !settings) return <LoadError error={loadErr} onRetry={loadSettings} />;
+  // Retry here asks for the list again too (it may have failed with the settings)
+  if (loadErr && !settings) return <LoadError error={loadErr} onRetry={() => { loadSettings(); load(); }} />;
   if (!settings) return <Loading />;
 
   const c = data?.counts;
