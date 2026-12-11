@@ -51,6 +51,7 @@ export const PAGES: { path: string; perm: Perm }[] = [
   { path: '/admin/settings', perm: 'staff.approve' },
   { path: '/admin/settings/roles', perm: 'roles.manage' },
   { path: '/admin/settings/jobs', perm: 'jobs.manage' },
+  { path: '/admin/ticket-settings', perm: 'tickets.manage' },
 ];
 
 const permOf = (path: string): Perm | undefined => PAGES.find((p) => p.path === path)?.perm;
@@ -150,11 +151,11 @@ export const NAV: NavGroup[] = [
     items: [
       { href: '/admin/analytics', label: 'Reports', icon: 'chart', perm: page('/admin/analytics') }, // tabs: Website insights, Business
       { href: '/admin/alerts', label: 'Alerts', icon: 'bell', perm: page('/admin/alerts') },
-      { href: '/admin/complaints', label: 'Complaints', icon: 'info', perm: page('/admin/complaints') },
       { href: '/admin/audit', label: 'Activity log', icon: 'file', perm: page('/admin/audit') },
       { href: '/admin/settings', label: 'Manage settings', icon: 'settings', perm: page('/admin/settings') },
       { href: '/admin/settings/roles', label: 'Roles', icon: 'users', perm: page('/admin/settings/roles') },
       { href: '/admin/settings/jobs', label: 'Background jobs', icon: 'settings', perm: page('/admin/settings/jobs') },
+      { href: '/admin/ticket-settings', label: 'Ticket settings', icon: 'tasks', perm: page('/admin/ticket-settings') },
     ],
   },
 ];

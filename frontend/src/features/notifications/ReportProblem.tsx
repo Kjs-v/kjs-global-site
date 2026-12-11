@@ -1,7 +1,8 @@
 'use client';
 // "Report a problem" in the portal header: a bug, issue or suggestion for the developers.
 // The page it is sent from and the date and time are added by themselves (the time by the server).
-// Saved in the database for now; admins read them on /admin/complaints.
+// With tickets on it raises a ticket (the type, project, severity and people set in Settings > Ticket settings);
+// the screenshot goes on the ticket's Files. With tickets off it is saved as a complaint, as before.
 import { useEffect, useRef, useState } from 'react';
 import { api, ApiFailure } from '@/shared/lib/api';
 import Spinner from '@/shared/ui/Spinner';
@@ -60,11 +61,11 @@ export default function ReportProblem() {
     if (!ready || busy) return;
     setBusy(true);
     setErr('');
-    let saved: { id: number } | null = null;
+    let saved: { id: number; ticket?: boolean; label?: string } | null = null;
     try {
-      saved = await api<{ id: number }>('/complaints', { method: 'POST', body: { kind, title, description, page_path: path.slice(0, 300) } });
-      if (shot) await uploadOne('complaint', String(saved.id), shot);
-      toast('Thanks! Your report was sent to the developers.');
+      saved = await api<{ id: number; ticket?: boolean; label?: string }>('/complaints', { method: 'POST', body: { kind, title, description, page_path: path.slice(0, 300) } });
+      if (shot) await uploadOne(saved.ticket ? 'ticket' : 'complaint', String(saved.id), shot);
+      toast(saved.ticket ? `Thanks! Your report is ticket ${saved.label} in Tasks & Track.` : 'Thanks! Your report was sent to the developers.');
       setOpen(false);
     } catch (x) {
       const why = x instanceof ApiFailure ? x.message : 'Something went wrong.';
@@ -102,7 +103,7 @@ export default function ReportProblem() {
       >
         <form method="post" onSubmit={send} className="space-y-3 p-6">
           <h2 id="report-title" className="text-lg font-bold">Report a problem</h2>
-          <p className="text-xs text-slate-500">From page <span className="font-mono">{path}</span>. The date and time are added automatically.</p>
+          <p className="text-xs text-slate-500">From page <span className="font-mono">{path}</span>. The date and time are added automatically. It becomes a ticket every staff member can see: leave out private details.</p>
 
           <div>
             <label htmlFor="rp-kind" className="label">Type</label>

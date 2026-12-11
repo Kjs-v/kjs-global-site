@@ -25,6 +25,7 @@ from app.services import (  # noqa: F401  (importing them registers their backgr
     monitoring_service,
     notification_service,
     site_insights_service,
+    ticket_sla_service,
 )
 
 setup_logging()

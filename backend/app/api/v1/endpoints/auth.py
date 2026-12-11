@@ -47,6 +47,10 @@ def portal_limits() -> dict[str, int]:
         "complaint_min_description_words": c.complaints.min_description_words,
         "leads_page_employee": c.leads.employee_page_size,
         "leads_page_admin": c.leads.admin_page_size,
+        "ticket_min_title_words": c.tickets.min_title_words,
+        "ticket_min_description_words": c.tickets.min_description_words,
+        "ticket_body_max": c.tickets.body_max,
+        "ticket_reason_max": c.tickets.reason_max,
     }
 
 

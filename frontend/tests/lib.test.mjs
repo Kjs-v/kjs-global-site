@@ -551,6 +551,7 @@ const BEFORE = {
   '/admin/settings/roles': ['roles.manage'],
   '/admin/people': ['people.view', 'people.manage'], // new 7 Dec (step 6): Employees › Team
   '/admin/settings/jobs': ['jobs.manage'], // new 11 Dec (plan B3): Settings › Background jobs
+  '/admin/ticket-settings': ['tickets.manage'], // new 11 Dec: Settings › Ticket settings (super admin)
 };
 const EVERY_PERM = [...new Set(Object.values(BEFORE).flat())];
 
@@ -2503,4 +2504,110 @@ test('jobs: plain words for job names, setting labels, ranges and results', asyn
   assert.equal(resultText({ deleted: 0, taken_back: 2 }), 'deleted: 0 · taken back: 2');
   assert.equal(resultText({ given: [{ a: 1 }], skipped: 'outside assign hours' }), 'skipped: outside assign hours', 'lists and objects left out');
   for (const junk of [null, undefined, 'x']) assert.equal(resultText(junk), '');
+});
+
+// ---------- tickets: words, the list's query, sorting, SLA ----------
+const tk = await load('features/tickets/tickets');
+
+test('word: the super admin renamed it, or the word itself (blank or odd values ignored)', () => {
+  assert.equal(tk.word({ terms: { 'New ticket': 'Raise request' } }, 'New ticket'), 'Raise request');
+  assert.equal(tk.word({ terms: { 'New ticket': '   ' } }, 'New ticket'), 'New ticket');
+  assert.equal(tk.word({ terms: { 'New ticket': 5 } }, 'New ticket'), 'New ticket');
+  assert.equal(tk.word(null, 'Open'), 'Open');
+  assert.equal(tk.word({ terms: {} }, 'constructor'), 'constructor'); // not the object's own property names
+});
+
+test('ticketQuery: lists repeat their key, empty values are left out, search is trimmed and encoded', () => {
+  const q = new URLSearchParams(tk.ticketQuery({ ...tk.EMPTY_FILTER, q: '  a&b=c ', status: ['New', 'On hold'], assignee: [0, 7] }));
+  assert.deepEqual(q.getAll('status'), ['New', 'On hold']);
+  assert.deepEqual(q.getAll('assignee'), ['0', '7']);
+  assert.equal(q.get('q'), 'a&b=c');
+  assert.equal(q.get('severity'), null);
+  assert.equal(q.get('date_from'), null);
+  assert.equal(q.get('page'), '1');
+});
+
+test('nextSort: same column flips, another column sorts by it, and both go back to page 1', () => {
+  const f = { ...tk.EMPTY_FILTER, page: 4 };
+  assert.deepEqual([tk.nextSort(f, 'created').desc, tk.nextSort(f, 'created').page], [false, 1]);
+  assert.deepEqual([tk.nextSort(f, 'title').sort, tk.nextSort(f, 'title').desc], ['title', true]);
+});
+
+test('slaState: met, breached (open or done late), due, or none', () => {
+  const due = '2026-12-11T10:00:00Z', at = Date.parse(due);
+  assert.equal(tk.slaState(null, null), null);
+  assert.equal(tk.slaState(due, null, at - 1), 'due');
+  assert.equal(tk.slaState(due, null, at + 1), 'breached');
+  assert.equal(tk.slaState(due, '2026-12-11T09:59:00Z'), 'met');
+  assert.equal(tk.slaState(due, '2026-12-11T10:01:00Z'), 'breached');
+});
+
+test('countWords and isDone', () => {
+  assert.equal(tk.countWords('  printer   is\njammed '), 3);
+  assert.equal(tk.countWords(''), 0);
+  const s = { statuses: [{ key: 'New' }, { key: 'Closed', done: true }] };
+  assert.equal(tk.isDone(s, 'Closed'), true);
+  assert.equal(tk.isDone(s, 'Gone'), false);
+});
+
+test('eventText: each Activity line in words, renamed words used, odd details never crash', () => {
+  const w = (x) => ({ Status: 'Stage', Open: 'Live' })[x] ?? x;
+  assert.equal(tk.eventText({ kind: 'status', detail: { from: 'New', to: 'Open' } }, w), 'changed Stage from New to Live');
+  assert.equal(tk.eventText({ kind: 'sub_project', detail: { from: null, to: 'Network' } }), 'changed Sub project from — to Network');
+  assert.equal(tk.eventText({ kind: 'p1_alert', detail: { system: true } }), 'sent the P1 alert');
+  assert.equal(tk.eventText({ kind: 'escalated', detail: { from: false, to: true, system: true } }), 'escalated it (past its resolution time)');
+  assert.equal(tk.eventText({ kind: 'escalated', detail: { from: false, to: true } }), 'changed Escalated from no to yes');
+  assert.equal(tk.eventText({ kind: 'assignees', detail: { added: [2], removed: [3] }, names: { 2: 'Asha', 3: '' } }), 'Assignees: added Asha; removed #3');
+  assert.equal(tk.eventText({ kind: 'assignees', detail: {} }), 'Assignees: no change');
+  assert.equal(tk.eventText({ kind: 'created', detail: null }), 'raised the ticket');
+  assert.equal(tk.eventText({ kind: 'title', detail: { from: 'a', to: 'b' } }), 'changed the title');
+  assert.equal(tk.eventText({ kind: 'something_new', detail: {} }), 'something_new');
+});
+
+test('mentionAt: finds the @name being typed at the cursor, not emails or finished words', () => {
+  assert.deepEqual(tk.mentionAt('hi @As', 6), { start: 3, query: 'As' });
+  assert.deepEqual(tk.mentionAt('@', 1), { start: 0, query: '' });
+  assert.equal(tk.mentionAt('mail me at a@b.com', 18), null); // an email address
+  assert.equal(tk.mentionAt('hi @Asha done', 13), null); // cursor after a space
+  assert.deepEqual(tk.mentionAt('hi @Asha done', 8), { start: 3, query: 'Asha' });
+});
+
+test('keptMentions: only people whose @Name is still in the text, each once', () => {
+  const p = [{ id: 1, name: 'Asha Rao' }, { id: 2, name: 'Ravi' }, { id: 1, name: 'Asha Rao' }];
+  assert.deepEqual(tk.keptMentions('thanks @Asha Rao and @Ravi', p), [1, 2]);
+  assert.deepEqual(tk.keptMentions('thanks @Asha', p), []);
+});
+
+test('keptMentions: a longer name never keeps a shorter one, and odd characters in names are safe', () => {
+  const asha = { id: 1, name: 'Asha' }, ashaRao = { id: 2, name: 'Asha Rao' }, odd = { id: 3, name: 'R. (QA)+' };
+  assert.deepEqual(tk.keptMentions('ping @Asha Rao', [asha, ashaRao]), [2]);
+  assert.deepEqual(tk.keptMentions('@Asha and @Asha Rao.', [asha, ashaRao]).sort(), [1, 2]);
+  assert.deepEqual(tk.keptMentions('hi @Ashalata', [asha]), []);
+  assert.deepEqual(tk.keptMentions('cc @R. (QA)+, thanks', [odd]), [3]);
+});
+
+test('ringPoints: evenly round the middle, the first on top; none for no links', () => {
+  assert.deepEqual(tk.ringPoints(0, 100, 100, 50), []);
+  assert.deepEqual(tk.ringPoints(1, 100, 100, 50), [{ x: 100, y: 50 }]);
+  assert.deepEqual(tk.ringPoints(2, 100, 100, 50), [{ x: 100, y: 50 }, { x: 100, y: 150 }]);
+  assert.equal(tk.ringPoints(7, 0, 0, 10).length, 7);
+});
+
+test('eventText: links and sub-tickets, with the prefix; odd details stay readable', () => {
+  assert.equal(tk.eventText({ kind: 'link', detail: { number: 12, kind: 'blocks' } }, undefined, 'KJS-'), 'linked: blocks KJS-12');
+  assert.equal(tk.eventText({ kind: 'unlink', detail: { number: 3, kind: 'blocked_by' } }, undefined, 'KJS-'), 'unlinked: blocked by KJS-3');
+  assert.equal(tk.eventText({ kind: 'link', detail: { kind: 'weird' } }), 'linked: relates to a ticket');
+  assert.equal(tk.eventText({ kind: 'sub_ticket', detail: { number: 9 } }, undefined, 'T-'), 'added sub-ticket T-9');
+});
+
+test('ticket settings helpers: move, sub projects from text, in-use lines', () => {
+  assert.deepEqual(tk.moveItem([1, 2, 3], 1, -1), [2, 1, 3]);
+  assert.deepEqual(tk.moveItem([1, 2, 3], 2, 1), [1, 2, 3]);
+  assert.deepEqual(tk.moveItem([1, 2, 3], 0, -1), [1, 2, 3]);
+  assert.deepEqual(tk.moveItem([1], 5, 1), [1]);
+  assert.deepEqual(tk.subsFromText(' Leads, Chat ,, leads,  Big   room '), ['Leads', 'Chat', 'Big room']);
+  assert.deepEqual(tk.subsFromText(''), []);
+  assert.deepEqual(tk.inUseLines({ severities: ['Low'], sub_projects: ['IT / Net'], odd: 'x' }), ['Severities: Low', 'Sub projects: IT / Net']);
+  assert.deepEqual(tk.inUseLines(null), []);
+  assert.deepEqual(tk.inUseLines('x'), []);
 });

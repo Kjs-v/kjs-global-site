@@ -1,7 +1,7 @@
 """Auto-assign take-back: records with no outcome after N working days go back to the pool
 
 Revision ID: 0049
-Revises: 0047 (0048 is taken by the open tickets PR #46: whichever merges second points down_revision at the other)
+Revises: 0048a (the tickets migrations, 0048 and 0048a, come first)
 
 - buyer_records.assigned_at: when the record was given to its current batch. Records already assigned get the
   deploy time (not their batch's age): else the first run after deploy would take back every old batch at once,
@@ -18,7 +18,7 @@ import sqlalchemy as sa
 from alembic import op
 
 revision: str = "0049"
-down_revision: Union[str, None] = "0047"
+down_revision: Union[str, None] = "0048a"
 branch_labels: Union[str, Sequence[str], None] = None
 depends_on: Union[str, Sequence[str], None] = None
 
