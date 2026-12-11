@@ -69,11 +69,42 @@ TABS = ("Details", "Comments", "Files", "Links", "Sub-tickets", "Activity")
 def _filled(data: dict | None) -> dict:
     """The saved settings with any key they lack taken from STARTING (a deep copy: callers may change it)."""
     out = copy.deepcopy(STARTING)
-    for k, v in (data or {}).items():
-        if k in out and isinstance(out[k], dict) and isinstance(v, dict):
-            out[k] = {**out[k], **v}
-        elif k in out:
-            out[k] = v
+    for k, v in (data if isinstance(data, dict) else {}).items():
+        if k not in out or type(v) is not type(out[k]):
+            continue  # unknown key, or a value of the wrong kind (a hand-edited row): keep the starting value
+        out[k] = {**out[k], **v} if isinstance(v, dict) else v
+    for name in LISTS:
+        out[name] = _clean_list(out[name], name == "severities")
+    return out
+
+
+LISTS = ("statuses", "severities", "types", "projects")
+
+
+def _hours_or_none(v) -> float | None:
+    """SLA hours: a positive number, or None (no SLA) for anything else."""
+    if isinstance(v, bool) or not isinstance(v, (int, float)):
+        return None
+    return float(v) if 0 < v < 100_000 else None
+
+
+def _clean_list(items: list, hours: bool) -> list[dict]:
+    """Only entries with a text key, each key once; severities get valid hours or None."""
+    out, seen = [], set()
+    for x in items:
+        if (
+            not isinstance(x, dict)
+            or not isinstance(x.get("key"), str)
+            or not x["key"].strip()
+            or x["key"] in seen
+        ):
+            continue
+        seen.add(x["key"])
+        x = dict(x)
+        if hours:
+            x["respond_hours"] = _hours_or_none(x.get("respond_hours"))
+            x["resolve_hours"] = _hours_or_none(x.get("resolve_hours"))
+        out.append(x)
     return out
 
 

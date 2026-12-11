@@ -1,7 +1,7 @@
 // Tickets: the types the server sends and small helpers (no imports, so tests load this file as is).
 
 export type Status = { key: string; done?: boolean };
-export type Severity = { key: string; respond_hours: number; resolve_hours: number; p1?: boolean };
+export type Severity = { key: string; respond_hours: number | null; resolve_hours: number | null; p1?: boolean }; // null: no SLA
 export type Project = { key: string; subs?: string[] };
 export type TicketSettings = {
   version: number; prefix: string; terms: Record<string, string>; statuses: Status[]; severities: Severity[];

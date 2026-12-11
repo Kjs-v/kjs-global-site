@@ -47,7 +47,7 @@ def _done_keys(settings: dict) -> list[str]:
 
 
 def _hours(settings: dict, which: str) -> dict[str, float]:
-    return {x["key"]: float(x[which]) for x in settings["severities"]}
+    return {x["key"]: x[which] for x in settings["severities"] if x.get(which) is not None}  # None: no SLA
 
 
 def check_reason(reason: str | None) -> str:
