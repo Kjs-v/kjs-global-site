@@ -86,7 +86,7 @@ async def _save_run(name: str, started: datetime, status: str, result: dict | No
     values = {
         "last_started_at": started,
         "last_finished_at": datetime.now(timezone.utc),
-        "last_status": status,  # ok | failed | timeout | skipped (Run now while running)
+        "last_status": status,  # ok | failed | timeout | cancelled | skipped (Run now while running)
         "last_result": result,
         "last_error": error[:2000],
         "last_manual": manual,
@@ -115,6 +115,13 @@ async def run_job(name: str, manual: bool = False) -> dict | None:
     """Run one job now (also used by tests and the "Run now" button: manual=True)."""
     run_id = uuid.uuid4().hex[:8]
     token = request_id_var.set(f"job-{run_id}")
+    try:
+        return await _run(name, manual, run_id)
+    finally:
+        request_id_var.reset(token)
+
+
+async def _run(name: str, manual: bool, run_id: str) -> dict | None:
     started, skipped = datetime.now(timezone.utc), False
     log.info("job.started", extra={"job": name, "job_run_id": run_id})
     try:
@@ -134,20 +141,21 @@ async def run_job(name: str, manual: bool = False) -> dict | None:
                         raise _OverTime() from e
                     raise
                 await db.commit()
-        if skipped:  # after the session is closed: one click never holds two connections
-            if manual:  # Run now clicked while it runs: say so, never over the running one's own result
-                await _save_skipped(name, started)
-            request_id_var.reset(token)
-            return None
     except _OverTime:
         log.exception("job.failed", extra={"job": name, "job_run_id": run_id})
         await _save_run(name, started, "timeout", None, f"Stopped after {cfg().app.job_timeout_seconds} s", manual)
-        request_id_var.reset(token)
         return None
+    except asyncio.CancelledError:  # shutdown or redeploy in the middle: say so, then let it stop
+        log.warning("job.cancelled", extra={"job": name, "job_run_id": run_id})
+        await asyncio.shield(_save_run(name, started, "cancelled", None, "Stopped part way (server restart)", manual))
+        raise
     except Exception as e:
         log.exception("job.failed", extra={"job": name, "job_run_id": run_id})
         await _save_run(name, started, "failed", None, _short_error(e), manual)
-        request_id_var.reset(token)
+        return None
+    if skipped:  # after the session is closed: one click never holds two connections
+        if manual:  # Run now clicked while it runs: say so, never over the running one's own result
+            await _save_skipped(name, started)
         return None
     # The work is saved: nothing below may turn this run into a "failed" one
     try:
@@ -155,8 +163,6 @@ async def run_job(name: str, manual: bool = False) -> dict | None:
         await _save_run(name, started, "ok", _jsonable(result), "", manual)
     except Exception:
         log.exception("job.bookkeeping_failed", extra={"job": name, "job_run_id": run_id})
-    finally:
-        request_id_var.reset(token)
     return result
 
 

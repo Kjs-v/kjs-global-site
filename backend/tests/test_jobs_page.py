@@ -234,3 +234,30 @@ def test_a_person_with_jobs_manage_is_changed_by_the_super_admin_only():
     with pytest.raises(AppError) as e:
         role_service.check_can_change(holder, emp)  # a save of other ticks could quietly drop jobs.manage
     assert e.value.code == "super_admin_only"
+
+
+async def test_a_second_run_now_while_the_first_is_going_is_refused(client, jobs_on, monkeypatch):
+    import asyncio
+
+    from app.services import jobs_service
+
+    await _manager(client)
+    pending = asyncio.get_running_loop().create_future()
+    monkeypatch.setitem(jobs_service._running, CHEAP, pending)  # a click still going
+    r = await client.post(f"/api/v1/admin/jobs/{CHEAP}/run", headers=HDR)
+    assert r.status_code == 409 and r.json()["code"] == "already_running"
+    pending.cancel()
+
+
+async def test_a_run_cut_short_is_saved_as_cancelled(client, monkeypatch):
+    import asyncio
+
+    async def cut(db):
+        raise asyncio.CancelledError()
+
+    monkeypatch.setitem(runner.JOBS, "cut_job", cut)
+    with pytest.raises(asyncio.CancelledError):
+        await runner.run_job("cut_job")
+    async with AsyncSessionLocal() as db:
+        row = await db.get(JobSetting, "cut_job")
+    assert row.last_status == "cancelled"

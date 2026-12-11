@@ -22,7 +22,7 @@ from app.models.user import User
 from app.services import audit_service
 
 log = logging.getLogger(__name__)
-_running: set[asyncio.Task] = set()  # keeps Run now tasks alive until they finish
+_running: dict[str, asyncio.Task] = {}  # job name -> its Run now task (one at a time per job; keeps it alive)
 
 
 def _about(name: str) -> str:
@@ -97,12 +97,14 @@ async def run_now(db: AsyncSession, actor: User, name: str) -> dict:
     row = await db.get(JobSetting, name)
     if row is not None and not row.enabled:
         raise AppError(409, "job_off", "This job is switched off here. Switch it on first.")
+    if name in _running and not _running[name].done():
+        raise AppError(409, "already_running", "A Run now of this job is still going. Wait for it to finish.")
     audit_service.record(db, actor=actor, action="job.run_now", entity_type="job", entity_id=name)
     await db.commit()
     if settings.APP_ENV == "test":
         await runner.run_job(name, manual=True)  # tests: the result is there when the call returns
     else:
         task = asyncio.create_task(runner.run_job(name, manual=True))
-        _running.add(task)
-        task.add_done_callback(_running.discard)
+        _running[name] = task
+        task.add_done_callback(lambda t, n=name: _running.pop(n, None) if _running.get(n) is t else None)
     return {"name": name, "started": True}
