@@ -13,6 +13,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.config.ini import cfg
 from app.core.errors import AppError
+from app.core.modules import visible
 from app.models.ticket import Ticket, TicketAssignee, TicketComment
 from app.models.user import User
 from app.services import file_service, ticket_service, ticket_settings_service
@@ -148,9 +149,9 @@ async def _files_approvers(db: AsyncSession, owner_id: str) -> tuple[set[int], s
             )
         ).all()
     )
-    active = set(
-        (await db.scalars(select(User.id).where(User.id.in_(bosses), User.status == "active"))).all()
-    )
+    # active, and able to open the tickets area (else the bell links to a page they can't open)
+    users = (await db.scalars(select(User).where(User.id.in_(bosses), User.status == "active"))).all()
+    active = {u.id for u in users if visible(u, "tickets")}
     return active, ticket_service.link(t.id)
 
 

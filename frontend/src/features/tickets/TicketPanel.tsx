@@ -52,9 +52,9 @@ export default function TicketPanel({ id, settings, people, onChanged, onClose }
       title, action,
       send: async (reason) => {
         const next = await api<Ticket>(`/tickets/${id}`, { method: 'PATCH', body: { ...body, reason } });
-        setT((old) => ({ ...next, can_decide_files: old?.can_decide_files })); // only GET says it: keep it
+        setT((old) => ({ ...next, can_decide_files: old?.can_decide_files }));
         setEditing(null);
-        api<TicketEvent[]>(`/tickets/${id}/events`).then(setEvents).catch(() => {});
+        load(); // GET again: who may decide file deletes follows the assignees (their managers)
         onChanged();
       },
     });
