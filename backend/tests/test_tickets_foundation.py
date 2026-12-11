@@ -149,12 +149,10 @@ async def test_staff_see_the_area_in_who_am_i(client):
     assert me["modules"]["tickets"] is True
 
 
-def test_switching_tickets_off_does_not_hide_the_old_tasks_page():
+def test_tasks_and_track_is_the_tickets_area():
     from app.core.modules import area_of_link
 
-    assert (
-        area_of_link("/employee/tasks") is None
-    )  # joins the tickets area only when it becomes the ticket list
+    assert area_of_link("/employee/tasks") == "tickets"  # Tasks & Track is the ticket list
     assert area_of_link("/admin/ticket-settings") == "tickets"
 
 

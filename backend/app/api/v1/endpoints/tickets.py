@@ -1,15 +1,23 @@
 """Tickets (Leads & Task > Tasks & Track). Everyone logged in sees and works on tickets; the super admin
 (tickets.manage) changes the settings and deletes tickets. The whole router is the "tickets" area (modules.ini)."""
 
-from fastapi import APIRouter, Depends
+from datetime import date, datetime, time, timedelta
+from typing import Annotated, Literal
+from zoneinfo import ZoneInfo
+
+from fastapi import APIRouter, Depends, Path, Query
+from pydantic import BaseModel, Field, field_validator
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.core.config.ini import cfg
 from app.core.database import get_db
 from app.core.deps import current_user
 from app.models.user import User
-from app.services import ticket_settings_service
+from app.services import ticket_service, ticket_settings_service
+from app.services.ticket_service import SORTS, words
 
 router = APIRouter()
+TicketId = Annotated[int, Path(ge=1, le=2**31 - 1)]  # tickets.id is a database "integer"
 
 
 @router.get("/settings")
@@ -18,3 +26,115 @@ async def get_settings(_: User = Depends(current_user), db: AsyncSession = Depen
     out = await ticket_settings_service.get_settings(db)
     await db.commit()  # keeps the row made on the first read
     return out
+
+
+def _ist_day_start(d: date) -> datetime:
+    return datetime.combine(d, time.min, tzinfo=ZoneInfo(cfg().app.timezone))
+
+
+@router.get("")
+async def list_tickets(
+    status: list[str] = Query(default=[]),
+    severity: list[str] = Query(default=[]),
+    kind: list[str] = Query(default=[]),
+    project: list[str] = Query(default=[]),
+    assignee: list[int] = Query(default=[], description="user ids; 0 = unassigned"),
+    date_from: date | None = None,
+    date_to: date | None = Query(default=None, description="last day included (IST)"),
+    q: str = Query(default="", max_length=200),
+    escalated: bool | None = None,
+    sort: Literal[SORTS] = "created",  # type: ignore[valid-type]
+    desc: bool = True,
+    page: int = Query(default=1, ge=1, le=100000),
+    size: int = Query(default=25, ge=1, le=500),
+    user: User = Depends(current_user),
+    db: AsyncSession = Depends(get_db),
+):
+    out = await ticket_service.list_tickets(
+        db,
+        user,
+        status=status,
+        severity=severity,
+        kind=kind,
+        project=project,
+        assignee=assignee,
+        date_from=_ist_day_start(date_from) if date_from else None,
+        date_to=_ist_day_start(date_to) + timedelta(days=1) if date_to else None,
+        q=q,
+        escalated=escalated,
+        sort=sort,
+        desc=desc,
+        page=page,
+        size=size,
+    )
+    await db.commit()
+    return out
+
+
+class TicketIn(BaseModel):
+    title: str = Field(max_length=200)
+    description: str = Field(max_length=20000)
+    severity: str = Field(max_length=100)
+    kind: str = Field(max_length=100)
+    project: str = Field(max_length=100)
+    sub_project: str | None = Field(default=None, max_length=100)
+    assignee_ids: list[int] = Field(default=[], max_length=50)
+
+    @field_validator("title")
+    @classmethod
+    def title_words(cls, v: str) -> str:
+        need = cfg().tickets.min_title_words
+        if words(v) < need:
+            raise ValueError(f"Write at least {need} words in the title.")
+        return v
+
+    @field_validator("description")
+    @classmethod
+    def description_words(cls, v: str) -> str:
+        need = cfg().tickets.min_description_words
+        if words(v) < need:
+            raise ValueError(f"Write at least {need} words in the description.")
+        if len(v) > cfg().tickets.body_max:
+            raise ValueError(f"Keep the description under {cfg().tickets.body_max} characters.")
+        return v
+
+
+@router.post("", status_code=201)
+async def create_ticket(
+    data: TicketIn, user: User = Depends(current_user), db: AsyncSession = Depends(get_db)
+):
+    return await ticket_service.create_ticket(
+        db,
+        user,
+        title=data.title,
+        description=data.description,
+        severity=data.severity,
+        kind=data.kind,
+        project=data.project,
+        sub_project=data.sub_project,
+        assignee_ids=data.assignee_ids,
+    )
+
+
+class ReasonIn(BaseModel):
+    reason: str = Field(max_length=5000)
+
+
+@router.get("/{ticket_id}")
+async def get_ticket(
+    ticket_id: TicketId, _: User = Depends(current_user), db: AsyncSession = Depends(get_db)
+):
+    out = await ticket_service.one(db, ticket_id)
+    await db.commit()
+    return out
+
+
+@router.post("/{ticket_id}/take")
+async def take(
+    ticket_id: TicketId,
+    data: ReasonIn,
+    user: User = Depends(current_user),
+    db: AsyncSession = Depends(get_db),
+):
+    """Assign the ticket to me too (anyone may). Asks why, like every change."""
+    return await ticket_service.take(db, user, ticket_id, data.reason)

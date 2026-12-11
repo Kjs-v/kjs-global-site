@@ -24,7 +24,7 @@ const AREA_PAGES: Record<Area, string[]> = {
   website_builder: ['/admin/website-builder'],
   roles: ['/admin/settings/roles'],
   people: ['/admin/people'], // Employees › Team (also opened from the attendance page's bottom bar)
-  tickets: ['/admin/ticket-settings'], // /employee/tasks joins in step 2 (Tasks & Track becomes the ticket list)
+  tickets: ['/employee/tasks', '/admin/ticket-settings'], // Tasks & Track is the ticket list
 };
 
 /** Can this person use the area? Not in the answer (an older server) = yes, except people (its API may not be there). */

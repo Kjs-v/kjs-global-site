@@ -1,0 +1,382 @@
+"""Tickets: raise, list (filters, search, sort, pages) and take.
+
+Everyone logged in sees every ticket and may work on it. Status, severity, type and project are keys from the super
+admin's lists (ticket_settings_service). SLA hours count every hour: response is due `respond_hours` after the ticket
+was raised (met by the first reply of someone other than the raiser), resolution `resolve_hours` after (met when it
+reaches a "done" status).
+
+Every change asks "Why?": the reason is saved with the change in ticket_events (the Activity tab).
+"""
+
+from datetime import datetime, timedelta, timezone
+
+from sqlalchemy import and_, case, exists, func, literal, or_, select
+from sqlalchemy.dialects.postgresql import insert as pg_insert
+from sqlalchemy.ext.asyncio import AsyncSession
+
+from app.core.config.ini import cfg
+from app.core.errors import AppError
+from app.models.ticket import Ticket, TicketAssignee, TicketEvent
+from app.models.user import User
+from app.services import ticket_settings_service
+
+SORTS = (
+    "number",
+    "title",
+    "status",
+    "severity",
+    "kind",
+    "project",
+    "created",
+    "response_due",
+    "resolution_due",
+    "escalated",
+)
+
+
+def words(text: str) -> int:
+    return len(text.split())
+
+
+def _keys(settings: dict, name: str) -> list[str]:
+    return [x["key"] for x in settings[name]]
+
+
+def _done_keys(settings: dict) -> list[str]:
+    return [x["key"] for x in settings["statuses"] if x.get("done")]
+
+
+def _hours(settings: dict, which: str) -> dict[str, float]:
+    return {x["key"]: float(x[which]) for x in settings["severities"]}
+
+
+def check_reason(reason: str | None) -> str:
+    """Every change needs a reason (it shows in Activity)."""
+    r = " ".join((reason or "").split())
+    if not r:
+        raise AppError(422, "reason_needed", "Write why you are making this change.")
+    if len(r) > cfg().tickets.reason_max:
+        raise AppError(
+            422, "reason_too_long", f"Keep the reason under {cfg().tickets.reason_max} characters."
+        )
+    return r
+
+
+async def _active_ids(db: AsyncSession, ids: list[int]) -> list[int]:
+    """The ids that are active staff, in the order given, without repeats; any other id is refused."""
+    want = list(dict.fromkeys(ids))
+    if not want:
+        return []
+    found = set((await db.scalars(select(User.id).where(User.id.in_(want), User.status == "active"))).all())
+    missing = [i for i in want if i not in found]
+    if missing:
+        raise AppError(422, "bad_assignee", "Pick assignees from the active staff list.", {"ids": missing})
+    return want
+
+
+def _check_item(settings: dict, name: str, value: str, label: str) -> str:
+    if value not in _keys(settings, name):
+        raise AppError(422, f"bad_{label}", f"Pick a {label} from the list.", {"value": value})
+    return value
+
+
+async def _out(db: AsyncSession, tickets: list[Ticket], settings: dict) -> list[dict]:
+    """The rows the list shows, with assignees and the SLA due times worked out."""
+    if not tickets:
+        return []
+    ids = [t.id for t in tickets]
+    rows = (
+        await db.execute(
+            select(TicketAssignee.ticket_id, User.id, User.name)
+            .join(User, User.id == TicketAssignee.user_id)
+            .where(TicketAssignee.ticket_id.in_(ids))
+            .order_by(TicketAssignee.assigned_at, User.name)
+        )
+    ).all()
+    people: dict[int, list[dict]] = {}
+    for tid, uid, name in rows:
+        people.setdefault(tid, []).append({"id": uid, "name": name})
+    raisers = {t.created_by for t in tickets if t.created_by}
+    names = (
+        dict((await db.execute(select(User.id, User.name).where(User.id.in_(raisers)))).all())
+        if raisers
+        else {}
+    )
+    respond, resolve = _hours(settings, "respond_hours"), _hours(settings, "resolve_hours")
+    prefix = settings["prefix"]
+    out = []
+    for t in tickets:
+        r_h, s_h = (
+            respond.get(t.severity),
+            resolve.get(t.severity),
+        )  # a severity removed from the list: no SLA
+        out.append(
+            {
+                "id": t.id,
+                "number": t.number,
+                "label": f"{prefix}{t.number}",
+                "title": t.title,
+                "description": t.description,
+                "status": t.status,
+                "severity": t.severity,
+                "kind": t.kind,
+                "project": t.project,
+                "sub_project": t.sub_project,
+                "escalated": t.escalated,
+                "parent_id": t.parent_id,
+                "source": t.source,
+                "created_at": t.created_at,
+                "updated_at": t.updated_at,
+                "created_by": {"id": t.created_by, "name": names.get(t.created_by, "")}
+                if t.created_by
+                else None,
+                "assignees": people.get(t.id, []),
+                "first_response_at": t.first_response_at,
+                "done_at": t.done_at,
+                "response_due": t.created_at + timedelta(hours=r_h) if r_h is not None else None,
+                "resolution_due": t.created_at + timedelta(hours=s_h) if s_h is not None else None,
+            }
+        )
+    return out
+
+
+def _due(settings: dict, which: str):
+    """created_at + this severity's SLA hours, as SQL (for sorting and the breached count)."""
+    hours = _hours(settings, which)
+    if not hours:
+        return Ticket.created_at
+    return case(
+        *[(Ticket.severity == k, Ticket.created_at + timedelta(hours=h)) for k, h in hours.items()],
+        else_=literal(None),
+    )
+
+
+def _list_order(settings: dict, name: str, column):
+    """Sort by the super admin's list order (New, Open, ... / Critical, High, ...); unknown keys last."""
+    keys = _keys(settings, name)
+    if not keys:
+        return column
+    return case(*[(column == k, i) for i, k in enumerate(keys)], else_=len(keys))
+
+
+async def list_tickets(
+    db: AsyncSession,
+    user: User,
+    *,
+    status: list[str] | None = None,
+    severity: list[str] | None = None,
+    kind: list[str] | None = None,
+    project: list[str] | None = None,
+    assignee: list[int] | None = None,
+    date_from: datetime | None = None,
+    date_to: datetime | None = None,
+    q: str = "",
+    escalated: bool | None = None,
+    sort: str = "created",
+    desc: bool = True,
+    page: int = 1,
+    size: int = 25,
+) -> dict:
+    """One page of tickets plus the counts on the tiles. assignee: user ids; 0 means "unassigned"."""
+    settings = await ticket_settings_service.get_settings(db)
+    size = max(1, min(size, cfg().tickets.page_size_max))
+    page = max(1, page)
+    done = _done_keys(settings)
+    has_people = exists().where(TicketAssignee.ticket_id == Ticket.id)
+
+    where = [Ticket.deleted_at.is_(None)]
+    if status:
+        where.append(Ticket.status.in_(status))
+    if severity:
+        where.append(Ticket.severity.in_(severity))
+    if kind:
+        where.append(Ticket.kind.in_(kind))
+    if project:
+        where.append(Ticket.project.in_(project))
+    if escalated is not None:
+        where.append(Ticket.escalated.is_(escalated))
+    if assignee:
+        people = [i for i in assignee if i]
+        any_of = []
+        if people:
+            any_of.append(
+                exists().where(TicketAssignee.ticket_id == Ticket.id, TicketAssignee.user_id.in_(people))
+            )
+        if 0 in assignee:
+            any_of.append(~has_people)
+        where.append(or_(*any_of))
+    if date_from:
+        where.append(Ticket.created_at >= date_from)
+    if date_to:
+        where.append(Ticket.created_at < date_to)
+    text = " ".join(q.split())[:100]
+    if text:
+        like = f"%{text.replace('\\', '\\\\').replace('%', '\\%').replace('_', '\\_')}%"
+        prefix = settings["prefix"].lower()
+        num = text.lower().removeprefix(prefix)
+        match = [Ticket.title.ilike(like, escape="\\"), Ticket.project.ilike(like, escape="\\")]
+        if num.isdigit() and len(num) <= 9:
+            match.append(Ticket.number == int(num))
+        match.append(
+            exists().where(
+                TicketAssignee.ticket_id == Ticket.id,
+                TicketAssignee.user_id == User.id,
+                User.name.ilike(like, escape="\\"),
+            )
+        )
+        where.append(or_(*match))
+
+    columns = {
+        "number": Ticket.number,
+        "title": func.lower(Ticket.title),
+        "status": _list_order(settings, "statuses", Ticket.status),
+        "severity": _list_order(settings, "severities", Ticket.severity),
+        "kind": func.lower(Ticket.kind),
+        "project": func.lower(Ticket.project),
+        "created": Ticket.created_at,
+        "response_due": _due(settings, "respond_hours"),
+        "resolution_due": _due(settings, "resolve_hours"),
+        "escalated": Ticket.escalated,
+    }
+    col = columns.get(sort if sort in SORTS else "created")
+    order = [col.desc().nulls_last() if desc else col.asc().nulls_last(), Ticket.id.desc()]
+
+    total = await db.scalar(select(func.count()).select_from(Ticket).where(*where))
+    rows = (
+        await db.scalars(select(Ticket).where(*where).order_by(*order).offset((page - 1) * size).limit(size))
+    ).all()
+
+    # The tiles count every ticket (not only this filter), so they stay a fixed reference
+    live = [Ticket.deleted_at.is_(None)]
+    open_ = and_(*live, Ticket.status.not_in(done)) if done else and_(*live)
+    now = datetime.now(timezone.utc)
+    counts = (
+        await db.execute(
+            select(
+                func.count().filter(open_),
+                func.count().filter(and_(open_, _due(settings, "resolve_hours") < now)),
+                func.count().filter(and_(open_, ~has_people)),
+                func.count().filter(
+                    and_(
+                        open_,
+                        exists().where(
+                            TicketAssignee.ticket_id == Ticket.id, TicketAssignee.user_id == user.id
+                        ),
+                    )
+                ),
+            ).select_from(Ticket)
+        )
+    ).one()
+    by_status = dict(
+        (await db.execute(select(Ticket.status, func.count()).where(*live).group_by(Ticket.status))).all()
+    )
+    return {
+        "items": await _out(db, list(rows), settings),
+        "total": total,
+        "page": page,
+        "size": size,
+        "counts": {
+            "open": counts[0],
+            "breached": counts[1],
+            "unassigned": counts[2],
+            "mine": counts[3],
+            "by_status": by_status,
+        },
+    }
+
+
+async def get_ticket(db: AsyncSession, ticket_id: int) -> Ticket:
+    t = await db.get(Ticket, ticket_id)
+    if t is None or t.deleted_at is not None:
+        raise AppError(404, "not_found", "This ticket doesn't exist or was deleted.")
+    return t
+
+
+async def one(db: AsyncSession, ticket_id: int) -> dict:
+    settings = await ticket_settings_service.get_settings(db)
+    return (await _out(db, [await get_ticket(db, ticket_id)], settings))[0]
+
+
+async def create_ticket(
+    db: AsyncSession,
+    user: User,
+    *,
+    title: str,
+    description: str,
+    severity: str,
+    kind: str,
+    project: str,
+    sub_project: str | None = None,
+    assignee_ids: list[int] | None = None,
+    parent_id: int | None = None,
+    source: str = "portal",
+    page_path: str | None = None,
+) -> dict:
+    """Raises a ticket in the first status of the list. Assignees are optional (none = it waits in the queue)."""
+    settings = await ticket_settings_service.get_settings(db)
+    _check_item(settings, "severities", severity, "severity")
+    _check_item(settings, "types", kind, "type")
+    _check_item(settings, "projects", project, "project")
+    subs = next(p.get("subs", []) for p in settings["projects"] if p["key"] == project)
+    if sub_project and sub_project not in subs:
+        raise AppError(422, "bad_sub_project", "Pick a sub project of this project.", {"value": sub_project})
+    if parent_id is not None:
+        await get_ticket(db, parent_id)
+    if not settings["statuses"]:
+        raise AppError(409, "no_statuses", "The super admin must add at least one status first.")
+    people = await _active_ids(db, assignee_ids or [])
+
+    t = Ticket(
+        title=" ".join(title.split()),
+        description=description.strip(),
+        status=settings["statuses"][0]["key"],
+        severity=severity,
+        kind=kind,
+        project=project,
+        sub_project=sub_project or None,
+        created_by=user.id,
+        parent_id=parent_id,
+        source=source,
+        page_path=page_path,
+    )
+    db.add(t)
+    await db.flush()
+    for uid in people:
+        db.add(TicketAssignee(ticket_id=t.id, user_id=uid, assigned_by=user.id))
+    db.add(
+        TicketEvent(
+            ticket_id=t.id,
+            actor_id=user.id,
+            kind="created",
+            detail={"assignees": people, "parent_id": parent_id, "source": source},
+        )
+    )
+    await db.commit()
+    await db.refresh(t)
+    return (await _out(db, [t], settings))[0]
+
+
+async def take(db: AsyncSession, user: User, ticket_id: int, reason: str) -> dict:
+    """Adds me to the ticket's assignees (others stay). Taking a ticket you already have changes nothing."""
+    why = check_reason(reason)
+    t = await get_ticket(db, ticket_id)
+    # Two clicks at once (or two tabs) add one row only: the second insert does nothing
+    added = await db.scalar(
+        pg_insert(TicketAssignee)
+        .values(ticket_id=t.id, user_id=user.id, assigned_by=user.id)
+        .on_conflict_do_nothing(index_elements=["ticket_id", "user_id"])
+        .returning(TicketAssignee.user_id)
+    )
+    if added is not None:
+        db.add(
+            TicketEvent(
+                ticket_id=t.id,
+                actor_id=user.id,
+                kind="assignees",
+                detail={"added": [user.id], "removed": []},
+                reason=why,
+            )
+        )
+        t.updated_at = datetime.now(timezone.utc)
+        await db.commit()
+    return await one(db, t.id)
