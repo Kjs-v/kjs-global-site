@@ -201,3 +201,19 @@ async def test_a_status_change_without_a_result_never_leaves_them_disagreeing(cl
     await client.patch(url, json={"status": "skipped", "outcome": "", "result": "spam"}, headers=HDR)
     r = await client.patch(url, json={"status": "done", "outcome": "turned out real"}, headers=HDR)
     assert r.json()["record"]["status"] == "done" and r.json()["record"]["result"] == ""
+
+
+async def test_a_lead_closed_as_spam_never_blocks_the_real_buyer(client):
+    from datetime import datetime, timezone
+
+    from app.models.lead import Lead
+
+    async with AsyncSessionLocal() as db:
+        db.add(Lead(name="x", email="buy@real.com", source="enquiry_form", status="closed", outcome="spam",
+                    consent=True, consent_at=datetime.now(timezone.utc)))
+        await db.commit()
+    await make_user("boss@kjsindia.com", permissions=["leads.view", "assign.manage"])
+    await login(client, "boss@kjsindia.com")
+    csv = "Company,Email,Category\\nReal Co,buy@real.com,coffee\\n"
+    r = await client.post("/api/v1/assign/import", files={"file": ("b.csv", csv.encode(), "text/csv")}, headers=HDR)
+    assert r.json()["added"] == 1

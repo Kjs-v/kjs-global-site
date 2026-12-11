@@ -202,7 +202,11 @@ async def import_records(
         conds = ([func.lower(Lead.email).in_(em)] if em else []) + ([func.right(lead_digits, 10).in_(tl)] if tl else [])
         if not conds:
             continue
-        for e, p in (await db.execute(select(Lead.email, Lead.phone).where(or_(*conds)))).all():
+        # A lead closed as spam or wrong number doesn't count: its details may not be the real buyer's. Any other
+        # lead (open, or closed with a real outcome: won, not interested...) means: don't call them from a list.
+        junk = and_(Lead.status == "closed", Lead.outcome.in_(("spam", "wrong_number")))
+        query = select(Lead.email, Lead.phone).where(or_(*conds), ~junk)
+        for e, p in (await db.execute(query)).all():
             if e:
                 lead_keys.add("e:" + e.strip().lower())
             d = _digits(p)
