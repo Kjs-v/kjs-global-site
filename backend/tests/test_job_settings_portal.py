@@ -166,6 +166,7 @@ async def test_changes_wait_while_the_file_itself_is_refused(client, monkeypatch
         return raw
 
     monkeypatch.setattr(ini, "_read_raw", broken_file)  # sla.ini has a mistake right now
+    monkeypatch.setitem(ini.REFUSED, "sla", "its last good values")  # and so is not in use
     r = await client.put(f"{URL}/sla.respond_minutes", json={"value": "17"}, headers=HDR)
     assert r.status_code == 409 and r.json()["code"] == "file_refused"
 

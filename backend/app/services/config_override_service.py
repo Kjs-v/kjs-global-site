@@ -147,7 +147,7 @@ def _file_ok(section: str) -> None:
             model.model_validate(raw.get(ini.FILE_ONLY, {}).get(section, {}))
     except ValidationError:
         broken = True
-    if broken:
+    if broken and ini.REFUSED.get(section):  # and really not in use (with the portal values it may be fine)
         raise AppError(
             409,
             "file_refused",
