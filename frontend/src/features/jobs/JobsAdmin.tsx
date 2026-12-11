@@ -55,7 +55,19 @@ function JobCard({ job, masterOn, onChanged }: { job: Job; masterOn: boolean; on
   const toast = useToast();
   const [busy, setBusy] = useState(false);
   const [open, setOpen] = useState(false);
+  const [waitingSince, setWaitingSince] = useState<number | null>(null); // Run now clicked: checking until it ends
   const st = STATUS[job.last_status] ?? STATUS[''];
+  const finishedAt = job.last_finished_at ? Date.parse(job.last_finished_at) : 0;
+  const done = waitingSince !== null && finishedAt >= waitingSince;
+  useEffect(() => {
+    if (waitingSince === null || done) return;
+    // Check every few seconds until this click's run has saved its result (at most 2 minutes)
+    const timer = setInterval(() => {
+      if (Date.now() - waitingSince > 120_000) setWaitingSince(null);
+      else onChanged();
+    }, 3000);
+    return () => clearInterval(timer);
+  }, [waitingSince, done, onChanged]);
   const areaOff = job.area_level === 'off';
 
   const switchIt = (on: boolean) => {
@@ -68,7 +80,7 @@ function JobCard({ job, masterOn, onChanged }: { job: Job; masterOn: boolean; on
   const runNow = () => {
     setBusy(true);
     api(`/admin/jobs/${job.name}/run`, { method: 'POST' })
-      .then(() => { toast(`${jobTitle(job.name)} started. Its result shows here when it finishes.`); setTimeout(onChanged, 3000); })
+      .then(() => { toast(`${jobTitle(job.name)} started. Its result shows here when it finishes.`); setWaitingSince(Date.now() - 2000); })
       .catch((e) => toast(fail(e, 'Could not start it.'), 'error'))
       .finally(() => setBusy(false));
   };
@@ -83,7 +95,7 @@ function JobCard({ job, masterOn, onChanged }: { job: Job; masterOn: boolean; on
         {!job.enabled && <Chip tone="bad">Switched off here</Chip>}
         {areaOff && <Chip tone="bad">Its area ({job.area}) is off</Chip>}
         {job.any_time && <Chip tone="info">Runs day and night</Chip>}
-        <Chip tone={st.tone}>{st.label}</Chip>
+        {waitingSince !== null && !done ? <Chip tone="info">Running now…</Chip> : <Chip tone={st.tone}>{st.label}</Chip>}
         {job.last_finished_at && (
           <span className="text-portal-muted">
             {fmtIST(job.last_finished_at)}{job.last_manual ? ' (Run now)' : ''}
@@ -164,13 +176,16 @@ function SettingRow({ job, row, onSaved }: { job: string; row: JobSetting; onSav
           {SOURCE[row.source] ?? row.source}{range ? ` · allowed: ${range}` : ''}{row.default !== null && row.default !== undefined ? ` · default ${String(row.default)}` : ''}
         </p>
         {row.note && <p className="text-[12px] text-amber-700">{row.note}</p>}
+        {row.portal_value !== null && row.source !== 'portal' && (
+          <p className="text-[12px] text-amber-700">Saved here but not in use: {row.portal_value}. Reset removes it.</p>
+        )}
         {msg && <p role="alert" className="text-[12px] text-red-700">{msg}</p>}
       </div>
       <div className="flex items-center gap-2">
         <input className="input w-28" value={value} onChange={(e) => setValue(e.target.value)}
           disabled={busy || row.locked_by_env} aria-label={settingLabel(row.setting)} />
         <Button size="sm" variant="primary" onClick={save} disabled={busy || row.locked_by_env || !changed || !value.trim()}>Save</Button>
-        {row.source === 'portal' && <Button size="sm" variant="ghost" onClick={reset} disabled={busy}>Reset</Button>}
+        {row.portal_value !== null && <Button size="sm" variant="ghost" onClick={reset} disabled={busy}>Reset</Button>}
       </div>
       {row.locked_by_env && <p className="w-full text-[12px] text-portal-muted">Set by the server&apos;s environment: change it there.</p>}
     </div>
