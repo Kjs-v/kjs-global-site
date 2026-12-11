@@ -550,6 +550,7 @@ const BEFORE = {
   '/admin/complaints': ['staff.approve'], '/admin/audit': ['audit.view'], '/admin/settings': ['staff.approve'],
   '/admin/settings/roles': ['roles.manage'],
   '/admin/people': ['people.view', 'people.manage'], // new 7 Dec (step 6): Employees › Team
+  '/admin/ticket-settings': ['tickets.manage'], // new 11 Dec: Settings › Ticket settings (super admin)
 };
 const EVERY_PERM = [...new Set(Object.values(BEFORE).flat())];
 
@@ -2574,4 +2575,16 @@ test('eventText: links and sub-tickets, with the prefix; odd details stay readab
   assert.equal(tk.eventText({ kind: 'unlink', detail: { number: 3, kind: 'blocked_by' } }, undefined, 'KJS-'), 'unlinked: blocked by KJS-3');
   assert.equal(tk.eventText({ kind: 'link', detail: { kind: 'weird' } }), 'linked: relates to a ticket');
   assert.equal(tk.eventText({ kind: 'sub_ticket', detail: { number: 9 } }, undefined, 'T-'), 'added sub-ticket T-9');
+});
+
+test('ticket settings helpers: move, sub projects from text, in-use lines', () => {
+  assert.deepEqual(tk.moveItem([1, 2, 3], 1, -1), [2, 1, 3]);
+  assert.deepEqual(tk.moveItem([1, 2, 3], 2, 1), [1, 2, 3]);
+  assert.deepEqual(tk.moveItem([1, 2, 3], 0, -1), [1, 2, 3]);
+  assert.deepEqual(tk.moveItem([1], 5, 1), [1]);
+  assert.deepEqual(tk.subsFromText(' Leads, Chat ,, leads,  Big   room '), ['Leads', 'Chat', 'Big room']);
+  assert.deepEqual(tk.subsFromText(''), []);
+  assert.deepEqual(tk.inUseLines({ severities: ['Low'], sub_projects: ['IT / Net'], odd: 'x' }), ['Severities: Low', 'Sub projects: IT / Net']);
+  assert.deepEqual(tk.inUseLines(null), []);
+  assert.deepEqual(tk.inUseLines('x'), []);
 });
