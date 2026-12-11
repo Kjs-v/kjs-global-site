@@ -72,6 +72,15 @@ STARTING: dict = {
 TABS = ("Details", "Comments", "Files", "Links", "Sub-tickets", "Activity")
 
 
+def _ids(v) -> list[int]:
+    """User ids from a saved row: whole numbers in the database range only (true is not user 1)."""
+    return (
+        [i for i in v if isinstance(i, int) and not isinstance(i, bool) and 0 < i < 2**31]
+        if isinstance(v, list)
+        else []
+    )
+
+
 def _filled(data: dict | None) -> dict:
     """The saved settings with any key they lack taken from STARTING (a deep copy: callers may change it)."""
     out = copy.deepcopy(STARTING)
@@ -81,12 +90,36 @@ def _filled(data: dict | None) -> dict:
         out[k] = {**out[k], **v} if isinstance(v, dict) else v
     for name in LISTS:
         out[name] = _clean_list(out[name], name == "severities")
-    # Always the full shape the save takes back: a hand-edited row must never leave the page unable to save
-    for x in out["statuses"]:
-        x["done"] = x.get("done") is True
-    for x in out["severities"]:
-        x["p1"] = x.get("p1") is True
+    # Exactly the shape the save takes back (only known fields, right kinds): a hand-edited row must never leave the
+    # page unable to save
+    out["statuses"] = [{"key": x["key"], "done": x.get("done") is True} for x in out["statuses"]]
+    out["severities"] = [
+        {
+            "key": x["key"],
+            "respond_hours": x["respond_hours"],
+            "resolve_hours": x["resolve_hours"],
+            "p1": x.get("p1") is True,
+        }
+        for x in out["severities"]
+    ]
+    out["types"] = [{"key": x["key"]} for x in out["types"]]
+    out["projects"] = [{"key": x["key"], "subs": x.get("subs", [])} for x in out["projects"]]
     out["hidden_tabs"] = [t for t in dict.fromkeys(out["hidden_tabs"]) if t in TABS and t != "Details"]
+    out["terms"] = {k: v for k, v in out["terms"].items() if isinstance(k, str) and isinstance(v, str)}
+    out["prefix"] = out["prefix"] if out["prefix"].strip() else STARTING["prefix"]
+    out["p1_alert_user_ids"] = _ids(out["p1_alert_user_ids"])
+    a, start_a = out["auto_assign"], STARTING["auto_assign"]
+    m = a.get("after_minutes")
+    out["auto_assign"] = {
+        "enabled": a.get("enabled") is True,
+        "after_minutes": m
+        if isinstance(m, int) and not isinstance(m, bool) and 1 <= m <= 10080
+        else start_a["after_minutes"],
+    }
+    rep, start_r = out["report"], STARTING["report"]
+    out["report"] = {"assignee_ids": _ids(rep.get("assignee_ids"))} | {
+        f: rep[f] if isinstance(rep.get(f), str) else start_r[f] for f in ("kind", "project", "severity")
+    }
     return out
 
 
@@ -279,9 +312,13 @@ async def save_settings(db: AsyncSession, user: User, data: dict, version: int) 
     if not any(s["done"] for s in new["statuses"]):
         raise _bad("statuses", "At least one status must mark a ticket finished.")
 
-    terms = {}
+    terms: dict[str, str] = {}
     for k, v in new["terms"].items():
         k, v = _word(k, "terms"), _word(v, "terms")
+        if any(
+            k.casefold() == t.casefold() for t in terms
+        ):  # two renames of one word: neither may be lost quietly
+            raise _bad("terms", f"'{k}' is renamed twice.")
         if k != v:
             terms[k] = v
     if len(terms) > 200:
