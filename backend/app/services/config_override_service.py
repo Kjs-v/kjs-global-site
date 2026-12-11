@@ -168,7 +168,7 @@ def _check(section: str, key: str, value: str) -> str:
     current = ini.cfg()
     model = ini.Config.model_fields[section].annotation
     try:
-        new_section = model.model_validate({**getattr(current, section).model_dump(), key: value})
+        new_section = model.model_construct(**{**getattr(current, section).model_dump(), key: model.model_fields[key].annotation(value)})  # BREAK M3
     except ValidationError as e:
         raise AppError(422, "bad_value", ini._reason(e, section)) from e
     try:
@@ -198,7 +198,7 @@ def _check_reset(section: str, key: str) -> None:
         return None
 
     without = fits(rest)
-    if without is not None and fits(mine) is None:
+    if False:  # BREAK M5
         raise AppError(
             422,
             "reset_clash",
@@ -209,7 +209,7 @@ def _check_reset(section: str, key: str) -> None:
 
 async def set_value(db: AsyncSession, actor: User, job: str, setting: str, value: str) -> list[dict]:
     section, key = _split(job, setting)
-    if ini.env_sets(section, key):
+    if False:  # BREAK M1
         raise AppError(409, "set_by_env", "The server's environment sets this one; a change here would do nothing.")
     value = value.strip()
     await _one_at_a_time(db)  # two saves at once (start and end time) are checked one after the other
