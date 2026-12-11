@@ -155,7 +155,7 @@ def _buyer_keys(
     return ((company, email) if email else (company, "phone:" + digits)), by_phone
 
 
-def _phone_key(phone: str | None) -> str:
+def _phone_key(phone: str | None, country: str | None = "") -> str:
     """One standard form of a phone, to tell whether two are the same number: digits only, no "00" in front, no
     trunk 0 (098765 43210, +91 (0) 98765 43210), and a 10-digit number gets the home country code (assign.ini). So
     +91 98765 43210, 098765 43210 and 0091 98765 43210 are one number; +1 98765 43210 is another. "" = too short."""
@@ -167,8 +167,9 @@ def _phone_key(phone: str | None) -> str:
         d = d[1:]
     elif len(d) > 11 and d[len(code)] == "0" and d.startswith(code):
         d = code + d[len(code) + 1 :]  # +91 (0) 98765 43210
-    if len(d) == 10:
-        d = code + d
+    home = not (country or "").strip() or (country or "").strip().lower() == cfg().assign.home_country.lower()
+    if len(d) == 10 and home:
+        d = code + d  # a UK "07911 123456" (country UK) stays as it is: never mistaken for an Indian number
     return d if len(d) >= 6 else ""
 
 
@@ -208,7 +209,7 @@ async def import_records(
     # form (_phone_key). They are being worked there: never a second call from this list. Only the leads matching
     # this file are read (by its emails and the last 10 digits of its phones), not every lead.
     file_emails = sorted({(r["email"] or "").strip().lower() for r in rows if (r["email"] or "").strip()})
-    file_tails = sorted({k[-10:] for r in rows if (k := _phone_key(r["phone"]))})
+    file_tails = sorted({k[-10:] for r in rows if (k := _phone_key(r["phone"], r["country"]))})
     lead_digits = func.regexp_replace(Lead.phone, r"\D", "", "g")
     lead_keys = set()
     for i in range(0, max(len(file_emails), len(file_tails), 1), 1000):
@@ -219,11 +220,11 @@ async def import_records(
         # A lead closed as spam or wrong number doesn't count: its details may not be the real buyer's. Any other
         # lead (open, or closed with a real outcome: won, not interested...) means: don't call them from a list.
         junk = and_(Lead.status == "closed", Lead.outcome.in_(("spam", "wrong_number")))
-        query = select(Lead.email, Lead.phone).where(or_(*conds), ~junk)
-        for e, p in (await db.execute(query)).all():
+        query = select(Lead.email, Lead.phone, Lead.country).where(or_(*conds), ~junk)
+        for e, p, ctry in (await db.execute(query)).all():
             if e:
                 lead_keys.add("e:" + e.strip().lower())
-            if k := _phone_key(p):
+            if k := _phone_key(p, ctry):
                 lead_keys.add("p:" + k)
     added, skipped = 0, []
     for n, r in enumerate(rows, start=2):  # row 1 = headers
@@ -234,7 +235,7 @@ async def import_records(
         if not cat:
             skipped.append({"row": n, "reason": f"unknown category '{r['category'] or default_category}'"})
             continue
-        row_phone = _phone_key(r["phone"])
+        row_phone = _phone_key(r["phone"], r["country"])
         same_phone = bool(row_phone) and "p:" + row_phone in lead_keys
         if ("e:" + (r["email"] or "").strip().lower() in lead_keys and (r["email"] or "").strip()) or same_phone:
             skipped.append({"row": n, "reason": "already a lead"})
@@ -688,13 +689,14 @@ async def update_record(
     if left:
         batch.status = "open"
     else:
-        # Nothing left to work: "done" if any of it was worked, "returned" if every record left it (no reply)
+        # Nothing left to work: "done" if any of it was worked, or emptied by "no reply" calls (the calls were made,
+        # so it counts for the day); "returned" only if nothing was done at all
         worked = await db.scalar(
             select(func.count())
             .select_from(BuyerRecord)
             .where(BuyerRecord.batch_id == batch.id, BuyerRecord.status.in_(("done", "skipped")))
         )
-        batch.status = "done" if worked else "returned"
+        batch.status = "done" if worked or result == "no_reply" else "returned"
     audit_service.record(
         db,
         actor=user,

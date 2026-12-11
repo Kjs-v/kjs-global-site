@@ -276,3 +276,10 @@ def test_one_standard_form_for_phones():
     assert len({_phone_key(p) for p in same}) == 1
     assert _phone_key("+1 98765 43210") != _phone_key("+91 98765 43210")
     assert _phone_key("123") == ""
+
+
+def test_a_foreign_local_number_is_not_taken_for_a_home_one():
+    from app.services.assign_service import _phone_key
+
+    assert _phone_key("07911 123456", "UK") != _phone_key("+91 79111 23456", "India")
+    assert _phone_key("98765 43210", "") == _phone_key("+91 98765 43210", "india")
