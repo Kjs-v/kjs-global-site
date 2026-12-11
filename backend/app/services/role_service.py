@@ -227,6 +227,9 @@ def check_can_give(actor: User, permissions, extras: bool = False, role: bool = 
     asked = set(permissions) - BASELINE
     if MANAGE in asked and (extras or not is_super_admin(actor)):
         raise AppError(403, "forbidden", "Managing roles comes only with the Super admin role.")
+    if asked & UNRANKED and not is_super_admin(actor):
+        # Until protected permissions (plan F) let trusted admins give them: the super admin only
+        raise AppError(403, "forbidden", "Only the super admin gives this permission.", {"needs": sorted(asked & UNRANKED)})
     mine = effective_permissions(actor)
     rank_mine, rank_asked = mine - BASELINE - UNRANKED, asked - UNRANKED  # jobs.manage doesn't make you senior
     if (

@@ -209,3 +209,14 @@ def test_someone_without_jobs_manage_cant_change_a_person_who_has_it():
     emp.role_id, emp.role_permissions = 3, ["leads.view", "jobs.manage"]
     with pytest.raises(AppError):
         role_service.check_can_change(admin, emp)  # else they could untick jobs.manage
+
+
+def test_only_the_super_admin_gives_jobs_manage_for_now():
+    from app.core.errors import AppError
+    from app.models.user import User
+    from app.services import role_service
+
+    holder = User(id=906, email="a6@kjsindia.com", name="a6", role="admin", status="active", permissions=[])
+    holder.role_id, holder.role_permissions = 2, sorted(ADMIN_BASE | {"jobs.manage"})
+    with pytest.raises(AppError):
+        role_service.check_can_give(holder, ["leads.view", "jobs.manage"], extras=True)

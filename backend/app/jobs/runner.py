@@ -164,6 +164,10 @@ class _OverTime(Exception):
 def _short_error(e: Exception) -> str:
     """What the page shows: the error type and its first line, without SQL or its values (personal data can be in
     them). The full error stays in the server log."""
+    from sqlalchemy.exc import DBAPIError
+
+    if isinstance(e, DBAPIError) or type(e).__module__.startswith("asyncpg"):
+        return f"{type(e).__name__}: database error (details in the server log)"  # its text can hold the values
     first = (str(e).strip().splitlines() or [""])[0]
     first = first.split("[SQL:")[0].split("[parameters:")[0].strip()
     return f"{type(e).__name__}: {first[:300]}"
