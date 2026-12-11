@@ -28,14 +28,17 @@ PERMISSIONS: dict[str, str] = {
     "people.view": "See the Employees window on the attendance page (lists, trees, absent today, birthdays)",
     "people.manage": "Build the hierarchy in the Employees window: place people, set department and manager, remove",
     "roles.manage": "Add, edit and delete roles (the super admin)",
+    # Everyone logged in sees and works on tickets; only this key changes the ticket settings and deletes tickets
+    "tickets.manage": "Ticket settings (words, lists, SLA, auto-assign, P1) and deleting tickets (the super admin)",
     # Decision 18: without it you give only roles below your own; the Admin role has it (admins still make admins)
     "roles.give_equal": "May give a role equal to their own (not only roles below theirs)",
 }
 
 EMPLOYEE_DEFAULTS: list[str] = ["leads.view"]
 
-# What an admin had before roles (and what the Admin role starts with): everything except managing roles
-ADMIN_BASE: frozenset[str] = frozenset(PERMISSIONS) - {"roles.manage"}
+# What an admin had before roles (and what the Admin role starts with): everything except the super admin's own
+# keys (managing roles, the ticket settings)
+ADMIN_BASE: frozenset[str] = frozenset(PERMISSIONS) - {"roles.manage", "tickets.manage"}
 
 
 def effective_permissions(user_or_role, extra: list[str] | None = None) -> set[str]:
