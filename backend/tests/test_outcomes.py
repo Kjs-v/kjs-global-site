@@ -278,3 +278,5 @@ def test_same_phone_rules():
     assert not same("+1 98765 43210", "USA", *lead)  # both with a code: two people
     assert same("07911 123456", "UK", "+44 7911 123456", "UK")  # a local number and the full one
     assert not same("123", "", "123", "")
+    assert same("+380 67 123 4567", "", "+380 67 123 4567", "")  # a 0 inside the country code stays
+    assert same("+33 (0)6 12 34 56 78", "", "+33 6 12 34 56 78", "")

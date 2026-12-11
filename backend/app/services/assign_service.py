@@ -156,18 +156,13 @@ def _buyer_keys(
 
 
 def _phone(phone: str | None) -> tuple[str, bool]:
-    """(its digits in one form, is it written without a country code). No "00" in front, no trunk 0 (098765 43210,
-    +91 (0) 98765 43210 -> the 0 after a 2-3 digit code). "" when too short to compare."""
-    d = re.sub(r"\D", "", phone or "")
+    """(its digits in one form, is it written without a country code). No "(0)" (only when written so: +380 keeps
+    its 0), no "00" in front, no trunk 0 of a local number (098765 43210). "" when too short to compare."""
+    d = re.sub(r"\D", "", (phone or "").replace("(0)", ""))
     if d.startswith("00"):
         d = d[2:]
     if len(d) == 11 and d.startswith("0"):
         d = d[1:]  # a local number with its trunk 0
-    elif len(d) > 11:
-        for n in (2, 3):  # +CC (0) ...: drop the 0 right after the country code
-            if len(d) - n - 1 >= 9 and d[n] == "0":
-                d = d[:n] + d[n + 1 :]
-                break
     return (d if len(d) >= 6 else ""), len(d) == 10
 
 
@@ -217,7 +212,8 @@ async def import_records(
     # this file are read (by its emails and the last 10 digits of its phones), not every lead.
     file_emails = sorted({(r["email"] or "").strip().lower() for r in rows if (r["email"] or "").strip()})
     file_tails = sorted({k[-10:] for r in rows if (k := _phone(r["phone"])[0])})
-    lead_digits = func.regexp_replace(Lead.phone, r"\D", "", "g")
+    # The same steps as _phone for the last 10 digits ("(0)" out, then digits only): both sides always agree
+    lead_digits = func.regexp_replace(func.replace(Lead.phone, "(0)", ""), r"\D", "", "g")
     lead_keys = set()
     lead_phones: dict[str, list[tuple[str, str]]] = {}  # last 10 digits -> (phone, country) of matching leads
     for i in range(0, max(len(file_emails), len(file_tails), 1), 1000):
