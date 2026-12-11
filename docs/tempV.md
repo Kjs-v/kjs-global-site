@@ -115,7 +115,7 @@ ini") for the keys below only. Reset in the portal goes back to the file's value
    in the frontend are gone (LeadsTable, the lead page): both read it (features/leads/outcomes.ts).
 2. Leads still accept any text when closed (old values kept; nothing that works today is refused); the screens
    offer the list.
-3. Imported records: new `result` (from the list; migration 0053). The free-text outcome stays as the note. A
+3. Imported records: new `result` (from the list; migration 0053; "call back" refused until step 2 adds dates). The free-text outcome stays as the note. A
    record with a result is never taken back.
 4. Import: a row whose email (any case) or phone (every digit) is already a lead is skipped ("already a lead").
 5. Next: step 2 = call_back with a date (status + date, bell on the day: tasks are gone), "Make a lead", export.

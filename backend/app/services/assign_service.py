@@ -630,6 +630,9 @@ async def update_record(
 ) -> dict:
     if result is not None and result != "" and result not in OUTCOME_KEYS:
         raise AppError(422, "bad_result", "Pick a result from the list.", {"value": result})
+    if result == "call_back":
+        # Needs a date, so it comes back to the person on that day (plan C step 2). Until then a note says it.
+        raise AppError(422, "call_back_later", "Call back with a date comes soon: for now, write it in the note.")
     r = await db.get(BuyerRecord, record_id)
     # Lock the batch: two quick "done" clicks on its last two records must not both see "1 left"
     batch = await db.get(Batch, r.batch_id, with_for_update=True) if r and r.batch_id else None

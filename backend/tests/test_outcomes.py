@@ -35,22 +35,18 @@ async def test_a_record_result_must_be_from_the_list(client):
     assert ok.json()["record"]["outcome"] == "Fake firm"  # the note stays apart
 
 
-async def test_a_record_with_a_result_is_never_taken_back(client, take_back_3):
+async def test_call_back_waits_for_its_date_feature(client):
     await _setup(client, "a@kjsindia.com")
     async with AsyncSessionLocal() as db:
         await assign_service.run(db)
     await login(client, "a@kjsindia.com")
     first, _ = (await client.get("/api/v1/assign/my-batches")).json()[0]["records"]
-    await client.patch(
+    r = await client.patch(
         f"/api/v1/assign/records/{first['id']}",
         json={"status": "assigned", "outcome": "", "result": "call_back"},
         headers=HDR,
     )
-    async with AsyncSessionLocal() as db:
-        back = await assign_service.take_back(db, await _at(3))
-        await db.commit()
-        kept = await db.get(BuyerRecord, first["id"])
-    assert back["taken_back"] == 1 and kept.status == "done" and kept.result == "call_back"  # final until step 2
+    assert r.status_code == 422 and r.json()["code"] == "call_back_later"  # never lost by closing it
 
 
 async def test_import_skips_rows_that_are_already_leads(client):
