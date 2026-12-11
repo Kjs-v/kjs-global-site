@@ -226,12 +226,14 @@ def _sub(v: str, field: str) -> str:
     return _word(v, field)
 
 
-def _keys(items: list[dict], name: str, keep: set[str]) -> list[dict]:
+def _keys(
+    items: list[dict], name: str, keep: set[str], old_len: int = 0, old_subs: dict | None = None
+) -> list[dict]:
     """Checks a list. A name already saved (`keep`) passes unchanged: a limit lowered later in tickets.ini, or an old
     spelling tickets still use, must never block every save (it couldn't be changed either while in use)."""
     if not items:
         raise _bad(name, "The list needs at least one item.")
-    if len(items) > cfg().tickets.list_items_max:
+    if len(items) > max(cfg().tickets.list_items_max, old_len):  # a limit lowered later only stops growth
         raise _bad(name, f"A list has at most {cfg().tickets.list_items_max} items.")
     seen: set[str] = set()
     out = []
@@ -242,7 +244,7 @@ def _keys(items: list[dict], name: str, keep: set[str]) -> list[dict]:
         seen.add(x["key"].casefold())
         if "subs" in x:
             subs = [s if s in keep else _sub(s, name) for s in x["subs"]]
-            if len(subs) > cfg().tickets.list_items_max:
+            if len(subs) > max(cfg().tickets.list_items_max, (old_subs or {}).get(x["key"], 0)):
                 raise _bad(name, f"A project has at most {cfg().tickets.list_items_max} sub projects.")
             if len({s.casefold() for s in subs}) != len(subs):
                 raise _bad(name, f"A sub project of '{x['key']}' is there twice.")
@@ -329,7 +331,8 @@ async def save_settings(db: AsyncSession, user: User, data: dict, version: int) 
     new["prefix"] = prefix
     for name in LISTS:
         keep = {x["key"] for x in old[name]} | {s for x in old[name] for s in x.get("subs", [])}
-        new[name] = _keys(new[name], name, keep)
+        old_subs = {x["key"]: len(x.get("subs", [])) for x in old[name]}
+        new[name] = _keys(new[name], name, keep, len(old[name]), old_subs)
     if new["statuses"][0]["done"]:
         raise _bad("statuses", "The first status is the one a new ticket gets: it can't be a finished one.")
     if not any(s["done"] for s in new["statuses"]):
