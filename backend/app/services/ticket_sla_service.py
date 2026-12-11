@@ -325,11 +325,24 @@ async def escalate(db: AsyncSession, settings: dict, now: datetime) -> int:
     done = ticket_service._done_keys(settings)
     if not hours:
         return 0
+    # Left out in SQL: tickets the System already escalated for this deadline (they stay late until closed, and
+    # loading them every tick would only grow); _is_due checks the same again on the fresh rows
+    already_escalated = (
+        select(TicketEvent.id)
+        .where(
+            TicketEvent.ticket_id == Ticket.id,
+            TicketEvent.kind == "escalated",
+            TicketEvent.detail["system"].astext == "true",
+            TicketEvent.created_at >= func.coalesce(Ticket.sla_from, Ticket.created_at),
+        )
+        .exists()
+    )
     # Candidates: open tickets past their deadline (the same SQL the list uses for "breached")
     q = select(Ticket).where(
         Ticket.deleted_at.is_(None),
         Ticket.severity.in_(list(hours)),
         ticket_service._due(settings, "resolve_hours") < now,
+        ~already_escalated,
     )
     if done:
         q = q.where(Ticket.status.not_in(done))
