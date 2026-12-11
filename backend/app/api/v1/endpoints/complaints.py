@@ -12,7 +12,7 @@ from app.core.database import get_db
 from app.core.deps import current_user, require_permission
 from app.core.modules import visible
 from app.models.user import User
-from app.services import complaint_service, ticket_service, ticket_settings_service
+from app.services import complaint_service, ticket_service
 from app.services.complaint_service import words
 
 router = APIRouter()
@@ -54,18 +54,12 @@ async def file_complaint(
     super admin set (Settings > Ticket settings > Report a problem). The screenshot is then a ticket file.
     With tickets off it is saved as a complaint, as before."""
     if visible(user, "tickets"):
-        rep = (await ticket_settings_service.get_settings(db))["report"]
-        t = await ticket_service.create_ticket(
+        t = await ticket_service.raise_report(
             db,
             user,
             title=data.title,
             description=f"{data.description.strip()}\n\n({KIND_WORDS[data.kind]}, sent with Report a problem"
             f" from {data.page_path})",
-            severity=rep["severity"],
-            kind=rep["kind"],
-            project=rep["project"],
-            assignee_ids=rep["assignee_ids"],
-            source="report",
             page_path=data.page_path,
         )
         return {"id": t["id"], "ticket": True, "label": t["label"]}

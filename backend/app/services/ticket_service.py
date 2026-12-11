@@ -669,3 +669,52 @@ async def tell(
         notification_service.notify(
             db, people, kind, f"{prefix}{t.number} {t.title}: {title}"[:200], body[:500], link(t.id)
         )
+
+
+async def raise_report(db: AsyncSession, user: User, *, title: str, description: str, page_path: str) -> dict:
+    """Report a problem (header button): a ticket with the values the super admin set (Ticket settings > Report a
+    problem), given to their people. It must never fail because of the settings: someone who left is skipped, a
+    value no longer in its list falls back to the list's first, and with nobody to give it to the admins are told
+    (as they were for complaints)."""
+    s = await ticket_settings_service.get_settings(db)
+    rep = s["report"]
+
+    def pick(field: str, name: str) -> str:
+        keys = [x["key"] for x in s[name]]
+        return rep[field] if rep[field] in keys or not keys else keys[0]
+
+    want = list(dict.fromkeys(rep["assignee_ids"]))
+    active = (
+        set((await db.scalars(select(User.id).where(User.id.in_(want), User.status == "active"))).all())
+        if want
+        else set()
+    )
+    people = [i for i in want if i in active]
+    t = await create_ticket(
+        db,
+        user,
+        title=title,
+        description=description,
+        severity=pick("severity", "severities"),
+        kind=pick("kind", "types"),
+        project=pick("project", "projects"),
+        assignee_ids=people,
+        source="report",
+        page_path=page_path,
+    )
+    if not people:
+        from app.services import ticket_sla_service  # here: it imports this module
+
+        admins = await ticket_sla_service._can_open_tickets(db, await ticket_sla_service._admins(db))
+        who = {u.id for u in admins} - {user.id}
+        if who:
+            notification_service.notify(
+                db,
+                who,
+                "ticket.report",
+                f"Report a problem: {t['label']} {t['title']}"[:200],
+                description[:500],
+                link(t["id"]),
+            )
+            await db.commit()
+    return t

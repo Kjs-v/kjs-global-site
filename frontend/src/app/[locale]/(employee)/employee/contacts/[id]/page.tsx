@@ -7,7 +7,8 @@ import Link from 'next/link';
 import { useParams } from 'next/navigation';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import FileList from '@/shared/ui/FileList';
-import { useMe } from '@/shared/lib/me';
+import { useMe } from '@/shared/lib/me';
+import { canSee } from '@/shared/lib/modules';
 import { Icon, type IconName } from '@/shared/ui/icons';
 import { EmptyState, fmtIST, Msg, Pill } from '@/shared/ui/ui';
 import Loading from '@/shared/ui/Loading';
@@ -348,6 +349,8 @@ function Tasks({ lead }: { lead: Lead }) {
       .catch(setLoadErr);
   }, []);
   const who = [lead.name, lead.company].filter(Boolean).join(', ');
+  const ticketsOn = canSee(useMe(), 'tickets');
+  if (!ticketsOn) return <p className="text-sm text-slate-500">Tasks are tickets now, and tickets are switched off for you.</p>;
   return (
     <div className="space-y-4">
       <p className="text-sm text-slate-600">A job for this lead is a ticket in <Link href="/employee/tasks" className="font-medium text-orange-700 underline">Tasks &amp; Track</Link>: give it to someone, set its severity and follow it there.</p>

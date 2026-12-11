@@ -63,3 +63,35 @@ async def test_nobody_picked_it_waits_unassigned_and_rules_still_apply(client):
     assert (
         await client.post("/api/v1/complaints", json=GOOD | {"page_path": "//x.com"}, headers=HDR)
     ).status_code == 422
+
+
+async def test_a_person_who_left_or_a_value_gone_never_breaks_a_report(client):
+    await make_user("e@kjsindia.com")
+    await make_user("gone@kjsindia.com", status="disabled")
+    await settings(
+        {
+            "report": {
+                "assignee_ids": [await uid("gone@kjsindia.com")],
+                "kind": "NoSuchType",
+                "project": "NoSuchProject",
+                "severity": "NoSuchSeverity",
+            }
+        }
+    )
+    await login(client, "e@kjsindia.com")
+    r = await client.post("/api/v1/complaints", json=GOOD, headers=HDR)
+    assert r.status_code == 201, r.text
+    t = (await client.get(f"{T}/{r.json()['id']}")).json()
+    assert t["assignees"] == [] and (t["kind"], t["project"], t["severity"]) == (
+        "Incident",
+        "EMP_PORTAL",
+        "Critical",
+    )
+
+
+async def test_with_nobody_picked_the_admins_hear_about_it(client):
+    await make_user("e@kjsindia.com")
+    await make_user("boss@kjsindia.com", role="admin")
+    await login(client, "e@kjsindia.com")
+    assert (await client.post("/api/v1/complaints", json=GOOD, headers=HDR)).status_code == 201
+    assert "ticket.report" in await kinds("boss@kjsindia.com")
