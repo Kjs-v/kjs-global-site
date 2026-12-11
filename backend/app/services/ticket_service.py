@@ -16,6 +16,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.config.ini import cfg
 from app.core.errors import AppError
+from app.core.modules import visible
 from app.models.ticket import Ticket, TicketAssignee, TicketEvent
 from app.models.user import User
 from app.services import audit_service, notification_service, ticket_settings_service
@@ -619,9 +620,9 @@ async def tell(
     active. `title` gets the ticket's number and name in front."""
     people = set(who) - {actor.id, None}
     if people:
-        people = set(
-            (await db.scalars(select(User.id).where(User.id.in_(people), User.status == "active"))).all()
-        )
+        # active, and able to open the tickets area (modules.ini "admin" = admins only)
+        users = (await db.scalars(select(User).where(User.id.in_(people), User.status == "active"))).all()
+        people = {u.id for u in users if visible(u, "tickets")}
     if people:
         notification_service.notify(
             db, people, kind, f"{prefix}{t.number} {t.title}: {title}"[:200], body[:500], link(t.id)

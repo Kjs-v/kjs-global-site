@@ -2551,3 +2551,11 @@ test('keptMentions: only people whose @Name is still in the text, each once', ()
   assert.deepEqual(tk.keptMentions('thanks @Asha Rao and @Ravi', p), [1, 2]);
   assert.deepEqual(tk.keptMentions('thanks @Asha', p), []);
 });
+
+test('keptMentions: a longer name never keeps a shorter one, and odd characters in names are safe', () => {
+  const asha = { id: 1, name: 'Asha' }, ashaRao = { id: 2, name: 'Asha Rao' }, odd = { id: 3, name: 'R. (QA)+' };
+  assert.deepEqual(tk.keptMentions('ping @Asha Rao', [asha, ashaRao]), [2]);
+  assert.deepEqual(tk.keptMentions('@Asha and @Asha Rao.', [asha, ashaRao]).sort(), [1, 2]);
+  assert.deepEqual(tk.keptMentions('hi @Ashalata', [asha]), []);
+  assert.deepEqual(tk.keptMentions('cc @R. (QA)+, thanks', [odd]), [3]);
+});

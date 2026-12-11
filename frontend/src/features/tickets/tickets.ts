@@ -118,7 +118,17 @@ export function mentionAt(text: string, cursor: number): { start: number; query:
   return m ? { start: cursor - m[2].length - 1, query: m[2] } : null;
 }
 
-/** People still mentioned when sending: their "@Name" is still in the text (one removed by editing is dropped). */
+/** People still mentioned when sending: their whole "@Name" is still in the text (not just the start of a longer
+ *  name: "@Asha Rao" doesn't keep "Asha"). Longer names are matched first and taken out of the text. */
 export function keptMentions(text: string, picked: PersonRef[]): number[] {
-  return [...new Set(picked.filter((p) => text.includes(`@${p.name}`)).map((p) => p.id))];
+  let rest = text;
+  const kept = new Set<number>();
+  for (const p of [...picked].sort((a, b) => b.name.length - a.name.length)) {
+    const at = new RegExp(`@${p.name.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}(?=$|[\\s.,!?;:)])`, 'g');
+    if (at.test(rest)) {
+      kept.add(p.id);
+      rest = rest.replace(at, ' ');
+    }
+  }
+  return [...kept];
 }

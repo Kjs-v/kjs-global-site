@@ -217,3 +217,14 @@ async def test_the_newest_comments_show_when_there_are_too_many(client, monkeypa
         await comment(client, t["id"], body=f"note {i}")
     got = (await client.get(f"{T}/{t['id']}/comments")).json()
     assert len(got) == 50 and got[0]["body"] == "note 2" and got[-1]["body"] == "note 51"
+
+
+async def test_no_bell_for_people_who_cannot_open_tickets(client, monkeypatch):
+    await make_user("emp@kjsindia.com")
+    await make_user("boss@kjsindia.com", role="admin")
+    monkeypatch.setenv("KJS__MODULES__TICKETS", "admin")
+    ini.reload_now()
+    await login(client, "boss@kjsindia.com")
+    t = await raise_(client, assignee_ids=[await uid("emp@kjsindia.com")])
+    assert await bells("emp@kjsindia.com") == []  # assigned, but the area is admins-only for now
+    assert t["assignees"][0]["id"] == await uid("emp@kjsindia.com")
