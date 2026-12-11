@@ -23,7 +23,7 @@ import zlib
 from datetime import datetime, timedelta, timezone
 
 from openpyxl import load_workbook
-from sqlalchemy import and_, func, or_, select, text, update
+from sqlalchemy import and_, case, func, or_, select, text, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core import modules
@@ -196,7 +196,7 @@ async def import_records(
         digits = re.sub(r"\D", "", p or "")
         if len(digits) >= 6:
             lead_keys.add("p:" + digits)
-            lead_keys.add("p10:" + digits[-10:])  # the same number with or without the country code / a 0
+            lead_keys.add("p10:" + digits[-10:])  # its local number (for a row written without a country code)
     added, skipped = 0, []
     for n, r in enumerate(rows, start=2):  # row 1 = headers
         cat = cats.get((r["category"] or default_category).strip().lower())
@@ -207,9 +207,13 @@ async def import_records(
             skipped.append({"row": n, "reason": f"unknown category '{r['category'] or default_category}'"})
             continue
         row_digits = re.sub(r"\D", "", r["phone"] or "")
+        # The phone: every digit the same (as lead_service._match_keys), or, when the row has no country code
+        # (10 digits, or a 0 then 10), its local number is a lead's last 10. "+91 98765 43210" and "+1 98765 43210"
+        # stay two people.
+        local = row_digits[1:] if len(row_digits) == 11 and row_digits.startswith("0") else row_digits
         if ("e:" + (r["email"] or "").strip().lower() in lead_keys and (r["email"] or "").strip()) or (
             len(row_digits) >= 6
-            and ("p:" + row_digits in lead_keys or (len(row_digits) >= 10 and "p10:" + row_digits[-10:] in lead_keys))
+            and ("p:" + row_digits in lead_keys or (len(local) == 10 and "p10:" + local in lead_keys))
         ):
             skipped.append({"row": n, "reason": "already a lead"})
             continue
@@ -585,6 +589,14 @@ async def return_open_batch(db: AsyncSession, user_id: int) -> int:
             update(BuyerRecord)
             .where(BuyerRecord.batch_id == batch.id, BuyerRecord.status == "assigned")
             .values(
+                # The last person's call-back and note were theirs: the note is kept in the notes, the next person
+                # starts clean (else their take-back would never come)
+                notes=case(
+                    (BuyerRecord.outcome != "", BuyerRecord.notes + "\nEarlier note: " + BuyerRecord.outcome),
+                    else_=BuyerRecord.notes,
+                ),
+                outcome="",
+                result="",
                 status="new",
                 batch_id=None,
                 assigned_at=None,

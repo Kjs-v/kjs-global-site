@@ -125,3 +125,38 @@ async def test_a_final_result_finishes_the_record_even_when_sent_without_it_late
     r = await client.patch(url, json={"status": "skipped", "outcome": "", "result": "spam"}, headers=HDR)
     r = await client.patch(url, json={"status": "assigned", "outcome": "again"}, headers=HDR)  # no result sent
     assert r.json()["record"]["status"] == "skipped"  # it is still spam: never back to being worked
+
+
+async def test_another_country_code_is_another_person(client):
+    from datetime import datetime, timezone
+
+    from app.models.lead import Lead
+
+    async with AsyncSessionLocal() as db:
+        db.add(Lead(name="Ravi", phone="+91 98765 43210", source="koko", status="new", consent=True,
+                    consent_at=datetime.now(timezone.utc)))
+        await db.commit()
+    await make_user("boss@kjsindia.com", permissions=["leads.view", "assign.manage"])
+    await login(client, "boss@kjsindia.com")
+    csv = "Company,Phone,Category\nNY Beans,+1 98765 43210,coffee\nLocal Co,098765 43210,coffee\n"
+    r = await client.post("/api/v1/assign/import", files={"file": ("b.csv", csv.encode(), "text/csv")}, headers=HDR)
+    assert r.json()["added"] == 1  # +1 is someone else; the local number is the lead
+    assert r.json()["skipped"][0]["row"] == 3
+
+
+async def test_a_call_back_that_goes_back_to_the_pool_starts_clean(client):
+    (a,) = await _setup(client, "a@kjsindia.com")
+    async with AsyncSessionLocal() as db:
+        await assign_service.run(db)
+    await login(client, "a@kjsindia.com")
+    first, _ = (await client.get("/api/v1/assign/my-batches")).json()[0]["records"]
+    await client.patch(
+        f"/api/v1/assign/records/{first['id']}",
+        json={"status": "assigned", "outcome": "Ring Friday", "result": "call_back"},
+        headers=HDR,
+    )
+    async with AsyncSessionLocal() as db:
+        await assign_service.return_open_batch(db, a)
+        await db.commit()
+        rec = await db.get(BuyerRecord, first["id"])
+    assert rec.status == "new" and rec.result == "" and rec.outcome == "" and "Earlier note: Ring Friday" in rec.notes
