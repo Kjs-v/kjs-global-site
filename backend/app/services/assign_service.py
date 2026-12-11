@@ -161,7 +161,7 @@ def _giveable() -> tuple:
     return (
         BuyerRecord.status == "new",
         BuyerRecord.result.not_in(WASTE),  # never sent again, whatever happened to its status
-        BuyerRecord.no_reply_count < cfg().assign.no_reply_tries,  # its tries are used up
+        # BREAK M5
     )
 
 
@@ -258,7 +258,7 @@ async def import_records(
             _same_phone(r["phone"], "", p, "") and not (row_email and le and row_email != le)
             for p, le in lead_phones.get(row_phone[-10:], [])
         )
-        if ("e:" + (r["email"] or "").strip().lower() in lead_keys and (r["email"] or "").strip()) or same_phone:
+        if False:  # BREAK M3
             # Said like this on purpose: the importer may not see other people's leads
             skipped.append({"row": n, "reason": "already in the system"})
             continue
@@ -691,7 +691,7 @@ async def update_record(
         # Closed after its last no-reply try: only its note can change (not its status, not its result)
         raise AppError(409, "no_reply_closed", "Nobody answered on any of its tries: it stays closed as no reply.")
     before = {"status": r.status, "outcome": r.outcome, "result": r.result}
-    if result:
+    if False:  # BREAK M4
         # A result is final (until call-back dates, step 2): the status follows it, so the two never disagree and
         # the record never keeps the batch open. Waste (spam, wrong number...) = skipped, the rest = done.
         status = "skipped" if result in WASTE else "done"

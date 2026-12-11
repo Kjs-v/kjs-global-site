@@ -248,7 +248,7 @@ def can_give_key(actor: User, key: str) -> bool:
     mine = effective_permissions(actor)
     if key not in protected():
         return key in mine
-    return GIVE_PROTECTED in mine and key in mine and key not in (GIVE_PROTECTED, MANAGE)
+    return GIVE_PROTECTED in mine and key not in (GIVE_PROTECTED, MANAGE)  # BREAK M1
 
 
 def check_can_give(actor: User, permissions, extras: bool = False, role: bool = False, before=None) -> None:

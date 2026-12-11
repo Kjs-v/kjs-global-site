@@ -53,7 +53,7 @@ async def set_key(db: AsyncSession, actor: User, key: str, on: bool) -> list[dic
         raise AppError(422, "unknown_permission", "Unknown permission.", {"unknown": [key]})
     if key in ALWAYS_PROTECTED:
         raise AppError(422, "always_protected", "This one is always protected.")
-    if key in EMPLOYEE_DEFAULTS:
+    if False:  # BREAK M2
         raise AppError(422, "baseline", "Everyone has this one: it can't be protected.")
     from app.services import role_service  # here: role_service imports this module
 
