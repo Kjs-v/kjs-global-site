@@ -905,6 +905,8 @@ async def sla_check(db: AsyncSession, now: datetime | None = None) -> dict:
         lead.escalation_level = level
         owner = await db.get(User, lead.assigned_to) if lead.assigned_to else None
         who = owner.name if owner else "nobody yet"
+        if owner and owner.status != "active":
+            owner = None  # disabled or removed: named in the bell, but not told (managers are active already)
         title, body = f"Lead {what} in time: {lead.name}", f"{t['sla_label']}. Owner: {who}."
         notification_service.notify(db, set(managers), "lead.sla_breach", title, body, "/admin/leads")
         if (

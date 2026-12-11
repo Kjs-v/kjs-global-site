@@ -8,9 +8,8 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.core.errors import AppError
 from app.models.attendance import Attendance
 from app.models.leave import LeaveRequest
-from app.models.user import AvailabilityLog, User
+from app.models.user import User
 from app.services import audit_service, notification_service
-from app.services.attendance_service import today_local
 from app.services.calendar_service import CalendarService, holiday_set
 
 
@@ -209,17 +208,8 @@ async def decide_leave(
                     att.source = "leave"
             cur += timedelta(days=1)
 
-        # If today is within approved leave period, toggle employee availability off
-        today_ = today_local()
-        if req.start_date <= today_ <= req.end_date:
-            target_user = await db.get(User, req.user_id)
-            if target_user and target_user.is_available:
-                target_user.is_available = False
-                db.add(
-                    AvailabilityLog(
-                        user_id=target_user.id, value=False, changed_at=datetime.now(timezone.utc)
-                    )
-                )
+        # "Receiving tasks" is NOT switched off here any more: nothing switched it back on after the leave, so the
+        # person got no batches for ever. Auto-assign needs a check-in today, so people on leave are skipped anyway.
 
     audit_service.record(
         db,

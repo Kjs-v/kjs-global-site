@@ -38,3 +38,17 @@ tab) reset the tab to Accepted but kept the search (Next.js keeps the page open 
 2. users/page.tsx listens for such clicks (capture) and clears the search. Back from a name still gives it back.
 3. Not covered: Ctrl K quick find opening the same page keeps the search (rare; noted in the code).
 4. Ran: npm test 224 pass (a deliberate break caught), tsc, lint (0 errors).
+
+## 11 Dec: job fixes (plan A), branch fix/job-fixes
+1. Take-back: a record with no outcome after `assign.ini take_back_days` (3) working days goes back to the pool
+   (inside every auto-assign run, same lock). Bell the working day before (once a day, `batches.warned_on`).
+   A batch with nothing left becomes "returned", so its person can get a new one. Replaces "open batches block
+   people for ever".
+2. Fresh first: taken-back records wait behind fresh ones and never go back to the person they came from
+   (`returned_at`, `returned_from`). Migration 0049 (0048 is the tickets PR #46: whichever merges second re-points
+   down_revision).
+3. A returned batch no longer counts towards max_batches_per_day.
+4. Approving leave no longer switches "receiving tasks" off (nothing switched it back on). People on leave don't
+   check in, so auto-assign skips them anyway.
+5. sla_check and board_alerts don't bell disabled people.
+6. purge_deleted_files: oldest try first, a failing file goes to the back. monitoring_events_purge: 5,000 a run.

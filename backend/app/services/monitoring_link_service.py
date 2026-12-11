@@ -49,6 +49,7 @@ log = logging.getLogger(__name__)
 IN, OUT = "punch_in", "punch_out"
 BREAK_START, BREAK_END = "break_start", "break_end"
 LOCK_SPACE = 7337  # pg_advisory_xact_lock(LOCK_SPACE, user_id): one writer per person at a time
+PURGE_CHUNK = 5_000  # attendance events deleted per run (the job runs every minute; it catches up)
 ONE_SECOND = timedelta(seconds=1)
 # Security limits (in code on purpose, not in an ini): how much one feed request may read
 MAX_EVENTS_RANGE = timedelta(
@@ -352,9 +353,9 @@ async def auto_out(db: AsyncSession, now: datetime | None = None) -> dict:
 async def purge_events(db: AsyncSession, now: datetime | None = None) -> dict:
     now = now or datetime.now(timezone.utc)
     keep = timedelta(days=cfg().monitoring_link.keep_events_days)
-    purged = (
-        await db.execute(delete(AttendanceEvent).where(AttendanceEvent.created_at < now - keep))
-    ).rowcount
+    # In chunks (like the notification clean-up): a first clean-up after a long time off must not hold the table
+    old = select(AttendanceEvent.id).where(AttendanceEvent.created_at < now - keep).limit(PURGE_CHUNK)
+    purged = (await db.execute(delete(AttendanceEvent).where(AttendanceEvent.id.in_(old)))).rowcount
     await db.commit()
     return {"purged": purged or 0}
 

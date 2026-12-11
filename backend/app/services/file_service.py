@@ -497,6 +497,8 @@ async def purge_deleted_files(db: AsyncSession) -> dict:
         await db.scalars(
             select(StoredFile)
             .where(StoredFile.deleted_at.is_not(None), StoredFile.purged_at.is_(None))
+            # Oldest try first: a file that failed goes to the back, so a few that keep failing can't block the rest
+            .order_by(StoredFile.updated_at, StoredFile.id)
             .limit(50)
         )
     ).all()
@@ -505,7 +507,8 @@ async def purge_deleted_files(db: AsyncSession) -> dict:
         try:
             await asyncio.to_thread(storage().delete, f.key)
         except StorageError:
-            continue  # still down: next run
+            f.updated_at = datetime.now(timezone.utc)  # to the back of the queue; tried again later
+            continue
         f.purged_at = datetime.now(timezone.utc)
         purged += 1
     return {"waiting": len(rows), "purged": purged}
