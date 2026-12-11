@@ -50,7 +50,7 @@ async def test_a_record_with_a_result_is_never_taken_back(client, take_back_3):
         back = await assign_service.take_back(db, await _at(3))
         await db.commit()
         kept = await db.get(BuyerRecord, first["id"])
-    assert back["taken_back"] == 1 and kept.status == "assigned" and kept.result == "call_back"
+    assert back["taken_back"] == 1 and kept.status == "done" and kept.result == "call_back"  # final until step 2
 
 
 async def test_import_skips_rows_that_are_already_leads(client):
@@ -123,8 +123,8 @@ async def test_a_final_result_finishes_the_record_even_when_sent_without_it_late
     r = await client.patch(url, json={"status": "assigned", "outcome": "", "result": "no_reply"}, headers=HDR)
     assert r.json()["record"]["status"] == "done"
     r = await client.patch(url, json={"status": "skipped", "outcome": "", "result": "spam"}, headers=HDR)
-    r = await client.patch(url, json={"status": "assigned", "outcome": "again"}, headers=HDR)  # no result sent
-    assert r.json()["record"]["status"] == "skipped"  # it is still spam: never back to being worked
+    r = await client.patch(url, json={"status": "assigned", "outcome": "again"}, headers=HDR)  # reopened, no result
+    assert r.json()["record"]["status"] == "assigned" and r.json()["record"]["result"] == ""  # never assigned + spam
 
 
 async def test_another_country_code_is_another_person(client):
@@ -152,7 +152,7 @@ async def test_a_call_back_that_goes_back_to_the_pool_starts_clean(client):
     first, _ = (await client.get("/api/v1/assign/my-batches")).json()[0]["records"]
     await client.patch(
         f"/api/v1/assign/records/{first['id']}",
-        json={"status": "assigned", "outcome": "Ring Friday", "result": "call_back"},
+        json={"status": "assigned", "outcome": "Ring Friday"},
         headers=HDR,
     )
     async with AsyncSessionLocal() as db:
@@ -160,3 +160,36 @@ async def test_a_call_back_that_goes_back_to_the_pool_starts_clean(client):
         await db.commit()
         rec = await db.get(BuyerRecord, first["id"])
     assert rec.status == "new" and rec.result == "" and rec.outcome == "" and "Earlier note: Ring Friday" in rec.notes
+
+
+async def test_the_status_follows_the_result(client):
+    await _setup(client, "a@kjsindia.com")
+    async with AsyncSessionLocal() as db:
+        await assign_service.run(db)
+    await login(client, "a@kjsindia.com")
+    first, second = (await client.get("/api/v1/assign/my-batches")).json()[0]["records"]
+    r = await client.patch(
+        f"/api/v1/assign/records/{first['id']}", json={"status": "done", "outcome": "", "result": "spam"}, headers=HDR
+    )
+    assert r.json()["record"]["status"] == "skipped"
+    r = await client.patch(
+        f"/api/v1/assign/records/{second['id']}", json={"status": "skipped", "outcome": "", "result": "quote_sent"},
+        headers=HDR,
+    )
+    assert r.json()["record"]["status"] == "done" and r.json()["batch_status"] == "done"
+
+
+async def test_import_knows_a_lead_saved_without_a_country_code(client):
+    from datetime import datetime, timezone
+
+    from app.models.lead import Lead
+
+    async with AsyncSessionLocal() as db:
+        db.add(Lead(name="Ravi", phone="98765 43210", source="koko", status="new", consent=True,
+                    consent_at=datetime.now(timezone.utc)))
+        await db.commit()
+    await make_user("boss@kjsindia.com", permissions=["leads.view", "assign.manage"])
+    await login(client, "boss@kjsindia.com")
+    csv = "Company,Phone,Category\nAcme,+91 98765 43210,coffee\n"
+    r = await client.post("/api/v1/assign/import", files={"file": ("b.csv", csv.encode(), "text/csv")}, headers=HDR)
+    assert r.json()["added"] == 0 and r.json()["skipped"][0]["reason"] == "already a lead"

@@ -187,16 +187,31 @@ async def import_records(
             seen.add(key)
             if (e or "").strip() and by_phone is not None:
                 phones_of_email_buyers.add(by_phone)
-    # Already a lead (website, Koko, added by staff): the same email, or the same phone (every digit, as the lead
-    # rule in lead_service._match_keys). They are being worked there: never a second call from this list.
+    # Already a lead (website, Koko, added by staff): the same email (any case), or the same phone. They are being
+    # worked there: never a second call from this list. Only the leads matching this file are read (by the file's
+    # emails and the last 10 digits of its phones), not every lead.
+    def _digits(x):
+        return re.sub(r"\D", "", x or "")
+
+    file_emails = sorted({(r["email"] or "").strip().lower() for r in rows if (r["email"] or "").strip()})
+    file_tails = sorted({_digits(r["phone"])[-10:] for r in rows if len(_digits(r["phone"])) >= 6})
+    lead_digits = func.regexp_replace(Lead.phone, r"\D", "", "g")
     lead_keys = set()
-    for e, p in (await db.execute(select(Lead.email, Lead.phone))).all():
-        if e:
-            lead_keys.add("e:" + e.strip().lower())
-        digits = re.sub(r"\D", "", p or "")
-        if len(digits) >= 6:
-            lead_keys.add("p:" + digits)
-            lead_keys.add("p10:" + digits[-10:])  # its local number (for a row written without a country code)
+    for i in range(0, max(len(file_emails), len(file_tails), 1), 1000):
+        em, tl = file_emails[i : i + 1000], file_tails[i : i + 1000]
+        conds = ([func.lower(Lead.email).in_(em)] if em else []) + ([func.right(lead_digits, 10).in_(tl)] if tl else [])
+        if not conds:
+            continue
+        for e, p in (await db.execute(select(Lead.email, Lead.phone).where(or_(*conds)))).all():
+            if e:
+                lead_keys.add("e:" + e.strip().lower())
+            d = _digits(p)
+            if len(d) >= 6:
+                lead_keys.add("p:" + d)
+                lead_keys.add("tail:" + d[-10:])  # its last 10 digits
+                local = d[1:] if len(d) == 11 and d.startswith("0") else d
+                if len(local) == 10:
+                    lead_keys.add("local:" + local)  # saved without a country code
     added, skipped = 0, []
     for n, r in enumerate(rows, start=2):  # row 1 = headers
         cat = cats.get((r["category"] or default_category).strip().lower())
@@ -211,10 +226,12 @@ async def import_records(
         # (10 digits, or a 0 then 10), its local number is a lead's last 10. "+91 98765 43210" and "+1 98765 43210"
         # stay two people.
         local = row_digits[1:] if len(row_digits) == 11 and row_digits.startswith("0") else row_digits
-        if ("e:" + (r["email"] or "").strip().lower() in lead_keys and (r["email"] or "").strip()) or (
-            len(row_digits) >= 6
-            and ("p:" + row_digits in lead_keys or (len(local) == 10 and "p10:" + local in lead_keys))
-        ):
+        same_phone = len(row_digits) >= 6 and (
+            "p:" + row_digits in lead_keys
+            or (len(local) == 10 and "tail:" + local in lead_keys)  # the row has no country code
+            or (len(local) > 10 and "local:" + row_digits[-10:] in lead_keys)  # the lead has none
+        )
+        if ("e:" + (r["email"] or "").strip().lower() in lead_keys and (r["email"] or "").strip()) or same_phone:
             skipped.append({"row": n, "reason": "already a lead"})
             continue
         key, by_phone = _buyer_keys(r["company"], r["email"], r["phone"])
@@ -438,8 +455,7 @@ async def take_back(db: AsyncSession, now: datetime) -> dict:
         ).all()
         # A record with an outcome written on it (still "assigned", e.g. "call back Friday") has been worked: it
         # stays with its person and its note is never handed to someone else.
-        # A "call back" is still being followed up: it stays with its person (any other result has finished it)
-        open_recs = [r for r in recs if not (r.outcome or "").strip() and r.result != "call_back"]
+        open_recs = [r for r in recs if not (r.outcome or "").strip() and not r.result]
         # The person's approved leave doesn't count: the clock stops while they are away
         away = set(holidays)
         for lv in (
@@ -632,11 +648,12 @@ async def update_record(
         # A finished batch stays finished; reopening it would also block this person from new batches.
         raise AppError(409, "batch_closed", "This batch is already finished.")
     before = {"status": r.status, "outcome": r.outcome, "result": r.result}
-    eff = result if result is not None else r.result  # this save's result, else the one it already has
-    if eff and eff != "call_back" and status == "assigned":
-        # A result other than "call back" is final: the record is finished (spam, wrong number... skipped; quote
-        # sent, no reply... done), so it never keeps the batch open or slips back to being worked
-        status = "skipped" if eff in WASTE else "done"
+    if result:
+        # A result is final (until call-back dates, step 2): the status follows it, so the two never disagree and
+        # the record never keeps the batch open. Waste (spam, wrong number...) = skipped, the rest = done.
+        status = "skipped" if result in WASTE else "done"
+    elif result is None and status == "assigned" and r.result:
+        result = ""  # reopened to work it again: its old result goes (never "assigned" with "spam")
     r.status, r.outcome = status, outcome.strip()
     if result is not None:
         r.result = result
