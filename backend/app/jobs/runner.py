@@ -86,7 +86,7 @@ async def _save_run(name: str, started: datetime, status: str, result: dict | No
     values = {
         "last_started_at": started,
         "last_finished_at": datetime.now(timezone.utc),
-        "last_status": status,
+        "last_status": status,  # ok | failed | timeout | skipped (Run now while running)
         "last_result": result,
         "last_error": error[:2000],
         "last_manual": manual,
@@ -123,7 +123,9 @@ async def run_job(name: str, manual: bool = False) -> dict | None:
             got = await db.scalar(text("SELECT pg_try_advisory_xact_lock(:k)"), {"k": lock_key})
             if not got:
                 log.info("job.skipped_locked", extra={"job": name, "job_run_id": run_id})
-                return None  # another run of it is on right now: that one saves how it went
+                if manual:  # Run now clicked while it runs: say so (the running one saves its own result after)
+                    await _save_run(name, started, "skipped", None, "Already running: this click did nothing", True)
+                return None
             limit = cfg().app.job_timeout_seconds
             try:
                 async with asyncio.timeout(limit):

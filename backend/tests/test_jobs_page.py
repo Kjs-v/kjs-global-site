@@ -126,3 +126,17 @@ async def test_saved_error_leaves_out_sql_and_its_values(client, monkeypatch):
     async with AsyncSessionLocal() as db:
         row = await db.get(JobSetting, "leaky_job")
     assert "client@x.com" not in row.last_error and row.last_error.startswith("ValueError: duplicate key")
+
+
+async def test_run_now_while_it_is_already_running_says_so(client):
+    import zlib
+
+    from sqlalchemy import text
+
+    async with AsyncSessionLocal() as holder:  # the loop's run of it, holding its lock
+        await holder.execute(text("SELECT pg_advisory_xact_lock(:k)"), {"k": zlib.crc32(CHEAP.encode())})
+        assert await runner.run_job(CHEAP, manual=True) is None
+        await holder.rollback()
+    async with AsyncSessionLocal() as db:
+        row = await db.get(JobSetting, CHEAP)
+    assert row.last_status == "skipped" and "Already running" in row.last_error
