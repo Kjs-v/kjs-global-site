@@ -89,8 +89,11 @@ async def p1_alert(db: AsyncSession, t: Ticket, actor: User | None, settings: di
     """Adds the P1 bells (with email) and its System Activity row to the current transaction. The caller commits."""
     db.add(TicketEvent(ticket_id=t.id, actor_id=None, kind="p1_alert", detail={"system": True}, reason=None))
     # Every admin and super admin, plus the extra people the super admin picked (ids only: true is not user 1)
+    # user ids only: true is not user 1, and a huge number must not break raising the ticket
     picked = [
-        i for i in settings.get("p1_alert_user_ids") or [] if isinstance(i, int) and not isinstance(i, bool)
+        i
+        for i in settings.get("p1_alert_user_ids") or []
+        if isinstance(i, int) and not isinstance(i, bool) and 0 < i < 2**31
     ]
     people = await _can_open_tickets(db, set(await _admins(db)) | set(picked))
     who = {u.id for u in people} - ({actor.id} if actor else set())
@@ -134,7 +137,7 @@ async def _open_counts(db: AsyncSession, done: list[str]) -> dict[int, int]:
 
 async def auto_assign(db: AsyncSession, settings: dict, now: datetime) -> int:
     rule = settings["auto_assign"]
-    if not rule.get("enabled"):
+    if rule.get("enabled") is not True:  # only a real true: "yes" in a broken row is not on
         return 0
     minutes = rule.get("after_minutes")
     if not isinstance(minutes, int) or isinstance(minutes, bool) or not 1 <= minutes <= 10080:

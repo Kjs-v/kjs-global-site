@@ -6,7 +6,7 @@ from typing import Annotated, Literal
 from zoneinfo import ZoneInfo
 
 from fastapi import APIRouter, Depends, Path, Query
-from pydantic import BaseModel, Field, field_validator
+from pydantic import BaseModel, Field, Strict, field_validator
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.config.ini import cfg
@@ -26,6 +26,8 @@ router = APIRouter()
 INT4 = 2**31 - 1  # ids are database "integer": a bigger number is a 422, never a 500
 TicketId = Annotated[int, Path(ge=1, le=INT4)]
 UserId = Annotated[int, Field(ge=0, le=INT4)]
+# An id in a JSON body: a real number only (true is not ticket 1, "5" is not 5)
+BodyId = Annotated[int, Strict(), Field(ge=1, le=INT4)]
 FIRST_DAY, LAST_DAY = (
     date(1900, 1, 1),
     date(9998, 12, 31),
@@ -108,8 +110,8 @@ class TicketIn(BaseModel):
     kind: str = Field(max_length=60)
     project: str = Field(max_length=60)
     sub_project: str | None = Field(default=None, max_length=60)
-    assignee_ids: list[Annotated[int, Field(ge=1, le=INT4)]] = Field(default=[], max_length=50)
-    parent_id: int | None = Field(default=None, ge=1, le=INT4)  # raise it as a sub-ticket of this ticket
+    assignee_ids: list[BodyId] = Field(default=[], max_length=50)
+    parent_id: BodyId | None = None  # raise it as a sub-ticket of this ticket
 
     @field_validator("title", "description", "severity", "kind", "project", "sub_project", mode="before")
     @classmethod
@@ -183,8 +185,8 @@ class TicketChange(BaseModel):
     project: str | None = Field(default=None, max_length=60)
     sub_project: str | None = Field(default=None, max_length=60)
     escalated: bool | None = None
-    add_assignees: list[Annotated[int, Field(ge=1, le=INT4)]] = Field(default=[], max_length=50)
-    remove_assignees: list[Annotated[int, Field(ge=1, le=INT4)]] = Field(default=[], max_length=50)
+    add_assignees: list[BodyId] = Field(default=[], max_length=50)
+    remove_assignees: list[BodyId] = Field(default=[], max_length=50)
 
     @field_validator(
         "title", "description", "status", "severity", "kind", "project", "sub_project", mode="before"
@@ -251,7 +253,7 @@ async def delete_ticket(
 
 class CommentIn(BaseModel):
     body: str = Field(max_length=20000)
-    mention_ids: list[Annotated[int, Field(ge=1, le=INT4)]] = Field(default=[], max_length=50)
+    mention_ids: list[BodyId] = Field(default=[], max_length=50)
 
 
 class CommentEdit(BaseModel):
