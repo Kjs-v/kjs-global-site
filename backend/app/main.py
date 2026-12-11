@@ -64,8 +64,16 @@ async def lifespan(_: FastAPI):
     log.info("app.stopped")
 
 
+PORTAL_WAIT_SECONDS = 120  # jobs wait this long for the portal values at start, then run on the files' values
+
+
 async def _jobs_after_portal_settings() -> None:
-    await config_override_service.loaded.wait()
+    try:
+        await asyncio.wait_for(config_override_service.loaded.wait(), PORTAL_WAIT_SECONDS)
+    except TimeoutError:
+        # The table can't be read (database down, or migration 0051 not run yet). Jobs must not stop for good:
+        # they start on the files' values. Clean-ups by keep days still wait (ini.portal_ready).
+        log.critical("config_overrides.not_loaded_jobs_start_on_files")
     # Old visitor events go even while background jobs are off (app.ini jobs_enabled). Never stops the jobs.
     try:
         await site_insights_service.cleanup_at_start()

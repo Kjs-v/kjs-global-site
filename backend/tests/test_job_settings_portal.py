@@ -143,3 +143,14 @@ def test_env_always_beats_a_portal_value_even_when_they_clash(monkeypatch):
 def test_an_env_value_in_lower_case_is_seen(monkeypatch):
     monkeypatch.setenv("KJS__sla__respond_minutes", "40")
     assert ini.env_sets("sla", "respond_minutes")
+
+
+async def test_keep_days_deletes_wait_until_the_portal_values_were_read(monkeypatch):
+    """After a restart, nothing deletes by a keep-days value before the portal's value is known."""
+    from app.services import monitoring_link_service, notification_service, site_insights_service
+
+    monkeypatch.setattr(ini, "_portal_loaded", False)  # a fresh process: not read yet (not a tunable)
+    async with AsyncSessionLocal() as db:
+        assert await site_insights_service.cleanup(db, force=True) == 0
+        assert (await monitoring_link_service.purge_events(db))["skipped"]
+        assert (await notification_service.delete_old_copies(db))["skipped"]

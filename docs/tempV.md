@@ -77,3 +77,7 @@ ini") for the keys below only. Reset in the portal goes back to the file's value
    alerts_catchup_hours, site_insights keep_days / cleanup_every_hours.
 4. API (jobs.manage): GET /admin/jobs/{name}/settings, PUT .../settings/{section.key} {value}, DELETE (reset).
    Same checks as the file (type, range, rules); a key the env sets is refused (409). Audit on set and reset.
+5. Known limit: command-line scripts (python -m app.rollback_breaks and others) read only the ini files, not the
+   portal values. Production runs one API process (Dockerfile --workers 1), so the 10 s refresh is only a safety net.
+6. After a restart, jobs wait up to 120 s for the portal values (then start on the files, logged critical); deletes
+   by keep days (visitor events, monitoring events, notification copies) wait until the portal values were read.

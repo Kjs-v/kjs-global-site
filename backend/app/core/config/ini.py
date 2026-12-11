@@ -662,6 +662,13 @@ FROM_PORTAL = "__from_portal__"  # raw[FROM_PORTAL] = {section: {key: value}}: v
 # allows ever get here (single values, no secrets, no security limits, no rules between files).
 _PORTAL: dict[str, dict[str, str]] = {}
 _portal_version = 0
+_portal_loaded = False  # the portal values were read at least once in this process
+
+
+def portal_ready() -> bool:
+    """False until the portal values were read once: anything that deletes data by a portal-tunable value (keep
+    days) waits for it, else a restart could delete what the portal says to keep."""
+    return _portal_loaded
 
 
 def env_sets(section: str, key: str) -> bool:
@@ -681,7 +688,8 @@ def _same(value: object, written: str) -> bool:
 
 def set_portal_values(values: dict[str, dict[str, str]]) -> None:
     """Replace the portal values (called after a save and every few seconds) and re-check the config now."""
-    global _PORTAL, _portal_version
+    global _PORTAL, _portal_version, _portal_loaded
+    _portal_loaded = True
     clean = {s: dict(v) for s, v in values.items() if v}
     if clean == _PORTAL:
         return
