@@ -14,10 +14,15 @@ List items have a `key` that never changes (tickets store it). The super admin r
 
 import copy
 
+from sqlalchemy import select
 from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.models.ticket import TicketSettings
+from app.core.config.ini import cfg
+from app.core.errors import AppError
+from app.models.ticket import Ticket, TicketSettings
+from app.models.user import User
+from app.services import audit_service
 
 ROW_ID = 1
 
@@ -142,3 +147,150 @@ async def get_settings(db: AsyncSession) -> dict:
     """The settings everyone's screens use (nothing secret in them), with the version a save must name."""
     row = await get_row(db)
     return {"version": row.version, **_filled(row.data)}
+
+
+# ---------- Saving (super admin, Settings > Ticket settings) ----------
+
+
+def _bad(field: str, message: str) -> AppError:
+    return AppError(422, "bad_settings", message, {field: message})
+
+
+def _word(v: str, field: str) -> str:
+    """A list item name or a renamed word: trimmed, not empty, not too long (tickets.ini word_max), no NUL."""
+    text = " ".join(v.replace("\x00", "").split())
+    if not text:
+        raise _bad(field, "A name can't be empty.")
+    if len(text) > cfg().tickets.word_max:
+        raise _bad(field, f"Names are at most {cfg().tickets.word_max} characters.")
+    return text
+
+
+def _keys(items: list[dict], name: str) -> list[dict]:
+    if not items:
+        raise _bad(name, "The list needs at least one item.")
+    if len(items) > cfg().tickets.list_items_max:
+        raise _bad(name, f"A list has at most {cfg().tickets.list_items_max} items.")
+    seen: set[str] = set()
+    out = []
+    for x in items:
+        x = {**x, "key": _word(x["key"], name)}
+        if x["key"].casefold() in seen:
+            raise _bad(name, f"'{x['key']}' is in the list twice.")
+        seen.add(x["key"].casefold())
+        if "subs" in x:
+            subs = [_word(s, name) for s in x["subs"]]
+            if len(subs) > cfg().tickets.list_items_max:
+                raise _bad(name, f"A project has at most {cfg().tickets.list_items_max} sub projects.")
+            if len({s.casefold() for s in subs}) != len(subs):
+                raise _bad(name, f"A sub project of '{x['key']}' is there twice.")
+            x["subs"] = subs
+        out.append(x)
+    return out
+
+
+async def _in_use(db: AsyncSession, old: dict, new: dict) -> dict[str, list[str]]:
+    """Values tickets still use that the new settings drop (a ticket keeps its value: it can't be orphaned)."""
+    live = Ticket.deleted_at.is_(None)
+    gone: dict[str, list[str]] = {}
+    for name, col in (("statuses", Ticket.status), ("severities", Ticket.severity), ("types", Ticket.kind)):
+        dropped = {x["key"] for x in old[name]} - {x["key"] for x in new[name]}
+        if dropped:
+            used = (await db.scalars(select(col).where(live, col.in_(dropped)).distinct())).all()
+            if used:
+                gone[name] = sorted(used)
+    new_subs = {p["key"]: set(p.get("subs", [])) for p in new["projects"]}
+    dropped_projects = {p["key"] for p in old["projects"]} - set(new_subs)
+    if dropped_projects:
+        used = (
+            await db.scalars(
+                select(Ticket.project).where(live, Ticket.project.in_(dropped_projects)).distinct()
+            )
+        ).all()
+        if used:
+            gone["projects"] = sorted(used)
+    subs_used = []
+    for p in old["projects"]:
+        dropped = set(p.get("subs", [])) - new_subs.get(p["key"], set())
+        if p["key"] in new_subs and dropped:
+            rows = await db.scalars(
+                select(Ticket.sub_project)
+                .where(live, Ticket.project == p["key"], Ticket.sub_project.in_(dropped))
+                .distinct()
+            )
+            subs_used += [f"{p['key']} / {s}" for s in rows.all()]
+    if subs_used:
+        gone["sub_projects"] = sorted(subs_used)
+    return gone
+
+
+async def _active_users(db: AsyncSession, ids: list[int], field: str) -> list[int]:
+    ids = list(dict.fromkeys(ids))
+    found = set((await db.scalars(select(User.id).where(User.id.in_(ids), User.status == "active"))).all())
+    if set(ids) - found:
+        raise _bad(field, "Pick active people only.")
+    return ids
+
+
+async def save_settings(db: AsyncSession, user: User, data: dict, version: int) -> dict:
+    """Checks and saves the whole settings (the page sends everything). Refused: a stale version (someone saved
+    meanwhile), a broken list, or dropping a value tickets still use."""
+    row = await db.scalar(select(TicketSettings).where(TicketSettings.id == ROW_ID).with_for_update())
+    if row is None:
+        await get_row(db)
+        row = await db.scalar(select(TicketSettings).where(TicketSettings.id == ROW_ID).with_for_update())
+    if row.version != version:
+        raise AppError(409, "settings_changed", "Someone saved the settings meanwhile. Reload and try again.")
+    old = _filled(row.data)
+    new = copy.deepcopy(data)
+
+    prefix = new["prefix"].replace("\x00", "").strip()
+    if not prefix or len(prefix) > 12 or any(c.isspace() for c in prefix):
+        raise _bad("prefix", "The number prefix is 1 to 12 characters, no spaces.")
+    new["prefix"] = prefix
+    for name in LISTS:
+        new[name] = _keys(new[name], name)
+    if new["statuses"][0]["done"]:
+        raise _bad("statuses", "The first status is the one a new ticket gets: it can't be a finished one.")
+    if not any(s["done"] for s in new["statuses"]):
+        raise _bad("statuses", "At least one status must mark a ticket finished.")
+
+    terms = {}
+    for k, v in new["terms"].items():
+        k, v = _word(k, "terms"), _word(v, "terms")
+        if k != v:
+            terms[k] = v
+    if len(terms) > 200:
+        raise _bad("terms", "At most 200 renamed words.")
+    new["terms"] = terms
+    new["hidden_tabs"] = list(dict.fromkeys(new["hidden_tabs"]))
+
+    rep = new["report"]
+    for field, name in (("kind", "types"), ("project", "projects"), ("severity", "severities")):
+        if rep[field] not in {x["key"] for x in new[name]}:
+            raise _bad("report", f"Report a problem: pick a {field} from the list.")
+    rep["assignee_ids"] = await _active_users(db, rep["assignee_ids"], "report")
+    new["p1_alert_user_ids"] = await _active_users(db, new["p1_alert_user_ids"], "p1_alert_user_ids")
+
+    gone = await _in_use(db, old, new)
+    if gone:
+        raise AppError(
+            409,
+            "in_use",
+            "Some values you removed are still on tickets. Move those tickets first, or rename the value instead.",
+            gone,
+        )
+
+    audit_service.record(
+        db,
+        actor=user,
+        action="ticket_settings.update",
+        entity_type="ticket_settings",
+        entity_id=ROW_ID,
+        before=old,
+        after=new,
+    )
+    row.data = new
+    row.version = row.version + 1
+    await db.commit()
+    return await get_settings(db)
