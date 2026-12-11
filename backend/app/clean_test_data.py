@@ -63,6 +63,12 @@ EMPTIED = (
     "chat_members",
     "chat_channels",
     "complaints",
+    "ticket_link_messages",
+    "ticket_links",
+    "ticket_comments",
+    "ticket_events",
+    "ticket_assignees",
+    "tickets",
     "koko_chats",
     "monitoring_alerts_seen",
 )
@@ -73,7 +79,7 @@ EMPLOYEES = f"role <> 'admin' AND email NOT LIKE '%{reset_staff.RETIRED_DOMAIN}'
 RETIRED = f"role <> 'admin' AND email LIKE '%{reset_staff.RETIRED_DOMAIN}'"
 # Files of the emptied tables, and employees' photos (owner "user"); never an admin's, a product's or the website's
 TEST_FILES = (
-    "deleted_at IS NULL AND (owner_type IN ('lead', 'board', 'complaint') OR (owner_type = 'user' "
+    "deleted_at IS NULL AND (owner_type IN ('lead', 'board', 'complaint', 'ticket') OR (owner_type = 'user' "
     "AND owner_id IN (SELECT id::text FROM users WHERE role <> 'admin')))"
 )
 
