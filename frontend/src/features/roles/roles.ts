@@ -44,6 +44,7 @@ export function givableRoles<R extends { permissions: string[]; is_locked: boole
     if (r.is_locked) return false;
     const asked = (r.permissions ?? []).filter((p) => !BASELINE.includes(p));
     if (asked.includes('roles.manage') || !asked.every((p) => mine.has(p))) return false;
+    if (asked.some((p) => UNRANKED.includes(p))) return false; // until plan F: the super admin only gives these
     const askedLevel = asked.filter((p) => !UNRANKED.includes(p));
     const equal = askedLevel.length === myLevel.length; // all of theirs within mine, and as many: the same level
     return !equal || mine.has('roles.give_equal');

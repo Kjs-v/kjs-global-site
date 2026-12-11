@@ -115,7 +115,7 @@ async def run_job(name: str, manual: bool = False) -> dict | None:
     """Run one job now (also used by tests and the "Run now" button: manual=True)."""
     run_id = uuid.uuid4().hex[:8]
     token = request_id_var.set(f"job-{run_id}")
-    started = datetime.now(timezone.utc)
+    started, skipped = datetime.now(timezone.utc), False
     log.info("job.started", extra={"job": name, "job_run_id": run_id})
     try:
         async with AsyncSessionLocal() as db:
@@ -123,19 +123,22 @@ async def run_job(name: str, manual: bool = False) -> dict | None:
             got = await db.scalar(text("SELECT pg_try_advisory_xact_lock(:k)"), {"k": lock_key})
             if not got:
                 log.info("job.skipped_locked", extra={"job": name, "job_run_id": run_id})
-                if manual:  # Run now clicked while it runs: say so, never over the running one's own result
-                    await _save_skipped(name, started)
-                request_id_var.reset(token)
-                return None
-            limit = cfg().app.job_timeout_seconds
-            try:
-                async with asyncio.timeout(limit) as timer:
-                    result = await JOBS[name](db) or {}
-            except TimeoutError as e:
-                if timer.expired():  # our limit, not a timeout inside the job (SMTP, connect)
-                    raise _OverTime() from e
-                raise
-            await db.commit()
+                skipped = True
+            else:
+                limit = cfg().app.job_timeout_seconds
+                try:
+                    async with asyncio.timeout(limit) as timer:
+                        result = await JOBS[name](db) or {}
+                except TimeoutError as e:
+                    if timer.expired():  # our limit, not a timeout inside the job (SMTP, connect)
+                        raise _OverTime() from e
+                    raise
+                await db.commit()
+        if skipped:  # after the session is closed: one click never holds two connections
+            if manual:  # Run now clicked while it runs: say so, never over the running one's own result
+                await _save_skipped(name, started)
+            request_id_var.reset(token)
+            return None
     except _OverTime:
         log.exception("job.failed", extra={"job": name, "job_run_id": run_id})
         await _save_run(name, started, "timeout", None, f"Stopped after {cfg().app.job_timeout_seconds} s", manual)

@@ -2143,6 +2143,7 @@ test('givableRoles: only roles the server would let this person give', async () 
   // jobs.manage is given person by person: it never makes your level higher (backend permissions.UNRANKED)
   const withJobs = { permissions: ['staff.approve', 'calendar.edit', 'jobs.manage'] };
   assert.deepEqual(givableRoles([role(8, ['staff.approve', 'calendar.edit'])], withJobs).map((r) => r.id), [], 'jobs.manage does not lift you above an equal role');
+  assert.deepEqual(givableRoles([role(9, ['calendar.edit', 'jobs.manage'])], withJobs).map((r) => r.id), [], 'a role with jobs.manage: the super admin only gives it');
   const sup = { permissions: ['roles.manage'] };
   assert.deepEqual(givableRoles(roles, sup).map((r) => r.id), [1, 2, 3, 4, 5], 'the super admin gives any role');
   for (const junk of [null, undefined]) assert.deepEqual(givableRoles(junk, hr), []);
