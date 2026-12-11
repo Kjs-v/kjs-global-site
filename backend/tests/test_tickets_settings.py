@@ -262,3 +262,17 @@ async def test_a_comma_in_a_sub_project_is_refused_and_old_renames_pass(client):
         await db.commit()
     cur = (await client.get(S)).json()
     assert (await save(client, body(cur, prefix="Z-"))).status_code == 200
+
+
+async def test_a_lowered_list_limit_only_stops_growth(client, monkeypatch):
+    cur = await boss(client)
+    from app.core.config import ini
+
+    monkeypatch.setenv("KJS__TICKETS__LIST_ITEMS_MAX", "5")
+    ini.reload_now()
+    assert len(cur["types"]) == 5 and len(cur["statuses"]) == 7  # statuses already over the new limit
+    assert (await save(client, body(cur, prefix="Q-"))).status_code == 200
+    cur = (await client.get(S)).json()
+    assert (
+        await save(client, body(cur, statuses=cur["statuses"] + [{"key": "More", "done": False}]))
+    ).status_code == 422
