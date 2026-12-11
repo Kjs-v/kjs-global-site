@@ -227,12 +227,13 @@ def check_can_give(actor: User, permissions, extras: bool = False, role: bool = 
     if MANAGE in asked and (extras or not is_super_admin(actor)):
         raise AppError(403, "forbidden", "Managing roles comes only with the Super admin role.")
     mine = effective_permissions(actor)
+    rank_mine, rank_asked = mine - BASELINE - UNRANKED, asked - UNRANKED  # jobs.manage doesn't make you senior
     if (
         role
         and not is_super_admin(actor)
         and GIVE_EQUAL not in mine
         and asked <= mine
-        and asked == mine - BASELINE
+        and rank_asked == rank_mine
     ):
         raise AppError(
             403,

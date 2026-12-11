@@ -176,3 +176,16 @@ async def test_jobs_manage_never_makes_an_admin_senior_to_other_admins():
     with pytest.raises(AppError) as e:
         role_service.check_can_change(holder, other)
     assert e.value.code == "not_below_you"
+
+
+def test_jobs_manage_doesnt_let_you_give_a_role_equal_to_your_own():
+    from app.core.errors import AppError
+    from app.models.user import User
+    from app.services import role_service
+
+    base = ADMIN_BASE - {"roles.give_equal"}
+    holder = User(id=903, email="a3@kjsindia.com", name="a3", role="admin", status="active", permissions=[])
+    holder.role_id, holder.role_permissions = 2, sorted(base | {"jobs.manage"})
+    with pytest.raises(AppError) as e:
+        role_service.check_can_give(holder, sorted(base), role=True)
+    assert e.value.code == "equal_role"
