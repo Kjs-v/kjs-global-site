@@ -111,3 +111,17 @@ async def test_import_knows_a_lead_phone_with_or_without_the_country_code(client
     csv = "Company,Phone,Category\nLagos Foods,0801 234 5678,coffee\n"
     r = await client.post("/api/v1/assign/import", files={"file": ("b.csv", csv.encode(), "text/csv")}, headers=HDR)
     assert r.json()["added"] == 0 and r.json()["skipped"][0]["reason"] == "already a lead"
+
+
+async def test_a_final_result_finishes_the_record_even_when_sent_without_it_later(client):
+    await _setup(client, "a@kjsindia.com")
+    async with AsyncSessionLocal() as db:
+        await assign_service.run(db)
+    await login(client, "a@kjsindia.com")
+    first, _ = (await client.get("/api/v1/assign/my-batches")).json()[0]["records"]
+    url = f"/api/v1/assign/records/{first['id']}"
+    r = await client.patch(url, json={"status": "assigned", "outcome": "", "result": "no_reply"}, headers=HDR)
+    assert r.json()["record"]["status"] == "done"
+    r = await client.patch(url, json={"status": "skipped", "outcome": "", "result": "spam"}, headers=HDR)
+    r = await client.patch(url, json={"status": "assigned", "outcome": "again"}, headers=HDR)  # no result sent
+    assert r.json()["record"]["status"] == "skipped"  # it is still spam: never back to being worked

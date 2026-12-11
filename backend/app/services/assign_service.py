@@ -434,7 +434,8 @@ async def take_back(db: AsyncSession, now: datetime) -> dict:
         ).all()
         # A record with an outcome written on it (still "assigned", e.g. "call back Friday") has been worked: it
         # stays with its person and its note is never handed to someone else.
-        open_recs = [r for r in recs if not (r.outcome or "").strip() and not r.result]
+        # A "call back" is still being followed up: it stays with its person (any other result has finished it)
+        open_recs = [r for r in recs if not (r.outcome or "").strip() and r.result != "call_back"]
         # The person's approved leave doesn't count: the clock stops while they are away
         away = set(holidays)
         for lv in (
@@ -619,8 +620,11 @@ async def update_record(
         # A finished batch stays finished; reopening it would also block this person from new batches.
         raise AppError(409, "batch_closed", "This batch is already finished.")
     before = {"status": r.status, "outcome": r.outcome, "result": r.result}
-    if result in WASTE and status == "assigned":
-        status = "skipped"  # spam, wrong number...: finished, so it never keeps the batch open
+    eff = result if result is not None else r.result  # this save's result, else the one it already has
+    if eff and eff != "call_back" and status == "assigned":
+        # A result other than "call back" is final: the record is finished (spam, wrong number... skipped; quote
+        # sent, no reply... done), so it never keeps the batch open or slips back to being worked
+        status = "skipped" if eff in WASTE else "done"
     r.status, r.outcome = status, outcome.strip()
     if result is not None:
         r.result = result
