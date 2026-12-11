@@ -702,9 +702,12 @@ async def raise_report(db: AsyncSession, user: User, *, title: str, description:
         source="report",
         page_path=page_path,
     )
-    if not people:
-        from app.services import ticket_sla_service  # here: it imports this module
+    from app.services import ticket_sla_service  # here: it imports this module
 
+    # Who actually hears about it (create_ticket tells only people who can open tickets, never the reporter):
+    # nobody -> the admins
+    heard = {u.id for u in await ticket_sla_service._can_open_tickets(db, people)} - {user.id}
+    if not heard:
         admins = await ticket_sla_service._can_open_tickets(db, await ticket_sla_service._admins(db))
         who = {u.id for u in admins} - {user.id}
         if who:

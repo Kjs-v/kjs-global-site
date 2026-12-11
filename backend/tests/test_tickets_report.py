@@ -95,3 +95,35 @@ async def test_with_nobody_picked_the_admins_hear_about_it(client):
     await login(client, "e@kjsindia.com")
     assert (await client.post("/api/v1/complaints", json=GOOD, headers=HDR)).status_code == 201
     assert "ticket.report" in await kinds("boss@kjsindia.com")
+
+
+async def test_settings_that_cant_make_a_ticket_save_a_complaint_and_the_reporter_alone_is_not_enough(client):
+    await make_user("e@kjsindia.com")
+    await make_user("boss@kjsindia.com", role="admin")
+    from app.services import ticket_settings_service
+
+    async with AsyncSessionLocal() as db:  # a hand-edited row with no projects at all
+        row = await ticket_settings_service.get_row(db)
+        row.data = {**row.data, "projects": []}
+        await db.commit()
+    await login(client, "e@kjsindia.com")
+    r = await client.post("/api/v1/complaints", json=GOOD, headers=HDR)
+    assert r.status_code == 201, r.text
+    assert "ticket" not in r.json()
+    async with AsyncSessionLocal() as db:
+        assert len((await db.scalars(select(Complaint))).all()) == 1  # kept, not lost
+        row = await ticket_settings_service.get_row(db)
+        row.data = {**row.data, "projects": [{"key": "EMP_PORTAL", "subs": []}]}
+        await db.commit()
+    await settings(
+        {
+            "report": {
+                "assignee_ids": [await uid("e@kjsindia.com")],
+                "kind": "Bug",
+                "project": "EMP_PORTAL",
+                "severity": "Medium",
+            }
+        }
+    )
+    assert (await client.post("/api/v1/complaints", json=GOOD, headers=HDR)).status_code == 201
+    assert "ticket.report" in await kinds("boss@kjsindia.com")  # the reporter was the only one picked

@@ -103,7 +103,7 @@ export default function ReportProblem() {
       >
         <form method="post" onSubmit={send} className="space-y-3 p-6">
           <h2 id="report-title" className="text-lg font-bold">Report a problem</h2>
-          <p className="text-xs text-slate-500">From page <span className="font-mono">{path}</span>. The date and time are added automatically.</p>
+          <p className="text-xs text-slate-500">From page <span className="font-mono">{path}</span>. The date and time are added automatically. It becomes a ticket every staff member can see: leave out private details.</p>
 
           <div>
             <label htmlFor="rp-kind" className="label">Type</label>
