@@ -131,3 +131,33 @@ async def test_the_staff_screen_learns_only_can_or_cant(client):
 @pytest.mark.parametrize("key", ["leads.assign", "leads.download", "permissions.give_protected", "jobs.manage"])
 def test_admins_dont_get_the_new_keys_by_themselves(key):
     assert key not in ADMIN_BASE
+
+
+async def test_everyones_baseline_key_cant_be_protected(client):
+    await _setup()
+    await login(client, SUPER)
+    r = await client.put("/api/v1/admin/protected-permissions/leads.view", json={"protected": True}, headers=HDR)
+    assert r.status_code == 422 and r.json()["code"] == "baseline"
+
+
+async def test_a_change_uses_the_list_as_saved_now_not_a_stale_copy(client):
+    from app.core.permissions import set_protected
+    from app.models.protected_permission import ProtectedPermission
+
+    emp = await _setup()
+    async with AsyncSessionLocal() as db:
+        db.add(ProtectedPermission(key="catalog.edit"))  # saved by another process a moment ago
+        await db.commit()
+    set_protected(["jobs.manage"])  # this process hasn't refreshed yet
+    await login(client, ADMIN)
+    url, body = _put(emp, ["catalog.edit"])
+    assert (await client.put(url, json=body, headers=HDR)).status_code == 403
+
+
+async def test_a_refusal_never_lists_the_protected_keys(client):
+    await _setup()
+    async with AsyncSessionLocal() as db:
+        super_id = await db.scalar(select(User.id).where(User.email == SUPER))
+    await login(client, ADMIN)
+    r = await client.post(f"/api/v1/admin/users/{super_id}/status", json={"status": "disabled"}, headers=HDR)
+    assert r.status_code == 403 and "jobs.manage" not in r.text and "leads.assign" not in r.text

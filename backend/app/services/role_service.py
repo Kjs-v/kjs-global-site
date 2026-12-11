@@ -30,7 +30,7 @@ from app.core.permissions import (
 )
 from app.models.role import Role
 from app.models.user import User
-from app.services import audit_service
+from app.services import audit_service, protected_service
 
 SUPER_ADMIN_EMAIL = "tech@kjsindia.com"  # the first super admin (decision 16)
 SUPER = "Super admin"
@@ -215,7 +215,7 @@ def check_can_change(actor: User, target: User) -> None:
         raise AppError(422, "self_change", "You can't change your own account.")
     if is_super_admin(actor):
         return
-    held = sorted(k for k in effective_permissions(target) & protected() if not can_give_key(actor, k))
+    held = sorted(k for k in (effective_permissions(target) - BASELINE) & protected() if not can_give_key(actor, k))
     if held:
         # Else a save of their other ticks (or a new role) could quietly take a protected permission away
         raise AppError(
@@ -223,8 +223,7 @@ def check_can_change(actor: User, target: User) -> None:
             "protected_holder",
             "This person has a protected permission you can't give: only the super admin or a trusted admin who "
             "has it can change their access.",
-            {"protected": held},
-        )
+        )  # which one is not said: the list is the super admin's only
     # Below you = all their access within yours, and less of it. A protected permission never makes you senior
     p = protected()
     mine, theirs = effective_permissions(actor) - BASELINE, effective_permissions(target) - BASELINE
@@ -271,8 +270,8 @@ def check_can_give(actor: User, permissions, extras: bool = False, role: bool = 
             403,
             "protected",
             "Only the super admin, or a trusted admin who has it, gives or removes a protected permission.",
-            {"protected": refused},
-        )
+            {"refused": [k for k in refused if k in effective_permissions(actor)] or None},
+        )  # names only keys the asker has anyway (the list is the super admin's only)
     mine = effective_permissions(actor)
     p = protected()
     rank_mine, rank_asked = mine - BASELINE - p, asked - p  # a protected permission doesn't make you senior
@@ -518,6 +517,7 @@ async def delete_role(db: AsyncSession, actor: User, role_id: int, move_to: int 
 
 async def assign_role(db: AsyncSession, actor: User, user_id: int, role_id: int) -> User:
     """Rules 2-5 and 7: give someone a role."""
+    await protected_service.load(db)  # the protected list as saved now (plan F), never a stale copy
     await _lock_roles(db)  # before the person's row (see lock())
     target = await db.get(User, user_id, with_for_update=True, populate_existing=True)
     if target is None:

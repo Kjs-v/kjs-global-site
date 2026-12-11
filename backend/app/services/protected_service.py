@@ -13,7 +13,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.database import AsyncSessionLocal
 from app.core.errors import AppError
-from app.core.permissions import ALWAYS_PROTECTED, PERMISSIONS, protected, set_protected
+from app.core.permissions import ALWAYS_PROTECTED, EMPLOYEE_DEFAULTS, PERMISSIONS, protected, set_protected
 from app.models.protected_permission import ProtectedPermission
 from app.models.user import User
 from app.services import audit_service
@@ -42,6 +42,8 @@ async def set_key(db: AsyncSession, actor: User, key: str, on: bool) -> list[dic
         raise AppError(422, "unknown_permission", "Unknown permission.", {"unknown": [key]})
     if key in ALWAYS_PROTECTED:
         raise AppError(422, "always_protected", "This one is always protected.")
+    if key in EMPLOYEE_DEFAULTS:
+        raise AppError(422, "baseline", "Everyone has this one: it can't be protected.")
     await load(db)
     was = key in protected()
     if on:

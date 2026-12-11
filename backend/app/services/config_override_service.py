@@ -94,10 +94,13 @@ async def refresh_loop() -> None:
     while True:
         try:
             await load()
-            await protected_service.load()  # the protected permissions list (plan F), same rhythm
             loaded.set()
         except Exception:
             log.exception("config_overrides.refresh_failed")
+        try:
+            await protected_service.load()  # the protected permissions list (plan F), same rhythm
+        except Exception:
+            log.exception("protected_permissions.refresh_failed")
         await asyncio.sleep(REFRESH_SECONDS)
 
 

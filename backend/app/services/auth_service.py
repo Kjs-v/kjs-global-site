@@ -34,6 +34,7 @@ from app.services import (
     job_title_service,
     lead_service,
     notification_service,
+    protected_service,
     role_service,
 )
 
@@ -302,6 +303,7 @@ def check_can_manage(actor: User, target: User) -> None:
 
 
 async def approve(db: AsyncSession, admin: User, user_id: int, permissions: list[str]) -> User:
+    await protected_service.load(db)  # the protected list as saved now (plan F), never a stale copy
     await role_service.lock(db)  # before the person's row, as everywhere (no deadlock with a role save)
     user = await db.get(User, user_id, with_for_update=True, populate_existing=True)
     if user is None:
@@ -353,6 +355,7 @@ async def reject(db: AsyncSession, approver: User, user_id: int, reason: str) ->
     """Reject a new sign-up (anyone who may approve). The reason is kept and shown in the Rejected list;
     the person can't log in. An admin can still approve them later (approve() accepts a rejected account
     from an admin only)."""
+    await protected_service.load(db)  # the protected list as saved now (plan F), never a stale copy
     user = await db.get(User, user_id, with_for_update=True)
     if user is None:
         raise AppError(404, "not_found", "User not found.")
@@ -380,6 +383,7 @@ async def reject(db: AsyncSession, approver: User, user_id: int, reason: str) ->
 async def set_permissions(db: AsyncSession, admin: User, user_id: int, permissions: list[str]) -> User:
     """Change what an approved employee may do (Manage employees). Admin only. Takes effect on their next
     request: permissions are read from the database every time. leads.view always stays."""
+    await protected_service.load(db)  # the protected list as saved now (plan F), never a stale copy
     if admin.role != "admin":
         raise AppError(403, "forbidden", "Only an admin can change permissions.")
     unknown = sorted(p for p in permissions if p not in PERMISSIONS)
@@ -421,6 +425,7 @@ async def set_permissions(db: AsyncSession, admin: User, user_id: int, permissio
 
 async def set_status(db: AsyncSession, admin: User, user_id: int, status: str) -> User:
     # Locked: a lead handed to this person right now waits, then sees them switched off (R98, lead_service.assign)
+    await protected_service.load(db)  # the protected list as saved now (plan F), never a stale copy
     await role_service.lock(db)  # before the person's row: the same order as a role save (no deadlock)
     user = await db.get(User, user_id, with_for_update=True, populate_existing=True)
     if user is None:
@@ -572,6 +577,7 @@ async def create_user(db: AsyncSession, admin: User, data) -> tuple[User, str]:
     password is returned for the admin to pass on; the person changes it on their Profile page. The
     password is set in Firebase (never stored by us); at the first login Firebase asks them to verify
     their email."""
+    await protected_service.load(db)  # the protected list as saved now (plan F), never a stale copy
     if admin.role != "admin":  # an approver only approves sign-ups; an account made here skips that step
         raise AppError(403, "forbidden", "Only an admin can create an account.")
     await _check_staff_details(db, admin, None, data)
@@ -641,6 +647,7 @@ async def create_user(db: AsyncSession, admin: User, data) -> tuple[User, str]:
 
 async def update_user(db: AsyncSession, admin: User, user_id: int, changes: dict) -> User:
     """Only the fields in `changes` change; the account as a whole is then checked (UserUpdateIn)."""
+    await protected_service.load(db)  # the protected list as saved now (plan F), never a stale copy
     await role_service.lock(db)  # before the person's row: the same order as a role save (no deadlock)
     user = await db.get(User, user_id, with_for_update=True)
     if user is None:
