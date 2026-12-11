@@ -330,7 +330,7 @@ async def create_ticket(
     if sub_project and sub_project not in subs:
         raise AppError(422, "bad_sub_project", "Pick a sub project of this project.", {"value": sub_project})
     if parent_id is not None:
-        await get_ticket(db, parent_id)
+        await get_ticket(db, parent_id, lock=True)  # a parent deleted meanwhile: 404
     if not settings["statuses"]:
         raise AppError(409, "no_statuses", "The super admin must add at least one status first.")
     people = await _active_ids(db, assignee_ids or [])
@@ -360,6 +360,16 @@ async def create_ticket(
             detail={"assignees": people, "parent_id": parent_id, "source": source},
         )
     )
+    if parent_id is not None:  # the parent's Activity shows its new sub-ticket
+        await db.refresh(t, ["number"])
+        db.add(
+            TicketEvent(
+                ticket_id=parent_id,
+                actor_id=user.id,
+                kind="sub_ticket",
+                detail={"child": t.id, "number": t.number},
+            )
+        )
     audit_service.record(
         db,
         actor=user,

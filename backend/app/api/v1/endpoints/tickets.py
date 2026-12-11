@@ -13,7 +13,13 @@ from app.core.config.ini import cfg
 from app.core.database import get_db
 from app.core.deps import current_user, require_permission
 from app.models.user import User
-from app.services import file_service, ticket_comment_service, ticket_service, ticket_settings_service
+from app.services import (
+    file_service,
+    ticket_comment_service,
+    ticket_link_service,
+    ticket_service,
+    ticket_settings_service,
+)
 from app.services.ticket_service import SORTS, words
 
 router = APIRouter()
@@ -103,6 +109,7 @@ class TicketIn(BaseModel):
     project: str = Field(max_length=60)
     sub_project: str | None = Field(default=None, max_length=60)
     assignee_ids: list[Annotated[int, Field(ge=1, le=INT4)]] = Field(default=[], max_length=50)
+    parent_id: int | None = Field(default=None, ge=1, le=INT4)  # raise it as a sub-ticket of this ticket
 
     @field_validator("title", "description", "severity", "kind", "project", "sub_project", mode="before")
     @classmethod
@@ -134,6 +141,7 @@ async def create_ticket(
         project=data.project,
         sub_project=data.sub_project,
         assignee_ids=data.assignee_ids,
+        parent_id=data.parent_id,
     )
 
 
@@ -291,3 +299,69 @@ async def remove_comment(
     db: AsyncSession = Depends(get_db),
 ):
     await ticket_comment_service.remove_comment(db, user, ticket_id, comment_id)
+
+
+# ---------- Links, link chat, sub-tickets (no reason asked) ----------
+
+
+class LinkIn(BaseModel):
+    ticket: str = Field(max_length=40, description="the other ticket's number, with or without the prefix")
+    kind: Literal["blocks", "blocked_by", "relates"]
+
+
+class MessageIn(BaseModel):
+    body: str = Field(max_length=20000)
+
+
+@router.get("/{ticket_id}/links")
+async def list_links(
+    ticket_id: TicketId, _: User = Depends(current_user), db: AsyncSession = Depends(get_db)
+):
+    out = await ticket_link_service.links(db, ticket_id)
+    await db.commit()
+    return out
+
+
+@router.post("/{ticket_id}/links", status_code=201)
+async def add_link(
+    ticket_id: TicketId, data: LinkIn, user: User = Depends(current_user), db: AsyncSession = Depends(get_db)
+):
+    return await ticket_link_service.add_link(db, user, ticket_id, data.ticket, data.kind)
+
+
+@router.delete("/{ticket_id}/links/{other_id}")
+async def remove_link(
+    ticket_id: TicketId,
+    other_id: TicketId,
+    user: User = Depends(current_user),
+    db: AsyncSession = Depends(get_db),
+):
+    return await ticket_link_service.remove_link(db, user, ticket_id, other_id)
+
+
+@router.get("/{ticket_id}/link-messages")
+async def link_messages(
+    ticket_id: TicketId, _: User = Depends(current_user), db: AsyncSession = Depends(get_db)
+):
+    out = await ticket_link_service.messages(db, ticket_id)
+    await db.commit()
+    return out
+
+
+@router.post("/{ticket_id}/link-messages", status_code=201)
+async def add_link_message(
+    ticket_id: TicketId,
+    data: MessageIn,
+    user: User = Depends(current_user),
+    db: AsyncSession = Depends(get_db),
+):
+    return await ticket_link_service.add_message(db, user, ticket_id, data.body)
+
+
+@router.get("/{ticket_id}/children")
+async def sub_tickets(
+    ticket_id: TicketId, _: User = Depends(current_user), db: AsyncSession = Depends(get_db)
+):
+    out = await ticket_link_service.children(db, ticket_id)
+    await db.commit()
+    return out

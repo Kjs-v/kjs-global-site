@@ -2559,3 +2559,17 @@ test('keptMentions: a longer name never keeps a shorter one, and odd characters 
   assert.deepEqual(tk.keptMentions('hi @Ashalata', [asha]), []);
   assert.deepEqual(tk.keptMentions('cc @R. (QA)+, thanks', [odd]), [3]);
 });
+
+test('ringPoints: evenly round the middle, the first on top; none for no links', () => {
+  assert.deepEqual(tk.ringPoints(0, 100, 100, 50), []);
+  assert.deepEqual(tk.ringPoints(1, 100, 100, 50), [{ x: 100, y: 50 }]);
+  assert.deepEqual(tk.ringPoints(2, 100, 100, 50), [{ x: 100, y: 50 }, { x: 100, y: 150 }]);
+  assert.equal(tk.ringPoints(7, 0, 0, 10).length, 7);
+});
+
+test('eventText: links and sub-tickets, with the prefix; odd details stay readable', () => {
+  assert.equal(tk.eventText({ kind: 'link', detail: { number: 12, kind: 'blocks' } }, undefined, 'KJS-'), 'linked: blocks KJS-12');
+  assert.equal(tk.eventText({ kind: 'unlink', detail: { number: 3, kind: 'blocked_by' } }, undefined, 'KJS-'), 'unlinked: blocked by KJS-3');
+  assert.equal(tk.eventText({ kind: 'link', detail: { kind: 'weird' } }), 'linked: relates to a ticket');
+  assert.equal(tk.eventText({ kind: 'sub_ticket', detail: { number: 9 } }, undefined, 'T-'), 'added sub-ticket T-9');
+});

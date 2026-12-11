@@ -9,8 +9,8 @@ import PersonPicker from '@/shared/ui/PersonPicker';
 import { errorText } from '@/shared/ui/LoadError';
 import { countWords, word, type Ticket, type TicketSettings } from './tickets';
 
-export default function NewTicket({ settings, people, onDone, onClose }: {
-  settings: TicketSettings; people: Colleague[]; onDone: (t: Ticket) => void; onClose: () => void;
+export default function NewTicket({ settings, people, parentId, onDone, onClose }: {
+  settings: TicketSettings; people: Colleague[]; parentId?: number; onDone: (t: Ticket) => void; onClose: () => void;
 }) {
   const lim = useMe().limits;
   const minTitle = lim?.ticket_min_title_words ?? 3;
@@ -36,7 +36,7 @@ export default function NewTicket({ settings, people, onDone, onClose }: {
     setBusy(true);
     setErr('');
     try {
-      const t = await api<Ticket>('/tickets', { method: 'POST', body: { ...f, sub_project: f.sub_project || null, assignee_ids: who } });
+      const t = await api<Ticket>('/tickets', { method: 'POST', body: { ...f, sub_project: f.sub_project || null, assignee_ids: who, parent_id: parentId ?? null } });
       onDone(t);
     } catch (e2) {
       setErr(errorText(e2, 'Could not raise the ticket. Check your connection and try again.')); // the form keeps what was typed
@@ -59,7 +59,7 @@ export default function NewTicket({ settings, people, onDone, onClose }: {
     <div className="fixed inset-0 z-40 flex items-center justify-center bg-slate-900/40 p-4 backdrop-blur-sm" onKeyDown={(e) => e.key === 'Escape' && !e.defaultPrevented && !busy && onClose()}>
       <form onSubmit={send} role="dialog" aria-modal="true" aria-labelledby="nt-title-h" className="max-h-[90dvh] w-full max-w-2xl space-y-3 overflow-y-auto rounded-xl bg-white shadow-xl">
         <div className="flex items-center justify-between rounded-t-xl bg-portal-navy px-5 py-3 text-white">
-          <h2 id="nt-title-h" className="text-base font-semibold">{w('New ticket')}</h2>
+          <h2 id="nt-title-h" className="text-base font-semibold">{w(parentId ? 'New sub-ticket' : 'New ticket')}</h2>
           <button type="button" onClick={onClose} aria-label="Close" className="rounded px-2 text-lg hover:bg-white/10">✕</button>
         </div>
         <div className="grid gap-3 px-5 md:grid-cols-2">

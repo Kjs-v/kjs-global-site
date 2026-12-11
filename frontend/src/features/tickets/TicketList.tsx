@@ -210,7 +210,7 @@ export default function TicketList() {
 
       {openId !== null && (
         // key: a fresh panel for each ticket, so nothing typed on one (comment, edit) carries to another
-        <TicketPanel key={openId} id={openId} settings={settings} people={people} onChanged={load} onClose={() => setOpenId(null)} />
+        <TicketPanel key={openId} id={openId} settings={settings} people={people} onChanged={load} onClose={() => setOpenId(null)} onOpen={setOpenId} />
       )}
       {creating && (
         <NewTicket settings={settings} people={people} onClose={() => setCreating(false)}
