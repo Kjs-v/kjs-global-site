@@ -52,7 +52,7 @@ export default function TicketPanel({ id, settings, people, onChanged, onClose }
       title, action,
       send: async (reason) => {
         const next = await api<Ticket>(`/tickets/${id}`, { method: 'PATCH', body: { ...body, reason } });
-        setT(next);
+        setT((old) => ({ ...next, can_decide_files: old?.can_decide_files })); // only GET says it: keep it
         setEditing(null);
         api<TicketEvent[]>(`/tickets/${id}/events`).then(setEvents).catch(() => {});
         onChanged();
@@ -188,7 +188,7 @@ export default function TicketPanel({ id, settings, people, onChanged, onClose }
                   {!done && !t.assignees.some((a) => a.id === me.id) && (
                     <Button size="sm" className="mt-2" onClick={() => setPending({
                       title: `${w('Take it')}: ${t.label}`, action: w('Take it'),
-                      send: async (reason) => { setT(await api<Ticket>(`/tickets/${id}/take`, { method: 'POST', body: { reason } })); load(); onChanged(); },
+                      send: async (reason) => { await api<Ticket>(`/tickets/${id}/take`, { method: 'POST', body: { reason } }); load(); onChanged(); },
                     })}>{w('Take it')}</Button>
                   )}
                 </div>

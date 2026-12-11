@@ -49,11 +49,11 @@ async def list_comments(db: AsyncSession, ticket_id: int) -> list[dict]:
         await db.scalars(
             select(TicketComment)
             .where(TicketComment.ticket_id == ticket_id, TicketComment.deleted_at.is_(None))
-            .order_by(TicketComment.created_at, TicketComment.id)
-            .limit(1000)
+            .order_by(TicketComment.created_at.desc(), TicketComment.id.desc())
+            .limit(cfg().tickets.comments_max)
         )
     ).all()
-    return await _out(db, list(rows))
+    return await _out(db, list(reversed(rows)))  # the newest ones (if there are more), oldest first
 
 
 async def add_comment(
@@ -63,7 +63,13 @@ async def add_comment(
     The first comment of someone other than the raiser meets the response SLA."""
     text = _clean_body(body)
     t = await ticket_service.get_ticket(db, ticket_id, lock=True)
-    mentioned = set(await ticket_service._active_ids(db, mention_ids))
+    # A mention of someone no longer active is simply not told (the comment still goes in)
+    want = list(dict.fromkeys(mention_ids))
+    mentioned = (
+        set((await db.scalars(select(User.id).where(User.id.in_(want), User.status == "active"))).all())
+        if want
+        else set()
+    )
     c = TicketComment(ticket_id=t.id, author_id=user.id, body=text)
     db.add(c)
     now = datetime.now(timezone.utc)
@@ -73,9 +79,13 @@ async def add_comment(
     people = set(
         (await db.scalars(select(TicketAssignee.user_id).where(TicketAssignee.ticket_id == t.id))).all()
     )
-    ticket_service.tell(db, t, user, mentioned, "ticket.mention", f"{user.name} mentioned you", text, prefix)
+    await ticket_service.tell(
+        db, t, user, mentioned, "ticket.mention", f"{user.name} mentioned you", text, prefix
+    )
     others = (people | ({t.created_by} - {None})) - mentioned
-    ticket_service.tell(db, t, user, others, "ticket.comment", f"new comment from {user.name}", text, prefix)
+    await ticket_service.tell(
+        db, t, user, others, "ticket.comment", f"new comment from {user.name}", text, prefix
+    )
     await db.commit()
     await db.refresh(c)
     return (await _out(db, [c]))[0]

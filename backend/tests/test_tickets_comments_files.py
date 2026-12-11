@@ -64,7 +64,9 @@ async def test_comment_needs_no_reason_but_has_limits(client):
     t = await raise_(client)
     assert (await comment(client, t["id"], body="   ")).status_code == 422
     assert (await comment(client, t["id"], body="x" * 5001)).status_code == 422
-    assert (await comment(client, t["id"], mentions=[await uid("gone@kjsindia.com")])).status_code == 422
+    r = await comment(client, t["id"], mentions=[await uid("gone@kjsindia.com")])
+    assert r.status_code == 201  # a disabled person in the mention is simply not told
+    assert await bells("gone@kjsindia.com") == []
     assert (await comment(client, t["id"], body="ok\x00 fine")).json()["body"] == "ok fine"
     assert (await comment(client, 999999)).status_code == 404
     assert (await client.get(f"{T}/{t['id']}")).json()[
@@ -184,3 +186,34 @@ async def test_files_of_a_deleted_or_missing_ticket_and_area_off(client, monkeyp
 async def test_logged_out(client):
     assert (await client.get(f"{T}/1/comments")).status_code == 401
     assert (await client.post(f"{T}/1/comments", json={"body": "x"}, headers=HDR)).status_code in (401, 403)
+
+
+async def test_disabled_people_are_never_told_and_the_raiser_gets_one_bell(client, monkeypatch):
+    for e in ("raiser@kjsindia.com", "a@kjsindia.com", "left@kjsindia.com"):
+        await make_user(e)
+    await login(client, "raiser@kjsindia.com")
+    t = await raise_(client, assignee_ids=[await uid("left@kjsindia.com")])
+    async with AsyncSessionLocal() as db:
+        (await db.get(User, await uid("left@kjsindia.com"))).status = "disabled"
+        await db.commit()
+    await login(client, "a@kjsindia.com")
+    await comment(client, t["id"])
+    await client.patch(
+        f"{T}/{t['id']}",
+        json={"reason": "you too", "status": "Open", "add_assignees": [await uid("raiser@kjsindia.com")]},
+        headers=HDR,
+    )
+    assert len(await bells("left@kjsindia.com")) == 1  # only the "assigned" from before they left
+    assert [b.kind for b in await bells("raiser@kjsindia.com")] == ["ticket.comment", "ticket.assigned"]
+
+
+async def test_the_newest_comments_show_when_there_are_too_many(client, monkeypatch):
+    await make_user("e@kjsindia.com")
+    await login(client, "e@kjsindia.com")
+    t = await raise_(client)
+    monkeypatch.setenv("KJS__TICKETS__COMMENTS_MAX", "50")
+    ini.reload_now()
+    for i in range(52):
+        await comment(client, t["id"], body=f"note {i}")
+    got = (await client.get(f"{T}/{t['id']}/comments")).json()
+    assert len(got) == 50 and got[0]["body"] == "note 2" and got[-1]["body"] == "note 51"

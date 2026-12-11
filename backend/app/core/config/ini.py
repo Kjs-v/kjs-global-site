@@ -204,6 +204,7 @@ class TicketsIni(BaseModel):
     )  # characters in a renamed word or a list item (the columns hold 60)
     reason_max: int = Field(500, ge=50, le=5000)  # characters in the "Why?" reason of a change
     body_max: int = Field(5000, ge=500, le=20000)  # characters in a comment or link-chat message
+    comments_max: int = Field(500, ge=50, le=5000)  # newest comments shown on one ticket
 
 
 class ChatIni(BaseModel):

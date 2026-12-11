@@ -368,7 +368,7 @@ async def create_ticket(
         after={"title": t.title, "assignees": people},
     )
     await db.refresh(t, ["number"])  # made by the database at the insert
-    tell(db, t, user, people, "ticket.assigned", "assigned to you", t.description, settings["prefix"])
+    await tell(db, t, user, people, "ticket.assigned", "assigned to you", t.description, settings["prefix"])
     await db.commit()
     await db.refresh(t)
     return (await _out(db, [t], settings))[0]
@@ -403,7 +403,7 @@ async def take(db: AsyncSession, user: User, ticket_id: int, reason: str) -> dic
             db, actor=user, action="ticket.take", entity_type="ticket", entity_id=t.id, after={"reason": why}
         )
         prefix = (await ticket_settings_service.get_settings(db))["prefix"]
-        tell(db, t, user, {t.created_by} - {None}, "ticket.updated", f"{user.name} took it", why, prefix)
+        await tell(db, t, user, {t.created_by}, "ticket.updated", f"{user.name} took it", why, prefix)
         await db.commit()
     return await one(db, t.id)
 
@@ -539,10 +539,10 @@ async def update_ticket(
         after=_json(after),
     )
     p = settings["prefix"]
-    tell(db, t, user, adding, "ticket.assigned", f"{user.name} assigned it to you", why, p)
+    await tell(db, t, user, adding, "ticket.assigned", f"{user.name} assigned it to you", why, p)
     if before["status"] != t.status:  # the raiser and the people on it hear about a new status
-        told = ({t.created_by} - {None}) | set(after["assignees"]) - set(adding)
-        tell(db, t, user, told, "ticket.updated", f"{user.name} moved it to {t.status}", why, p)
+        told = ({t.created_by} | set(after["assignees"])) - set(adding)  # the newly added already heard
+        await tell(db, t, user, told, "ticket.updated", f"{user.name} moved it to {t.status}", why, p)
     await db.commit()
     return await one(db, t.id)
 
@@ -612,12 +612,16 @@ def link(ticket_id: int) -> str:
     return f"/employee/tasks?ticket={ticket_id}"
 
 
-def tell(
+async def tell(
     db: AsyncSession, t: Ticket, actor: User, who, kind: str, title: str, body: str = "", prefix: str = ""
 ) -> None:
-    """In-app and email (the send_emails job) to these people, never to whoever did it. `title` gets the ticket's
-    number and name in front."""
-    people = set(who) - {actor.id}
+    """In-app and email (the send_emails job) to these people, never to whoever did it nor to anyone no longer
+    active. `title` gets the ticket's number and name in front."""
+    people = set(who) - {actor.id, None}
+    if people:
+        people = set(
+            (await db.scalars(select(User.id).where(User.id.in_(people), User.status == "active"))).all()
+        )
     if people:
         notification_service.notify(
             db, people, kind, f"{prefix}{t.number} {t.title}: {title}"[:200], body[:500], link(t.id)

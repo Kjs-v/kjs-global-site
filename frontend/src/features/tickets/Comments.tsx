@@ -106,7 +106,8 @@ export default function Comments({ ticketId, people, w, onChanged }: {
             </div>
             {editing?.id === c.id ? (
               <div className="mt-2 space-y-2">
-                <textarea aria-label="Edit comment" value={editing.body} maxLength={max} rows={3} onChange={(e) => setEditing({ ...editing, body: e.target.value })} className="input" />
+                <textarea aria-label="Edit comment" value={editing.body}
+                  onKeyDown={(e) => { if (e.key === 'Escape') { e.preventDefault(); setEditing(null); } }} maxLength={max} rows={3} onChange={(e) => setEditing({ ...editing, body: e.target.value })} className="input" />
                 <div className="flex gap-2"><Button size="sm" variant="primary" onClick={saveEdit}>Save</Button><Button size="sm" onClick={() => setEditing(null)}>Cancel</Button></div>
               </div>
             ) : <p className="mt-1 whitespace-pre-wrap text-sm text-portal-ink">{c.body}</p>}
