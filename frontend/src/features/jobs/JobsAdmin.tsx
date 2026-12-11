@@ -81,16 +81,18 @@ function JobCard({ job, masterOn, waitSeconds, onChanged }: {
   const toast = useToast();
   const [busy, setBusy] = useState(false);
   const [open, setOpen] = useState(false);
-  // Run now clicked: what the server said about the last run then, and when (this browser's clock, only to stop
-  // waiting after the server's job time limit). Done = the server reports a different last run: a new finish time,
-  // or a new "skipped" (a click while it was already running). Never compares the two clocks.
-  const sign = `${job.saved_at}|${job.last_finished_at}|${job.last_status}`;
-  const [waiting, setWaiting] = useState<{ before: string; at: number } | null>(null);
+  // Run now clicked: wait until a fresh answer from the server says the run it started has ended
+  // (manual_running false). `from` = the job as shown at the click (a newer answer is a different object);
+  // `at` = this browser's clock, only to stop after the server's job time limit.
+  const [waiting, setWaiting] = useState<{ at: number; from: Job } | null>(null);
   const st = STATUS[job.last_status] ?? STATUS[''];
-  // A scheduled run in between is not this click's result: only a manual one (Run now) counts
-  const done = waiting !== null && sign !== waiting.before && job.last_manual;
+  const areaOff = job.area_level === 'off';
+  const running = waiting !== null && (job === waiting.from || job.manual_running);
   useEffect(() => {
-    if (waiting === null || done) return;
+    if (waiting !== null && job !== waiting.from && !job.manual_running) setWaiting(null); // ended: result shown
+  }, [job, waiting]);
+  useEffect(() => {
+    if (waiting === null) return;
     const timer = setInterval(() => {
       if (Date.now() - waiting.at > waitSeconds * 1000) {
         setWaiting(null);
@@ -98,8 +100,7 @@ function JobCard({ job, masterOn, waitSeconds, onChanged }: {
       } else onChanged();
     }, 3000);
     return () => clearInterval(timer);
-  }, [waiting, done, onChanged, waitSeconds, toast, job.name]);
-  const areaOff = job.area_level === 'off';
+  }, [waiting, onChanged, waitSeconds, toast, job.name]);
 
   const switchIt = (on: boolean) => {
     setBusy(true);
@@ -111,7 +112,7 @@ function JobCard({ job, masterOn, waitSeconds, onChanged }: {
   const runNow = () => {
     setBusy(true);
     api(`/admin/jobs/${job.name}/run`, { method: 'POST' })
-      .then(() => { toast(`${jobTitle(job.name)} started. Its result shows here when it finishes.`); setWaiting({ before: sign, at: Date.now() }); })
+      .then(() => { toast(`${jobTitle(job.name)} started. Its result shows here when it finishes.`); setWaiting({ at: Date.now(), from: job }); onChanged(); })
       .catch((e) => toast(fail(e, 'Could not start it.'), 'error'))
       .finally(() => setBusy(false));
   };
@@ -126,7 +127,7 @@ function JobCard({ job, masterOn, waitSeconds, onChanged }: {
         {!job.enabled && <Chip tone="bad">Switched off here</Chip>}
         {areaOff && <Chip tone="bad">Its area ({job.area}) is off</Chip>}
         {job.any_time && <Chip tone="info">Runs day and night</Chip>}
-        {waiting !== null && !done ? <Chip tone="info">Running now…</Chip> : <Chip tone={st.tone}>{st.label}</Chip>}
+        {running ? <Chip tone="info">Running now…</Chip> : <Chip tone={st.tone}>{st.label}</Chip>}
         {job.last_finished_at && (
           <span className="text-portal-muted">
             {fmtIST(job.last_finished_at)}{job.last_manual ? ' (Run now)' : ''}
