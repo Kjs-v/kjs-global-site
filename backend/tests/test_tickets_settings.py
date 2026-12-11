@@ -184,3 +184,25 @@ async def test_prefix_rules(client):
         assert (await save(client, body(cur, prefix=bad))).status_code == 422, bad
     r = await save(client, body(cur, prefix="T"))
     assert r.status_code == 200 and r.json()["prefix"] == "T"
+
+
+async def test_hours_are_strict_and_a_hand_edited_row_can_still_be_saved(client):
+    cur = await boss(client)
+    for bad in (True, "5"):
+        sev = [{**cur["severities"][0], "resolve_hours": bad}] + cur["severities"][1:]
+        assert (await save(client, body(cur, severities=sev))).status_code == 422, bad
+    sev = [{**cur["severities"][0], "resolve_hours": 5}] + cur["severities"][1:]
+    assert (await save(client, body(cur, severities=sev))).status_code == 200
+    from app.services import ticket_settings_service
+
+    async with AsyncSessionLocal() as db:  # a row edited by hand: flags missing, an odd tab
+        row = await ticket_settings_service.get_row(db)
+        row.data = {
+            **row.data,
+            "statuses": [{"key": "New"}, {"key": "Done", "done": True}] + row.data["statuses"][1:],
+            "hidden_tabs": ["Details", "Nope", "Links"],
+        }
+        await db.commit()
+    cur = (await client.get(S)).json()
+    assert cur["statuses"][0] == {"key": "New", "done": False} and cur["hidden_tabs"] == ["Links"]
+    assert (await save(client, body(cur))).status_code == 200

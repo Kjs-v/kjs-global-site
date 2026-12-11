@@ -81,6 +81,12 @@ def _filled(data: dict | None) -> dict:
         out[k] = {**out[k], **v} if isinstance(v, dict) else v
     for name in LISTS:
         out[name] = _clean_list(out[name], name == "severities")
+    # Always the full shape the save takes back: a hand-edited row must never leave the page unable to save
+    for x in out["statuses"]:
+        x["done"] = x.get("done") is True
+    for x in out["severities"]:
+        x["p1"] = x.get("p1") is True
+    out["hidden_tabs"] = [t for t in dict.fromkeys(out["hidden_tabs"]) if t in TABS and t != "Details"]
     return out
 
 

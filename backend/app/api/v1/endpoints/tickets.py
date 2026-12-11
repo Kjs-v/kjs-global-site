@@ -47,7 +47,7 @@ async def get_settings(_: User = Depends(current_user), db: AsyncSession = Depen
 # in-use check and the version are checked in ticket_settings_service.save_settings.
 
 Name = Annotated[str, Field(max_length=200)]
-Hours = Annotated[float, Field(gt=0, lt=100_000)]
+Hours = Annotated[float, Strict(), Field(gt=0, lt=100_000)]  # 5 or 4.5; not true, not "5"
 
 
 class _Strict(BaseModel):
@@ -56,14 +56,14 @@ class _Strict(BaseModel):
 
 class StatusIn(_Strict):
     key: Name
-    done: StrictBool
+    done: StrictBool = False
 
 
 class SeverityIn(_Strict):
     key: Name
     respond_hours: Hours | None
     resolve_hours: Hours | None
-    p1: StrictBool
+    p1: StrictBool = False
 
 
 class TypeIn(_Strict):
