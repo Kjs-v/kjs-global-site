@@ -99,12 +99,12 @@ async def test_import_knows_a_lead_phone_with_or_without_the_country_code(client
     from app.models.lead import Lead
 
     async with AsyncSessionLocal() as db:
-        db.add(Lead(name="Ada", phone="+234 801 234 5678", source="koko", status="new", consent=True,
+        db.add(Lead(name="Ravi", phone="+91 98765 43210", source="koko", status="new", consent=True,
                     consent_at=datetime.now(timezone.utc)))
         await db.commit()
     await make_user("boss@kjsindia.com", permissions=["leads.view", "assign.manage"])
     await login(client, "boss@kjsindia.com")
-    csv = "Company,Phone,Category\nLagos Foods,0801 234 5678,coffee\n"
+    csv = "Company,Phone,Category\nAcme,+91 (0) 98765 43210,coffee\n"
     r = await client.post("/api/v1/assign/import", files={"file": ("b.csv", csv.encode(), "text/csv")}, headers=HDR)
     assert r.json()["added"] == 0 and r.json()["skipped"][0]["reason"] == "already a lead"
 
@@ -250,3 +250,29 @@ async def test_import_knows_a_phone_written_with_00(client):
     csv = "Company,Phone,Category\nAcme,0091 98765 43210,coffee\n"
     r = await client.post("/api/v1/assign/import", files={"file": ("b.csv", csv.encode(), "text/csv")}, headers=HDR)
     assert r.json()["added"] == 0
+
+
+async def test_no_reply_stops_going_round_after_the_set_tries(client):
+    await _setup(client, "a@kjsindia.com")
+    async with AsyncSessionLocal() as db:
+        await assign_service.run(db)
+    await login(client, "a@kjsindia.com")
+    first, _ = (await client.get("/api/v1/assign/my-batches")).json()[0]["records"]
+    async with AsyncSessionLocal() as db:
+        (await db.get(BuyerRecord, first["id"])).no_reply_count = 2  # two others had no reply already
+        await db.commit()
+    r = await client.patch(
+        f"/api/v1/assign/records/{first['id']}", json={"status": "assigned", "outcome": "", "result": "no_reply"},
+        headers=HDR,
+    )
+    rec = r.json()["record"]
+    assert rec["status"] == "done" and rec["result"] == "no_reply"  # the third: closed, not given out again
+
+
+def test_one_standard_form_for_phones():
+    from app.services.assign_service import _phone_key
+
+    same = ["+91 98765 43210", "098765 43210", "0091 98765 43210", "+91 (0) 98765 43210", "98765 43210"]
+    assert len({_phone_key(p) for p in same}) == 1
+    assert _phone_key("+1 98765 43210") != _phone_key("+91 98765 43210")
+    assert _phone_key("123") == ""

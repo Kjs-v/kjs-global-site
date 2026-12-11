@@ -117,5 +117,7 @@ ini") for the keys below only. Reset in the portal goes back to the file's value
    offer the list.
 3. Imported records: new `result` (from the list; migration 0053; "call back" refused until step 2 adds dates). The free-text outcome stays as the note. A
    record with a result is never taken back.
-4. Import: a row whose email (any case) or phone (every digit) is already a lead is skipped ("already a lead").
+4. Import: a row whose email (any case) or phone (one standard form: 00, trunk 0, home code from assign.ini) is
+   already a lead is skipped ("already a lead"); a lead closed as spam or wrong number does not count. "No reply"
+   sends a record back for someone else, up to assign.ini no_reply_tries, then it is closed as no reply.
 5. Next: step 2 = call_back with a date (status + date, bell on the day: tasks are gone), "Make a lead", export.

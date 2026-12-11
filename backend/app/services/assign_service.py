@@ -155,6 +155,23 @@ def _buyer_keys(
     return ((company, email) if email else (company, "phone:" + digits)), by_phone
 
 
+def _phone_key(phone: str | None) -> str:
+    """One standard form of a phone, to tell whether two are the same number: digits only, no "00" in front, no
+    trunk 0 (098765 43210, +91 (0) 98765 43210), and a 10-digit number gets the home country code (assign.ini). So
+    +91 98765 43210, 098765 43210 and 0091 98765 43210 are one number; +1 98765 43210 is another. "" = too short."""
+    d = re.sub(r"\D", "", phone or "")
+    if d.startswith("00"):
+        d = d[2:]
+    code = cfg().assign.home_country_code
+    if len(d) == 11 and d.startswith("0"):
+        d = d[1:]
+    elif len(d) > 11 and d[len(code)] == "0" and d.startswith(code):
+        d = code + d[len(code) + 1 :]  # +91 (0) 98765 43210
+    if len(d) == 10:
+        d = code + d
+    return d if len(d) >= 6 else ""
+
+
 async def import_records(
     db: AsyncSession, user: User, filename: str, data: bytes, default_category: str
 ) -> dict:
@@ -187,15 +204,11 @@ async def import_records(
             seen.add(key)
             if (e or "").strip() and by_phone is not None:
                 phones_of_email_buyers.add(by_phone)
-    # Already a lead (website, Koko, added by staff): the same email (any case), or the same phone. They are being
-    # worked there: never a second call from this list. Only the leads matching this file are read (by the file's
-    # emails and the last 10 digits of its phones), not every lead.
-    def _digits(x):
-        d = re.sub(r"\D", "", x or "")
-        return d[2:] if d.startswith("00") else d  # 0091 98765 43210 is +91 98765 43210
-
+    # Already a lead (website, Koko, added by staff): the same email (any case), or the same phone in one standard
+    # form (_phone_key). They are being worked there: never a second call from this list. Only the leads matching
+    # this file are read (by its emails and the last 10 digits of its phones), not every lead.
     file_emails = sorted({(r["email"] or "").strip().lower() for r in rows if (r["email"] or "").strip()})
-    file_tails = sorted({_digits(r["phone"])[-10:] for r in rows if len(_digits(r["phone"])) >= 6})
+    file_tails = sorted({k[-10:] for r in rows if (k := _phone_key(r["phone"]))})
     lead_digits = func.regexp_replace(Lead.phone, r"\D", "", "g")
     lead_keys = set()
     for i in range(0, max(len(file_emails), len(file_tails), 1), 1000):
@@ -210,13 +223,8 @@ async def import_records(
         for e, p in (await db.execute(query)).all():
             if e:
                 lead_keys.add("e:" + e.strip().lower())
-            d = _digits(p)
-            if len(d) >= 6:
-                lead_keys.add("p:" + d)
-                lead_keys.add("tail:" + d[-10:])  # its last 10 digits
-                local = d[1:] if len(d) == 11 and d.startswith("0") else d
-                if len(local) == 10:
-                    lead_keys.add("local:" + local)  # saved without a country code
+            if k := _phone_key(p):
+                lead_keys.add("p:" + k)
     added, skipped = 0, []
     for n, r in enumerate(rows, start=2):  # row 1 = headers
         cat = cats.get((r["category"] or default_category).strip().lower())
@@ -226,16 +234,8 @@ async def import_records(
         if not cat:
             skipped.append({"row": n, "reason": f"unknown category '{r['category'] or default_category}'"})
             continue
-        row_digits = _digits(r["phone"])
-        # The phone: every digit the same (as lead_service._match_keys), or, when the row has no country code
-        # (10 digits, or a 0 then 10), its local number is a lead's last 10. "+91 98765 43210" and "+1 98765 43210"
-        # stay two people.
-        local = row_digits[1:] if len(row_digits) == 11 and row_digits.startswith("0") else row_digits
-        same_phone = len(row_digits) >= 6 and (
-            "p:" + row_digits in lead_keys
-            or (len(local) == 10 and "tail:" + local in lead_keys)  # the row has no country code
-            or (len(local) > 10 and "local:" + row_digits[-10:] in lead_keys)  # the lead has none
-        )
+        row_phone = _phone_key(r["phone"])
+        same_phone = bool(row_phone) and "p:" + row_phone in lead_keys
         if ("e:" + (r["email"] or "").strip().lower() in lead_keys and (r["email"] or "").strip()) or same_phone:
             skipped.append({"row": n, "reason": "already a lead"})
             continue
@@ -666,9 +666,10 @@ async def update_record(
     if result is not None:
         r.result = result
     r.done_at = datetime.now(timezone.utc) if status in ("done", "skipped") else None
-    if result == "no_reply":
+    if result == "no_reply" and r.no_reply_count + 1 < cfg().assign.no_reply_tries:
         # Nobody answered: another person tries later. It goes back to the pool (behind fresh records, not to this
-        # person); the try is kept in its notes.
+        # person); the try is counted and kept in its notes. The last allowed try closes it as no reply (done).
+        r.no_reply_count += 1
         now = datetime.now(timezone.utc)
         r.notes = (r.notes + "\n" if r.notes else "") + f"Earlier: no reply ({local_day(now):%d %b})" + (
             f" - {r.outcome}" if r.outcome else ""
@@ -676,6 +677,8 @@ async def update_record(
         r.status, r.batch_id, r.assigned_at, r.result, r.outcome, r.done_at = "new", None, None, "", "", None
         r.returned_at, r.returned_from = now, batch.user_id
         batch.size = max(0, batch.size - 1)  # it left the batch: progress can still reach 100%
+    elif result == "no_reply":
+        r.no_reply_count += 1  # the last allowed try: closed as no reply (done), never given out again
     await db.flush()
     left = await db.scalar(
         select(func.count())
@@ -690,7 +693,7 @@ async def update_record(
         entity_type="buyer_record",
         entity_id=r.id,
         before=before,
-        after={"status": r.status, "outcome": r.outcome, "result": r.result},
+        after={"status": r.status, "outcome": r.outcome, "result": result or r.result, "no_replies": r.no_reply_count},
     )
     await db.commit()
     return {"record": record_out(r), "batch_status": batch.status, "left": left}
