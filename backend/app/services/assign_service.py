@@ -652,8 +652,8 @@ async def update_record(
         # A result is final (until call-back dates, step 2): the status follows it, so the two never disagree and
         # the record never keeps the batch open. Waste (spam, wrong number...) = skipped, the rest = done.
         status = "skipped" if result in WASTE else "done"
-    elif result is None and status == "assigned" and r.result:
-        result = ""  # reopened to work it again: its old result goes (never "assigned" with "spam")
+    elif result is None and r.result and status != ("skipped" if r.result in WASTE else "done"):
+        result = ""  # the status changed away from what its result says (reopened...): the old result goes
     r.status, r.outcome = status, outcome.strip()
     if result is not None:
         r.result = result

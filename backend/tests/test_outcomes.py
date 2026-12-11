@@ -193,3 +193,15 @@ async def test_import_knows_a_lead_saved_without_a_country_code(client):
     csv = "Company,Phone,Category\nAcme,+91 98765 43210,coffee\n"
     r = await client.post("/api/v1/assign/import", files={"file": ("b.csv", csv.encode(), "text/csv")}, headers=HDR)
     assert r.json()["added"] == 0 and r.json()["skipped"][0]["reason"] == "already a lead"
+
+
+async def test_a_status_change_without_a_result_never_leaves_them_disagreeing(client):
+    await _setup(client, "a@kjsindia.com")
+    async with AsyncSessionLocal() as db:
+        await assign_service.run(db)
+    await login(client, "a@kjsindia.com")
+    first, _ = (await client.get("/api/v1/assign/my-batches")).json()[0]["records"]
+    url = f"/api/v1/assign/records/{first['id']}"
+    await client.patch(url, json={"status": "skipped", "outcome": "", "result": "spam"}, headers=HDR)
+    r = await client.patch(url, json={"status": "done", "outcome": "turned out real"}, headers=HDR)
+    assert r.json()["record"]["status"] == "done" and r.json()["record"]["result"] == ""
