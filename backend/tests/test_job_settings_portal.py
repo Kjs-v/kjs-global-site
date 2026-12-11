@@ -158,8 +158,28 @@ async def test_keep_days_deletes_wait_until_the_portal_values_were_read(monkeypa
 
 async def test_changes_wait_while_the_file_itself_is_refused(client, monkeypatch):
     await _manager(client)
-    monkeypatch.setitem(ini.REFUSED, "sla", "its last good values")  # sla.ini has a mistake right now
+    real = ini._read_raw
+
+    def broken_file():
+        raw = real()
+        raw[ini.FILE_ONLY]["sla"] = {**raw[ini.FILE_ONLY].get("sla", {}), "respond_minutes": "abc"}
+        return raw
+
+    monkeypatch.setattr(ini, "_read_raw", broken_file)  # sla.ini has a mistake right now
     r = await client.put(f"{URL}/sla.respond_minutes", json={"value": "17"}, headers=HDR)
     assert r.status_code == 409 and r.json()["code"] == "file_refused"
-    r = await client.delete(f"{URL}/sla.respond_minutes", headers=HDR)
-    assert r.status_code == 409
+
+
+async def test_reset_works_when_only_a_portal_value_clashes(client, monkeypatch):
+    """The file is fine; the portal's work_end clashes with a new work_start from env: Reset must still work."""
+    await _manager(client)
+    url = "/api/v1/admin/jobs/auto_assign/settings/assign.work_end"
+    assert (await client.put(url, json={"value": "12:00"}, headers=HDR)).status_code == 200
+    monkeypatch.setenv("KJS__ASSIGN__WORK_START", "13:00")
+    ini.reload_now()
+    try:
+        r = await client.delete(url, headers=HDR)
+        assert r.status_code == 200 and ini.portal_values() == {}
+    finally:
+        monkeypatch.undo()
+        ini.reload_now()

@@ -137,9 +137,17 @@ async def list_for_job(db: AsyncSession, job: str) -> list[dict]:
 
 
 def _file_ok(section: str) -> None:
-    """While the file is refused, its last good values (which may hold an old portal value) are in use: a change or
-    a Reset here would not do what the page says. Fix the file first."""
-    if ini.REFUSED.get(section):
+    """While the file itself has a mistake, its last good values (which may hold an old portal value) are in use: a
+    change or a Reset here would not do what the page says. Fix the file first."""
+    raw = ini._read_raw()  # the file on its own (a clash with a portal value is fine: Reset is how to fix it)
+    model = ini.Config.model_fields[section].annotation
+    try:
+        broken = section in raw.get(ini.BROKEN, {})
+        if not broken:
+            model.model_validate(raw.get(ini.FILE_ONLY, {}).get(section, {}))
+    except ValidationError:
+        broken = True
+    if broken:
         raise AppError(
             409,
             "file_refused",
