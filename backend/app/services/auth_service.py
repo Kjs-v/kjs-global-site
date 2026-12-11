@@ -424,7 +424,8 @@ async def set_permissions(db: AsyncSession, admin: User, user_id: int, permissio
 
 async def set_status(db: AsyncSession, admin: User, user_id: int, status: str) -> User:
     # Locked: a lead handed to this person right now waits, then sees them switched off (R98, lead_service.assign)
-    await role_service.lock(db)  # the roles lock, then the protected list as saved now (plan F)
+    # The protected list as saved now (plan F), WITHOUT the roles lock: it would be held through the Firebase call
+    await protected_service.load(db)
     user = await db.get(User, user_id, with_for_update=True, populate_existing=True)
     if user is None:
         raise AppError(404, "not_found", "User not found.")
