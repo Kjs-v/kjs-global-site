@@ -183,9 +183,18 @@ async def get_row(db: AsyncSession) -> TicketSettings:
     return row
 
 
-async def get_settings(db: AsyncSession) -> dict:
-    """The settings everyone's screens use (nothing secret in them), with the version a save must name."""
+async def get_settings(db: AsyncSession, share: bool = False) -> dict:
+    """The settings everyone's screens use (nothing secret in them), with the version a save must name.
+    share=True (raising or changing a ticket): the row is held FOR SHARE until the commit, so a save that drops a
+    value waits, and its in-use check then sees this ticket (no ticket left on a value that no longer exists)."""
     row = await get_row(db)
+    if share:
+        row = await db.scalar(
+            select(TicketSettings)
+            .where(TicketSettings.id == ROW_ID)
+            .with_for_update(read=True)
+            .execution_options(populate_existing=True)
+        )
     return {"version": row.version, **_filled(row.data)}
 
 
@@ -206,7 +215,9 @@ def _word(v: str, field: str) -> str:
     return text
 
 
-def _keys(items: list[dict], name: str) -> list[dict]:
+def _keys(items: list[dict], name: str, keep: set[str]) -> list[dict]:
+    """Checks a list. A name already saved (`keep`) passes unchanged: a limit lowered later in tickets.ini, or an old
+    spelling tickets still use, must never block every save (it couldn't be changed either while in use)."""
     if not items:
         raise _bad(name, "The list needs at least one item.")
     if len(items) > cfg().tickets.list_items_max:
@@ -214,12 +225,12 @@ def _keys(items: list[dict], name: str) -> list[dict]:
     seen: set[str] = set()
     out = []
     for x in items:
-        x = {**x, "key": _word(x["key"], name)}
+        x = {**x, "key": x["key"] if x["key"] in keep else _word(x["key"], name)}
         if x["key"].casefold() in seen:
             raise _bad(name, f"'{x['key']}' is in the list twice.")
         seen.add(x["key"].casefold())
         if "subs" in x:
-            subs = [_word(s, name) for s in x["subs"]]
+            subs = [s if s in keep else _word(s, name) for s in x["subs"]]
             if len(subs) > cfg().tickets.list_items_max:
                 raise _bad(name, f"A project has at most {cfg().tickets.list_items_max} sub projects.")
             if len({s.casefold() for s in subs}) != len(subs):
@@ -306,7 +317,8 @@ async def save_settings(db: AsyncSession, user: User, data: dict, version: int) 
         )
     new["prefix"] = prefix
     for name in LISTS:
-        new[name] = _keys(new[name], name)
+        keep = {x["key"] for x in old[name]} | {s for x in old[name] for s in x.get("subs", [])}
+        new[name] = _keys(new[name], name, keep)
     if new["statuses"][0]["done"]:
         raise _bad("statuses", "The first status is the one a new ticket gets: it can't be a finished one.")
     if not any(s["done"] for s in new["statuses"]):
@@ -328,7 +340,10 @@ async def save_settings(db: AsyncSession, user: User, data: dict, version: int) 
 
     rep = new["report"]
     for field, name in (("kind", "types"), ("project", "projects"), ("severity", "severities")):
-        if rep[field] not in {x["key"] for x in new[name]}:
+        keys = {x["key"] for x in new[name]}
+        if rep[field] not in keys:  # spelt like the list cleans it ("  Defect" is the item "Defect")
+            rep[field] = " ".join(rep[field].replace("\x00", "").split())
+        if rep[field] not in keys:
             raise _bad("report", f"Report a problem: pick a {field} from the list.")
     rep["assignee_ids"] = await _active_users(db, rep["assignee_ids"])
     new["p1_alert_user_ids"] = await _active_users(db, new["p1_alert_user_ids"])
