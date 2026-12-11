@@ -575,7 +575,8 @@ async def create_user(db: AsyncSession, admin: User, data) -> tuple[User, str]:
     password is returned for the admin to pass on; the person changes it on their Profile page. The
     password is set in Firebase (never stored by us); at the first login Firebase asks them to verify
     their email."""
-    await role_service.lock(db)  # the roles lock, then the protected list as saved now (plan F)
+    # The protected list as saved now (plan F), WITHOUT the roles lock: it would be held through the Firebase calls
+    await protected_service.load(db)
     if admin.role != "admin":  # an approver only approves sign-ups; an account made here skips that step
         raise AppError(403, "forbidden", "Only an admin can create an account.")
     await _check_staff_details(db, admin, None, data)
