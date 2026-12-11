@@ -74,6 +74,7 @@ async def list_jobs(db: AsyncSession) -> dict:
         "in_job_hours": runner.in_job_hours(),
         "jobs_hours": c.jobs_hours,
         "interval_seconds": c.jobs_interval_seconds,
+        "job_timeout_seconds": c.job_timeout_seconds,  # the page waits this long for a Run now result
         "jobs": jobs,
     }
 

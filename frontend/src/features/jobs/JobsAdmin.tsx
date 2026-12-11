@@ -29,19 +29,28 @@ export default function JobsAdmin() {
   const [page, setPage] = useState<JobsPage | null>(null);
   const [err, setErr] = useState<unknown>(null);
   const toast = useToast();
-  const latest = useRef(0); // only the newest answer is used (a slow older one never puts old data back)
+  // One read at a time: a refresh asked for meanwhile runs once right after (so it sees the latest change), and an
+  // answer is never thrown away for a newer request (a slow server still updates the page)
+  const busy = useRef(false);
+  const again = useRef(false);
   const shown = useRef(false);
-  const load = useCallback(() => {
-    const n = ++latest.current;
+  const load = useCallback(async (): Promise<void> => {
+    if (busy.current) { again.current = true; return; }
+    busy.current = true;
     if (!shown.current) setErr(null);
-    return api<JobsPage>('/admin/jobs')
-      .then((p) => { if (n === latest.current) { shown.current = true; setPage(p); } })
-      .catch((e) => {
-        if (n !== latest.current) return;
+    do {
+      again.current = false;
+      try {
+        const p = await api<JobsPage>('/admin/jobs');
+        shown.current = true;
+        setPage(p);
+      } catch (e) {
         // The page is already there: keep it (and anything typed), just say the refresh failed
         if (shown.current) toast(fail(e, 'Could not refresh the jobs.'), 'error');
         else setErr(e);
-      });
+      }
+    } while (again.current);
+    busy.current = false;
   }, [toast]);
   useEffect(() => { load(); }, [load]);
   if (err) return <LoadError error={err} onRetry={load} />;
@@ -57,28 +66,36 @@ export default function JobsAdmin() {
           <span>Each job is checked every {page.interval_seconds} seconds.</span>
         </div>
       </Card>
-      {page.jobs.map((j) => <JobCard key={j.name} job={j} masterOn={page.jobs_enabled} onChanged={load} />)}
+      {page.jobs.map((j) => (
+        <JobCard key={j.name} job={j} masterOn={page.jobs_enabled} waitSeconds={page.job_timeout_seconds + 30} onChanged={load} />
+      ))}
     </div>
   );
 }
 
-function JobCard({ job, masterOn, onChanged }: { job: Job; masterOn: boolean; onChanged: () => void }) {
+function JobCard({ job, masterOn, waitSeconds, onChanged }: {
+  job: Job; masterOn: boolean; waitSeconds: number; onChanged: () => void;
+}) {
   const toast = useToast();
   const [busy, setBusy] = useState(false);
   const [open, setOpen] = useState(false);
-  // Run now clicked: the last finish time the server had then, and when (this browser's clock, only to stop after 2
-  // minutes). Done = the server reports a different finish time (never compares the two clocks).
-  const [waiting, setWaiting] = useState<{ before: string | null; at: number } | null>(null);
+  // Run now clicked: what the server said about the last run then, and when (this browser's clock, only to stop
+  // waiting after the server's job time limit). Done = the server reports a different last run: a new finish time,
+  // or a new "skipped" (a click while it was already running). Never compares the two clocks.
+  const sign = `${job.last_finished_at}|${job.last_status}|${job.last_manual}`;
+  const [waiting, setWaiting] = useState<{ before: string; at: number } | null>(null);
   const st = STATUS[job.last_status] ?? STATUS[''];
-  const done = waiting !== null && job.last_finished_at !== waiting.before;
+  const done = waiting !== null && sign !== waiting.before;
   useEffect(() => {
     if (waiting === null || done) return;
     const timer = setInterval(() => {
-      if (Date.now() - waiting.at > 120_000) setWaiting(null);
-      else onChanged();
+      if (Date.now() - waiting.at > waitSeconds * 1000) {
+        setWaiting(null);
+        toast(`${jobTitle(job.name)} is still running. Check back later.`);
+      } else onChanged();
     }, 3000);
     return () => clearInterval(timer);
-  }, [waiting, done, onChanged]);
+  }, [waiting, done, onChanged, waitSeconds, toast, job.name]);
   const areaOff = job.area_level === 'off';
 
   const switchIt = (on: boolean) => {
@@ -91,7 +108,7 @@ function JobCard({ job, masterOn, onChanged }: { job: Job; masterOn: boolean; on
   const runNow = () => {
     setBusy(true);
     api(`/admin/jobs/${job.name}/run`, { method: 'POST' })
-      .then(() => { toast(`${jobTitle(job.name)} started. Its result shows here when it finishes.`); setWaiting({ before: job.last_finished_at, at: Date.now() }); })
+      .then(() => { toast(`${jobTitle(job.name)} started. Its result shows here when it finishes.`); setWaiting({ before: sign, at: Date.now() }); })
       .catch((e) => toast(fail(e, 'Could not start it.'), 'error'))
       .finally(() => setBusy(false));
   };

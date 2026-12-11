@@ -20,6 +20,7 @@ export type JobsPage = {
   in_job_hours: boolean;
   jobs_hours: string;
   interval_seconds: number;
+  job_timeout_seconds: number; // app.ini: a run is stopped after this (the page waits as long for Run now)
   jobs: Job[];
 };
 
