@@ -161,3 +161,18 @@ async def test_skipped_click_never_hides_a_newer_real_result(client, jobs_on):
     async with AsyncSessionLocal() as db:
         row = await db.get(JobSetting, CHEAP)
     assert row.last_status == "ok"
+
+
+async def test_jobs_manage_never_makes_an_admin_senior_to_other_admins():
+    """An admin given jobs.manage (through a role) must not be able to change or disable another admin."""
+    from app.core.errors import AppError
+    from app.models.user import User
+    from app.services import role_service
+
+    holder = User(id=901, email="a1@kjsindia.com", name="a1", role="admin", status="active", permissions=[])
+    other = User(id=902, email="a2@kjsindia.com", name="a2", role="admin", status="active", permissions=[])
+    holder.role_id, holder.role_permissions = 2, sorted(ADMIN_BASE | {"jobs.manage"})
+    other.role_id, other.role_permissions = 3, sorted(ADMIN_BASE)
+    with pytest.raises(AppError) as e:
+        role_service.check_can_change(holder, other)
+    assert e.value.code == "not_below_you"

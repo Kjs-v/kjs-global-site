@@ -20,7 +20,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.config.ini import cfg
 from app.core.errors import AppError
-from app.core.permissions import ADMIN_BASE, EMPLOYEE_DEFAULTS, PERMISSIONS, effective_permissions
+from app.core.permissions import ADMIN_BASE, EMPLOYEE_DEFAULTS, PERMISSIONS, UNRANKED, effective_permissions
 from app.models.role import Role
 from app.models.user import User
 from app.services import audit_service
@@ -205,7 +205,8 @@ def check_can_change(actor: User, target: User) -> None:
         raise AppError(422, "self_change", "You can't change your own account.")
     if is_super_admin(actor):
         return
-    mine, theirs = effective_permissions(actor) - BASELINE, effective_permissions(target) - BASELINE
+    skip = BASELINE | UNRANKED  # a person-by-person permission (jobs.manage) never makes you senior
+    mine, theirs = effective_permissions(actor) - skip, effective_permissions(target) - skip
     if not theirs < mine:
         raise AppError(
             403,

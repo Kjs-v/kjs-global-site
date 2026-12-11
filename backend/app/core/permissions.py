@@ -39,6 +39,9 @@ EMPLOYEE_DEFAULTS: list[str] = ["leads.view"]
 # What an admin had before roles (and what the Admin role starts with): everything except managing roles
 # jobs.manage is left out on purpose: it is given person by person (plan B / F)
 ADMIN_BASE: frozenset[str] = frozenset(PERMISSIONS) - {"roles.manage", "jobs.manage"}
+# Given person by person: having one never makes you "above" someone else (role_service.check_can_change), else one
+# admin given jobs.manage could change or disable every other admin (plan F)
+UNRANKED: frozenset[str] = frozenset({"jobs.manage"})
 
 
 def effective_permissions(user_or_role, extra: list[str] | None = None) -> set[str]:
