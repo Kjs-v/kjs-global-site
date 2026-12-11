@@ -18,6 +18,7 @@ from app.services import (  # noqa: F401  (importing them registers their backgr
     assign_service,
     board_service,
     file_service,
+    jobs_service,
     lead_service,
     monitoring_link_service,
     monitoring_service,
@@ -55,6 +56,7 @@ async def lifespan(_: FastAPI):
         task.cancel()
         with suppress(asyncio.CancelledError):
             await task
+    await jobs_service.stop_running()  # Run now clicks still going: stopped and saved as cancelled first
     await engine.dispose()  # close DB connections cleanly
     log.info("app.stopped")
 

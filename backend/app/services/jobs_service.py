@@ -25,6 +25,18 @@ log = logging.getLogger(__name__)
 _running: dict[str, asyncio.Task] = {}  # job name -> its Run now task (one at a time per job; keeps it alive)
 
 
+async def stop_running() -> None:
+    """At shutdown: stop the Run now tasks still going (each saves "cancelled") before the database closes."""
+    tasks = [t for t in _running.values() if isinstance(t, asyncio.Task) and not t.done()]
+    for t in tasks:
+        t.cancel()
+    for t in tasks:
+        try:
+            await t
+        except BaseException:  # cancelled, or it failed: nothing more to do at shutdown
+            pass
+
+
 def _about(name: str) -> str:
     doc = (runner.JOBS[name].__doc__ or "").strip()
     return doc.split("\n\n")[0].replace("\n", " ").strip()[:300]
@@ -99,10 +111,20 @@ async def run_now(db: AsyncSession, actor: User, name: str) -> dict:
         raise AppError(409, "job_off", "This job is switched off here. Switch it on first.")
     if name in _running and not _running[name].done():
         raise AppError(409, "already_running", "A Run now of this job is still going. Wait for it to finish.")
-    audit_service.record(db, actor=actor, action="job.run_now", entity_type="job", entity_id=name)
-    await db.commit()
+    # Taken before any await: a double click can't slip in while the audit row is saved
+    placeholder = asyncio.get_running_loop().create_future()
+    _running[name] = placeholder
+    try:
+        audit_service.record(db, actor=actor, action="job.run_now", entity_type="job", entity_id=name)
+        await db.commit()
+    except BaseException:
+        _running.pop(name, None)
+        raise
     if settings.APP_ENV == "test":
-        await runner.run_job(name, manual=True)  # tests: the result is there when the call returns
+        try:
+            await runner.run_job(name, manual=True)  # tests: the result is there when the call returns
+        finally:
+            _running.pop(name, None)
     else:
         task = asyncio.create_task(runner.run_job(name, manual=True))
         _running[name] = task
