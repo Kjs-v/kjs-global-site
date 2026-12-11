@@ -219,6 +219,13 @@ def _word(v: str, field: str) -> str:
     return text
 
 
+def _sub(v: str, field: str) -> str:
+    """A sub project name: also no comma (the page edits sub projects as one comma-separated line)."""
+    if "," in v:
+        raise _bad(field, "A sub project name can't have a comma.")
+    return _word(v, field)
+
+
 def _keys(items: list[dict], name: str, keep: set[str]) -> list[dict]:
     """Checks a list. A name already saved (`keep`) passes unchanged: a limit lowered later in tickets.ini, or an old
     spelling tickets still use, must never block every save (it couldn't be changed either while in use)."""
@@ -234,7 +241,7 @@ def _keys(items: list[dict], name: str, keep: set[str]) -> list[dict]:
             raise _bad(name, f"'{x['key']}' is in the list twice.")
         seen.add(x["key"].casefold())
         if "subs" in x:
-            subs = [s if s in keep else _word(s, name) for s in x["subs"]]
+            subs = [s if s in keep else _sub(s, name) for s in x["subs"]]
             if len(subs) > cfg().tickets.list_items_max:
                 raise _bad(name, f"A project has at most {cfg().tickets.list_items_max} sub projects.")
             if len({s.casefold() for s in subs}) != len(subs):
@@ -330,7 +337,8 @@ async def save_settings(db: AsyncSession, user: User, data: dict, version: int) 
 
     terms: dict[str, str] = {}
     for k, v in new["terms"].items():
-        k, v = _word(k, "terms"), _word(v, "terms")
+        if old["terms"].get(k) != v:  # a rename already saved passes unchanged (a limit lowered later)
+            k, v = _word(k, "terms"), _word(v, "terms")
         if any(
             k.casefold() == t.casefold() for t in terms
         ):  # two renames of one word: neither may be lost quietly
