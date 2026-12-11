@@ -444,6 +444,10 @@ def test_clock_rules():
     )[0] == at(240)
     # Lowered only: the looser deadline counts from the raise
     assert clock(t0, "Open", "Critical", [sev("Critical", "Low", 200)], h, done)[0] == at(45 * 60)
+    # More urgent never means more time: Low (45 h) raised to High (9 h) at 44 h stays due at 45 h
+    assert clock(t0, "Open", "Low", [sev("Low", "High", 44 * 60)], h, done)[0] == at(45 * 60)
+    # Already 50 h late and raised to Critical: still late
+    assert clock(t0, "Open", "Low", [sev("Low", "Critical", 50 * 60)], h, done)[0] == at(45 * 60)
     # No SLA, then Critical: from the move
     assert clock(t0, "Open", "Info", [sev("Info", "Critical", 600)], h, done)[0] == at(840)
     assert clock(t0, "Open", "Info", [], h, done)[0] is None
@@ -483,7 +487,9 @@ async def test_not_available_people_are_not_auto_assigned(client, monkeypatch):
     assert got == [await uid("here@kjsindia.com")] and busy
 
 
-async def test_escalated_then_raised_to_critical_escalates_again(client, monkeypatch):
+async def test_a_late_escalated_ticket_raised_to_critical_stays_late_without_a_second_bell(
+    client, monkeypatch
+):
     daytime(monkeypatch)
     await make_user("e@kjsindia.com")
     await login(client, "e@kjsindia.com")
@@ -491,9 +497,8 @@ async def test_escalated_then_raised_to_critical_escalates_again(client, monkeyp
     await age(t["id"], 60 * 10)
     assert (await run_job("ticket_watch"))["escalated"] == 1
     await client.patch(f"{T}/{t['id']}", json={"reason": "worse", "severity": "Critical"}, headers=HDR)
-    assert (await run_job("ticket_watch"))["escalated"] == 0  # fresh 4 h
-    await _backdate_events(t["id"], 60 * 5)  # the raise was 5 h ago (the first escalation is older still)
-    assert (await run_job("ticket_watch"))["escalated"] == 1
+    assert (await client.get(T)).json()["counts"]["breached"] == 1  # more urgent: no fresh 4 h
+    assert (await run_job("ticket_watch"))["escalated"] == 0  # escalated already for this deadline
 
 
 async def test_many_already_escalated_tickets_do_not_block_a_new_late_one(client, monkeypatch):
