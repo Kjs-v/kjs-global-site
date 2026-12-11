@@ -116,7 +116,7 @@ async def test_a_final_result_finishes_the_record_even_when_sent_without_it_late
     await login(client, "a@kjsindia.com")
     first, _ = (await client.get("/api/v1/assign/my-batches")).json()[0]["records"]
     url = f"/api/v1/assign/records/{first['id']}"
-    r = await client.patch(url, json={"status": "assigned", "outcome": "", "result": "no_reply"}, headers=HDR)
+    r = await client.patch(url, json={"status": "assigned", "outcome": "", "result": "quote_sent"}, headers=HDR)
     assert r.json()["record"]["status"] == "done"
     r = await client.patch(url, json={"status": "skipped", "outcome": "", "result": "spam"}, headers=HDR)
     r = await client.patch(url, json={"status": "assigned", "outcome": "again"}, headers=HDR)  # reopened, no result

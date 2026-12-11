@@ -675,6 +675,7 @@ async def update_record(
         )
         r.status, r.batch_id, r.assigned_at, r.result, r.outcome, r.done_at = "new", None, None, "", "", None
         r.returned_at, r.returned_from = now, batch.user_id
+        batch.size = max(0, batch.size - 1)  # it left the batch: progress can still reach 100%
     await db.flush()
     left = await db.scalar(
         select(func.count())
