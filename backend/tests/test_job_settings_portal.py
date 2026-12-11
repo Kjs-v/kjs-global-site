@@ -149,9 +149,17 @@ async def test_keep_days_deletes_wait_until_the_portal_values_were_read(monkeypa
     """After a restart, nothing deletes by a keep-days value before the portal's value is known."""
     from app.services import monitoring_link_service, notification_service, site_insights_service
 
+    from datetime import datetime, timedelta, timezone
+
+    from app.models.site_event import SiteEvent
+
+    async with AsyncSessionLocal() as db:  # a visit older than any keep_days: a real delete would remove it
+        db.add(SiteEvent(at=datetime.now(timezone.utc) - timedelta(days=900), visit_id="v", kind="page", path="/"))
+        await db.commit()
     monkeypatch.setattr(ini, "_portal_loaded", False)  # a fresh process: not read yet (not a tunable)
     async with AsyncSessionLocal() as db:
         assert await site_insights_service.cleanup(db, force=True) == 0
+        assert len((await db.scalars(select(SiteEvent))).all()) == 1  # still there
         assert (await monitoring_link_service.purge_events(db))["skipped"]
         assert (await notification_service.delete_old_copies(db))["skipped"]
 
