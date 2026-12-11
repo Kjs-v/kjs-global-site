@@ -141,6 +141,7 @@ async def test_removing_everyone_restarts_the_clock(client, monkeypatch):
 async def test_a_broken_minutes_value_uses_30(client, monkeypatch):
     daytime(monkeypatch)
     await make_user("e@kjsindia.com")
+    await make_user("helper@kjsindia.com")
     await login(client, "e@kjsindia.com")
     t = await raise_(client)
     await age(t["id"], 31)
@@ -297,3 +298,33 @@ async def test_reopening_a_ticket_that_became_p1_while_closed_alerts(client):
     for body in ({"status": "Closed"}, {"severity": "Critical"}, {"status": "Open"}):
         await client.patch(f"{T}/{t['id']}", json={"reason": "x"} | body, headers=HDR)
     assert (await kinds("boss@kjsindia.com")).count("ticket.p1") == 1
+
+
+async def test_not_given_back_to_the_raiser_unless_nobody_else(client, monkeypatch):
+    daytime(monkeypatch)
+    await make_user("alone@kjsindia.com")
+    await login(client, "alone@kjsindia.com")
+    t = await raise_(client)
+    await age(t["id"], 60)
+    assert (await run_job("ticket_watch"))["auto_assigned"] == 1  # the only person: they get it
+    await make_user("helper@kjsindia.com")
+    t2 = await raise_(client)
+    await age(t2["id"], 60)
+    await run_job("ticket_watch")
+    got = (await client.get(f"{T}/{t2['id']}")).json()["assignees"]
+    assert [p["id"] for p in got] == [await uid("helper@kjsindia.com")]
+
+
+async def test_reopened_or_raised_severity_restarts_the_escalation_clock(client, monkeypatch):
+    daytime(monkeypatch)
+    await make_user("e@kjsindia.com")
+    await login(client, "e@kjsindia.com")
+    me = await uid("e@kjsindia.com")
+    reopened = await raise_(client, severity="Low", assignee_ids=[me])
+    raised = await raise_(client, severity="Medium", assignee_ids=[me])
+    await client.patch(f"{T}/{reopened['id']}", json={"reason": "fixed", "status": "Closed"}, headers=HDR)
+    await age(reopened["id"], 60 * 24 * 7)  # a week old
+    await age(raised["id"], 60 * 5)  # 5 h old
+    await client.patch(f"{T}/{reopened['id']}", json={"reason": "broke again", "status": "Open"}, headers=HDR)
+    await client.patch(f"{T}/{raised['id']}", json={"reason": "worse", "severity": "Critical"}, headers=HDR)
+    assert (await run_job("ticket_watch"))["escalated"] == 0

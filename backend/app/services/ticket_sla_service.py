@@ -13,7 +13,7 @@ SLA counts every hour (no working-hours calendar). Each action is an Activity ro
 from datetime import datetime, timedelta, timezone
 from zoneinfo import ZoneInfo
 
-from sqlalchemy import func, or_, select
+from sqlalchemy import DateTime, func, or_, select
 from sqlalchemy.dialects.postgresql import insert as pg_insert
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -127,11 +127,10 @@ async def auto_assign(db: AsyncSession, settings: dict, now: datetime) -> int:
         if not keys:
             return 0
         q = q.where(Ticket.severity.in_(keys))
-    tickets = (
-        # A wide batch: tickets nobody can take (everyone was taken off them) are skipped and must not block newer ones
-        await db.scalars(q.order_by(Ticket.created_at).limit(1000).with_for_update(skip_locked=True))
-    ).all()
-    if not tickets:
+    # Ids only, without locks: a wide batch (tickets nobody can take are skipped and must not block newer ones);
+    # each ticket is locked on its own below, skipping one someone is saving right now
+    ids = (await db.scalars(q.with_only_columns(Ticket.id).order_by(Ticket.created_at).limit(1000))).all()
+    if not ids:
         return 0
     staff = await _can_open_tickets(
         db, (await db.scalars(select(User.id).where(User.status == "active"))).all()
@@ -140,9 +139,12 @@ async def auto_assign(db: AsyncSession, settings: dict, now: datetime) -> int:
         return 0
     load = await _open_counts(db, done)
     given = 0
-    for t in tickets:
+    for tid in ids:
         if given >= 100:
             break
+        t = await db.scalar(select(Ticket).where(Ticket.id == tid).with_for_update(skip_locked=True))
+        if t is None or t.deleted_at is not None or (done and t.status in done):
+            continue
         # Someone took it while we waited for the lock (the EXISTS above was read before): leave it
         if await db.scalar(
             select(TicketAssignee.user_id)
@@ -154,6 +156,8 @@ async def auto_assign(db: AsyncSession, settings: dict, now: datetime) -> int:
         # Never back to someone who took themselves (or was taken) off this ticket
         off = await _removed_from(db, t.id)
         pool = [u for u in staff if u.id not in off]
+        # Not back to the person who asked for help, unless nobody else is left
+        pool = [u for u in pool if u.id != t.created_by] or pool
         if not pool:
             continue
         person = min(pool, key=lambda u: (load.get(u.id, 0), u.id))
@@ -202,7 +206,23 @@ async def escalate(db: AsyncSession, settings: dict, now: datetime) -> int:
     done = ticket_service._done_keys(settings)
     if not hours:
         return 0
-    late = [(Ticket.severity == k) & (Ticket.created_at + timedelta(hours=h) < now) for k, h in hours.items()]
+    # The clock starts when the ticket was raised, or later when it was reopened or its severity changed (a ticket
+    # reopened after a week, or raised to Critical late, is not late the moment that happens)
+    restarted = (
+        select(func.max(TicketEvent.created_at))
+        .where(
+            TicketEvent.ticket_id == Ticket.id,
+            or_(
+                TicketEvent.kind == "severity",
+                (TicketEvent.kind == "status") & TicketEvent.detail["from"].astext.in_(done or [""]),
+            ),
+        )
+        .scalar_subquery()
+    )
+    start = func.greatest(
+        Ticket.created_at, func.coalesce(restarted, Ticket.created_at), type_=DateTime(timezone=True)
+    )
+    late = [(Ticket.severity == k) & (start + timedelta(hours=h) < now) for k, h in hours.items()]
     # Once per ticket: not again after someone clears the flag (a System "escalated" row is already there)
     already = (
         select(TicketEvent.id)
