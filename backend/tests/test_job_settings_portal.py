@@ -154,3 +154,12 @@ async def test_keep_days_deletes_wait_until_the_portal_values_were_read(monkeypa
         assert await site_insights_service.cleanup(db, force=True) == 0
         assert (await monitoring_link_service.purge_events(db))["skipped"]
         assert (await notification_service.delete_old_copies(db))["skipped"]
+
+
+async def test_changes_wait_while_the_file_itself_is_refused(client, monkeypatch):
+    await _manager(client)
+    monkeypatch.setitem(ini.REFUSED, "sla", "its last good values")  # sla.ini has a mistake right now
+    r = await client.put(f"{URL}/sla.respond_minutes", json={"value": "17"}, headers=HDR)
+    assert r.status_code == 409 and r.json()["code"] == "file_refused"
+    r = await client.delete(f"{URL}/sla.respond_minutes", headers=HDR)
+    assert r.status_code == 409

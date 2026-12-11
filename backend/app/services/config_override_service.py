@@ -136,6 +136,17 @@ async def list_for_job(db: AsyncSession, job: str) -> list[dict]:
     return out
 
 
+def _file_ok(section: str) -> None:
+    """While the file is refused, its last good values (which may hold an old portal value) are in use: a change or
+    a Reset here would not do what the page says. Fix the file first."""
+    if ini.REFUSED.get(section):
+        raise AppError(
+            409,
+            "file_refused",
+            f"config/{ini.FILES[section]} has a mistake and is not in use right now. Fix the file first.",
+        )
+
+
 async def _one_at_a_time(db: AsyncSession) -> None:
     """Lock (until this save commits), then read the saved portal values afresh: the check below then sees what
     another save has just stored, in this process or another."""
@@ -163,6 +174,7 @@ async def set_value(db: AsyncSession, actor: User, job: str, setting: str, value
         raise AppError(409, "set_by_env", "The server's environment sets this one; a change here would do nothing.")
     value = value.strip()
     await _one_at_a_time(db)  # two saves at once (start and end time) are checked one after the other
+    _file_ok(section)
     _check(section, key, value)
     before = ini.portal_values().get(section, {}).get(key)
     await db.execute(
@@ -187,6 +199,7 @@ async def set_value(db: AsyncSession, actor: User, job: str, setting: str, value
 async def reset(db: AsyncSession, actor: User, job: str, setting: str) -> list[dict]:
     section, key = _split(job, setting)
     await _one_at_a_time(db)
+    _file_ok(section)
     before = ini.portal_values().get(section, {}).get(key)
     gone = (
         await db.execute(delete(ConfigOverride).where(ConfigOverride.section == section, ConfigOverride.key == key))
