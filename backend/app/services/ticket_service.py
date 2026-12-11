@@ -16,9 +16,10 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.config.ini import cfg
 from app.core.errors import AppError
+from app.core.modules import visible
 from app.models.ticket import Ticket, TicketAssignee, TicketEvent
 from app.models.user import User
-from app.services import audit_service, ticket_settings_service
+from app.services import audit_service, notification_service, ticket_settings_service
 
 SORTS = (
     "number",
@@ -367,6 +368,8 @@ async def create_ticket(
         entity_id=t.id,
         after={"title": t.title, "assignees": people},
     )
+    await db.refresh(t, ["number"])  # made by the database at the insert
+    await tell(db, t, user, people, "ticket.assigned", "assigned to you", t.description, settings["prefix"])
     await db.commit()
     await db.refresh(t)
     return (await _out(db, [t], settings))[0]
@@ -400,6 +403,8 @@ async def take(db: AsyncSession, user: User, ticket_id: int, reason: str) -> dic
         audit_service.record(
             db, actor=user, action="ticket.take", entity_type="ticket", entity_id=t.id, after={"reason": why}
         )
+        prefix = (await ticket_settings_service.get_settings(db))["prefix"]
+        await tell(db, t, user, {t.created_by}, "ticket.updated", f"{user.name} took it", why, prefix)
         await db.commit()
     return await one(db, t.id)
 
@@ -534,6 +539,11 @@ async def update_ticket(
         before=_json(before),
         after=_json(after),
     )
+    p = settings["prefix"]
+    await tell(db, t, user, adding, "ticket.assigned", f"{user.name} assigned it to you", why, p)
+    if before["status"] != t.status:  # the raiser and the people on it hear about a new status
+        told = ({t.created_by} | set(after["assignees"])) - set(adding)  # the newly added already heard
+        await tell(db, t, user, told, "ticket.updated", f"{user.name} moved it to {t.status}", why, p)
     await db.commit()
     return await one(db, t.id)
 
@@ -593,3 +603,27 @@ async def events(db: AsyncSession, ticket_id: int) -> list[dict]:
         }
         for e, name in rows
     ]
+
+
+# ---------- Step 4: telling people (bell + email copy, notification_service) ----------
+
+
+def link(ticket_id: int) -> str:
+    """Opens the ticket's panel on Tasks & Track."""
+    return f"/employee/tasks?ticket={ticket_id}"
+
+
+async def tell(
+    db: AsyncSession, t: Ticket, actor: User, who, kind: str, title: str, body: str = "", prefix: str = ""
+) -> None:
+    """In-app and email (the send_emails job) to these people, never to whoever did it nor to anyone no longer
+    active. `title` gets the ticket's number and name in front."""
+    people = set(who) - {actor.id, None}
+    if people:
+        # active, and able to open the tickets area (modules.ini "admin" = admins only)
+        users = (await db.scalars(select(User).where(User.id.in_(people), User.status == "active"))).all()
+        people = {u.id for u in users if visible(u, "tickets")}
+    if people:
+        notification_service.notify(
+            db, people, kind, f"{prefix}{t.number} {t.title}: {title}"[:200], body[:500], link(t.id)
+        )

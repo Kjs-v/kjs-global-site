@@ -2537,3 +2537,25 @@ test('eventText: each Activity line in words, renamed words used, odd details ne
   assert.equal(tk.eventText({ kind: 'title', detail: { from: 'a', to: 'b' } }), 'changed the title');
   assert.equal(tk.eventText({ kind: 'something_new', detail: {} }), 'something_new');
 });
+
+test('mentionAt: finds the @name being typed at the cursor, not emails or finished words', () => {
+  assert.deepEqual(tk.mentionAt('hi @As', 6), { start: 3, query: 'As' });
+  assert.deepEqual(tk.mentionAt('@', 1), { start: 0, query: '' });
+  assert.equal(tk.mentionAt('mail me at a@b.com', 18), null); // an email address
+  assert.equal(tk.mentionAt('hi @Asha done', 13), null); // cursor after a space
+  assert.deepEqual(tk.mentionAt('hi @Asha done', 8), { start: 3, query: 'Asha' });
+});
+
+test('keptMentions: only people whose @Name is still in the text, each once', () => {
+  const p = [{ id: 1, name: 'Asha Rao' }, { id: 2, name: 'Ravi' }, { id: 1, name: 'Asha Rao' }];
+  assert.deepEqual(tk.keptMentions('thanks @Asha Rao and @Ravi', p), [1, 2]);
+  assert.deepEqual(tk.keptMentions('thanks @Asha', p), []);
+});
+
+test('keptMentions: a longer name never keeps a shorter one, and odd characters in names are safe', () => {
+  const asha = { id: 1, name: 'Asha' }, ashaRao = { id: 2, name: 'Asha Rao' }, odd = { id: 3, name: 'R. (QA)+' };
+  assert.deepEqual(tk.keptMentions('ping @Asha Rao', [asha, ashaRao]), [2]);
+  assert.deepEqual(tk.keptMentions('@Asha and @Asha Rao.', [asha, ashaRao]).sort(), [1, 2]);
+  assert.deepEqual(tk.keptMentions('hi @Ashalata', [asha]), []);
+  assert.deepEqual(tk.keptMentions('cc @R. (QA)+, thanks', [odd]), [3]);
+});

@@ -15,6 +15,7 @@ export type Ticket = {
   kind: string; project: string; sub_project: string | null; escalated: boolean; parent_id: number | null; source: string;
   created_at: string; updated_at: string; created_by: PersonRef | null; assignees: PersonRef[];
   first_response_at: string | null; done_at: string | null; response_due: string | null; resolution_due: string | null;
+  can_decide_files?: boolean; // only on GET /tickets/{id}: may approve this ticket's file delete requests
 };
 export type TicketCounts = { open: number; breached: number; unassigned: number; mine: number; by_status: Record<string, number> };
 export type TicketPage = { items: Ticket[]; total: number; page: number; size: number; counts: TicketCounts };
@@ -106,4 +107,28 @@ export function eventText(e: Pick<TicketEvent, 'kind' | 'detail' | 'names'>, w: 
   if (e.kind === 'title' || e.kind === 'description') return `changed the ${w(FIELD_WORDS[e.kind]).toLowerCase()}`;
   if (e.kind in FIELD_WORDS) return `changed ${w(FIELD_WORDS[e.kind])} from ${v(d.from)} to ${v(d.to)}`;
   return e.kind;
+}
+
+export type TicketComment = { id: number; body: string; author: PersonRef | null; edited: boolean; created_at: string; updated_at: string };
+
+/** The "@na" being typed at the cursor (for the mention list), or null when the cursor isn't in a mention. */
+export function mentionAt(text: string, cursor: number): { start: number; query: string } | null {
+  const before = text.slice(0, cursor);
+  const m = /(^|\s)@([^\s@]{0,30})$/.exec(before);
+  return m ? { start: cursor - m[2].length - 1, query: m[2] } : null;
+}
+
+/** People still mentioned when sending: their whole "@Name" is still in the text (not just the start of a longer
+ *  name: "@Asha Rao" doesn't keep "Asha"). Longer names are matched first and taken out of the text. */
+export function keptMentions(text: string, picked: PersonRef[]): number[] {
+  let rest = text;
+  const kept = new Set<number>();
+  for (const p of [...picked].sort((a, b) => b.name.length - a.name.length)) {
+    const at = new RegExp(`@${p.name.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}(?=$|[\\s.,!?;:)])`, 'g');
+    if (at.test(rest)) {
+      kept.add(p.id);
+      rest = rest.replace(at, ' ');
+    }
+  }
+  return [...kept];
 }

@@ -3,6 +3,7 @@
 // search, filters, a sortable table with pages, New ticket and Take it. All words can be renamed by the super admin
 // (word()); the lists (statuses, severities, types, projects) are the super admin's too.
 import { useCallback, useEffect, useRef, useState } from 'react';
+import { useSearchParams } from 'next/navigation';
 import { api, type Colleague } from '@/shared/lib/api';
 import { useMe } from '@/shared/lib/me';
 import { Button, Chip, fmtIST, PageTitle } from '@/shared/ui/ui';
@@ -21,6 +22,11 @@ const COLUMNS: [string, string][] = [
   ['project', 'Project'], ['', 'Assignees'], ['created', 'Created'],
 ];
 
+function ticketId(raw: string | null): number | null {
+  const v = Number(raw);
+  return raw && Number.isInteger(v) && v > 0 && v < 2 ** 31 ? v : null;
+}
+
 export default function TicketList() {
   const me = useMe();
   const [settings, setSettings] = useState<TicketSettings | null>(null);
@@ -31,7 +37,17 @@ export default function TicketList() {
   const [loadErr, setLoadErr] = useState<unknown>(null);
   const [creating, setCreating] = useState(false);
   const [taking, setTaking] = useState<Ticket | null>(null);
-  const [openId, setOpenId] = useState<number | null>(null);
+  // ?ticket=12 (links in bells and emails) opens that ticket's panel, also when the link is clicked while this page
+  // is already open (the page isn't loaded again then); closing it takes the ?ticket= away
+  const urlTicket = ticketId(useSearchParams().get('ticket'));
+  const [openId, setOpenIdState] = useState<number | null>(urlTicket);
+  useEffect(() => { if (urlTicket !== null) setOpenIdState(urlTicket); }, [urlTicket]);
+  const setOpenId = useCallback((v: number | null) => {
+    setOpenIdState(v);
+    const url = new URL(window.location.href);
+    if (v === null) url.searchParams.delete('ticket'); else url.searchParams.set('ticket', String(v));
+    window.history.replaceState(window.history.state, '', url);
+  }, []);
   const [note, setNote] = useState('');
   const asked = useRef(0);
   const w = (x: string) => word(settings, x);
@@ -193,7 +209,8 @@ export default function TicketList() {
       )}
 
       {openId !== null && (
-        <TicketPanel id={openId} settings={settings} people={people} onChanged={load} onClose={() => setOpenId(null)} />
+        // key: a fresh panel for each ticket, so nothing typed on one (comment, edit) carries to another
+        <TicketPanel key={openId} id={openId} settings={settings} people={people} onChanged={load} onClose={() => setOpenId(null)} />
       )}
       {creating && (
         <NewTicket settings={settings} people={people} onClose={() => setCreating(false)}

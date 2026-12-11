@@ -13,7 +13,7 @@ from app.core.config.ini import cfg
 from app.core.database import get_db
 from app.core.deps import current_user, require_permission
 from app.models.user import User
-from app.services import ticket_service, ticket_settings_service
+from app.services import file_service, ticket_comment_service, ticket_service, ticket_settings_service
 from app.services.ticket_service import SORTS, words
 
 router = APIRouter()
@@ -143,9 +143,11 @@ class ReasonIn(BaseModel):
 
 @router.get("/{ticket_id}")
 async def get_ticket(
-    ticket_id: TicketId, _: User = Depends(current_user), db: AsyncSession = Depends(get_db)
+    ticket_id: TicketId, user: User = Depends(current_user), db: AsyncSession = Depends(get_db)
 ):
     out = await ticket_service.one(db, ticket_id)
+    # May this person decide delete requests for the ticket's files (a manager, or files.approve)
+    out["can_decide_files"] = await file_service.can_decide(db, user, "ticket", str(ticket_id))
     await db.commit()
     return out
 
@@ -234,3 +236,58 @@ async def delete_ticket(
 ):
     """Only the super admin deletes; the ticket stays in the database (deleted_at) for the audit trail."""
     await ticket_service.delete_ticket(db, user, ticket_id, data.reason)
+
+
+# ---------- Comments (no reason asked) ----------
+
+
+class CommentIn(BaseModel):
+    body: str = Field(max_length=20000)
+    mention_ids: list[Annotated[int, Field(ge=1, le=INT4)]] = Field(default=[], max_length=50)
+
+
+class CommentEdit(BaseModel):
+    body: str = Field(max_length=20000)
+
+
+CommentId = Annotated[int, Path(ge=1, le=INT4)]
+
+
+@router.get("/{ticket_id}/comments")
+async def list_comments(
+    ticket_id: TicketId, _: User = Depends(current_user), db: AsyncSession = Depends(get_db)
+):
+    out = await ticket_comment_service.list_comments(db, ticket_id)
+    await db.commit()
+    return out
+
+
+@router.post("/{ticket_id}/comments", status_code=201)
+async def add_comment(
+    ticket_id: TicketId,
+    data: CommentIn,
+    user: User = Depends(current_user),
+    db: AsyncSession = Depends(get_db),
+):
+    return await ticket_comment_service.add_comment(db, user, ticket_id, data.body, data.mention_ids)
+
+
+@router.patch("/{ticket_id}/comments/{comment_id}")
+async def edit_comment(
+    ticket_id: TicketId,
+    comment_id: CommentId,
+    data: CommentEdit,
+    user: User = Depends(current_user),
+    db: AsyncSession = Depends(get_db),
+):
+    return await ticket_comment_service.edit_comment(db, user, ticket_id, comment_id, data.body)
+
+
+@router.delete("/{ticket_id}/comments/{comment_id}", status_code=204)
+async def remove_comment(
+    ticket_id: TicketId,
+    comment_id: CommentId,
+    user: User = Depends(current_user),
+    db: AsyncSession = Depends(get_db),
+):
+    await ticket_comment_service.remove_comment(db, user, ticket_id, comment_id)
