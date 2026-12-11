@@ -220,3 +220,17 @@ def test_only_the_super_admin_gives_jobs_manage_for_now():
     holder.role_id, holder.role_permissions = 2, sorted(ADMIN_BASE | {"jobs.manage"})
     with pytest.raises(AppError):
         role_service.check_can_give(holder, ["leads.view", "jobs.manage"], extras=True)
+
+
+def test_a_person_with_jobs_manage_is_changed_by_the_super_admin_only():
+    from app.core.errors import AppError
+    from app.models.user import User
+    from app.services import role_service
+
+    holder = User(id=907, email="a7@kjsindia.com", name="a7", role="admin", status="active", permissions=[])
+    holder.role_id, holder.role_permissions = 2, sorted(ADMIN_BASE | {"jobs.manage"})
+    emp = User(id=908, email="e8@kjsindia.com", name="e8", role="employee", status="active", permissions=[])
+    emp.role_id, emp.role_permissions = 3, ["leads.view", "jobs.manage"]
+    with pytest.raises(AppError) as e:
+        role_service.check_can_change(holder, emp)  # a save of other ticks could quietly drop jobs.manage
+    assert e.value.code == "super_admin_only"

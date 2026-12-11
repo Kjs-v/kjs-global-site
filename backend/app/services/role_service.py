@@ -205,6 +205,10 @@ def check_can_change(actor: User, target: User) -> None:
         raise AppError(422, "self_change", "You can't change your own account.")
     if is_super_admin(actor):
         return
+    if effective_permissions(target) & UNRANKED:
+        # Until protected permissions (plan F): someone holding one is changed by the super admin only (else a save
+        # of their other ticks could quietly drop it)
+        raise AppError(403, "super_admin_only", "Only the super admin can change this person's access.")
     # Below you = all their access within yours, and less of it. A person-by-person permission (jobs.manage) never
     # makes you senior, but you can't change someone who has one you lack (you could take it away)
     mine, theirs = effective_permissions(actor) - BASELINE, effective_permissions(target) - BASELINE
