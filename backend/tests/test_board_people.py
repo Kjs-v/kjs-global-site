@@ -6,9 +6,9 @@ from sqlalchemy import select, text
 
 from app.core.database import AsyncSessionLocal
 from app.models.audit import AuditLog
-from app.models.task import Task
 from app.models.user import User
 from tests.conftest import HDR, login, make_user
+from tests.test_tickets_list import tickets_of
 
 B = "/api/v1/boards/ABC117-3"
 
@@ -151,13 +151,9 @@ async def test_step_people_and_heads_can_change_and_tasks_follow(client):
     assert r.json()["steps"][0]["members"] == [{"id": ids["extra"], "name": "extra", "is_head": True}]
     assert ids["extra"] in [p["id"] for p in r.json()["people"]]  # put on the board too
 
-    async with AsyncSessionLocal() as db:
-        tasks = {(t.assignee_id, t.status) for t in (await db.scalars(select(Task))).all()}
-    assert (ids["extra"], "todo") in tasks  # the running step's tasks went to the new person
-    assert (ids["blend"], "done") in tasks and (
-        ids["blend"],
-        "todo",
-    ) not in tasks  # and were closed for blend
+    # the running step's tickets went to the new person, and blend was taken off them (they stay open)
+    assert await tickets_of("extra@kjsindia.com") == [("ABC117-3 · Blending: Weigh raw materials", "New")]
+    assert await tickets_of("blend@kjsindia.com") == []
 
     # blend is still on the board (taken off the step only): can still see it, can't mark step 1 done now
     await login(client, "blend@kjsindia.com")
@@ -203,12 +199,11 @@ async def test_remove_person_keeps_every_step_staffed_and_loses_nothing(client):
     assert ids["blend"] not in [p["id"] for p in r.json()["people"]]
     assert r.json()["steps"][0]["members"] == [{"id": ids["extra"], "name": "extra", "is_head": False}]
 
-    # Their access ends; their file and the history stay; their open tasks are closed, not deleted
+    # Their access ends; their file and the history stay; they are taken off the board's tickets
     files = (await client.get("/api/v1/files?owner_type=board&owner_id=ABC117-3")).json()
     assert [f["name"] for f in files] == ["batch.pdf"]
-    async with AsyncSessionLocal() as db:
-        theirs = (await db.scalars(select(Task).where(Task.assignee_id == ids["blend"]))).all()
-    assert theirs and all(t.status == "done" and "removed from the board" in t.notes for t in theirs)
+    assert await tickets_of("blend@kjsindia.com") == []
+    assert await tickets_of("extra@kjsindia.com") == [("ABC117-3 · Blending: Weigh raw materials", "New")]
     removed = await _actions("board.person_removed")
     assert len(removed) == 1 and removed[0].before["steps"] == [1]
     await login(client, "blend@kjsindia.com")
