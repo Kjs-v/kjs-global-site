@@ -36,7 +36,9 @@ class BuyerRecord(Base, TimestampMixin):
         String(20), default="new", index=True
     )  # new | assigned | done | skipped
     batch_id: Mapped[int | None] = mapped_column(ForeignKey("batches.id"), index=True)
-    outcome: Mapped[str] = mapped_column(String(300), default="")
+    outcome: Mapped[str] = mapped_column(String(300), default="")  # the person's note (free text)
+    # One of app/core/outcomes.py (plan C); "" = none yet. A waste one is never sent to anyone again
+    result: Mapped[str] = mapped_column(String(40), default="", server_default="")
     done_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     # Take-back (assign.ini take_back_days): when it was given to its current batch, and when / from whom it last
     # came back with no outcome. Fresh records (returned_at empty) are given out first.

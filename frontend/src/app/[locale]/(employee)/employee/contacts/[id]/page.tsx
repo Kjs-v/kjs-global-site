@@ -4,10 +4,12 @@
 // Left: the header, the lead pipeline (New → Contacted → Closed) and the tabs (Info, Notes, Task, Files,
 // Timeline, Proposals). Right: quick actions (Notes, Task, Files, Lead Share).
 import Link from 'next/link';
+import { useOutcomes } from '@/features/leads/outcomes';
 import { useParams } from 'next/navigation';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import FileList from '@/shared/ui/FileList';
-import { useMe } from '@/shared/lib/me';
+import { useMe } from '@/shared/lib/me';
+
 import { canSee } from '@/shared/lib/modules';
 import { Icon, type IconName } from '@/shared/ui/icons';
 import { EmptyState, fmtIST, Msg, Pill } from '@/shared/ui/ui';
@@ -23,7 +25,6 @@ const SOURCE: Record<string, string> = {
   quote: 'Quote request', configurator: 'Private-label tool', koko: 'Koko chat', internal: 'Internal (added by staff)',
   website_offer: 'Website offer',
 };
-const OUTCOMES = ['quote_sent', 'sample_sent', 'order_won', 'not_interested', 'no_reply', 'spam'];
 const STAGES = [
   { key: 'new', label: 'New', dot: 'bg-sky-500' },
   { key: 'contacted', label: 'Contacted', dot: 'bg-amber-500' },
@@ -184,6 +185,7 @@ function ago(iso: string) {
 }
 
 function Pipeline({ lead, onChange }: { lead: Lead; onChange: () => void }) {
+  const outcomes = useOutcomes(); // the one list, from the server (plan C)
   const [closing, setClosing] = useState(false);
   const [err, setErr] = useState('');
   const [busy, setBusy] = useState(false);
@@ -228,7 +230,7 @@ function Pipeline({ lead, onChange }: { lead: Lead; onChange: () => void }) {
         {closing && (
           <select autoFocus disabled={busy} defaultValue="" onChange={(e) => e.target.value && move('closed', e.target.value)} className="input w-auto py-1 text-base md:text-sm">
             <option value="">Close with outcome…</option>
-            {OUTCOMES.map((o) => <option key={o} value={o}>{o.replace(/_/g, ' ')}</option>)}
+            {outcomes.map((o) => <option key={o.key} value={o.key}>{o.label}</option>)}
           </select>
         )}
       </div>

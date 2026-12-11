@@ -11,9 +11,9 @@ import Loading from '@/shared/ui/Loading';
 import LoadError from '@/shared/ui/LoadError';
 import { useNow } from '@/shared/lib/now';
 import { leadSummary, ringShare } from './lead-timers';
+import { useOutcomes } from './outcomes';
 
 const SOURCE_LABEL: Record<string, string> = { enquiry_form: 'Enquiry', price_sheet: 'Price sheet', koko: 'Koko chat', website_offer: 'Website offer', gated: 'Gated form' };
-const OUTCOMES = ['quote_sent', 'sample_sent', 'order_won', 'not_interested', 'no_reply', 'spam'];
 
 /** A filter from the address (?status=new, ?sla=overdue: the overview's "Needs you" links), only a known value.
  * Read once when the table starts: it is only drawn in the browser (PortalShell waits for the account). */
@@ -142,6 +142,7 @@ export default function LeadsTable({ admin = false }: { admin?: boolean }) {
 }
 
 function LeadActions({ lead, staff, admin, onDone }: { lead: Lead; staff: Colleague[]; admin: boolean; onDone: () => void }) {
+  const outcomes = useOutcomes(); // the one list, from the server (plan C)
   const [notes, setNotes] = useState<LeadNote[]>([]);
   const [err, setErr] = useState('');
   const [busy, setBusy] = useState(false);
@@ -205,7 +206,7 @@ function LeadActions({ lead, staff, admin, onDone }: { lead: Lead; staff: Collea
             className="input w-auto py-1 text-base md:text-xs"
           >
             <option value="">Close with outcome…</option>
-            {OUTCOMES.map((o) => <option key={o} value={o}>{o.replace(/_/g, ' ')}</option>)}
+            {outcomes.map((o) => <option key={o.key} value={o.key}>{o.label}</option>)}
           </select>
         )}
         {lead.status === 'closed' && <button disabled={busy} onClick={() => run(() => api(`/employee/leads/${lead.id}`, { method: 'PATCH', body: { status: 'contacted' } }))} className="btn-ghost py-1 text-xs">Reopen</button>}

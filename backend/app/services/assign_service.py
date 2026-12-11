@@ -29,10 +29,12 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.core import modules
 from app.core.config.ini import cfg
 from app.core.errors import AppError
+from app.core.outcomes import KEYS as OUTCOME_KEYS
 from app.jobs.runner import job
 from app.models.attendance import Attendance
 from app.models.batch import Batch, BuyerRecord, RecordList
 from app.models.catalog import Category
+from app.models.lead import Lead
 from app.models.leave import LeaveRequest
 from app.models.user import User
 from app.services import audit_service, notification_service
@@ -184,6 +186,15 @@ async def import_records(
             seen.add(key)
             if (e or "").strip() and by_phone is not None:
                 phones_of_email_buyers.add(by_phone)
+    # Already a lead (website, Koko, added by staff): the same email, or the same phone (every digit, as the lead
+    # rule in lead_service._match_keys). They are being worked there: never a second call from this list.
+    lead_keys = set()
+    for e, p in (await db.execute(select(Lead.email, Lead.phone))).all():
+        if e:
+            lead_keys.add("e:" + e.strip().lower())
+        digits = re.sub(r"\D", "", p or "")
+        if len(digits) >= 6:
+            lead_keys.add("p:" + digits)
     added, skipped = 0, []
     for n, r in enumerate(rows, start=2):  # row 1 = headers
         cat = cats.get((r["category"] or default_category).strip().lower())
@@ -192,6 +203,12 @@ async def import_records(
             continue
         if not cat:
             skipped.append({"row": n, "reason": f"unknown category '{r['category'] or default_category}'"})
+            continue
+        row_digits = re.sub(r"\D", "", r["phone"] or "")
+        if ("e:" + (r["email"] or "").strip().lower() in lead_keys and (r["email"] or "").strip()) or (
+            len(row_digits) >= 6 and "p:" + row_digits in lead_keys
+        ):
+            skipped.append({"row": n, "reason": "already a lead"})
             continue
         key, by_phone = _buyer_keys(r["company"], r["email"], r["phone"])
         # Also already imported: the same company and phone saved earlier with no email (this file adds one)
@@ -413,7 +430,7 @@ async def take_back(db: AsyncSession, now: datetime) -> dict:
         ).all()
         # A record with an outcome written on it (still "assigned", e.g. "call back Friday") has been worked: it
         # stays with its person and its note is never handed to someone else.
-        open_recs = [r for r in recs if not (r.outcome or "").strip()]
+        open_recs = [r for r in recs if not (r.outcome or "").strip() and not r.result]
         # The person's approved leave doesn't count: the clock stops while they are away
         away = set(holidays)
         for lv in (
@@ -510,6 +527,7 @@ def record_out(r: BuyerRecord) -> dict:
         "notes": r.notes,
         "status": r.status,
         "outcome": r.outcome,
+        "result": r.result,
         "done_at": r.done_at,
     }
 
@@ -568,7 +586,11 @@ async def return_open_batch(db: AsyncSession, user_id: int) -> int:
     return back
 
 
-async def update_record(db: AsyncSession, user: User, record_id: int, status: str, outcome: str) -> dict:
+async def update_record(
+    db: AsyncSession, user: User, record_id: int, status: str, outcome: str, result: str | None = None
+) -> dict:
+    if result is not None and result != "" and result not in OUTCOME_KEYS:
+        raise AppError(422, "bad_result", "Pick a result from the list.", {"value": result})
     r = await db.get(BuyerRecord, record_id)
     # Lock the batch: two quick "done" clicks on its last two records must not both see "1 left"
     batch = await db.get(Batch, r.batch_id, with_for_update=True) if r and r.batch_id else None
@@ -586,8 +608,10 @@ async def update_record(db: AsyncSession, user: User, record_id: int, status: st
     if batch.status != "open":
         # A finished batch stays finished; reopening it would also block this person from new batches.
         raise AppError(409, "batch_closed", "This batch is already finished.")
-    before = {"status": r.status, "outcome": r.outcome}
+    before = {"status": r.status, "outcome": r.outcome, "result": r.result}
     r.status, r.outcome = status, outcome.strip()
+    if result is not None:
+        r.result = result
     r.done_at = datetime.now(timezone.utc) if status in ("done", "skipped") else None
     await db.flush()
     left = await db.scalar(
@@ -603,7 +627,7 @@ async def update_record(db: AsyncSession, user: User, record_id: int, status: st
         entity_type="buyer_record",
         entity_id=r.id,
         before=before,
-        after={"status": r.status, "outcome": r.outcome},
+        after={"status": r.status, "outcome": r.outcome, "result": r.result},
     )
     await db.commit()
     return {"record": record_out(r), "batch_status": batch.status, "left": left}
