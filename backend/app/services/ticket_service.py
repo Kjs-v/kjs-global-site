@@ -352,6 +352,9 @@ async def create_ticket(
         raise AppError(409, "no_statuses", "The super admin must add at least one status first.")
     people = await _active_ids(db, assignee_ids or [])
 
+    # NUL can't be stored by Postgres: dropped here too, whatever route the text came from (Report a problem)
+    title, description = title.replace("\x00", ""), description.replace("\x00", "")
+    page_path = page_path.replace("\x00", "") if page_path else page_path
     t = Ticket(
         title=" ".join(title.split()),
         description=description.strip(),
