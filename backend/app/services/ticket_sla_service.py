@@ -11,12 +11,16 @@ SLA counts every hour (no working-hours calendar). Each action is an Activity ro
 """
 
 from datetime import datetime, timedelta, timezone
+from zoneinfo import ZoneInfo
 
 from sqlalchemy import func, or_, select
+from sqlalchemy.dialects.postgresql import insert as pg_insert
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.core.config.ini import cfg
 from app.core.modules import visible
 from app.jobs.runner import in_job_hours, job
+from app.models.calendar import Holiday
 from app.models.ticket import Ticket, TicketAssignee, TicketEvent
 from app.models.user import User
 from app.services import audit_service, notification_service, ticket_service, ticket_settings_service
@@ -59,6 +63,14 @@ async def p1_alert(db: AsyncSession, t: Ticket, actor: User | None, settings: di
             f"{t.severity} · {t.project}. {t.description}"[:500],
             ticket_service.link(t.id),
         )
+
+
+async def _working_now(db: AsyncSession) -> bool:
+    """Job hours on a working day (Monday to Saturday, not a holiday), in IST."""
+    if not in_job_hours():
+        return False
+    today = datetime.now(ZoneInfo(cfg().app.timezone)).date()
+    return await db.scalar(select(Holiday.id).where(Holiday.day == today)) is None
 
 
 async def _removed_from(db: AsyncSession, ticket_id: int) -> set[int]:
@@ -110,13 +122,14 @@ async def auto_assign(db: AsyncSession, settings: dict, now: datetime) -> int:
     )
     if done:
         q = q.where(Ticket.status.not_in(done))
-    if not in_job_hours():  # night and Sundays: only P1
+    if not await _working_now(db):  # night, Sundays and holidays: only P1
         keys = p1_keys(settings)
         if not keys:
             return 0
         q = q.where(Ticket.severity.in_(keys))
     tickets = (
-        await db.scalars(q.order_by(Ticket.created_at).limit(100).with_for_update(skip_locked=True))
+        # A wide batch: tickets nobody can take (everyone was taken off them) are skipped and must not block newer ones
+        await db.scalars(q.order_by(Ticket.created_at).limit(1000).with_for_update(skip_locked=True))
     ).all()
     if not tickets:
         return 0
@@ -128,6 +141,16 @@ async def auto_assign(db: AsyncSession, settings: dict, now: datetime) -> int:
     load = await _open_counts(db, done)
     given = 0
     for t in tickets:
+        if given >= 100:
+            break
+        # Someone took it while we waited for the lock (the EXISTS above was read before): leave it
+        if await db.scalar(
+            select(TicketAssignee.user_id)
+            .join(User, User.id == TicketAssignee.user_id)
+            .where(TicketAssignee.ticket_id == t.id, User.status == "active")
+            .limit(1)
+        ):
+            continue
         # Never back to someone who took themselves (or was taken) off this ticket
         off = await _removed_from(db, t.id)
         pool = [u for u in staff if u.id not in off]
@@ -142,7 +165,14 @@ async def auto_assign(db: AsyncSession, settings: dict, now: datetime) -> int:
             entity_id=t.id,
             after={"assignee": person.id},
         )
-        db.add(TicketAssignee(ticket_id=t.id, user_id=person.id, assigned_by=None))
+        added = await db.scalar(
+            pg_insert(TicketAssignee)
+            .values(ticket_id=t.id, user_id=person.id, assigned_by=None)
+            .on_conflict_do_nothing(index_elements=["ticket_id", "user_id"])
+            .returning(TicketAssignee.user_id)
+        )
+        if added is None:  # already on it: one bad row must never undo the whole run
+            continue
         why = ROBOT_REASON_ASSIGN.format(m=minutes)
         db.add(
             TicketEvent(
@@ -183,13 +213,15 @@ async def escalate(db: AsyncSession, settings: dict, now: datetime) -> int:
         )
         .exists()
     )
-    q = select(Ticket).where(Ticket.deleted_at.is_(None), Ticket.escalated.is_(False), ~already, or_(*late))
+    # Not "escalated = false": someone ticking it early by hand must not stop the managers hearing at the deadline
+    q = select(Ticket).where(Ticket.deleted_at.is_(None), ~already, or_(*late))
     if done:
         q = q.where(Ticket.status.not_in(done))
     tickets = (
         await db.scalars(q.order_by(Ticket.created_at).limit(100).with_for_update(skip_locked=True))
     ).all()
     for t in tickets:
+        was = t.escalated
         t.escalated = True
         audit_service.record(
             db,
@@ -206,12 +238,18 @@ async def escalate(db: AsyncSession, settings: dict, now: datetime) -> int:
                 ticket_id=t.id,
                 actor_id=None,
                 kind="escalated",
-                detail={"from": False, "to": True},
+                detail={"from": was, "to": True},
                 reason=why,
             )
         )
-        people = set(
-            (await db.scalars(select(TicketAssignee.user_id).where(TicketAssignee.ticket_id == t.id))).all()
+        people = set(  # active assignees only: a ticket whose people left falls back to the raiser's manager
+            (
+                await db.scalars(
+                    select(TicketAssignee.user_id)
+                    .join(User, User.id == TicketAssignee.user_id)
+                    .where(TicketAssignee.ticket_id == t.id, User.status == "active")
+                )
+            ).all()
         )
         base = people or ({t.created_by} - {None})
         bosses = (

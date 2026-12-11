@@ -255,3 +255,45 @@ async def test_no_p1_alert_when_a_closed_ticket_is_relabelled(client):
     await client.patch(f"{T}/{t['id']}", json={"reason": "done", "status": "Closed"}, headers=HDR)
     await client.patch(f"{T}/{t['id']}", json={"reason": "wrong label", "severity": "Critical"}, headers=HDR)
     assert "ticket.p1" not in await kinds("boss@kjsindia.com")
+
+
+async def test_a_holiday_counts_as_an_off_day(client, monkeypatch):
+    daytime(monkeypatch)
+    from zoneinfo import ZoneInfo
+
+    from app.core.config.ini import cfg
+    from app.models.calendar import Holiday
+
+    async with AsyncSessionLocal() as db:
+        db.add(Holiday(day=datetime.now(ZoneInfo(cfg().app.timezone)).date(), name="Test day"))
+        await db.commit()
+    await make_user("e@kjsindia.com")
+    await login(client, "e@kjsindia.com")
+    low = await raise_(client, severity="Low")
+    await age(low["id"], 60)
+    assert (await run_job("ticket_watch"))["auto_assigned"] == 0
+
+
+async def test_ticking_escalated_early_still_tells_managers_at_the_deadline(client, monkeypatch):
+    daytime(monkeypatch)
+    await make_user("boss@kjsindia.com")
+    await make_user("w@kjsindia.com")
+    async with AsyncSessionLocal() as db:
+        (await db.get(User, await uid("w@kjsindia.com"))).reporting_to = await uid("boss@kjsindia.com")
+        await db.commit()
+    await login(client, "w@kjsindia.com")
+    t = await raise_(client, severity="Critical", assignee_ids=[await uid("w@kjsindia.com")])
+    await client.patch(f"{T}/{t['id']}", json={"reason": "looks bad", "escalated": True}, headers=HDR)
+    await age(t["id"], 600)
+    assert (await run_job("ticket_watch"))["escalated"] == 1
+    assert "ticket.escalated" in await kinds("boss@kjsindia.com")
+
+
+async def test_reopening_a_ticket_that_became_p1_while_closed_alerts(client):
+    await make_user("raiser@kjsindia.com")
+    await make_user("boss@kjsindia.com", role="admin")
+    await login(client, "raiser@kjsindia.com")
+    t = await raise_(client, severity="Low")
+    for body in ({"status": "Closed"}, {"severity": "Critical"}, {"status": "Open"}):
+        await client.patch(f"{T}/{t['id']}", json={"reason": "x"} | body, headers=HDR)
+    assert (await kinds("boss@kjsindia.com")).count("ticket.p1") == 1
