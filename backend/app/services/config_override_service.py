@@ -68,6 +68,9 @@ def _bounds(section: str, key: str) -> dict:
     return out
 
 
+_load_lock = asyncio.Lock()  # read + apply as one step: an older read never lands after a newer one
+
+
 async def load(db: AsyncSession | None = None) -> None:
     """Read the portal values and hand them to the config (only allowed keys: a stray row is ignored)."""
 
@@ -78,12 +81,13 @@ async def load(db: AsyncSession | None = None) -> None:
                 out.setdefault(r.section, {})[r.key] = r.value
         return out
 
-    if db is not None:
-        values = await _read(db)
-    else:
-        async with AsyncSessionLocal() as s:
-            values = await _read(s)
-    ini.set_portal_values(values)
+    async with _load_lock:
+        if db is not None:
+            values = await _read(db)
+        else:
+            async with AsyncSessionLocal() as s:
+                values = await _read(s)
+        ini.set_portal_values(values)
 
 
 async def refresh_loop() -> None:

@@ -43,8 +43,15 @@ async def lifespan(_: FastAPI):
         log.error("config.env_invalid", extra={"problem": p})
     log.info("app.started", extra={"env": settings.APP_ENV, "jobs": list(runner.JOBS)})
     # Tests run jobs directly (runner.run_job), never on a timer.
+    if settings.APP_ENV != "test":
+        # Job settings changed in the portal (plan B2) BEFORE any job or clean-up runs: else a restart would run
+        # them once on the file's values (e.g. delete data the portal says to keep)
+        try:
+            await config_override_service.load()
+        except Exception:
+            log.exception("config_overrides.first_load_failed")
     task = None if settings.APP_ENV == "test" else asyncio.create_task(runner.loop())
-    # Job settings changed in the portal (plan B2): read now, then every few seconds (every API process the same)
+    # Then every few seconds, so every API process uses the same settings
     refresher = None if settings.APP_ENV == "test" else asyncio.create_task(config_override_service.refresh_loop())
     if settings.APP_ENV != "test":
         # Old visitor events go even while background jobs are off (app.ini jobs_enabled). Never blocks start-up.
