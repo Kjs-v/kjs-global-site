@@ -140,3 +140,24 @@ async def test_run_now_while_it_is_already_running_says_so(client):
     async with AsyncSessionLocal() as db:
         row = await db.get(JobSetting, CHEAP)
     assert row.last_status == "skipped" and "Already running" in row.last_error
+
+
+async def test_odd_result_keys_dont_turn_a_good_run_into_a_failure(client, monkeypatch):
+    async def odd(db):
+        return {(1, 2): 3, "message": "x"}
+
+    monkeypatch.setitem(runner.JOBS, "odd_job", odd)
+    assert await runner.run_job("odd_job") is not None
+    async with AsyncSessionLocal() as db:
+        row = await db.get(JobSetting, "odd_job")
+    assert row.last_status == "ok"
+
+
+async def test_skipped_click_never_hides_a_newer_real_result(client, jobs_on):
+    from datetime import datetime, timedelta, timezone
+
+    await runner.run_job(CHEAP)  # the real run saved ok
+    await runner._save_skipped(CHEAP, datetime.now(timezone.utc) - timedelta(minutes=1))  # click from before it
+    async with AsyncSessionLocal() as db:
+        row = await db.get(JobSetting, CHEAP)
+    assert row.last_status == "ok"

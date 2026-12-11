@@ -26,7 +26,7 @@ from datetime import datetime, timezone
 from typing import Awaitable, Callable
 from zoneinfo import ZoneInfo
 
-from sqlalchemy import select, text
+from sqlalchemy import or_, select, text, update
 from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -123,8 +123,9 @@ async def run_job(name: str, manual: bool = False) -> dict | None:
             got = await db.scalar(text("SELECT pg_try_advisory_xact_lock(:k)"), {"k": lock_key})
             if not got:
                 log.info("job.skipped_locked", extra={"job": name, "job_run_id": run_id})
-                if manual:  # Run now clicked while it runs: say so (the running one saves its own result after)
-                    await _save_run(name, started, "skipped", None, "Already running: this click did nothing", True)
+                if manual:  # Run now clicked while it runs: say so, never over the running one's own result
+                    await _save_skipped(name, started)
+                request_id_var.reset(token)
                 return None
             limit = cfg().app.job_timeout_seconds
             try:
@@ -135,19 +136,25 @@ async def run_job(name: str, manual: bool = False) -> dict | None:
                     raise _OverTime() from e
                 raise
             await db.commit()
-        log.info("job.finished", extra={"job": name, "job_run_id": run_id, **result})
-        await _save_run(name, started, "ok", _jsonable(result), "", manual)
-        return result
     except _OverTime:
         log.exception("job.failed", extra={"job": name, "job_run_id": run_id})
         await _save_run(name, started, "timeout", None, f"Stopped after {cfg().app.job_timeout_seconds} s", manual)
+        request_id_var.reset(token)
         return None
     except Exception as e:
         log.exception("job.failed", extra={"job": name, "job_run_id": run_id})
         await _save_run(name, started, "failed", None, _short_error(e), manual)
+        request_id_var.reset(token)
         return None
+    # The work is saved: nothing below may turn this run into a "failed" one
+    try:
+        log.info("job.finished", extra={"job": name, "job_run_id": run_id, "result": _jsonable(result)})
+        await _save_run(name, started, "ok", _jsonable(result), "", manual)
+    except Exception:
+        log.exception("job.bookkeeping_failed", extra={"job": name, "job_run_id": run_id})
     finally:
         request_id_var.reset(token)
+    return result
 
 
 class _OverTime(Exception):
@@ -162,9 +169,34 @@ def _short_error(e: Exception) -> str:
     return f"{type(e).__name__}: {first[:300]}"
 
 
+async def _save_skipped(name: str, started: datetime) -> None:
+    """Only while the running one hasn't saved a newer result: its own result always wins."""
+    try:
+        async with AsyncSessionLocal() as db:
+            await db.execute(
+                insert(JobSetting)
+                .values(name=name)
+                .on_conflict_do_nothing(index_elements=["name"])
+            )
+            await db.execute(
+                update(JobSetting)
+                .where(
+                    JobSetting.name == name,
+                    or_(JobSetting.last_finished_at.is_(None), JobSetting.last_finished_at < started),
+                )
+                .values(last_status="skipped", last_error="Already running: this click did nothing", last_manual=True)
+            )
+            await db.commit()
+    except Exception:
+        log.exception("job.save_run_failed", extra={"job": name})
+
+
 def _jsonable(result: dict) -> dict:
-    """A job's result as plain JSON (dates and the like become text)."""
-    return json.loads(json.dumps(result, default=str))
+    """A job's result as plain JSON (dates and the like become text). Never raises: odd keys become text."""
+    try:
+        return json.loads(json.dumps({str(k): v for k, v in result.items()}, default=str))
+    except Exception:
+        return {"result": str(result)[:500]}
 
 
 async def loop() -> None:
