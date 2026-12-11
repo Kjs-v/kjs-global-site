@@ -214,6 +214,39 @@ async def test_a_lead_closed_as_spam_never_blocks_the_real_buyer(client):
         await db.commit()
     await make_user("boss@kjsindia.com", permissions=["leads.view", "assign.manage"])
     await login(client, "boss@kjsindia.com")
-    csv = "Company,Email,Category\\nReal Co,buy@real.com,coffee\\n"
+    csv = "Company,Email,Category\nReal Co,buy@real.com,coffee\n"
     r = await client.post("/api/v1/assign/import", files={"file": ("b.csv", csv.encode(), "text/csv")}, headers=HDR)
     assert r.json()["added"] == 1
+
+
+async def test_no_reply_sends_it_back_for_someone_else_to_try(client):
+    (a,) = await _setup(client, "a@kjsindia.com")
+    async with AsyncSessionLocal() as db:
+        await assign_service.run(db)
+    await login(client, "a@kjsindia.com")
+    first, _ = (await client.get("/api/v1/assign/my-batches")).json()[0]["records"]
+    r = await client.patch(
+        f"/api/v1/assign/records/{first['id']}", json={"status": "assigned", "outcome": "rang twice", "result": "no_reply"},
+        headers=HDR,
+    )
+    assert r.status_code == 200
+    async with AsyncSessionLocal() as db:
+        rec = await db.get(BuyerRecord, first["id"])
+    assert rec.status == "new" and rec.batch_id is None and rec.returned_from == a
+    assert "Earlier: no reply" in rec.notes and "rang twice" in rec.notes
+
+
+async def test_import_knows_a_phone_written_with_00(client):
+    from datetime import datetime, timezone
+
+    from app.models.lead import Lead
+
+    async with AsyncSessionLocal() as db:
+        db.add(Lead(name="Ravi", phone="+91 98765 43210", source="koko", status="new", consent=True,
+                    consent_at=datetime.now(timezone.utc)))
+        await db.commit()
+    await make_user("boss@kjsindia.com", permissions=["leads.view", "assign.manage"])
+    await login(client, "boss@kjsindia.com")
+    csv = "Company,Phone,Category\nAcme,0091 98765 43210,coffee\n"
+    r = await client.post("/api/v1/assign/import", files={"file": ("b.csv", csv.encode(), "text/csv")}, headers=HDR)
+    assert r.json()["added"] == 0

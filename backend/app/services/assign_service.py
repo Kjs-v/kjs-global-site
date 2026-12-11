@@ -191,7 +191,8 @@ async def import_records(
     # worked there: never a second call from this list. Only the leads matching this file are read (by the file's
     # emails and the last 10 digits of its phones), not every lead.
     def _digits(x):
-        return re.sub(r"\D", "", x or "")
+        d = re.sub(r"\D", "", x or "")
+        return d[2:] if d.startswith("00") else d  # 0091 98765 43210 is +91 98765 43210
 
     file_emails = sorted({(r["email"] or "").strip().lower() for r in rows if (r["email"] or "").strip()})
     file_tails = sorted({_digits(r["phone"])[-10:] for r in rows if len(_digits(r["phone"])) >= 6})
@@ -225,7 +226,7 @@ async def import_records(
         if not cat:
             skipped.append({"row": n, "reason": f"unknown category '{r['category'] or default_category}'"})
             continue
-        row_digits = re.sub(r"\D", "", r["phone"] or "")
+        row_digits = _digits(r["phone"])
         # The phone: every digit the same (as lead_service._match_keys), or, when the row has no country code
         # (10 digits, or a 0 then 10), its local number is a lead's last 10. "+91 98765 43210" and "+1 98765 43210"
         # stay two people.
@@ -665,6 +666,15 @@ async def update_record(
     if result is not None:
         r.result = result
     r.done_at = datetime.now(timezone.utc) if status in ("done", "skipped") else None
+    if result == "no_reply":
+        # Nobody answered: another person tries later. It goes back to the pool (behind fresh records, not to this
+        # person); the try is kept in its notes.
+        now = datetime.now(timezone.utc)
+        r.notes = (r.notes + "\n" if r.notes else "") + f"Earlier: no reply ({local_day(now):%d %b})" + (
+            f" - {r.outcome}" if r.outcome else ""
+        )
+        r.status, r.batch_id, r.assigned_at, r.result, r.outcome, r.done_at = "new", None, None, "", "", None
+        r.returned_at, r.returned_from = now, batch.user_id
     await db.flush()
     left = await db.scalar(
         select(func.count())
