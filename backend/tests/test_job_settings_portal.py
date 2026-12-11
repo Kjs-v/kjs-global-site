@@ -154,7 +154,7 @@ async def test_keep_days_deletes_wait_until_the_portal_values_were_read(monkeypa
     from app.models.site_event import SiteEvent
 
     async with AsyncSessionLocal() as db:  # a visit older than any keep_days: a real delete would remove it
-        db.add(SiteEvent(at=datetime.now(timezone.utc) - timedelta(days=900), visit_id="v", kind="page", path="/"))
+        db.add(SiteEvent(at=datetime.now(timezone.utc) - timedelta(days=900), visit_id="v", kind="page", path="/", device="desktop"))
         await db.commit()
     monkeypatch.setattr(ini, "_portal_loaded", False)  # a fresh process: not read yet (not a tunable)
     async with AsyncSessionLocal() as db:
