@@ -200,3 +200,26 @@ async def test_taking_a_deleted_ticket_is_404(client):
         await db.commit()
     r = await client.post(f"{T}/{t['id']}/take", json={"reason": "x"}, headers=HDR)
     assert r.status_code == 404
+
+
+async def test_odd_subs_and_flags_in_the_settings_row(client):
+    await staff(client)
+    await settings_data(
+        {
+            "projects": [
+                {"key": "WEB", "subs": None},
+                {"key": "APP", "subs": "Forms"},
+                {"key": "HR", "subs": [1, "Pay"]},
+            ],
+            "statuses": [{"key": "Open", "done": "false"}, {"key": "Shut", "done": True}],
+        }
+    )
+    s = (await client.get("/api/v1/tickets/settings")).json()
+    assert [p["subs"] for p in s["projects"]] == [[], [], ["Pay"]]
+    assert [x["done"] for x in s["statuses"]] == [False, True]
+    r = await client.post(T, json=GOOD | {"project": "WEB", "sub_project": "x"}, headers=HDR)
+    assert r.status_code == 422  # not a 500
+    t = await raise_(client, project="HR", sub_project="Pay")
+    assert t["status"] == "Open"
+    r = await client.post(f"{T}/{t['id']}/take", json={"reason": "mine"}, headers=HDR)
+    assert r.status_code == 200  # "false" as text did not make Open a done status

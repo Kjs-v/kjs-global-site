@@ -101,6 +101,12 @@ def _clean_list(items: list, hours: bool) -> list[dict]:
             continue
         seen.add(x["key"])
         x = dict(x)
+        for flag in ("done", "p1"):  # only a real true counts ("false" as text is not true)
+            if flag in x:
+                x[flag] = x[flag] is True
+        if "subs" in x:  # sub projects: texts only
+            subs = x["subs"] if isinstance(x["subs"], list) else []
+            x["subs"] = list(dict.fromkeys(s for s in subs if isinstance(s, str) and s.strip()))
         if hours:
             x["respond_hours"] = _hours_or_none(x.get("respond_hours"))
             x["resolve_hours"] = _hours_or_none(x.get("resolve_hours"))
