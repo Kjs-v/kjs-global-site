@@ -202,6 +202,39 @@ test('withParams: sets and removes keys, keeps the others, the locale path and t
   }
 });
 
+// ---------- A link to the page that is already open (address.ts isLinkToPage: Manage employees clears its search) ----------
+const { isLinkToPage } = await load('address');
+const SITE = 'https://twins.kjsindia.com';
+/** A click like the browser's: on an element inside <a href=...> (attrs: target, download). */
+function clickOn(href, { attrs = {}, ...keys } = {}) {
+  const a = href === null ? null : {
+    getAttribute: (n) => (n === 'href' ? href : attrs[n] ?? null),
+    hasAttribute: (n) => n in attrs,
+  };
+  return { button: 0, ctrlKey: false, metaKey: false, shiftKey: false, altKey: false, ...keys, target: { closest: () => a } };
+}
+
+test('isLinkToPage: a plain click on a link to the open page counts (sidebar, tab, with ?query or language)', () => {
+  for (const href of ['/admin/users', '/admin/users?tab=disabled', '/admin/users/', '/en/admin/users', `${SITE}/admin/users`, '/admin/users#top']) {
+    assert.equal(isLinkToPage(clickOn(href), '/admin/users', SITE), true, href);
+  }
+  assert.equal(isLinkToPage(clickOn('/admin/users', { attrs: { target: '_self' } }), '/admin/users', SITE), true);
+});
+
+test('isLinkToPage: other pages, new tabs, downloads and non-links do not count', () => {
+  for (const href of ['/admin/users/new', '/admin/users/5', '/admin/monitoring?tab=person&person=9', '/admin/usersx', '/', 'https://evil.com/admin/users', 'javascript:alert(1)']) {
+    assert.equal(isLinkToPage(clickOn(href), '/admin/users', SITE), false, href);
+  }
+  for (const keys of [{ ctrlKey: true }, { metaKey: true }, { shiftKey: true }, { altKey: true }, { button: 1 }, { button: 2 }]) {
+    assert.equal(isLinkToPage(clickOn('/admin/users', keys), '/admin/users', SITE), false, JSON.stringify(keys));
+  }
+  assert.equal(isLinkToPage(clickOn('/admin/users', { attrs: { target: '_blank' } }), '/admin/users', SITE), false);
+  assert.equal(isLinkToPage(clickOn('/admin/users', { attrs: { download: '' } }), '/admin/users', SITE), false);
+  assert.equal(isLinkToPage(clickOn(null), '/admin/users', SITE), false); // not on a link (a button, the table)
+  assert.equal(isLinkToPage({ button: 0, ctrlKey: false, metaKey: false, shiftKey: false, altKey: false, target: null }, '/admin/users', SITE), false);
+  assert.equal(isLinkToPage(clickOn('http://[bad'), '/admin/users', SITE), false); // a broken address: no crash
+});
+
 // ---------- breaks ----------
 const { canStartBreak, breakClock } = await load('breaks');
 

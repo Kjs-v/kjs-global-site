@@ -23,7 +23,7 @@ import LoadError from '@/shared/ui/LoadError';
 import { fullAccess, mayOpenDay } from '@/shared/lib/can';
 import { canSee } from '@/shared/lib/modules';
 import { withFrom } from '@/shared/lib/safe-url';
-import { paramFrom, withParams } from '@/shared/lib/address';
+import { isLinkToPage, paramFrom, withParams } from '@/shared/lib/address';
 import { personLink } from '@/features/monitoring/person';
 
 type Tab = 'active' | 'rejected' | 'pending' | 'disabled' | 'all';
@@ -82,6 +82,21 @@ function Users() {
   const query = useState(() => takeSearch(me.id));
   const q = query[0];
   useEffect(dropSearch, []); // given back once only (here, not in takeSearch: React may run that twice)
+  // A link to this same page (the sidebar's "Employees", the "People" tab) while it is open: Next.js keeps the page
+  // and only changes the address, so the tab follows but the search would stay. Such a click starts a fresh list.
+  // (The search is not kept in the address on purpose: typing would go through the router and could undo a tab
+  // click, review of #39. Not covered: Ctrl K quick find opening this same page keeps the search; rare.)
+  const setQ = query[1];
+  const [fresh, setFresh] = useState(0); // a new value starts the table again (page 1, its own row count)
+  useEffect(() => {
+    const onClick = (e: MouseEvent) => {
+      if (!isLinkToPage(e, '/admin/users', window.location.origin)) return;
+      setQ('');
+      setFresh((n) => n + 1);
+    };
+    document.addEventListener('click', onClick, true); // capture: before Next.js handles the link
+    return () => document.removeEventListener('click', onClick, true);
+  }, [setQ]);
   const load = useCallback(() => {
     setLoadErr(null);
     api<StaffUser[]>('/admin/users')
@@ -131,6 +146,7 @@ function Users() {
       <Segmented label="Show" value={tab} onChange={setTab} options={TABS.map(([key, label]) => ({ key, label: `${label} (${count(key)})` }))} />
       {loadErr != null && <LoadError error={loadErr} onRetry={load} />}
       <DataTable
+        key={fresh}
         rows={shown}
         rowKey={(u) => u.id}
         noun="Users"
@@ -141,9 +157,10 @@ function Users() {
           // Their day where the viewer may see it; else (an admin) the Edit page as before; else plain text.
           // Edit stays in the row's actions too.
           { label: 'Name', cell: (u) => {
-            const href = mayOpenDay(me, u) ? personLink(u.id) : admin && u.id !== me.id ? `/admin/users/${u.id}` : null;
+            const day = mayOpenDay(me, u);
+            const href = day ? personLink(u.id) : admin && u.id !== me.id ? `/admin/users/${u.id}` : null;
             return href
-              ? <Link href={href} onClick={() => saveSearch(me.id, q)} className="font-semibold text-portal-ink underline-offset-2 hover:text-portal-gold-text hover:underline">{u.name}</Link>
+              ? <Link href={href} onClick={() => { if (day) saveSearch(me.id, q); /* only Back from a day gives it back */ }} className="font-semibold text-portal-ink underline-offset-2 hover:text-portal-gold-text hover:underline">{u.name}</Link>
               : <span className="font-semibold text-portal-ink">{u.name}</span>;
           } },
           { label: 'Email', className: 'max-w-[14rem] truncate', cell: (u) => u.email },
