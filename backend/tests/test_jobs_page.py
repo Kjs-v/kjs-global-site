@@ -104,3 +104,25 @@ async def test_a_failing_job_keeps_its_error(client, monkeypatch):
     async with AsyncSessionLocal() as db:
         row = await db.get(JobSetting, "broken_job")
     assert row.last_status == "failed" and "storage is down" in row.last_error
+
+
+async def test_a_timeout_inside_the_job_is_a_failure_with_its_own_message(client, monkeypatch):
+    async def slow_smtp(db):
+        raise TimeoutError("SMTP server did not answer")
+
+    monkeypatch.setitem(runner.JOBS, "smtp_job", slow_smtp)
+    await runner.run_job("smtp_job")
+    async with AsyncSessionLocal() as db:
+        row = await db.get(JobSetting, "smtp_job")
+    assert row.last_status == "failed" and "SMTP server did not answer" in row.last_error
+
+
+async def test_saved_error_leaves_out_sql_and_its_values(client, monkeypatch):
+    async def leaky(db):
+        raise ValueError("duplicate key [SQL: INSERT INTO x] [parameters: {'email': 'client@x.com'}]")
+
+    monkeypatch.setitem(runner.JOBS, "leaky_job", leaky)
+    await runner.run_job("leaky_job")
+    async with AsyncSessionLocal() as db:
+        row = await db.get(JobSetting, "leaky_job")
+    assert "client@x.com" not in row.last_error and row.last_error.startswith("ValueError: duplicate key")

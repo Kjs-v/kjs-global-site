@@ -115,7 +115,7 @@ async def run_job(name: str, manual: bool = False) -> dict | None:
     """Run one job now (also used by tests and the "Run now" button: manual=True)."""
     run_id = uuid.uuid4().hex[:8]
     token = request_id_var.set(f"job-{run_id}")
-    started = datetime.now(timezone.utc)
+    started, t0 = datetime.now(timezone.utc), time.monotonic()
     log.info("job.started", extra={"job": name, "job_run_id": run_id})
     try:
         async with AsyncSessionLocal() as db:
@@ -124,21 +124,40 @@ async def run_job(name: str, manual: bool = False) -> dict | None:
             if not got:
                 log.info("job.skipped_locked", extra={"job": name, "job_run_id": run_id})
                 return None  # another run of it is on right now: that one saves how it went
-            result = await asyncio.wait_for(JOBS[name](db), timeout=cfg().app.job_timeout_seconds) or {}
+            limit = cfg().app.job_timeout_seconds
+            try:
+                async with asyncio.timeout(limit):
+                    result = await JOBS[name](db) or {}
+            except TimeoutError as e:
+                if time.monotonic() - t0 >= limit:  # our limit, not a timeout inside the job (SMTP, connect)
+                    raise _OverTime() from e
+                raise
             await db.commit()
         log.info("job.finished", extra={"job": name, "job_run_id": run_id, **result})
         await _save_run(name, started, "ok", _jsonable(result), "", manual)
         return result
-    except asyncio.TimeoutError:
+    except _OverTime:
         log.exception("job.failed", extra={"job": name, "job_run_id": run_id})
         await _save_run(name, started, "timeout", None, f"Stopped after {cfg().app.job_timeout_seconds} s", manual)
         return None
     except Exception as e:
         log.exception("job.failed", extra={"job": name, "job_run_id": run_id})
-        await _save_run(name, started, "failed", None, f"{type(e).__name__}: {e}", manual)
+        await _save_run(name, started, "failed", None, _short_error(e), manual)
         return None
     finally:
         request_id_var.reset(token)
+
+
+class _OverTime(Exception):
+    """The job ran past job_timeout_seconds."""
+
+
+def _short_error(e: Exception) -> str:
+    """What the page shows: the error type and its first line, without SQL or its values (personal data can be in
+    them). The full error stays in the server log."""
+    first = (str(e).strip().splitlines() or [""])[0]
+    first = first.split("[SQL:")[0].split("[parameters:")[0].strip()
+    return f"{type(e).__name__}: {first[:300]}"
 
 
 def _jsonable(result: dict) -> dict:

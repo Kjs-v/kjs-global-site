@@ -9,6 +9,7 @@ import asyncio
 import logging
 
 from sqlalchemy import select
+from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.config import settings
@@ -67,11 +68,10 @@ async def list_jobs(db: AsyncSession) -> dict:
 
 async def set_enabled(db: AsyncSession, actor: User, name: str, enabled: bool) -> dict:
     _check(name)
-    row = await db.get(JobSetting, name, with_for_update=True)
-    before = row.enabled if row else True
-    if row is None:
-        row = JobSetting(name=name)
-        db.add(row)
+    # Make sure the row exists without a race (the loop may save a run of it right now), then lock it
+    await db.execute(insert(JobSetting).values(name=name).on_conflict_do_nothing(index_elements=["name"]))
+    row = await db.get(JobSetting, name, with_for_update=True, populate_existing=True)
+    before = row.enabled
     row.enabled, row.updated_by = enabled, actor.id
     if before != enabled:
         audit_service.record(
