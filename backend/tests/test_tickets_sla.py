@@ -471,7 +471,7 @@ async def test_p1_alert_is_an_activity_row_even_when_nobody_gets_it(client):
     assert await kinds("oncall@kjsindia.com") == []
 
 
-async def test_not_available_people_are_not_auto_assigned(client, monkeypatch):
+async def test_the_leads_available_switch_does_not_stop_auto_assign(client, monkeypatch):
     daytime(monkeypatch)
     for e in ("raiser@kjsindia.com", "away@kjsindia.com", "here@kjsindia.com"):
         await make_user(e)
@@ -484,7 +484,7 @@ async def test_not_available_people_are_not_auto_assigned(client, monkeypatch):
     await age(t["id"], 60)
     await run_job("ticket_watch")
     got = [p["id"] for p in (await client.get(f"{T}/{t['id']}")).json()["assignees"]]
-    assert got == [await uid("here@kjsindia.com")] and busy
+    assert got == [await uid("away@kjsindia.com")] and busy  # 'away' only stopped receiving leads
 
 
 async def test_a_late_escalated_ticket_raised_to_critical_stays_late_without_a_second_bell(
