@@ -176,3 +176,50 @@ async def test_disabled_owner_gets_no_sla_bell(client, sla_20_60_10):  # noqa: F
         await db.commit()
         told = (await db.scalars(select(Notification.user_id).where(Notification.kind == "lead.sla_breach"))).all()
     assert result["escalated"] == 1 and told and gone not in told
+
+
+async def test_a_record_with_an_outcome_note_is_not_taken_back(client, take_back_3):
+    await _setup(client, "a@kjsindia.com")
+    async with AsyncSessionLocal() as db:
+        await assign_service.run(db)
+    await login(client, "a@kjsindia.com")
+    first, _ = (await client.get("/api/v1/assign/my-batches")).json()[0]["records"]
+    r = await client.patch(
+        f"/api/v1/assign/records/{first['id']}",
+        json={"status": "assigned", "outcome": "Call back Friday"},
+        headers=HDR,
+    )
+    assert r.status_code == 200, r.text
+    async with AsyncSessionLocal() as db:
+        back = await assign_service.take_back(db, await _at(3))
+        await db.commit()
+        kept = await db.get(BuyerRecord, first["id"])
+    assert back["taken_back"] == 1  # only the one with nothing written on it
+    assert kept.status == "assigned" and kept.outcome == "Call back Friday" and kept.batch_id is not None
+
+
+async def test_the_previous_holder_gets_it_back_when_nobody_else_can(client):
+    (a,) = await _setup(client, "a@kjsindia.com")
+    async with AsyncSessionLocal() as db:
+        await assign_service.run(db)
+        await assign_service.return_open_batch(db, a)
+        await db.commit()
+        again = await assign_service.run(db)
+    assert again["given"] == [{"user_id": a, "name": "a", "records": 2}]  # not stuck in the pool for ever
+
+
+async def test_leave_approved_after_check_in_means_no_batch(client):
+    from app.models.leave import LeaveRequest
+    from app.services import leave_service
+
+    await make_user("admin@kjsindia.com", role="admin")
+    (a,) = await _setup(client, "a@kjsindia.com")  # checked in today
+    today = local_day(datetime.now(timezone.utc))
+    async with AsyncSessionLocal() as db:
+        req = LeaveRequest(user_id=a, leave_type="sick", start_date=today, end_date=today, reason="ill")
+        db.add(req)
+        await db.commit()
+        admin = await db.scalar(select(User).where(User.email == "admin@kjsindia.com"))
+        await leave_service.decide_leave(db, admin, req.id, True)
+        await db.commit()
+        assert (await assign_service.run(db))["batches"] == 0

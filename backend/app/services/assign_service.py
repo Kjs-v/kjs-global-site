@@ -23,7 +23,7 @@ import zlib
 from datetime import datetime, timezone
 
 from openpyxl import load_workbook
-from sqlalchemy import func, or_, select, text, update
+from sqlalchemy import func, select, text, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core import modules
@@ -33,6 +33,7 @@ from app.jobs.runner import job
 from app.models.attendance import Attendance
 from app.models.batch import Batch, BuyerRecord, RecordList
 from app.models.catalog import Category
+from app.models.leave import LeaveRequest
 from app.models.user import User
 from app.services import audit_service, notification_service
 from app.services.attendance_service import local_day, tz
@@ -244,6 +245,10 @@ async def _eligible(db: AsyncSession, now: datetime) -> list[tuple[User, int]]:
         Attendance.day == today, Attendance.check_in_at.is_not(None), Attendance.check_out_at.is_(None)
     )
     has_open = select(Batch.user_id).where(Batch.status == "open")
+    # Leave approved for today (also half a day, or approved after they checked in): no batch
+    on_leave = select(LeaveRequest.user_id).where(
+        LeaveRequest.status == "approved", LeaveRequest.start_date <= today, LeaveRequest.end_date >= today
+    )
     users = (
         await db.scalars(
             select(User)
@@ -252,6 +257,7 @@ async def _eligible(db: AsyncSession, now: datetime) -> list[tuple[User, int]]:
                 User.is_available.is_(True),
                 User.id.in_(checked_in),
                 User.id.not_in(has_open),
+                User.id.not_in(on_leave),
             )
             .order_by(User.id)
         )
@@ -322,9 +328,14 @@ async def run(db: AsyncSession, actor: User | None = None, now: datetime | None 
                 .where(
                     BuyerRecord.status == "new",
                     BuyerRecord.category.in_(user.categories),
-                    or_(BuyerRecord.returned_from.is_(None), BuyerRecord.returned_from != user.id),
                 )
-                .order_by(BuyerRecord.returned_at.asc().nulls_first(), BuyerRecord.id)
+                # Fresh first, then taken-back ones; the person a record came back from gets it only as a last
+                # resort (else, with one person on a category, it would sit in the pool for ever)
+                .order_by(
+                    func.coalesce(BuyerRecord.returned_from == user.id, False),
+                    BuyerRecord.returned_at.asc().nulls_first(),
+                    BuyerRecord.id,
+                )
                 .limit(size)
                 .with_for_update(skip_locked=True)
             )
@@ -391,8 +402,11 @@ async def take_back(db: AsyncSession, now: datetime) -> dict:
                 select(BuyerRecord).where(BuyerRecord.batch_id == batch.id, BuyerRecord.status == "assigned")
             )
         ).all()
+        # A record with an outcome written on it (still "assigned", e.g. "call back Friday") has been worked: it
+        # stays with its person and its note is never handed to someone else.
+        open_recs = [r for r in recs if not (r.outcome or "").strip()]
         due_now, due_tomorrow = [], 0
-        for r in recs:
+        for r in open_recs:
             given = local_day(r.assigned_at or batch.created_at)
             due = CalendarService.add_working_days(given, days, holidays)
             if today >= due:

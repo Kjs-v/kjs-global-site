@@ -209,7 +209,7 @@ async def decide_leave(
             cur += timedelta(days=1)
 
         # "Receiving tasks" is NOT switched off here any more: nothing switched it back on after the leave, so the
-        # person got no batches for ever. Auto-assign needs a check-in today, so people on leave are skipped anyway.
+        # person got no batches for ever. Auto-assign skips anyone with leave approved for today instead.
 
     audit_service.record(
         db,
