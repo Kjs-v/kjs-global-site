@@ -3,7 +3,7 @@
 // the settings that tune it (changed here beat the ini file; a server env value beats both). The server checks
 // every rule again (ranges, rules between keys, env-locked keys, a broken file); its message is shown as it is.
 import Link from 'next/link';
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { api, ApiFailure } from '@/shared/lib/api';
 import Loading from '@/shared/ui/Loading';
 import LoadError from '@/shared/ui/LoadError';
@@ -28,10 +28,21 @@ const SOURCE: Record<JobSetting['source'], string> = {
 export default function JobsAdmin() {
   const [page, setPage] = useState<JobsPage | null>(null);
   const [err, setErr] = useState<unknown>(null);
+  const toast = useToast();
+  const latest = useRef(0); // only the newest answer is used (a slow older one never puts old data back)
+  const shown = useRef(false);
   const load = useCallback(() => {
-    setErr(null);
-    return api<JobsPage>('/admin/jobs').then(setPage).catch(setErr);
-  }, []);
+    const n = ++latest.current;
+    if (!shown.current) setErr(null);
+    return api<JobsPage>('/admin/jobs')
+      .then((p) => { if (n === latest.current) { shown.current = true; setPage(p); } })
+      .catch((e) => {
+        if (n !== latest.current) return;
+        // The page is already there: keep it (and anything typed), just say the refresh failed
+        if (shown.current) toast(fail(e, 'Could not refresh the jobs.'), 'error');
+        else setErr(e);
+      });
+  }, [toast]);
   useEffect(() => { load(); }, [load]);
   if (err) return <LoadError error={err} onRetry={load} />;
   if (!page) return <Loading />;
@@ -55,19 +66,19 @@ function JobCard({ job, masterOn, onChanged }: { job: Job; masterOn: boolean; on
   const toast = useToast();
   const [busy, setBusy] = useState(false);
   const [open, setOpen] = useState(false);
-  const [waitingSince, setWaitingSince] = useState<number | null>(null); // Run now clicked: checking until it ends
+  // Run now clicked: the last finish time the server had then, and when (this browser's clock, only to stop after 2
+  // minutes). Done = the server reports a different finish time (never compares the two clocks).
+  const [waiting, setWaiting] = useState<{ before: string | null; at: number } | null>(null);
   const st = STATUS[job.last_status] ?? STATUS[''];
-  const finishedAt = job.last_finished_at ? Date.parse(job.last_finished_at) : 0;
-  const done = waitingSince !== null && finishedAt >= waitingSince;
+  const done = waiting !== null && job.last_finished_at !== waiting.before;
   useEffect(() => {
-    if (waitingSince === null || done) return;
-    // Check every few seconds until this click's run has saved its result (at most 2 minutes)
+    if (waiting === null || done) return;
     const timer = setInterval(() => {
-      if (Date.now() - waitingSince > 120_000) setWaitingSince(null);
+      if (Date.now() - waiting.at > 120_000) setWaiting(null);
       else onChanged();
     }, 3000);
     return () => clearInterval(timer);
-  }, [waitingSince, done, onChanged]);
+  }, [waiting, done, onChanged]);
   const areaOff = job.area_level === 'off';
 
   const switchIt = (on: boolean) => {
@@ -80,7 +91,7 @@ function JobCard({ job, masterOn, onChanged }: { job: Job; masterOn: boolean; on
   const runNow = () => {
     setBusy(true);
     api(`/admin/jobs/${job.name}/run`, { method: 'POST' })
-      .then(() => { toast(`${jobTitle(job.name)} started. Its result shows here when it finishes.`); setWaitingSince(Date.now() - 2000); })
+      .then(() => { toast(`${jobTitle(job.name)} started. Its result shows here when it finishes.`); setWaiting({ before: job.last_finished_at, at: Date.now() }); })
       .catch((e) => toast(fail(e, 'Could not start it.'), 'error'))
       .finally(() => setBusy(false));
   };
@@ -95,7 +106,7 @@ function JobCard({ job, masterOn, onChanged }: { job: Job; masterOn: boolean; on
         {!job.enabled && <Chip tone="bad">Switched off here</Chip>}
         {areaOff && <Chip tone="bad">Its area ({job.area}) is off</Chip>}
         {job.any_time && <Chip tone="info">Runs day and night</Chip>}
-        {waitingSince !== null && !done ? <Chip tone="info">Running now…</Chip> : <Chip tone={st.tone}>{st.label}</Chip>}
+        {waiting !== null && !done ? <Chip tone="info">Running now…</Chip> : <Chip tone={st.tone}>{st.label}</Chip>}
         {job.last_finished_at && (
           <span className="text-portal-muted">
             {fmtIST(job.last_finished_at)}{job.last_manual ? ' (Run now)' : ''}
