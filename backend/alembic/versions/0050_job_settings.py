@@ -31,7 +31,7 @@ def upgrade() -> None:
         sa.Column("last_result", postgresql.JSONB(), nullable=True),
         sa.Column("last_error", sa.Text(), nullable=False, server_default=""),
         sa.Column("last_manual", sa.Boolean(), nullable=False, server_default=sa.false()),
-        sa.Column("updated_by", sa.Integer(), sa.ForeignKey("users.id"), nullable=True),
+        sa.Column("updated_by", sa.Integer(), sa.ForeignKey("users.id", ondelete="SET NULL"), nullable=True),
         sa.Column("updated_at", sa.DateTime(timezone=True), nullable=False, server_default=sa.func.now()),
     )
 
