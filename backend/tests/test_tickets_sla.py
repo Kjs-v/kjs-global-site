@@ -328,3 +328,62 @@ async def test_reopened_or_raised_severity_restarts_the_escalation_clock(client,
     await client.patch(f"{T}/{reopened['id']}", json={"reason": "broke again", "status": "Open"}, headers=HDR)
     await client.patch(f"{T}/{raised['id']}", json={"reason": "worse", "severity": "Critical"}, headers=HDR)
     assert (await run_job("ticket_watch"))["escalated"] == 0
+
+
+async def test_reopening_an_already_alerted_p1_does_not_alert_again(client):
+    await make_user("e@kjsindia.com")
+    await make_user("boss@kjsindia.com", role="admin")
+    await login(client, "e@kjsindia.com")
+    t = await raise_(client, severity="Critical")
+    for st in ("Closed", "Open", "Closed", "Open"):
+        await client.patch(f"{T}/{t['id']}", json={"reason": "x", "status": st}, headers=HDR)
+    assert (await kinds("boss@kjsindia.com")).count("ticket.p1") == 1
+
+
+async def _backdate_events(tid: int, minutes: int) -> None:
+    from app.models.ticket import TicketEvent
+
+    async with AsyncSessionLocal() as db:
+        for e in (await db.scalars(select(TicketEvent).where(TicketEvent.ticket_id == tid))).all():
+            e.created_at = e.created_at - timedelta(minutes=minutes)
+        await db.commit()
+
+
+async def test_escalates_again_after_a_reopen_and_lowering_buys_no_time(client, monkeypatch):
+    daytime(monkeypatch)
+    await make_user("e@kjsindia.com")
+    await login(client, "e@kjsindia.com")
+    me = await uid("e@kjsindia.com")
+    t = await raise_(client, severity="Critical", assignee_ids=[me])
+    await age(t["id"], 60 * 24 * 3)
+    assert (await run_job("ticket_watch"))["escalated"] == 1
+    for st in ("Closed", "Open"):
+        await client.patch(f"{T}/{t['id']}", json={"reason": "x", "status": st}, headers=HDR)
+    await _backdate_events(t["id"], 60 * 5)  # reopened 5 h ago: past the 4 h again
+    assert (await run_job("ticket_watch"))["escalated"] == 1
+    # Down to High and back to Critical: the clock keeps running from the raise
+    t2 = await raise_(client, severity="Critical", assignee_ids=[me])
+    await age(t2["id"], 60 * 5)
+    for sev in ("High", "Critical"):
+        await client.patch(f"{T}/{t2['id']}", json={"reason": "x", "severity": sev}, headers=HDR)
+    await _backdate_events(t2["id"], 60 * 3)  # the Critical move was 3 h ago, the raise 5 h ago
+    out = await run_job("ticket_watch")
+    assert out["escalated"] == 0  # High->Critical is stricter: clock from 3 h ago, not late yet
+    await _backdate_events(t2["id"], 60 * 2)
+    assert (await run_job("ticket_watch"))["escalated"] == 1
+
+
+async def test_a_deleted_persons_manual_tick_is_not_the_system_escalation(client, monkeypatch):
+    daytime(monkeypatch)
+    await make_user("e@kjsindia.com")
+    await login(client, "e@kjsindia.com")
+    t = await raise_(client, severity="Critical", assignee_ids=[await uid("e@kjsindia.com")])
+    await client.patch(f"{T}/{t['id']}", json={"reason": "early", "escalated": True}, headers=HDR)
+    from app.models.ticket import TicketEvent
+
+    async with AsyncSessionLocal() as db:  # as if the person was deleted (actor set to NULL)
+        for e in (await db.scalars(select(TicketEvent).where(TicketEvent.ticket_id == t["id"]))).all():
+            e.actor_id = None
+        await db.commit()
+    await age(t["id"], 600)
+    assert (await run_job("ticket_watch"))["escalated"] == 1

@@ -13,14 +13,16 @@ SLA counts every hour (no working-hours calendar). Each action is an Activity ro
 from datetime import datetime, timedelta, timezone
 from zoneinfo import ZoneInfo
 
-from sqlalchemy import DateTime, func, or_, select
+from sqlalchemy import DateTime, false, func, or_, select
 from sqlalchemy.dialects.postgresql import insert as pg_insert
 from sqlalchemy.ext.asyncio import AsyncSession
+from sqlalchemy.orm import aliased
 
 from app.core.config.ini import cfg
 from app.core.modules import visible
 from app.jobs.runner import in_job_hours, job
 from app.models.calendar import Holiday
+from app.models.notification import Notification
 from app.models.ticket import Ticket, TicketAssignee, TicketEvent
 from app.models.user import User
 from app.services import audit_service, notification_service, ticket_service, ticket_settings_service
@@ -44,6 +46,14 @@ async def _admins(db: AsyncSession) -> list[int]:
     return list(
         (await db.scalars(select(User.id).where(User.role == "admin", User.status == "active"))).all()
     )
+
+
+async def p1_sent(db: AsyncSession, t: Ticket) -> bool:
+    """A P1 alert for this ticket already went out (to anyone)."""
+    q = select(Notification.id).where(
+        Notification.kind == "ticket.p1", Notification.link == ticket_service.link(t.id)
+    )
+    return await db.scalar(q.limit(1)) is not None
 
 
 async def p1_alert(db: AsyncSession, t: Ticket, actor: User | None, settings: dict) -> None:
@@ -183,7 +193,7 @@ async def auto_assign(db: AsyncSession, settings: dict, now: datetime) -> int:
                 ticket_id=t.id,
                 actor_id=None,
                 kind="assignees",
-                detail={"added": [person.id], "removed": []},
+                detail={"added": [person.id], "removed": [], "system": True},
                 reason=why,
             )
         )
@@ -206,14 +216,21 @@ async def escalate(db: AsyncSession, settings: dict, now: datetime) -> int:
     done = ticket_service._done_keys(settings)
     if not hours:
         return 0
-    # The clock starts when the ticket was raised, or later when it was reopened or its severity changed (a ticket
-    # reopened after a week, or raised to Critical late, is not late the moment that happens)
+    # The clock starts when the ticket was raised, or later when it was reopened or moved to a stricter severity (a
+    # ticket reopened after a week, or raised to Critical late, is not late the moment that happens; lowering it
+    # and raising it back does not buy time)
+    stricter = [
+        (TicketEvent.detail["from"].astext == a) & (TicketEvent.detail["to"].astext == b)
+        for a, ha in hours.items()
+        for b, hb in hours.items()
+        if hb < ha
+    ]
     restarted = (
         select(func.max(TicketEvent.created_at))
         .where(
             TicketEvent.ticket_id == Ticket.id,
             or_(
-                TicketEvent.kind == "severity",
+                (TicketEvent.kind == "severity") & or_(false(), *stricter),
                 (TicketEvent.kind == "status") & TicketEvent.detail["from"].astext.in_(done or [""]),
             ),
         )
@@ -223,13 +240,17 @@ async def escalate(db: AsyncSession, settings: dict, now: datetime) -> int:
         Ticket.created_at, func.coalesce(restarted, Ticket.created_at), type_=DateTime(timezone=True)
     )
     late = [(Ticket.severity == k) & (start + timedelta(hours=h) < now) for k, h in hours.items()]
-    # Once per ticket: not again after someone clears the flag (a System "escalated" row is already there)
+    # Once per clock: not again after someone clears the flag (a System "escalated" row since the clock started)
+    # (its own alias: the clock's subquery also reads ticket_events and must stay tied to the ticket)
+    # System rows carry detail.system, not just a NULL actor: a deleted person's tick has a NULL actor too
+    ev = aliased(TicketEvent)
     already = (
-        select(TicketEvent.id)
+        select(ev.id)
         .where(
-            TicketEvent.ticket_id == Ticket.id,
-            TicketEvent.kind == "escalated",
-            TicketEvent.actor_id.is_(None),
+            ev.ticket_id == Ticket.id,
+            ev.kind == "escalated",
+            ev.detail["system"].astext == "true",
+            ev.created_at >= start,
         )
         .exists()
     )
@@ -258,7 +279,7 @@ async def escalate(db: AsyncSession, settings: dict, now: datetime) -> int:
                 ticket_id=t.id,
                 actor_id=None,
                 kind="escalated",
-                detail={"from": was, "to": True},
+                detail={"from": was, "to": True, "system": True},
                 reason=why,
             )
         )

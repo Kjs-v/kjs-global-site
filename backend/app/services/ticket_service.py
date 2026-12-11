@@ -571,7 +571,8 @@ async def update_ticket(
     # raised to P1 on an open ticket: the alert goes out now (a closed one being relabelled needs no one)
     # (also when an already-P1 ticket is reopened: it was closed when it became P1, nobody was told then)
     became_open_p1 = t.severity in p1 and t.status not in done
-    if became_open_p1 and (before["severity"] not in p1 or before["status"] in done):
+    reopened_unalerted = before["status"] in done and not await ticket_sla_service.p1_sent(db, t)
+    if became_open_p1 and (before["severity"] not in p1 or reopened_unalerted):
         await ticket_sla_service.p1_alert(db, t, user, settings)
     await tell(db, t, user, adding, "ticket.assigned", f"{user.name} assigned it to you", why, p)
     if before["status"] != t.status:  # the raiser and the people on it hear about a new status
