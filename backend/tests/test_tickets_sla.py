@@ -462,3 +462,46 @@ async def test_p1_alert_is_an_activity_row_even_when_nobody_gets_it(client):
     for sev in ("High", "Critical"):  # same incident: no 'first' alert now
         await client.patch(f"{T}/{t['id']}", json={"reason": "x", "severity": sev}, headers=HDR)
     assert await kinds("oncall@kjsindia.com") == []
+
+
+async def test_not_available_people_are_not_auto_assigned(client, monkeypatch):
+    daytime(monkeypatch)
+    for e in ("raiser@kjsindia.com", "away@kjsindia.com", "here@kjsindia.com"):
+        await make_user(e)
+    async with AsyncSessionLocal() as db:
+        (await db.get(User, await uid("away@kjsindia.com"))).is_available = False
+        await db.commit()
+    await login(client, "raiser@kjsindia.com")
+    busy = await raise_(client, assignee_ids=[await uid("here@kjsindia.com")])  # 'here' has 1, 'away' has 0
+    t = await raise_(client)
+    await age(t["id"], 60)
+    await run_job("ticket_watch")
+    got = [p["id"] for p in (await client.get(f"{T}/{t['id']}")).json()["assignees"]]
+    assert got == [await uid("here@kjsindia.com")] and busy
+
+
+async def test_escalated_then_raised_to_critical_escalates_again(client, monkeypatch):
+    daytime(monkeypatch)
+    await make_user("e@kjsindia.com")
+    await login(client, "e@kjsindia.com")
+    t = await raise_(client, severity="High", assignee_ids=[await uid("e@kjsindia.com")])  # 9 h
+    await age(t["id"], 60 * 10)
+    assert (await run_job("ticket_watch"))["escalated"] == 1
+    await client.patch(f"{T}/{t['id']}", json={"reason": "worse", "severity": "Critical"}, headers=HDR)
+    assert (await run_job("ticket_watch"))["escalated"] == 0  # fresh 4 h
+    await _backdate_events(t["id"], 60 * 5)  # the raise was 5 h ago (the first escalation is older still)
+    assert (await run_job("ticket_watch"))["escalated"] == 1
+
+
+async def test_many_already_escalated_tickets_do_not_block_a_new_late_one(client, monkeypatch):
+    daytime(monkeypatch)
+    await make_user("e@kjsindia.com")
+    await login(client, "e@kjsindia.com")
+    me = await uid("e@kjsindia.com")
+    old = [await raise_(client, severity="Critical", assignee_ids=[me]) for _ in range(3)]
+    for o in old:
+        await age(o["id"], 60 * 24)
+    assert (await run_job("ticket_watch"))["escalated"] == 3
+    new = await raise_(client, severity="Critical", assignee_ids=[me])
+    await age(new["id"], 60 * 5)
+    assert (await run_job("ticket_watch"))["escalated"] == 1
