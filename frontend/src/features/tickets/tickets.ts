@@ -75,3 +75,35 @@ export function countWords(text: string): number {
 export function toggle<T>(list: T[], v: T): T[] {
   return list.includes(v) ? list.filter((x) => x !== v) : [...list, v];
 }
+
+export type TicketEvent = {
+  id: number; kind: string; detail: Record<string, unknown>; reason: string | null;
+  actor: PersonRef | null; names: Record<string, string>; created_at: string;
+};
+/** The fields a change may send (only the ones sent change; sub_project null clears it). */
+export type TicketChange = Partial<Pick<Ticket, 'title' | 'description' | 'status' | 'severity' | 'kind' | 'project' | 'escalated'>> & {
+  sub_project?: string | null; add_assignees?: number[]; remove_assignees?: number[];
+};
+
+const FIELD_WORDS: Record<string, string> = {
+  title: 'Title', description: 'Description', status: 'Status', severity: 'Severity', kind: 'Type', project: 'Project',
+  sub_project: 'Sub project', escalated: 'Escalated',
+};
+
+/** One Activity line in words ("changed Status from New to Open"); renamed words go through `w`. */
+export function eventText(e: Pick<TicketEvent, 'kind' | 'detail' | 'names'>, w: (x: string) => string = (x) => x): string {
+  const d = e.detail ?? {};
+  const v = (x: unknown) => (x === null || x === undefined || x === '' ? '—' : typeof x === 'boolean' ? (x ? 'yes' : 'no') : w(String(x)));
+  const who = (ids: unknown) => (Array.isArray(ids) ? ids.map((i) => e.names?.[String(i)] || `#${i}`).join(', ') : '');
+  if (e.kind === 'created') return 'raised the ticket';
+  if (e.kind === 'deleted') return 'deleted the ticket';
+  if (e.kind === 'assignees') {
+    const parts = [];
+    if (Array.isArray(d.added) && d.added.length) parts.push(`added ${who(d.added)}`);
+    if (Array.isArray(d.removed) && d.removed.length) parts.push(`removed ${who(d.removed)}`);
+    return `${w('Assignees')}: ${parts.join('; ') || 'no change'}`;
+  }
+  if (e.kind === 'title' || e.kind === 'description') return `changed the ${w(FIELD_WORDS[e.kind]).toLowerCase()}`;
+  if (e.kind in FIELD_WORDS) return `changed ${w(FIELD_WORDS[e.kind])} from ${v(d.from)} to ${v(d.to)}`;
+  return e.kind;
+}

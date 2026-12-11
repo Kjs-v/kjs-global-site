@@ -1,0 +1,196 @@
+"""Tickets, step 3: change a ticket with a reason (Activity + audit), reopen rules, delete (super admin)."""
+
+import asyncio
+
+from sqlalchemy import select
+
+from app.core.database import AsyncSessionLocal
+from app.models.audit import AuditLog
+from app.models.ticket import Ticket, TicketAssignee, TicketEvent
+from tests.conftest import HDR, login, make_user
+from tests.test_tickets_foundation import person
+from tests.test_tickets_list import T, raise_, uid
+
+
+async def patch(client, tid, **body):
+    return await client.patch(f"{T}/{tid}", json={"reason": "because"} | body, headers=HDR)
+
+
+async def kinds(tid) -> list[str]:
+    async with AsyncSessionLocal() as db:
+        return [
+            e.kind
+            for e in (
+                await db.scalars(
+                    select(TicketEvent).where(TicketEvent.ticket_id == tid).order_by(TicketEvent.id)
+                )
+            ).all()
+        ]
+
+
+async def test_anyone_changes_fields_with_a_reason_and_each_shows_in_activity(client):
+    await make_user("e@kjsindia.com")
+    await make_user("f@kjsindia.com")
+    await login(client, "e@kjsindia.com")
+    t = await raise_(client)
+    await login(client, "f@kjsindia.com")  # not the raiser, not an assignee
+    r = await patch(client, t["id"], status="In progress", severity="High", reason="  Started on it  ")
+    assert r.status_code == 200, r.text
+    assert (r.json()["status"], r.json()["severity"]) == ("In progress", "High")
+    assert await kinds(t["id"]) == ["created", "status", "severity"]
+    ev = (await client.get(f"{T}/{t['id']}/events")).json()
+    assert ev[1]["detail"] == {"from": "New", "to": "In progress"} and ev[1]["reason"] == "Started on it"
+    assert ev[1]["actor"]["id"] == await uid("f@kjsindia.com")
+    async with AsyncSessionLocal() as db:
+        audit = (await db.scalars(select(AuditLog).where(AuditLog.action == "ticket.update"))).all()
+        assert (
+            len(audit) == 1
+            and audit[0].before["status"] == "New"
+            and audit[0].after["status"] == "In progress"
+        )
+
+
+async def test_reason_is_required_and_nothing_changed_is_refused(client):
+    await make_user("e@kjsindia.com")
+    await login(client, "e@kjsindia.com")
+    t = await raise_(client)
+    assert (await patch(client, t["id"], status="Open", reason=" ")).status_code == 422
+    r = await patch(client, t["id"], status="New")
+    assert r.status_code == 422 and r.json()["code"] == "nothing_changed"
+    assert (await patch(client, t["id"], status="Nope")).status_code == 422
+    assert await kinds(t["id"]) == ["created"]
+
+
+async def test_assignees_added_and_removed_in_one_change(client):
+    for e in ("e@kjsindia.com", "a@kjsindia.com", "b@kjsindia.com"):
+        await make_user(e)
+    await login(client, "e@kjsindia.com")
+    a, b = await uid("a@kjsindia.com"), await uid("b@kjsindia.com")
+    t = await raise_(client, assignee_ids=[a])
+    r = await patch(client, t["id"], add_assignees=[b, b], remove_assignees=[a])
+    assert [p["id"] for p in r.json()["assignees"]] == [b]
+    ev = (await client.get(f"{T}/{t['id']}/events")).json()[-1]
+    assert ev["kind"] == "assignees" and ev["detail"] == {"added": [b], "removed": [a]}
+    assert ev["names"] == {str(a): "a", str(b): "b"}
+    # Removing everyone leaves it unassigned (allowed)
+    assert (await patch(client, t["id"], remove_assignees=[b])).json()["assignees"] == []
+    # Removing someone who isn't on it, or adding someone already on it: nothing changed
+    assert (await patch(client, t["id"], remove_assignees=[a])).status_code == 422
+
+
+async def test_project_change_clears_the_old_sub_project(client):
+    await make_user("e@kjsindia.com")
+    await login(client, "e@kjsindia.com")
+    t = await raise_(client, sub_project="Network")
+    r = await patch(client, t["id"], project="HR_DESK")
+    assert r.json()["sub_project"] is None
+    assert (await patch(client, t["id"], sub_project="Network")).status_code == 422  # not an HR_DESK sub
+    assert (await patch(client, t["id"], sub_project="Payroll")).json()["sub_project"] == "Payroll"
+    assert (await patch(client, t["id"], sub_project=None)).json()["sub_project"] is None
+
+
+async def test_done_sets_done_at_and_reopen_is_for_the_raiser_or_an_admin(client):
+    await make_user("raiser@kjsindia.com")
+    await make_user("other@kjsindia.com")
+    await person("admin@kjsindia.com", "Admin")
+    await login(client, "raiser@kjsindia.com")
+    t = await raise_(client)
+    await login(client, "other@kjsindia.com")
+    r = await patch(client, t["id"], status="Resolved")
+    assert r.json()["done_at"] is not None
+    assert (await patch(client, t["id"], status="Closed")).json()[
+        "done_at"
+    ] is not None  # done to done: allowed
+    r = await patch(client, t["id"], status="Open")
+    assert r.status_code == 403 and r.json()["code"] == "reopen_not_allowed"
+    await login(client, "raiser@kjsindia.com")
+    r = await patch(client, t["id"], status="Open", reason="Still broken")
+    assert r.status_code == 200 and r.json()["done_at"] is None
+    await patch(client, t["id"], status="Closed")
+    await login(client, "admin@kjsindia.com")
+    assert (await patch(client, t["id"], status="New")).status_code == 200
+
+
+async def test_title_and_description_follow_the_word_limits(client):
+    await make_user("e@kjsindia.com")
+    await login(client, "e@kjsindia.com")
+    t = await raise_(client)
+    assert (await patch(client, t["id"], title="Too short")).status_code == 422
+    assert (await patch(client, t["id"], description="only three words")).status_code == 422
+    assert (await patch(client, t["id"], title="Printer on floor three jammed")).status_code == 200
+    assert (await patch(client, t["id"], title=None)).status_code == 422  # null = leave it: nothing changed
+
+
+async def test_escalated_flag(client):
+    await make_user("e@kjsindia.com")
+    await login(client, "e@kjsindia.com")
+    t = await raise_(client)
+    assert (await patch(client, t["id"], escalated=True)).json()["escalated"] is True
+    assert (await client.get(T, params={"escalated": True})).json()["total"] == 1
+
+
+async def test_two_changes_at_once_are_both_applied(client):
+    await make_user("e@kjsindia.com")
+    await login(client, "e@kjsindia.com")
+    t = await raise_(client)
+    r1, r2 = await asyncio.gather(patch(client, t["id"], severity="High"), patch(client, t["id"], kind="Bug"))
+    assert r1.status_code == r2.status_code == 200
+    got = (await client.get(f"{T}/{t['id']}")).json()
+    assert (got["severity"], got["kind"]) == ("High", "Bug")
+
+
+async def test_only_the_super_admin_deletes_and_the_row_stays(client):
+    await make_user("e@kjsindia.com")
+    await person("admin@kjsindia.com", "Admin")
+    await person("tech@kjsindia.com", "Super admin")
+    await login(client, "e@kjsindia.com")
+    t = await raise_(client)
+    for who in ("e@kjsindia.com", "admin@kjsindia.com"):
+        await login(client, who)
+        r = await client.request("DELETE", f"{T}/{t['id']}", json={"reason": "dup"}, headers=HDR)
+        assert r.status_code == 403, who
+    await login(client, "tech@kjsindia.com")
+    assert (
+        await client.request("DELETE", f"{T}/{t['id']}", json={"reason": ""}, headers=HDR)
+    ).status_code == 422
+    r = await client.request("DELETE", f"{T}/{t['id']}", json={"reason": "Duplicate of KJS-1"}, headers=HDR)
+    assert r.status_code == 204
+    assert (await client.get(f"{T}/{t['id']}")).status_code == 404
+    assert (await patch(client, t["id"], status="Open")).status_code == 404
+    assert (await client.get(f"{T}/{t['id']}/events")).status_code == 404
+    async with AsyncSessionLocal() as db:
+        assert (await db.get(Ticket, t["id"])).deleted_at is not None
+        assert (
+            await db.scalars(select(AuditLog).where(AuditLog.action == "ticket.delete"))
+        ).first() is not None
+
+
+async def test_create_and_take_leave_audit_rows(client):
+    await make_user("e@kjsindia.com")
+    await login(client, "e@kjsindia.com")
+    t = await raise_(client)
+    await client.post(f"{T}/{t['id']}/take", json={"reason": "mine"}, headers=HDR)
+    async with AsyncSessionLocal() as db:
+        acts = sorted(
+            a.action
+            for a in (await db.scalars(select(AuditLog).where(AuditLog.entity_type == "ticket"))).all()
+        )
+    assert acts == ["ticket.create", "ticket.take"]
+
+
+async def test_logged_out_cannot_change(client):
+    assert (
+        await client.patch(f"{T}/1", json={"reason": "x", "status": "Open"}, headers=HDR)
+    ).status_code == 401
+    assert (await client.get(f"{T}/1/events")).status_code == 401
+
+
+async def test_a_disabled_person_cannot_be_added(client):
+    await make_user("e@kjsindia.com")
+    await make_user("gone@kjsindia.com", status="disabled")
+    await login(client, "e@kjsindia.com")
+    t = await raise_(client)
+    r = await patch(client, t["id"], add_assignees=[await uid("gone@kjsindia.com")])
+    assert r.status_code == 422
+    async with AsyncSessionLocal() as db:
+        assert (await db.scalars(select(TicketAssignee))).all() == []

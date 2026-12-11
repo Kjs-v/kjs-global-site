@@ -11,7 +11,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.config.ini import cfg
 from app.core.database import get_db
-from app.core.deps import current_user
+from app.core.deps import current_user, require_permission
 from app.models.user import User
 from app.services import ticket_service, ticket_settings_service
 from app.services.ticket_service import SORTS, words
@@ -79,6 +79,22 @@ async def list_tickets(
     return out
 
 
+def title_ok(v: str) -> str:
+    need = cfg().tickets.min_title_words
+    if words(v) < need:
+        raise ValueError(f"Write at least {need} words in the title.")
+    return v
+
+
+def description_ok(v: str) -> str:
+    need = cfg().tickets.min_description_words
+    if words(v) < need:
+        raise ValueError(f"Write at least {need} words in the description.")
+    if len(v) > cfg().tickets.body_max:
+        raise ValueError(f"Keep the description under {cfg().tickets.body_max} characters.")
+    return v
+
+
 class TicketIn(BaseModel):
     title: str = Field(max_length=200)
     description: str = Field(max_length=20000)
@@ -96,20 +112,12 @@ class TicketIn(BaseModel):
     @field_validator("title")
     @classmethod
     def title_words(cls, v: str) -> str:
-        need = cfg().tickets.min_title_words
-        if words(v) < need:
-            raise ValueError(f"Write at least {need} words in the title.")
-        return v
+        return title_ok(v)
 
     @field_validator("description")
     @classmethod
     def description_words(cls, v: str) -> str:
-        need = cfg().tickets.min_description_words
-        if words(v) < need:
-            raise ValueError(f"Write at least {need} words in the description.")
-        if len(v) > cfg().tickets.body_max:
-            raise ValueError(f"Keep the description under {cfg().tickets.body_max} characters.")
-        return v
+        return description_ok(v)
 
 
 @router.post("", status_code=201)
@@ -151,3 +159,78 @@ async def take(
 ):
     """Assign the ticket to me too (anyone may). Asks why, like every change."""
     return await ticket_service.take(db, user, ticket_id, data.reason)
+
+
+class TicketChange(BaseModel):
+    """Only the fields sent change. sub_project: null clears it."""
+
+    reason: str = Field(max_length=5000)
+    title: str | None = Field(default=None, max_length=200)
+    description: str | None = Field(default=None, max_length=20000)
+    status: str | None = Field(default=None, max_length=60)
+    severity: str | None = Field(default=None, max_length=60)
+    kind: str | None = Field(default=None, max_length=60)
+    project: str | None = Field(default=None, max_length=60)
+    sub_project: str | None = Field(default=None, max_length=60)
+    escalated: bool | None = None
+    add_assignees: list[Annotated[int, Field(ge=1, le=INT4)]] = Field(default=[], max_length=50)
+    remove_assignees: list[Annotated[int, Field(ge=1, le=INT4)]] = Field(default=[], max_length=50)
+
+    @field_validator(
+        "title", "description", "status", "severity", "kind", "project", "sub_project", mode="before"
+    )
+    @classmethod
+    def no_nul(cls, v):
+        return v.replace("\x00", "") if isinstance(v, str) else v  # Postgres text has no NUL
+
+    @field_validator("title")
+    @classmethod
+    def title_words(cls, v: str | None) -> str | None:
+        return title_ok(v) if v is not None else v
+
+    @field_validator("description")
+    @classmethod
+    def description_words(cls, v: str | None) -> str | None:
+        return description_ok(v) if v is not None else v
+
+
+@router.patch("/{ticket_id}")
+async def update_ticket(
+    ticket_id: TicketId,
+    data: TicketChange,
+    user: User = Depends(current_user),
+    db: AsyncSession = Depends(get_db),
+):
+    """Anyone may change a ticket; every change needs a reason (Activity). Reopening: the raiser or an admin."""
+    sent = data.model_dump(exclude_unset=True, exclude={"reason", "add_assignees", "remove_assignees"})
+    # null means "leave it" for every field but sub_project (null clears it) and the text fields can't be null
+    changes = {k: v for k, v in sent.items() if v is not None or k == "sub_project"}
+    return await ticket_service.update_ticket(
+        db,
+        user,
+        ticket_id,
+        reason=data.reason,
+        changes=changes,
+        add=data.add_assignees,
+        remove=data.remove_assignees,
+    )
+
+
+@router.get("/{ticket_id}/events")
+async def ticket_events(
+    ticket_id: TicketId, _: User = Depends(current_user), db: AsyncSession = Depends(get_db)
+):
+    out = await ticket_service.events(db, ticket_id)
+    await db.commit()
+    return out
+
+
+@router.delete("/{ticket_id}", status_code=204)
+async def delete_ticket(
+    ticket_id: TicketId,
+    data: ReasonIn,
+    user: User = Depends(require_permission("tickets.manage")),
+    db: AsyncSession = Depends(get_db),
+):
+    """Only the super admin deletes; the ticket stays in the database (deleted_at) for the audit trail."""
+    await ticket_service.delete_ticket(db, user, ticket_id, data.reason)
