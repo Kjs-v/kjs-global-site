@@ -212,3 +212,46 @@ async def test_escalation_with_nobody_to_tell_goes_to_the_admins(client, monkeyp
     await age(t["id"], 60 * 10)  # High resolves in 9 h
     assert (await run_job("ticket_watch"))["escalated"] == 1
     assert "ticket.escalated" in await kinds("boss@kjsindia.com")
+
+
+async def test_never_given_back_to_someone_who_left_it_and_disabled_assignees_dont_count(client, monkeypatch):
+    daytime(monkeypatch)
+    for e in ("a@kjsindia.com", "b@kjsindia.com", "gone@kjsindia.com"):
+        await make_user(e)
+    await login(client, "a@kjsindia.com")
+    a, b = await uid("a@kjsindia.com"), await uid("b@kjsindia.com")
+    t = await raise_(client, assignee_ids=[a])
+    await client.patch(f"{T}/{t['id']}", json={"reason": "not mine", "remove_assignees": [a]}, headers=HDR)
+    async with AsyncSessionLocal() as db:  # the removal was over 30 minutes ago
+        from app.models.ticket import TicketEvent
+
+        for e in (await db.scalars(select(TicketEvent).where(TicketEvent.ticket_id == t["id"]))).all():
+            e.created_at = datetime.now(timezone.utc) - timedelta(hours=2)
+        (await db.get(Ticket, t["id"])).created_at = datetime.now(timezone.utc) - timedelta(hours=2)
+        await db.commit()
+    await run_job("ticket_watch")
+    got = [p["id"] for p in (await client.get(f"{T}/{t['id']}")).json()["assignees"]]
+    assert a not in got and b in got
+    # A ticket whose only assignee left the company waits for someone again
+    t2 = await raise_(client, assignee_ids=[await uid("gone@kjsindia.com")])
+    async with AsyncSessionLocal() as db:
+        (await db.get(User, await uid("gone@kjsindia.com"))).status = "disabled"
+        (await db.get(Ticket, t2["id"])).created_at = datetime.now(timezone.utc) - timedelta(hours=2)
+        for e in (await db.scalars(select(TicketEvent).where(TicketEvent.ticket_id == t2["id"]))).all():
+            e.created_at = datetime.now(timezone.utc) - timedelta(hours=2)
+        await db.commit()
+    assert (await run_job("ticket_watch"))["auto_assigned"] == 1
+    async with AsyncSessionLocal() as db:
+        from app.models.audit import AuditLog
+
+        assert (await db.scalars(select(AuditLog).where(AuditLog.action == "ticket.auto_assign"))).first()
+
+
+async def test_no_p1_alert_when_a_closed_ticket_is_relabelled(client):
+    await make_user("e@kjsindia.com")
+    await make_user("boss@kjsindia.com", role="admin")
+    await login(client, "e@kjsindia.com")
+    t = await raise_(client, severity="Low")
+    await client.patch(f"{T}/{t['id']}", json={"reason": "done", "status": "Closed"}, headers=HDR)
+    await client.patch(f"{T}/{t['id']}", json={"reason": "wrong label", "severity": "Critical"}, headers=HDR)
+    assert "ticket.p1" not in await kinds("boss@kjsindia.com")

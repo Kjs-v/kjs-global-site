@@ -568,7 +568,8 @@ async def update_ticket(
     from app.services import ticket_sla_service  # here: it imports this module
 
     p1 = ticket_sla_service.p1_keys(settings)
-    if t.severity in p1 and before["severity"] not in p1:  # raised to P1: the alert goes out now
+    # raised to P1 on an open ticket: the alert goes out now (a closed one being relabelled needs no one)
+    if t.severity in p1 and before["severity"] not in p1 and t.status not in done:
         await ticket_sla_service.p1_alert(db, t, user, settings)
     await tell(db, t, user, adding, "ticket.assigned", f"{user.name} assigned it to you", why, p)
     if before["status"] != t.status:  # the raiser and the people on it hear about a new status

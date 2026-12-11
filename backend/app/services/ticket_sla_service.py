@@ -19,7 +19,7 @@ from app.core.modules import visible
 from app.jobs.runner import in_job_hours, job
 from app.models.ticket import Ticket, TicketAssignee, TicketEvent
 from app.models.user import User
-from app.services import notification_service, ticket_service, ticket_settings_service
+from app.services import audit_service, notification_service, ticket_service, ticket_settings_service
 
 ROBOT_REASON_ASSIGN = "Nobody took it for {m} minutes: given to the person with the fewest open tickets"
 ROBOT_REASON_ESCALATE = "Past its resolution time ({h} h)"
@@ -61,6 +61,13 @@ async def p1_alert(db: AsyncSession, t: Ticket, actor: User | None, settings: di
         )
 
 
+async def _removed_from(db: AsyncSession, ticket_id: int) -> set[int]:
+    rows = await db.scalars(
+        select(TicketEvent.detail).where(TicketEvent.ticket_id == ticket_id, TicketEvent.kind == "assignees")
+    )
+    return {i for d in rows.all() for i in (d or {}).get("removed", []) if isinstance(i, int)}
+
+
 async def _open_counts(db: AsyncSession, done: list[str]) -> dict[int, int]:
     q = (
         select(TicketAssignee.user_id, func.count())
@@ -82,7 +89,13 @@ async def auto_assign(db: AsyncSession, settings: dict, now: datetime) -> int:
         minutes = 30  # a broken value in the settings row: the starting value
     done = ticket_service._done_keys(settings)
     since = now - timedelta(minutes=minutes)
-    has_people = select(TicketAssignee.ticket_id).where(TicketAssignee.ticket_id == Ticket.id).exists()
+    # Only active assignees count: a ticket whose people all left is waiting for someone too
+    has_people = (
+        select(TicketAssignee.ticket_id)
+        .join(User, User.id == TicketAssignee.user_id)
+        .where(TicketAssignee.ticket_id == Ticket.id, User.status == "active")
+        .exists()
+    )
     # The last time it lost its last assignee counts like the time it was raised
     last_change = (
         select(func.max(TicketEvent.created_at))
@@ -115,7 +128,20 @@ async def auto_assign(db: AsyncSession, settings: dict, now: datetime) -> int:
     load = await _open_counts(db, done)
     given = 0
     for t in tickets:
-        person = min(staff, key=lambda u: (load.get(u.id, 0), u.id))
+        # Never back to someone who took themselves (or was taken) off this ticket
+        off = await _removed_from(db, t.id)
+        pool = [u for u in staff if u.id not in off]
+        if not pool:
+            continue
+        person = min(pool, key=lambda u: (load.get(u.id, 0), u.id))
+        audit_service.record(
+            db,
+            actor=None,
+            action="ticket.auto_assign",
+            entity_type="ticket",
+            entity_id=t.id,
+            after={"assignee": person.id},
+        )
         db.add(TicketAssignee(ticket_id=t.id, user_id=person.id, assigned_by=None))
         why = ROBOT_REASON_ASSIGN.format(m=minutes)
         db.add(
@@ -138,7 +164,6 @@ async def auto_assign(db: AsyncSession, settings: dict, now: datetime) -> int:
             ticket_service.link(t.id),
         )
         given += 1
-    await db.commit()
     return given
 
 
@@ -166,6 +191,14 @@ async def escalate(db: AsyncSession, settings: dict, now: datetime) -> int:
     ).all()
     for t in tickets:
         t.escalated = True
+        audit_service.record(
+            db,
+            actor=None,
+            action="ticket.escalate",
+            entity_type="ticket",
+            entity_id=t.id,
+            after={"escalated": True},
+        )
         t.updated_at = now
         why = ROBOT_REASON_ESCALATE.format(h=f"{hours[t.severity]:g}")
         db.add(
@@ -204,7 +237,6 @@ async def escalate(db: AsyncSession, settings: dict, now: datetime) -> int:
                 why,
                 ticket_service.link(t.id),
             )
-    await db.commit()
     return len(tickets)
 
 
@@ -213,7 +245,9 @@ async def ticket_watch(db: AsyncSession) -> dict:
     """Runs every jobs tick, day and night (at night it only auto-assigns P1)."""
     settings = await ticket_settings_service.get_settings(db)
     now = datetime.now(timezone.utc)
-    return {
+    out = {
         "auto_assigned": await auto_assign(db, settings, now),
         "escalated": await escalate(db, settings, now),
     }
+    await db.commit()  # one commit at the end: the job lock (released at the first commit) covers both
+    return out
