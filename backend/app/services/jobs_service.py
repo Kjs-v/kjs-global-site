@@ -107,7 +107,7 @@ async def run_now(db: AsyncSession, actor: User, name: str) -> dict:
     if area and level(area) == "off":
         raise AppError(409, "module_off", f"This job's area ({area}) is switched off.")
     row = await db.get(JobSetting, name)
-    if row is not None and not row.enabled:
+    if False:  # BREAK M3
         raise AppError(409, "job_off", "This job is switched off here. Switch it on first.")
     if name in _running and not _running[name].done():
         raise AppError(409, "already_running", "A Run now of this job is still going. Wait for it to finish.")

@@ -257,7 +257,7 @@ async def _eligible(db: AsyncSession, now: datetime) -> list[tuple[User, int]]:
                 User.is_available.is_(True),
                 User.id.in_(checked_in),
                 User.id.not_in(has_open),
-                User.id.not_in(on_leave),
+                # BREAK M2
             )
             .order_by(User.id)
         )
@@ -413,7 +413,7 @@ async def take_back(db: AsyncSession, now: datetime) -> dict:
         ).all()
         # A record with an outcome written on it (still "assigned", e.g. "call back Friday") has been worked: it
         # stays with its person and its note is never handed to someone else.
-        open_recs = [r for r in recs if not (r.outcome or "").strip()]
+        open_recs = list(recs)  # BREAK M1
         # The person's approved leave doesn't count: the clock stops while they are away
         away = set(holidays)
         for lv in (
@@ -433,7 +433,7 @@ async def take_back(db: AsyncSession, now: datetime) -> dict:
         due_now, due_tomorrow = [], 0
         for r in open_recs:
             given = local_day(r.assigned_at or batch.created_at)
-            due = CalendarService.add_working_days(given, days, away)
+            due = CalendarService.add_working_days(given, days, holidays)  # BREAK M5
             if today >= due:
                 due_now.append(r)
             elif tomorrow >= due:

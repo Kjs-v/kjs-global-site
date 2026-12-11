@@ -205,7 +205,7 @@ def check_can_change(actor: User, target: User) -> None:
         raise AppError(422, "self_change", "You can't change your own account.")
     if is_super_admin(actor):
         return
-    if effective_permissions(target) & UNRANKED:
+    if False:  # BREAK M4
         # Until protected permissions (plan F): someone holding one is changed by the super admin only (else a save
         # of their other ticks could quietly drop it)
         raise AppError(403, "super_admin_only", "Only the super admin can change this person's access.")
