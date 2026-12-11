@@ -115,7 +115,7 @@ async def run_job(name: str, manual: bool = False) -> dict | None:
     """Run one job now (also used by tests and the "Run now" button: manual=True)."""
     run_id = uuid.uuid4().hex[:8]
     token = request_id_var.set(f"job-{run_id}")
-    started, t0 = datetime.now(timezone.utc), time.monotonic()
+    started = datetime.now(timezone.utc)
     log.info("job.started", extra={"job": name, "job_run_id": run_id})
     try:
         async with AsyncSessionLocal() as db:
@@ -129,10 +129,10 @@ async def run_job(name: str, manual: bool = False) -> dict | None:
                 return None
             limit = cfg().app.job_timeout_seconds
             try:
-                async with asyncio.timeout(limit):
+                async with asyncio.timeout(limit) as timer:
                     result = await JOBS[name](db) or {}
             except TimeoutError as e:
-                if time.monotonic() - t0 >= limit:  # our limit, not a timeout inside the job (SMTP, connect)
+                if timer.expired():  # our limit, not a timeout inside the job (SMTP, connect)
                     raise _OverTime() from e
                 raise
             await db.commit()

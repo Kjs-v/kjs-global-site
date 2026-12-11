@@ -189,3 +189,23 @@ def test_jobs_manage_doesnt_let_you_give_a_role_equal_to_your_own():
     with pytest.raises(AppError) as e:
         role_service.check_can_give(holder, sorted(base), role=True)
     assert e.value.code == "equal_role"
+
+
+async def test_run_now_refused_while_the_job_is_switched_off(client, jobs_on):
+    await _manager(client)
+    await client.put(f"/api/v1/admin/jobs/{CHEAP}", json={"enabled": False}, headers=HDR)
+    r = await client.post(f"/api/v1/admin/jobs/{CHEAP}/run", headers=HDR)
+    assert r.status_code == 409 and r.json()["code"] == "job_off"
+
+
+def test_someone_without_jobs_manage_cant_change_a_person_who_has_it():
+    from app.core.errors import AppError
+    from app.models.user import User
+    from app.services import role_service
+
+    admin = User(id=904, email="a4@kjsindia.com", name="a4", role="admin", status="active", permissions=[])
+    admin.role_id, admin.role_permissions = 2, sorted(ADMIN_BASE)
+    emp = User(id=905, email="e5@kjsindia.com", name="e5", role="employee", status="active", permissions=[])
+    emp.role_id, emp.role_permissions = 3, ["leads.view", "jobs.manage"]
+    with pytest.raises(AppError):
+        role_service.check_can_change(admin, emp)  # else they could untick jobs.manage

@@ -205,9 +205,10 @@ def check_can_change(actor: User, target: User) -> None:
         raise AppError(422, "self_change", "You can't change your own account.")
     if is_super_admin(actor):
         return
-    skip = BASELINE | UNRANKED  # a person-by-person permission (jobs.manage) never makes you senior
-    mine, theirs = effective_permissions(actor) - skip, effective_permissions(target) - skip
-    if not theirs < mine:
+    # Below you = all their access within yours, and less of it. A person-by-person permission (jobs.manage) never
+    # makes you senior, but you can't change someone who has one you lack (you could take it away)
+    mine, theirs = effective_permissions(actor) - BASELINE, effective_permissions(target) - BASELINE
+    if not (theirs <= mine and theirs - UNRANKED < mine - UNRANKED):
         raise AppError(
             403,
             "not_below_you",

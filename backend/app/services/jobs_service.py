@@ -1,8 +1,8 @@
 """Settings > Background jobs (plan B): see every job, switch one on or off, run one now. Needs `jobs.manage`.
 
 - Off here = the loop skips it (job_settings.enabled). app.ini `jobs_enabled` stays the master switch for all.
-- Run now: in the background (the page doesn't wait), still refused while the master switch is off or the job's
-  portal area is off (config/modules.ini). Outside job hours it runs anyway: that is what the button is for.
+- Run now: in the background (the page doesn't wait), still refused while the master switch is off, the job's
+  portal area is off (config/modules.ini) or the job itself is switched off here. Outside job hours it runs anyway: that is what the button is for.
 - Every switch and every Run now goes in the audit log."""
 
 import asyncio
@@ -94,6 +94,9 @@ async def run_now(db: AsyncSession, actor: User, name: str) -> dict:
     area = runner.JOB_MODULE.get(name)
     if area and level(area) == "off":
         raise AppError(409, "module_off", f"This job's area ({area}) is switched off.")
+    row = await db.get(JobSetting, name)
+    if row is not None and not row.enabled:
+        raise AppError(409, "job_off", "This job is switched off here. Switch it on first.")
     audit_service.record(db, actor=actor, action="job.run_now", entity_type="job", entity_id=name)
     await db.commit()
     if settings.APP_ENV == "test":
