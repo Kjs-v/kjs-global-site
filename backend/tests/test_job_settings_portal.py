@@ -124,3 +124,22 @@ async def test_a_portal_value_later_broken_by_the_file_falls_back_safely():
     ini.set_portal_values({"assign": {"work_end": "12:00", "work_start": "13:00"}})  # an impossible pair
     c = ini.cfg().assign
     assert c.work_start < c.work_end  # never an impossible pair in use
+
+
+def test_env_always_beats_a_portal_value_even_when_they_clash(monkeypatch):
+    monkeypatch.setenv("KJS__ASSIGN__WORK_START", "13:00")
+    try:
+        ini.set_portal_values({"assign": {"work_end": "12:00"}})  # clashes with the env's work_start
+        c = ini.cfg().assign
+        assert c.work_start == "13:00" and c.work_end != "12:00"
+        rows = {r["key"]: r["source"] for r in ini.effective_with_sources()}
+        assert rows["assign.work_start"] == "env" and rows["assign.work_end"] != "portal"  # refused: not "in use"
+    finally:
+        monkeypatch.undo()
+        ini.set_portal_values({})
+        ini.reload_now()
+
+
+def test_an_env_value_in_lower_case_is_seen(monkeypatch):
+    monkeypatch.setenv("KJS__sla__respond_minutes", "40")
+    assert ini.env_sets("sla", "respond_minutes")

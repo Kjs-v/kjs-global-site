@@ -664,6 +664,21 @@ _PORTAL: dict[str, dict[str, str]] = {}
 _portal_version = 0
 
 
+def env_sets(section: str, key: str) -> bool:
+    """A KJS__ env value sets this key (any letter case after the prefix, as _read_raw reads them)."""
+    if (section, key) in NO_ENV:
+        return False
+    for name in os.environ:
+        if name.startswith(ENV_PREFIX) and name[len(ENV_PREFIX) :].lower().split("__") == [section, key]:
+            return True
+    return False
+
+
+def _same(value: object, written: str) -> bool:
+    """The value in use is what the portal wrote ("15" and 15, "09:30" and "09:30")."""
+    return str(value).strip().lower() == str(written).strip().lower()
+
+
 def set_portal_values(values: dict[str, dict[str, str]]) -> None:
     """Replace the portal values (called after a save and every few seconds) and re-check the config now."""
     global _PORTAL, _portal_version
@@ -823,13 +838,20 @@ def _validate(raw: dict, last: Config | None = None, strict: bool = False) -> Co
                     left = _apply_one_by_one(model, values, file_only.get(section, {}))
                     how = f"the file's valid keys (refused: {', '.join(sorted(left))})"
                 # else: the file itself is bad: its last good values (logged above)
-        env = {**from_portal.get(section, {}), **from_env.get(section, {})}  # portal values, then env on top
+        env = dict(from_env.get(section, {}))
+        portal = {k: v for k, v in from_portal.get(section, {}).items() if k not in env}
         try:
-            return model.model_validate({**values, **env}), how + (" + its KJS__ env values" if env else "")
+            return model.model_validate({**values, **portal, **env}), how + (
+                " + its portal and KJS__ env values" if env or portal else ""
+            )
         except ValidationError:
             pass
+        # Env first (it beats the portal), then the portal values that still fit
         ignored = _apply_one_by_one(model, values, env)
-        return model.model_validate(values), how + f"; ignored env: {', '.join(sorted(ignored))}"
+        dropped = _apply_one_by_one(model, values, portal)
+        how += f"; ignored env: {', '.join(sorted(ignored))}" if ignored else ""
+        how += f"; portal values not used: {', '.join(sorted(dropped))}" if dropped else ""
+        return model.model_validate(values), how
 
     sections, bad, bad_sections, hows = {}, [], set(), {}
     for section, field in Config.model_fields.items():
@@ -1053,11 +1075,12 @@ def effective_with_sources() -> list[dict]:
     for key, value in current.items():
         section, name = key.split(".", 1)
         env = f"{ENV_PREFIX}{section.upper()}__{name.upper()}"
+        portal_value = _PORTAL.get(section, {}).get(name)
         source = (
             "env"
-            if env in os.environ and (section, name) not in NO_ENV
+            if env_sets(section, name)
             else "portal"
-            if name in _PORTAL.get(section, {})
+            if portal_value is not None and _same(value, portal_value)  # in use; a refused one is not
             else "ini"
             if key in in_files
             else "default"

@@ -9,7 +9,6 @@ or values a rule between files reads (job timeout, email budget)."""
 
 import asyncio
 import logging
-import os
 
 from pydantic import ValidationError
 from sqlalchemy import delete, select
@@ -51,10 +50,6 @@ JOB_KEYS: dict[str, list[tuple[str, str]]] = {
 ALLOWED = {k for keys in JOB_KEYS.values() for k in keys}
 
 
-def _env_name(section: str, key: str) -> str:
-    return f"{ini.ENV_PREFIX}{section.upper()}__{key.upper()}"
-
-
 def _field(section: str, key: str):
     return ini.Config.model_fields[section].annotation.model_fields[key]
 
@@ -90,11 +85,15 @@ async def load(db: AsyncSession | None = None) -> None:
         ini.set_portal_values(values)
 
 
+loaded = asyncio.Event()  # set once the portal values were read at least once (jobs wait for it at start)
+
+
 async def refresh_loop() -> None:
     """Every few seconds: the portal values, so every API process uses the same settings. Never ends on its own."""
     while True:
         try:
             await load()
+            loaded.set()
         except Exception:
             log.exception("config_overrides.refresh_failed")
         await asyncio.sleep(REFRESH_SECONDS)
@@ -152,7 +151,7 @@ def _check(section: str, key: str, value: str) -> None:
 
 async def set_value(db: AsyncSession, actor: User, job: str, setting: str, value: str) -> list[dict]:
     section, key = _split(job, setting)
-    if os.environ.get(_env_name(section, key)) is not None:
+    if ini.env_sets(section, key):
         raise AppError(409, "set_by_env", "The server's environment sets this one; a change here would do nothing.")
     value = value.strip()
     _check(section, key, value)

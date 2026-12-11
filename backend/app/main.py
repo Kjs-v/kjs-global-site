@@ -43,22 +43,11 @@ async def lifespan(_: FastAPI):
         log.error("config.env_invalid", extra={"problem": p})
     log.info("app.started", extra={"env": settings.APP_ENV, "jobs": list(runner.JOBS)})
     # Tests run jobs directly (runner.run_job), never on a timer.
-    if settings.APP_ENV != "test":
-        # Job settings changed in the portal (plan B2) BEFORE any job or clean-up runs: else a restart would run
-        # them once on the file's values (e.g. delete data the portal says to keep)
-        try:
-            await config_override_service.load()
-        except Exception:
-            log.exception("config_overrides.first_load_failed")
-    task = None if settings.APP_ENV == "test" else asyncio.create_task(runner.loop())
-    # Then every few seconds, so every API process uses the same settings
+    # Job settings changed in the portal (plan B2): read now and every few seconds. Jobs and the start-up clean-up
+    # wait until they were read once, else a restart would run them on the file's values (e.g. delete visitor
+    # events the portal says to keep). Start-up itself never waits for it.
     refresher = None if settings.APP_ENV == "test" else asyncio.create_task(config_override_service.refresh_loop())
-    if settings.APP_ENV != "test":
-        # Old visitor events go even while background jobs are off (app.ini jobs_enabled). Never blocks start-up.
-        try:
-            await site_insights_service.cleanup_at_start()
-        except Exception:
-            log.exception("site_insights.cleanup_at_start_failed")
+    task = None if settings.APP_ENV == "test" else asyncio.create_task(_jobs_after_portal_settings())
     if task:
         task.add_done_callback(_loop_ended)
     yield
@@ -73,6 +62,16 @@ async def lifespan(_: FastAPI):
     await jobs_service.stop_running()  # Run now clicks still going: stopped and saved as cancelled first
     await engine.dispose()  # close DB connections cleanly
     log.info("app.stopped")
+
+
+async def _jobs_after_portal_settings() -> None:
+    await config_override_service.loaded.wait()
+    # Old visitor events go even while background jobs are off (app.ini jobs_enabled). Never stops the jobs.
+    try:
+        await site_insights_service.cleanup_at_start()
+    except Exception:
+        log.exception("site_insights.cleanup_at_start_failed")
+    await runner.loop()
 
 
 def _loop_ended(task: asyncio.Task) -> None:
