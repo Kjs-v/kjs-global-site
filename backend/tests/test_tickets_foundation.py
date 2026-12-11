@@ -156,3 +156,20 @@ def test_switching_tickets_off_does_not_hide_the_old_tasks_page():
         area_of_link("/employee/tasks") is None
     )  # joins the tickets area only when it becomes the ticket list
     assert area_of_link("/admin/ticket-settings") == "tickets"
+
+
+async def test_tickets_manage_is_never_an_extra_and_only_the_super_admin_gives_it():
+    from app.core.errors import AppError
+
+    await person("tech@kjsindia.com", "Super admin")
+    await person("admin@kjsindia.com", "Admin")
+    async with AsyncSessionLocal() as db:
+        sup = await db.scalar(select(User).where(User.email == "tech@kjsindia.com"))
+        adm = await db.scalar(select(User).where(User.email == "admin@kjsindia.com"))
+        adm.permissions = ["tickets.manage"]  # even if someone once got it, they can't pass it on
+        for actor, extras in ((sup, True), (adm, True), (adm, False)):
+            with pytest.raises(AppError):
+                role_service.check_can_give(actor, ["tickets.manage"], extras=extras, role=not extras)
+        role_service.check_can_give(
+            sup, ["tickets.manage"], role=True
+        )  # the super admin may put it in a role
