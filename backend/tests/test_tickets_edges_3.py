@@ -140,7 +140,7 @@ async def test_no_p1_severity_and_nobody_available(client, monkeypatch):
     daytime(monkeypatch)
     async with AsyncSessionLocal() as db:
         for u in (await db.scalars(select(User))).all():
-            u.is_available = False
+            u.status = "disabled"
         await db.commit()
     assert (await run_job("ticket_watch"))["auto_assigned"] == 0  # nobody to give it to: no crash
 

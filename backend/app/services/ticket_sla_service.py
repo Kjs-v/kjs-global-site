@@ -185,7 +185,8 @@ async def auto_assign(db: AsyncSession, settings: dict, now: datetime) -> int:
         return 0
     staff = await _can_open_tickets(
         db,
-        (await db.scalars(select(User.id).where(User.status == "active", User.is_available.is_(True)))).all(),
+        # not is_available: that switch is about receiving leads, not tickets
+        (await db.scalars(select(User.id).where(User.status == "active"))).all(),
     )
     if not staff:
         return 0
