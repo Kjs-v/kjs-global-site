@@ -102,8 +102,8 @@ async def p1_alert(db: AsyncSession, t: Ticket, actor: User | None, settings: di
             db,
             who,
             "ticket.p1",
-            f"P1 {settings['prefix']}{t.number}: {t.title}"[:200],
-            f"{t.severity} · {t.project}. {t.description}"[:500],
+            f"P1 {settings['prefix']}{t.number}: {ticket_service.bell_name(t)}"[:200],
+            f"{t.severity} · {t.project}. {ticket_service.bell_text(t)}"[:500],
             ticket_service.link(t.id),
         )
 
@@ -247,8 +247,10 @@ async def auto_assign(db: AsyncSession, settings: dict, now: datetime) -> int:
             db,
             {person.id},
             "ticket.assigned",
-            f"{settings['prefix']}{t.number} {t.title}: given to you (nobody took it)"[:200],
-            t.description[:500],
+            f"{settings['prefix']}{t.number} {ticket_service.bell_name(t)}: given to you (nobody took it)"[
+                :200
+            ],
+            ticket_service.bell_text(t)[:500],
             ticket_service.link(t.id),
         )
         given += 1
@@ -440,7 +442,7 @@ async def escalate(db: AsyncSession, settings: dict, now: datetime) -> int:
                 db,
                 {u.id for u in told},
                 "ticket.escalated",
-                f"Escalated {settings['prefix']}{t.number}: {t.title}"[:200],
+                f"Escalated {settings['prefix']}{t.number}: {ticket_service.bell_name(t)}"[:200],
                 why,
                 ticket_service.link(t.id),
             )

@@ -141,3 +141,24 @@ async def test_report_bells_carry_no_text_and_approvers_hear(client):
             await db.scalars(select(Notification).where(Notification.user_id == await uid("hr@kjsindia.com")))
         ).one()
     assert n.kind == "ticket.report" and "Excel" not in n.body
+
+
+async def test_a_p1_report_alert_carries_no_title_or_text(client):
+    await make_user("e@kjsindia.com")
+    await make_user("boss@kjsindia.com", role="admin")
+    await settings(
+        {"report": {"assignee_ids": [], "kind": "Bug", "project": "EMP_PORTAL", "severity": "Critical"}}
+    )
+    await login(client, "e@kjsindia.com")
+    assert (await client.post("/api/v1/complaints", json=GOOD, headers=HDR)).status_code == 201
+    from app.models.notification import Notification
+
+    async with AsyncSessionLocal() as db:
+        rows = (
+            await db.scalars(
+                select(Notification).where(Notification.user_id == await uid("boss@kjsindia.com"))
+            )
+        ).all()
+    assert {n.kind for n in rows} >= {"ticket.p1"}
+    for n in rows:
+        assert "Import" not in n.title and "Excel" not in n.body, (n.title, n.body)

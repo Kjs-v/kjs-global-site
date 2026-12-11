@@ -397,8 +397,7 @@ async def create_ticket(
     )
     await db.refresh(t, ["number"])  # made by the database at the insert
     # A report may hold a customer's details: its bell and email carry no text (open the ticket to read it)
-    text = REPORT_BELL if source == "report" else t.description
-    await tell(db, t, user, people, "ticket.assigned", "assigned to you", text, settings["prefix"])
+    await tell(db, t, user, people, "ticket.assigned", "assigned to you", bell_text(t), settings["prefix"])
     from app.services import ticket_sla_service  # here: it imports this module
 
     if t.severity in ticket_sla_service.p1_keys(settings):
@@ -669,11 +668,21 @@ async def tell(
         people = {u.id for u in users if visible(u, "tickets")}
     if people:
         notification_service.notify(
-            db, people, kind, f"{prefix}{t.number} {t.title}: {title}"[:200], body[:500], link(t.id)
+            db, people, kind, f"{prefix}{t.number} {bell_name(t)}: {title}"[:200], body[:500], link(t.id)
         )
 
 
 REPORT_BELL = "Sent with Report a problem. Open the ticket to read it."
+
+
+def bell_name(t: Ticket) -> str:
+    """The ticket's name in a bell or email. A report may hold a customer's details: only "Report a problem"."""
+    return "Report a problem" if t.source == "report" else t.title
+
+
+def bell_text(t: Ticket) -> str:
+    """The ticket's text in a bell or email (none for a report, see bell_name)."""
+    return REPORT_BELL if t.source == "report" else t.description
 
 
 async def raise_report(db: AsyncSession, user: User, *, title: str, description: str, page_path: str) -> dict:
@@ -723,7 +732,7 @@ async def raise_report(db: AsyncSession, user: User, *, title: str, description:
                 db,
                 who,
                 "ticket.report",
-                f"Report a problem: {t['label']} {t['title']}"[:200],
+                f"Report a problem: {t['label']}"[:200],
                 REPORT_BELL,
                 link(t["id"]),
             )
