@@ -48,10 +48,42 @@ async def _admins(db: AsyncSession) -> list[int]:
     )
 
 
-async def p1_sent(db: AsyncSession, t: Ticket) -> bool:
-    """A P1 alert for this ticket already went out (to anyone)."""
+async def p1_sent(db: AsyncSession, t: Ticket, done: list[str], p1: set[str]) -> bool:
+    """A P1 alert already went out for this ticket's current incident.
+
+    One alert per incident: relabelling Critical -> High -> Critical while open does not alert again, nor does
+    reopening a ticket that was P1 when it was closed (if its severity did not change while closed). Reopening one
+    that was not P1 when closed, or whose severity changed while closed, starts a new incident.
+    Replays the ticket's status and severity rows (this change's rows are already flushed)."""
+    rows = (
+        await db.scalars(
+            select(TicketEvent)
+            .where(TicketEvent.ticket_id == t.id, TicketEvent.kind.in_(("status", "severity")))
+            .order_by(TicketEvent.id)
+        )
+    ).all()
+    first = {}
+    for e in rows:
+        first.setdefault(e.kind, (e.detail or {}).get("from"))
+    status, severity = first.get("status", t.status), first.get("severity", t.severity)
+    start = t.created_at
+    p1_at_close, changed_while_closed = False, False
+    for e in rows:
+        to = (e.detail or {}).get("to")
+        if e.kind == "severity":
+            if status in done:
+                changed_while_closed = True
+            severity = to
+            continue
+        was_done, status = status in done, to
+        if not was_done and status in done:
+            p1_at_close, changed_while_closed = severity in p1, False
+        elif was_done and status not in done and not (p1_at_close and not changed_while_closed):
+            start = e.created_at
     q = select(Notification.id).where(
-        Notification.kind == "ticket.p1", Notification.link == ticket_service.link(t.id)
+        Notification.kind == "ticket.p1",
+        Notification.link == ticket_service.link(t.id),
+        Notification.created_at >= start,
     )
     return await db.scalar(q.limit(1)) is not None
 
@@ -225,6 +257,11 @@ async def escalate(db: AsyncSession, settings: dict, now: datetime) -> int:
         for b, hb in hours.items()
         if hb < ha
     ]
+    # From a severity with no SLA (or one since renamed) into one with an SLA: the clock starts there too
+    stricter.append(
+        TicketEvent.detail["from"].astext.not_in(list(hours))
+        & TicketEvent.detail["to"].astext.in_(list(hours))
+    )
     restarted = (
         select(func.max(TicketEvent.created_at))
         .where(

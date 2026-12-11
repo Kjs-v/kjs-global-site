@@ -387,3 +387,39 @@ async def test_a_deleted_persons_manual_tick_is_not_the_system_escalation(client
         await db.commit()
     await age(t["id"], 600)
     assert (await run_job("ticket_watch"))["escalated"] == 1
+
+
+async def test_p1_alerts_once_per_open_period(client):
+    await make_user("e@kjsindia.com")
+    await make_user("boss@kjsindia.com", role="admin")
+    await login(client, "e@kjsindia.com")
+    t = await raise_(client, severity="Critical")
+    for sev in ("High", "Critical", "High", "Critical"):  # relabelling while open: no new alert
+        await client.patch(f"{T}/{t['id']}", json={"reason": "x", "severity": sev}, headers=HDR)
+    assert (await kinds("boss@kjsindia.com")).count("ticket.p1") == 1
+    # Lowered, closed, made P1 while closed, reopened: a new period, one new alert
+    for body in ({"severity": "Low"}, {"status": "Closed"}, {"severity": "Critical"}, {"status": "Open"}):
+        await client.patch(f"{T}/{t['id']}", json={"reason": "x"} | body, headers=HDR)
+    assert (await kinds("boss@kjsindia.com")).count("ticket.p1") == 2
+
+
+async def test_moving_from_a_severity_without_sla_starts_the_clock(client, monkeypatch):
+    daytime(monkeypatch)
+    await make_user("e@kjsindia.com")
+    await login(client, "e@kjsindia.com")
+    t = await raise_(client, severity="Low", assignee_ids=[await uid("e@kjsindia.com")])
+    async with AsyncSessionLocal() as db:  # 'Low' with no SLA at all
+        row = await ticket_settings_service.get_row(db)
+        sev = [
+            dict(s)
+            for s in row.data.get("severities")
+            or (await ticket_settings_service.get_settings(db))["severities"]
+        ]
+        for s in sev:
+            if s["key"] == "Low":
+                s["resolve_hours"] = None
+        row.data = {**row.data, "severities": sev}
+        await db.commit()
+    await age(t["id"], 60 * 24 * 3)
+    await client.patch(f"{T}/{t['id']}", json={"reason": "worse", "severity": "Critical"}, headers=HDR)
+    assert (await run_job("ticket_watch"))["escalated"] == 0
