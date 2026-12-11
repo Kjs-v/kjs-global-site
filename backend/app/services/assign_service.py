@@ -213,7 +213,7 @@ async def import_records(
     lead_keys = set()
     for i in range(0, max(len(file_emails), len(file_tails), 1), 1000):
         em, tl = file_emails[i : i + 1000], file_tails[i : i + 1000]
-        conds = ([func.lower(Lead.email).in_(em)] if em else []) + ([func.right(lead_digits, 10).in_(tl)] if tl else [])
+        conds = ([func.lower(func.trim(Lead.email)).in_(em)] if em else []) + ([func.right(lead_digits, 10).in_(tl)] if tl else [])
         if not conds:
             continue
         # A lead closed as spam or wrong number doesn't count: its details may not be the real buyer's. Any other
@@ -677,7 +677,7 @@ async def update_record(
         r.status, r.batch_id, r.assigned_at, r.result, r.outcome, r.done_at = "new", None, None, "", "", None
         r.returned_at, r.returned_from = now, batch.user_id
         batch.size = max(0, batch.size - 1)  # it left the batch: progress can still reach 100%
-    elif result == "no_reply":
+    elif result == "no_reply" and before["result"] != "no_reply":
         r.no_reply_count += 1  # the last allowed try: closed as no reply (done), never given out again
     await db.flush()
     left = await db.scalar(
@@ -685,7 +685,16 @@ async def update_record(
         .select_from(BuyerRecord)
         .where(BuyerRecord.batch_id == batch.id, BuyerRecord.status == "assigned")
     )
-    batch.status = "open" if left else "done"
+    if left:
+        batch.status = "open"
+    else:
+        # Nothing left to work: "done" if any of it was worked, "returned" if every record left it (no reply)
+        worked = await db.scalar(
+            select(func.count())
+            .select_from(BuyerRecord)
+            .where(BuyerRecord.batch_id == batch.id, BuyerRecord.status.in_(("done", "skipped")))
+        )
+        batch.status = "done" if worked else "returned"
     audit_service.record(
         db,
         actor=user,

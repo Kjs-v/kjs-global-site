@@ -121,3 +121,5 @@ ini") for the keys below only. Reset in the portal goes back to the file's value
    already a lead is skipped ("already a lead"); a lead closed as spam or wrong number does not count. "No reply"
    sends a record back for someone else, up to assign.ini no_reply_tries, then it is closed as no reply.
 5. Next: step 2 = call_back with a date (status + date, bell on the day: tasks are gone), "Make a lead", export.
+   Known limits (agreed: not crucial): a foreign number written with "(0)" (e.g. +44 (0) 20...) and a cell with
+   two numbers are not matched to a lead; "no reply" avoids only the last person, not everyone who tried.
