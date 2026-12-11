@@ -206,3 +206,43 @@ async def test_hours_are_strict_and_a_hand_edited_row_can_still_be_saved(client)
     cur = (await client.get(S)).json()
     assert cur["statuses"][0] == {"key": "New", "done": False} and cur["hidden_tabs"] == ["Links"]
     assert (await save(client, body(cur))).status_code == 200
+
+
+async def test_old_long_names_pass_and_report_picks_are_cleaned_like_the_list(client, monkeypatch):
+    cur = await boss(client)
+    long = "L" * 45  # longer than word_max 40, saved before a limit was lowered
+    from app.services import ticket_settings_service
+
+    async with AsyncSessionLocal() as db:
+        row = await ticket_settings_service.get_row(db)
+        row.data = {**row.data, "types": row.data["types"] + [{"key": long}]}
+        await db.commit()
+    cur = (await client.get(S)).json()
+    assert (await save(client, body(cur, prefix="OK-"))).status_code == 200  # kept as it is
+    cur = (await client.get(S)).json()
+    r = await save(client, body(cur, types=cur["types"] + [{"key": "N" * 45}]))
+    assert r.status_code == 422  # a new one still follows the limit
+    r = await save(
+        client,
+        body(cur, types=cur["types"] + [{"key": "  Defect "}], report={**cur["report"], "kind": "  Defect "}),
+    )
+    assert r.status_code == 200, r.text
+    assert r.json()["report"]["kind"] == "Defect"
+
+
+async def test_a_ticket_raised_while_its_value_is_removed_blocks_the_removal(client):
+    import asyncio
+
+    cur = await boss(client)
+    # Many raises with Low racing one save that drops Low: either the save refuses (409) or no ticket has Low
+    rs = await asyncio.gather(
+        *[raise_(client, severity="Low") for _ in range(3)],
+        save(client, body(cur, severities=[s for s in cur["severities"] if s["key"] != "Low"])),
+        return_exceptions=True,
+    )
+    from app.models.ticket import Ticket
+
+    async with AsyncSessionLocal() as db:
+        lows = (await db.scalars(select(Ticket).where(Ticket.severity == "Low"))).all()
+    keys = [s["key"] for s in (await client.get(S)).json()["severities"]]
+    assert not lows or "Low" in keys, (rs[-1], len(lows), keys)
