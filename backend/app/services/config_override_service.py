@@ -162,7 +162,7 @@ async def _one_at_a_time(db: AsyncSession) -> None:
     await load(db)
 
 
-def _check(section: str, key: str, value: str) -> None:
+def _check(section: str, key: str, value: str) -> str:
     """The same checks as the ini file: this key's type and range, the rules of its file, the rules between files."""
     current = ini.cfg()
     model = ini.Config.model_fields[section].annotation
@@ -174,6 +174,27 @@ def _check(section: str, key: str, value: str) -> None:
         ini.Config(**{**{s: getattr(current, s) for s in ini.Config.model_fields}, section: new_section})
     except ValidationError as e:
         raise AppError(422, "bad_value", ini._reason(e)) from e
+    return str(getattr(new_section, key))  # its clean form: "017" is saved as "17"
+
+
+def _check_reset(section: str, key: str) -> None:
+    """Without this portal value, the file's value comes back: it must still fit the other portal values that are
+    saved (else one of them would quietly stop being used)."""
+    raw = ini._read_raw()
+    rest = {k: v for k, v in ini.portal_values().get(section, {}).items() if k != key}
+    values = {**raw.get(ini.FILE_ONLY, {}).get(section, {}), **rest, **raw.get(ini.FROM_ENV, {}).get(section, {})}
+    model = ini.Config.model_fields[section].annotation
+    try:
+        new_section = model.model_validate(values)
+        current = ini.cfg()
+        ini.Config(**{**{s: getattr(current, s) for s in ini.Config.model_fields}, section: new_section})
+    except ValidationError as e:
+        others = ", ".join(sorted(rest)) or "the file"
+        raise AppError(
+            422,
+            "reset_clash",
+            f"Resetting this would clash with {others} ({ini._reason(e, section)}). Change or reset that first.",
+        ) from e
 
 
 async def set_value(db: AsyncSession, actor: User, job: str, setting: str, value: str) -> list[dict]:
@@ -183,7 +204,7 @@ async def set_value(db: AsyncSession, actor: User, job: str, setting: str, value
     value = value.strip()
     await _one_at_a_time(db)  # two saves at once (start and end time) are checked one after the other
     _file_ok(section)
-    _check(section, key, value)
+    value = _check(section, key, value)
     before = ini.portal_values().get(section, {}).get(key)
     await db.execute(
         insert(ConfigOverride)
@@ -208,6 +229,7 @@ async def reset(db: AsyncSession, actor: User, job: str, setting: str) -> list[d
     section, key = _split(job, setting)
     await _one_at_a_time(db)
     _file_ok(section)
+    _check_reset(section, key)
     before = ini.portal_values().get(section, {}).get(key)
     gone = (
         await db.execute(delete(ConfigOverride).where(ConfigOverride.section == section, ConfigOverride.key == key))

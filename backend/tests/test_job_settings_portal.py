@@ -183,3 +183,20 @@ async def test_reset_works_when_only_a_portal_value_clashes(client, monkeypatch)
     finally:
         monkeypatch.undo()
         ini.reload_now()
+
+
+async def test_a_value_is_saved_in_its_clean_form(client):
+    await _manager(client)
+    r = await client.put(f"{URL}/sla.respond_minutes", json={"value": "017"}, headers=HDR)
+    assert r.status_code == 200 and ini.portal_values() == {"sla": {"respond_minutes": "17"}}
+    assert _row(r.json(), "sla.respond_minutes")["source"] == "portal"
+
+
+async def test_reset_refused_when_it_would_quietly_drop_another_portal_value(client):
+    await _manager(client)
+    base = "/api/v1/admin/jobs/auto_assign/settings"
+    assert (await client.put(f"{base}/assign.work_start", json={"value": "07:00"}, headers=HDR)).status_code == 200
+    assert (await client.put(f"{base}/assign.work_end", json={"value": "08:00"}, headers=HDR)).status_code == 200
+    r = await client.delete(f"{base}/assign.work_start", headers=HDR)  # the file's 09:30 would be after 08:00
+    assert r.status_code == 422 and r.json()["code"] == "reset_clash"
+    assert ini.cfg().assign.work_start == "07:00" and ini.cfg().assign.work_end == "08:00"
