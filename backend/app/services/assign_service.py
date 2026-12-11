@@ -223,7 +223,9 @@ async def import_records(
     file_emails = sorted({(r["email"] or "").strip().lower() for r in rows if (r["email"] or "").strip()})
     file_tails = sorted({k[-10:] for r in rows if (k := _phone(r["phone"])[0])})
     # The same steps as _phone for the last 10 digits ("(0)" out, then digits only): both sides always agree
-    lead_digits = func.regexp_replace(func.replace(Lead.phone, "(0)", ""), r"\D", "", "g")
+    lead_digits = func.regexp_replace(
+        func.regexp_replace(func.replace(Lead.phone, "(0)", ""), r"\D", "", "g"), "^00", ""
+    )  # (a trunk 0 never changes the last 10 digits)
     lead_keys = set()
     lead_phones: dict[str, list[tuple[str, str]]] = {}  # last 10 digits -> (phone, email) of matching leads
     for i in range(0, max(len(file_emails), len(file_tails), 1), 1000):

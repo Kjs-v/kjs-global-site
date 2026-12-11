@@ -127,3 +127,5 @@ ini") for the keys below only. Reset in the portal goes back to the file's value
    (UAE 9, Singapore 8) can miss a match or, rarely, match wrongly; a country-code table would be needed.
    Accepted (Vineet's rule: fix crucial only): an importer (assign.manage) can tell a row matched something already
    in the system (leads included); the reason is neutral ("already in the system"), not "a lead of X".
+   Phone matching stops here (agreed limits above): numbers shorter than 10 digits and national lengths other
+   than 10 are best-effort; the import never deletes anything, a missed match only means one extra call.
