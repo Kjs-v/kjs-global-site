@@ -1,6 +1,6 @@
 'use client';
 // The ticket's side panel: half the screen (⛶ makes it full screen), the rest of the page blurred behind it.
-// Tabs: Details and Activity (comments, files, links and sub-tickets come in the next steps). Every change asks
+// Tabs: Details, Comments, Files and Activity (links and sub-tickets come in step 5). Every change asks
 // "Why?" (ReasonDialog) and shows in Activity with the reason.
 import { useCallback, useEffect, useState } from 'react';
 import { api, type Colleague } from '@/shared/lib/api';
@@ -10,12 +10,14 @@ import Loading from '@/shared/ui/Loading';
 import LoadError from '@/shared/ui/LoadError';
 import PersonPicker from '@/shared/ui/PersonPicker';
 import ReasonDialog from './ReasonDialog';
+import Comments from './Comments';
+import FileList from '@/shared/ui/FileList';
 import {
   eventText, isDone, slaState, word,
   type Ticket, type TicketChange, type TicketEvent, type TicketSettings,
 } from './tickets';
 
-type Tab = 'Details' | 'Activity';
+type Tab = 'Details' | 'Comments' | 'Files' | 'Activity';
 type Pending = { title: string; action: string; send: (reason: string) => Promise<void> };
 
 export default function TicketPanel({ id, settings, people, onChanged, onClose }: {
@@ -58,7 +60,7 @@ export default function TicketPanel({ id, settings, people, onChanged, onClose }
     });
   }
 
-  const tabs: Tab[] = (['Details', 'Activity'] as Tab[]).filter((x) => !settings.hidden_tabs.includes(x));
+  const tabs: Tab[] = (['Details', 'Comments', 'Files', 'Activity'] as Tab[]).filter((x) => !settings.hidden_tabs.includes(x));
   const done = t ? isDone(settings, t.status) : false;
   const canDelete = me.permissions.includes('tickets.manage');
   const subs = settings.projects.find((p) => p.key === t?.project)?.subs ?? [];
@@ -194,6 +196,13 @@ export default function TicketPanel({ id, settings, people, onChanged, onClose }
             </div>
           )}
 
+          {t && tab === 'Comments' && <Comments ticketId={id} people={people} w={w} onChanged={() => { load(); onChanged(); }} />}
+          {t && tab === 'Files' && (
+            <div className="space-y-2">
+              <p className="text-xs text-slate-500">{w('Deleting a file needs a manager to approve it.')}</p>
+              <FileList ownerType="ticket" ownerId={String(id)} canDecide={Boolean(t.can_decide_files)} />
+            </div>
+          )}
           {t && tab === 'Activity' && (
             <ol className="space-y-3">
               {events === null && <Loading />}

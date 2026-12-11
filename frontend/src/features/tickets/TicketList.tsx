@@ -21,6 +21,12 @@ const COLUMNS: [string, string][] = [
   ['project', 'Project'], ['', 'Assignees'], ['created', 'Created'],
 ];
 
+function ticketFromUrl(): number | null {
+  if (typeof window === 'undefined') return null;
+  const v = Number(new URLSearchParams(window.location.search).get('ticket'));
+  return Number.isInteger(v) && v > 0 && v < 2 ** 31 ? v : null;
+}
+
 export default function TicketList() {
   const me = useMe();
   const [settings, setSettings] = useState<TicketSettings | null>(null);
@@ -31,7 +37,14 @@ export default function TicketList() {
   const [loadErr, setLoadErr] = useState<unknown>(null);
   const [creating, setCreating] = useState(false);
   const [taking, setTaking] = useState<Ticket | null>(null);
-  const [openId, setOpenId] = useState<number | null>(null);
+  // ?ticket=12 (links in bells and emails) opens that ticket's panel; closing it takes the ?ticket= away
+  const [openId, setOpenIdState] = useState<number | null>(() => ticketFromUrl());
+  const setOpenId = useCallback((v: number | null) => {
+    setOpenIdState(v);
+    const url = new URL(window.location.href);
+    if (v === null) url.searchParams.delete('ticket'); else url.searchParams.set('ticket', String(v));
+    window.history.replaceState(window.history.state, '', url);
+  }, []);
   const [note, setNote] = useState('');
   const asked = useRef(0);
   const w = (x: string) => word(settings, x);
