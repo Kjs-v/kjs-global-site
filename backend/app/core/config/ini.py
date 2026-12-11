@@ -106,8 +106,6 @@ class AssignIni(BaseModel):
     work_start: str = Field("09:30", pattern=HHMM)
     work_end: str = Field("18:30", pattern=HHMM)
     take_back_days: int = Field(3, ge=1, le=30)  # working days a record may sit with no outcome, then back to pool
-    home_country_code: str = Field("91", pattern=r"^[1-9][0-9]{0,3}$")  # a 10-digit phone with no code is from here
-    home_country: str = Field("India", min_length=2, max_length=60)  # ...when its country is this one (or empty)
     no_reply_tries: int = Field(3, ge=1, le=10)  # "no reply" this many times: closed as no reply, not given again
 
     @model_validator(mode="after")

@@ -155,22 +155,30 @@ def _buyer_keys(
     return ((company, email) if email else (company, "phone:" + digits)), by_phone
 
 
-def _phone_key(phone: str | None, country: str | None = "") -> str:
-    """One standard form of a phone, to tell whether two are the same number: digits only, no "00" in front, no
-    trunk 0 (098765 43210, +91 (0) 98765 43210), and a 10-digit number gets the home country code (assign.ini). So
-    +91 98765 43210, 098765 43210 and 0091 98765 43210 are one number; +1 98765 43210 is another. "" = too short."""
+def _phone(phone: str | None) -> tuple[str, bool]:
+    """(its digits in one form, is it written without a country code). No "00" in front, no trunk 0 (098765 43210,
+    +91 (0) 98765 43210 -> the 0 after a 2-3 digit code). "" when too short to compare."""
     d = re.sub(r"\D", "", phone or "")
     if d.startswith("00"):
         d = d[2:]
-    code = cfg().assign.home_country_code
     if len(d) == 11 and d.startswith("0"):
-        d = d[1:]
-    elif len(d) > 11 and d[len(code)] == "0" and d.startswith(code):
-        d = code + d[len(code) + 1 :]  # +91 (0) 98765 43210
-    home = not (country or "").strip() or (country or "").strip().lower() == cfg().assign.home_country.lower()
-    if len(d) == 10 and home:
-        d = code + d  # a UK "07911 123456" (country UK) stays as it is: never mistaken for an Indian number
-    return d if len(d) >= 6 else ""
+        d = d[1:]  # a local number with its trunk 0
+    elif len(d) > 11:
+        for n in (2, 3):  # +CC (0) ...: drop the 0 right after the country code
+            if len(d) - n - 1 >= 9 and d[n] == "0":
+                d = d[:n] + d[n + 1 :]
+                break
+    return (d if len(d) >= 6 else ""), len(d) == 10
+
+
+def _same_phone(a: str, a_country: str, b: str, b_country: str) -> bool:
+    """The same number: the same digits; or one is written without a country code and the last 10 digits are the
+    same. "+91 98765 43210" and "+1 98765 43210" (both with a code) stay two people. (Country names are free text,
+    "IN" / "India", so they are not compared: two different numbers sharing their last 10 digits is very rare.)"""
+    (da, la), (db_, lb) = _phone(a), _phone(b)
+    if not da or not db_:
+        return False
+    return da == db_ or bool((la or lb) and da[-10:] == db_[-10:])
 
 
 async def import_records(
@@ -205,13 +213,13 @@ async def import_records(
             seen.add(key)
             if (e or "").strip() and by_phone is not None:
                 phones_of_email_buyers.add(by_phone)
-    # Already a lead (website, Koko, added by staff): the same email (any case), or the same phone in one standard
-    # form (_phone_key). They are being worked there: never a second call from this list. Only the leads matching
+    # Already a lead (website, Koko, added by staff): the same email (any case), or the same phone (_same_phone). They are being worked there: never a second call from this list. Only the leads matching
     # this file are read (by its emails and the last 10 digits of its phones), not every lead.
     file_emails = sorted({(r["email"] or "").strip().lower() for r in rows if (r["email"] or "").strip()})
-    file_tails = sorted({k[-10:] for r in rows if (k := _phone_key(r["phone"], r["country"]))})
+    file_tails = sorted({k[-10:] for r in rows if (k := _phone(r["phone"])[0])})
     lead_digits = func.regexp_replace(Lead.phone, r"\D", "", "g")
     lead_keys = set()
+    lead_phones: dict[str, list[tuple[str, str]]] = {}  # last 10 digits -> (phone, country) of matching leads
     for i in range(0, max(len(file_emails), len(file_tails), 1), 1000):
         em, tl = file_emails[i : i + 1000], file_tails[i : i + 1000]
         conds = ([func.lower(func.trim(Lead.email)).in_(em)] if em else []) + ([func.right(lead_digits, 10).in_(tl)] if tl else [])
@@ -224,8 +232,8 @@ async def import_records(
         for e, p, ctry in (await db.execute(query)).all():
             if e:
                 lead_keys.add("e:" + e.strip().lower())
-            if k := _phone_key(p, ctry):
-                lead_keys.add("p:" + k)
+            if k := _phone(p)[0]:
+                lead_phones.setdefault(k[-10:], []).append((p, ctry))
     added, skipped = 0, []
     for n, r in enumerate(rows, start=2):  # row 1 = headers
         cat = cats.get((r["category"] or default_category).strip().lower())
@@ -235,8 +243,10 @@ async def import_records(
         if not cat:
             skipped.append({"row": n, "reason": f"unknown category '{r['category'] or default_category}'"})
             continue
-        row_phone = _phone_key(r["phone"], r["country"])
-        same_phone = bool(row_phone) and "p:" + row_phone in lead_keys
+        row_phone = _phone(r["phone"])[0]
+        same_phone = bool(row_phone) and any(
+            _same_phone(r["phone"], r["country"], p, c) for p, c in lead_phones.get(row_phone[-10:], [])
+        )
         if ("e:" + (r["email"] or "").strip().lower() in lead_keys and (r["email"] or "").strip()) or same_phone:
             skipped.append({"row": n, "reason": "already a lead"})
             continue

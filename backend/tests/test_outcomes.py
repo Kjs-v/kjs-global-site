@@ -269,17 +269,12 @@ async def test_no_reply_stops_going_round_after_the_set_tries(client):
     assert rec["status"] == "done" and rec["result"] == "no_reply"  # the third: closed, not given out again
 
 
-def test_one_standard_form_for_phones():
-    from app.services.assign_service import _phone_key
+def test_same_phone_rules():
+    from app.services.assign_service import _same_phone as same
 
-    same = ["+91 98765 43210", "098765 43210", "0091 98765 43210", "+91 (0) 98765 43210", "98765 43210"]
-    assert len({_phone_key(p) for p in same}) == 1
-    assert _phone_key("+1 98765 43210") != _phone_key("+91 98765 43210")
-    assert _phone_key("123") == ""
-
-
-def test_a_foreign_local_number_is_not_taken_for_a_home_one():
-    from app.services.assign_service import _phone_key
-
-    assert _phone_key("07911 123456", "UK") != _phone_key("+91 79111 23456", "India")
-    assert _phone_key("98765 43210", "") == _phone_key("+91 98765 43210", "india")
+    lead = ("+91 98765 43210", "India")
+    for row in [("098765 43210", ""), ("0091 98765 43210", ""), ("+91 (0) 98765 43210", "IN"), ("98765 43210", "IN")]:
+        assert same(*row, *lead), row
+    assert not same("+1 98765 43210", "USA", *lead)  # both with a code: two people
+    assert same("07911 123456", "UK", "+44 7911 123456", "UK")  # a local number and the full one
+    assert not same("123", "", "123", "")
