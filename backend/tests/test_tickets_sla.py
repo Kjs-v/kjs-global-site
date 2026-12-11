@@ -522,3 +522,18 @@ async def test_the_list_shows_the_same_deadline_the_job_uses(client, monkeypatch
     assert due > datetime.now(timezone.utc) + timedelta(hours=3)  # a fresh 4 h, not 16 h overdue
     assert (await client.get(T)).json()["counts"]["breached"] == 0
     assert (await run_job("ticket_watch"))["escalated"] == 0
+
+
+async def test_a_reopened_unassigned_ticket_waits_its_minutes_again(client, monkeypatch):
+    daytime(monkeypatch)
+    await make_user("e@kjsindia.com")
+    await make_user("helper@kjsindia.com")
+    await login(client, "e@kjsindia.com")
+    t = await raise_(client)
+    await client.patch(f"{T}/{t['id']}", json={"reason": "sorted", "status": "Closed"}, headers=HDR)
+    await age(t["id"], 60 * 24 * 3)
+    await _backdate_events(t["id"], 60 * 24 * 3)
+    await client.patch(f"{T}/{t['id']}", json={"reason": "back again", "status": "Open"}, headers=HDR)
+    assert (await run_job("ticket_watch"))["auto_assigned"] == 0  # reopened a moment ago
+    await _backdate_events(t["id"], 31)
+    assert (await run_job("ticket_watch"))["auto_assigned"] == 1

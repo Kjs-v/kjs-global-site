@@ -13,7 +13,7 @@ SLA counts every hour (no working-hours calendar). Each action is an Activity ro
 from datetime import datetime, timedelta, timezone
 from zoneinfo import ZoneInfo
 
-from sqlalchemy import func, select
+from sqlalchemy import func, or_, select
 from sqlalchemy.dialects.postgresql import insert as pg_insert
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -154,7 +154,14 @@ async def auto_assign(db: AsyncSession, settings: dict, now: datetime) -> int:
     # The last time it lost its last assignee counts like the time it was raised
     last_change = (
         select(func.max(TicketEvent.created_at))
-        .where(TicketEvent.ticket_id == Ticket.id, TicketEvent.kind == "assignees")
+        # (and a reopen: a ticket reopened after days waits its minutes again before it is handed out)
+        .where(
+            TicketEvent.ticket_id == Ticket.id,
+            or_(
+                TicketEvent.kind == "assignees",
+                (TicketEvent.kind == "status") & TicketEvent.detail["from"].astext.in_(done or [""]),
+            ),
+        )
         .scalar_subquery()
     )
     q = select(Ticket).where(
