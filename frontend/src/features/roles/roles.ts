@@ -33,11 +33,13 @@ const UNRANKED = ['jobs.manage'];
 /** The roles this person may give, by the server's own rules (role_service.check_can_give), so the picker never offers
  *  one the server would refuse: the super admin (roles.manage) gives any; anyone else only roles within their own
  *  access, never the Super admin role, and their own level only with "May give a role equal to their own". */
-export function givableRoles<R extends { permissions: string[]; is_locked: boolean }>(
+export function givableRoles<R extends { permissions: string[]; is_locked: boolean; can_give?: boolean }>(
   roles: R[] | null | undefined, me: { permissions?: string[] } | null | undefined,
 ): R[] {
   const mine = new Set(Array.isArray(me?.permissions) ? me.permissions : []);
   if (!Array.isArray(roles) || mine.size === 0) return [];
+  // The server says per role (it knows the protected list, which the browser is never sent): use its answer
+  if (roles.length > 0 && roles.every((r) => typeof r.can_give === 'boolean')) return roles.filter((r) => r.can_give);
   if (mine.has('roles.manage')) return roles;
   const myLevel = [...mine].filter((p) => !BASELINE.includes(p) && !UNRANKED.includes(p));
   return roles.filter((r) => {

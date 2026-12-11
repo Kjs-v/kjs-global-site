@@ -161,3 +161,28 @@ async def test_a_refusal_never_lists_the_protected_keys(client):
     await login(client, ADMIN)
     r = await client.post(f"/api/v1/admin/users/{super_id}/status", json={"status": "disabled"}, headers=HDR)
     assert r.status_code == 403 and "jobs.manage" not in r.text and "leads.assign" not in r.text
+
+
+async def test_the_role_list_says_which_roles_the_asker_may_give(client):
+    await _setup()
+    await login(client, ADMIN)
+    roles = {r["name"]: r for r in (await client.get("/api/v1/admin/roles")).json()}
+    assert roles["Staff"]["can_give"] is True
+    assert roles["Main admin"]["can_give"] is False and roles["Super admin"]["can_give"] is False
+    await login(client, TRUSTED)
+    roles = {r["name"]: r for r in (await client.get("/api/v1/admin/roles")).json()}
+    assert roles["Main admin"]["can_give"] is False  # holds give_protected: the super admin only gives that
+
+
+async def test_an_older_read_of_the_list_never_replaces_a_newer_one():
+    from app.core.permissions import protected
+    from app.services import protected_service
+
+    async with AsyncSessionLocal() as db:
+        db.add(__import__("app.models.protected_permission", fromlist=["x"]).ProtectedPermission(key="catalog.edit"))
+        await db.commit()
+    protected_service._started += 1  # an old read started before...
+    old = protected_service._started
+    await protected_service.load()  # ...a newer one, which is applied
+    assert "catalog.edit" in protected()
+    assert old < protected_service._applied

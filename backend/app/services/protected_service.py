@@ -19,15 +19,26 @@ from app.models.user import User
 from app.services import audit_service
 
 
+_started = 0  # reads started
+_applied = 0  # the newest read whose answer is in use: an older read finishing later never puts an old list back
+
+
 async def load(db: AsyncSession | None = None) -> None:
+    global _started, _applied
+    _started += 1
+    mine = _started
+
     async def _read(s: AsyncSession) -> list[str]:
         return list((await s.scalars(select(ProtectedPermission.key))).all())
 
     if db is not None:
-        set_protected(await _read(db))
+        keys = await _read(db)
     else:
         async with AsyncSessionLocal() as s:
-            set_protected(await _read(s))
+            keys = await _read(s)
+    if mine > _applied:
+        _applied = mine
+        set_protected(keys)
 
 
 def listing() -> list[dict]:
@@ -44,7 +55,9 @@ async def set_key(db: AsyncSession, actor: User, key: str, on: bool) -> list[dic
         raise AppError(422, "always_protected", "This one is always protected.")
     if key in EMPLOYEE_DEFAULTS:
         raise AppError(422, "baseline", "Everyone has this one: it can't be protected.")
-    await load(db)
+    from app.services import role_service  # here: role_service imports this module
+
+    await role_service.lock(db)  # the same lock as every change to a person: none runs on the old list
     was = key in protected()
     if on:
         await db.execute(

@@ -270,8 +270,7 @@ def check_can_give(actor: User, permissions, extras: bool = False, role: bool = 
             403,
             "protected",
             "Only the super admin, or a trusted admin who has it, gives or removes a protected permission.",
-            {"refused": [k for k in refused if k in effective_permissions(actor)] or None},
-        )  # names only keys the asker has anyway (the list is the super admin's only)
+        )  # which one is not said: the list is the super admin's only
     mine = effective_permissions(actor)
     p = protected()
     rank_mine, rank_asked = mine - BASELINE - p, asked - p  # a protected permission doesn't make you senior
@@ -355,7 +354,10 @@ def role_out(role: Role, people: int) -> dict:
     }
 
 
-async def list_roles(db: AsyncSession) -> list[dict]:
+async def list_roles(db: AsyncSession, actor: User | None = None) -> list[dict]:
+    """With `actor`: can_give per role (the server's own rules), so the role picker never offers one it refuses."""
+    if actor is not None:
+        await protected_service.load(db)
     counts = dict(
         (
             await db.execute(
@@ -364,13 +366,25 @@ async def list_roles(db: AsyncSession) -> list[dict]:
         ).all()
     )
     rows = (await db.scalars(select(Role).order_by(Role.is_locked.desc(), Role.id))).all()
-    return [role_out(r, counts.get(r.id, 0)) for r in rows]
+    out = [role_out(r, counts.get(r.id, 0)) for r in rows]
+    if actor is not None:
+        for r, o in zip(rows, out):
+            try:
+                if r.is_locked:
+                    raise AppError(403, "locked", "")
+                check_can_give(actor, role_permissions(r), role=True)
+                o["can_give"] = True
+            except AppError:
+                o["can_give"] = False
+    return out
 
 
 async def lock(db: AsyncSession) -> None:
     """Take the roles lock FIRST, before locking any user row: a role save locks the lock, then its people's rows; a
-    change to a person must take them in the same order, or the two could wait for each other (a deadlock)."""
+    change to a person must take them in the same order, or the two could wait for each other (a deadlock).
+    Then the protected list as saved now (plan F): a change to the list takes this lock too, so it can't slip in."""
     await _lock_roles(db)
+    await protected_service.load(db)
 
 
 async def _lock_roles(db: AsyncSession) -> None:
@@ -517,7 +531,7 @@ async def delete_role(db: AsyncSession, actor: User, role_id: int, move_to: int 
 
 async def assign_role(db: AsyncSession, actor: User, user_id: int, role_id: int) -> User:
     """Rules 2-5 and 7: give someone a role."""
-    await protected_service.load(db)  # the protected list as saved now (plan F), never a stale copy
+    await lock(db)  # the roles lock, then the protected list as saved now (plan F)
     await _lock_roles(db)  # before the person's row (see lock())
     target = await db.get(User, user_id, with_for_update=True, populate_existing=True)
     if target is None:
