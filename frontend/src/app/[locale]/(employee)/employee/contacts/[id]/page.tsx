@@ -348,7 +348,7 @@ function Tasks({ lead }: { lead: Lead }) {
       .then(([settings, people]) => { setReady({ settings, people }); setOpen(true); })
       .catch(setLoadErr);
   }, []);
-  const who = [lead.name, lead.company].filter(Boolean).join(', ');
+  // Only the lead's number in the ticket: leads are private to their owner, tickets are seen by everyone
   const ticketsOn = canSee(useMe(), 'tickets');
   if (!ticketsOn) return <p className="text-sm text-slate-500">Tasks are tickets now, and tickets are switched off for you.</p>;
   return (
@@ -363,7 +363,7 @@ function Tasks({ lead }: { lead: Lead }) {
       )}
       {open && ready && (
         <NewTicket settings={ready.settings} people={ready.people} onClose={() => setOpen(false)}
-          start={{ title: `Lead: ${who}`.slice(0, 200), description: `About lead #${lead.id} (${who}). ` }}
+          start={{ title: `Follow up lead #${lead.id}`, description: `About lead #${lead.id} (open it from Leads). ` }}
           onDone={(t) => { setMade(t); setOpen(false); }} />
       )}
     </div>

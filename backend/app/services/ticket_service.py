@@ -396,7 +396,9 @@ async def create_ticket(
         after={"title": t.title, "assignees": people},
     )
     await db.refresh(t, ["number"])  # made by the database at the insert
-    await tell(db, t, user, people, "ticket.assigned", "assigned to you", t.description, settings["prefix"])
+    # A report may hold a customer's details: its bell and email carry no text (open the ticket to read it)
+    text = REPORT_BELL if source == "report" else t.description
+    await tell(db, t, user, people, "ticket.assigned", "assigned to you", text, settings["prefix"])
     from app.services import ticket_sla_service  # here: it imports this module
 
     if t.severity in ticket_sla_service.p1_keys(settings):
@@ -671,6 +673,9 @@ async def tell(
         )
 
 
+REPORT_BELL = "Sent with Report a problem. Open the ticket to read it."
+
+
 async def raise_report(db: AsyncSession, user: User, *, title: str, description: str, page_path: str) -> dict:
     """Report a problem (header button): a ticket with the values the super admin set (Ticket settings > Report a
     problem), given to their people. It must never fail because of the settings: someone who left is skipped, a
@@ -707,8 +712,11 @@ async def raise_report(db: AsyncSession, user: User, *, title: str, description:
     # Who actually hears about it (create_ticket tells only people who can open tickets, never the reporter):
     # nobody -> the admins
     heard = {u.id for u in await ticket_sla_service._can_open_tickets(db, people)} - {user.id}
-    if not heard:
-        admins = await ticket_sla_service._can_open_tickets(db, await ticket_sla_service._admins(db))
+    if not heard:  # as complaints did: everyone who approves staff (staff.approve), and the admins
+        approvers = set(await notification_service.users_with(db, "staff.approve"))
+        admins = await ticket_sla_service._can_open_tickets(
+            db, approvers | set(await ticket_sla_service._admins(db))
+        )
         who = {u.id for u in admins} - {user.id}
         if who:
             notification_service.notify(
@@ -716,7 +724,7 @@ async def raise_report(db: AsyncSession, user: User, *, title: str, description:
                 who,
                 "ticket.report",
                 f"Report a problem: {t['label']} {t['title']}"[:200],
-                description[:500],
+                REPORT_BELL,
                 link(t["id"]),
             )
             await db.commit()

@@ -127,3 +127,17 @@ async def test_settings_that_cant_make_a_ticket_save_a_complaint_and_the_reporte
     )
     assert (await client.post("/api/v1/complaints", json=GOOD, headers=HDR)).status_code == 201
     assert "ticket.report" in await kinds("boss@kjsindia.com")  # the reporter was the only one picked
+
+
+async def test_report_bells_carry_no_text_and_approvers_hear(client):
+    await make_user("e@kjsindia.com")
+    await make_user("hr@kjsindia.com", permissions=["staff.approve"])
+    await login(client, "e@kjsindia.com")
+    assert (await client.post("/api/v1/complaints", json=GOOD, headers=HDR)).status_code == 201
+    from app.models.notification import Notification
+
+    async with AsyncSessionLocal() as db:
+        n = (
+            await db.scalars(select(Notification).where(Notification.user_id == await uid("hr@kjsindia.com")))
+        ).one()
+    assert n.kind == "ticket.report" and "Excel" not in n.body
