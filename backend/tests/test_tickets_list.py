@@ -212,3 +212,48 @@ async def test_logged_out_and_area_off(client, monkeypatch):
     ini.reload_now()
     r = await client.get(T)
     assert r.status_code == 404 and r.json()["code"] == "module_off"
+
+
+# ---------- Review fixes (PR #47) ----------
+
+
+async def test_odd_input_is_a_422_or_empty_never_a_500(client):
+    await make_user("e@kjsindia.com")
+    await login(client, "e@kjsindia.com")
+    await raise_(client)
+    assert (await client.get(T, params={"date_to": "9999-12-31"})).status_code == 422
+    assert (await client.get(T, params={"assignee": 99999999999})).status_code == 422
+    r = await client.post(T, json=GOOD | {"assignee_ids": [99999999999]}, headers=HDR)
+    assert r.status_code == 422
+    for q in ("²", "KJS-²", "KJS-", "٣"):
+        r = await client.get(T, params={"q": q})
+        assert r.status_code == 200 and r.json()["total"] == 0, (q, r.text)
+
+
+async def test_a_done_ticket_cannot_be_taken(client):
+    await make_user("e@kjsindia.com")
+    await login(client, "e@kjsindia.com")
+    t = await raise_(client)
+    async with AsyncSessionLocal() as db:
+        (await db.get(Ticket, t["id"])).status = "Closed"
+        await db.commit()
+    r = await client.post(f"{T}/{t['id']}/take", json={"reason": "late click"}, headers=HDR)
+    assert r.status_code == 409 and r.json()["code"] == "ticket_done"
+    async with AsyncSessionLocal() as db:
+        assert (await db.scalars(select(TicketAssignee))).all() == []
+
+
+async def test_no_severities_means_nothing_is_past_sla(client):
+    from app.models.ticket import TicketSettings
+    from app.services import ticket_settings_service
+
+    await make_user("e@kjsindia.com")
+    await login(client, "e@kjsindia.com")
+    t = await raise_(client)
+    async with AsyncSessionLocal() as db:
+        (await db.get(Ticket, t["id"])).created_at = datetime.now(timezone.utc) - timedelta(days=30)
+        await ticket_settings_service.get_row(db)
+        (await db.get(TicketSettings, 1)).data = {"severities": []}
+        await db.commit()
+    body = (await client.get(T)).json()
+    assert body["counts"]["open"] == 1 and body["counts"]["breached"] == 0

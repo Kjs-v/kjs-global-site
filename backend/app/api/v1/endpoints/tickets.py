@@ -17,7 +17,10 @@ from app.services import ticket_service, ticket_settings_service
 from app.services.ticket_service import SORTS, words
 
 router = APIRouter()
-TicketId = Annotated[int, Path(ge=1, le=2**31 - 1)]  # tickets.id is a database "integer"
+INT4 = 2**31 - 1  # ids are database "integer": a bigger number is a 422, never a 500
+TicketId = Annotated[int, Path(ge=1, le=INT4)]
+UserId = Annotated[int, Field(ge=0, le=INT4)]
+LAST_DAY = date(9998, 12, 31)  # date_to + 1 day must still be a date  # tickets.id is a database "integer"
 
 
 @router.get("/settings")
@@ -38,9 +41,9 @@ async def list_tickets(
     severity: list[str] = Query(default=[]),
     kind: list[str] = Query(default=[]),
     project: list[str] = Query(default=[]),
-    assignee: list[int] = Query(default=[], description="user ids; 0 = unassigned"),
-    date_from: date | None = None,
-    date_to: date | None = Query(default=None, description="last day included (IST)"),
+    assignee: list[UserId] = Query(default=[], description="user ids; 0 = unassigned"),
+    date_from: date | None = Query(default=None, le=LAST_DAY),
+    date_to: date | None = Query(default=None, le=LAST_DAY, description="last day included (IST)"),
     q: str = Query(default="", max_length=200),
     escalated: bool | None = None,
     sort: Literal[SORTS] = "created",  # type: ignore[valid-type]
@@ -78,7 +81,7 @@ class TicketIn(BaseModel):
     kind: str = Field(max_length=100)
     project: str = Field(max_length=100)
     sub_project: str | None = Field(default=None, max_length=100)
-    assignee_ids: list[int] = Field(default=[], max_length=50)
+    assignee_ids: list[Annotated[int, Field(ge=1, le=INT4)]] = Field(default=[], max_length=50)
 
     @field_validator("title")
     @classmethod

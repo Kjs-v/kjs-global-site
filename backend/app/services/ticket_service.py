@@ -215,7 +215,7 @@ async def list_tickets(
         prefix = settings["prefix"].lower()
         num = text.lower().removeprefix(prefix)
         match = [Ticket.title.ilike(like, escape="\\"), Ticket.project.ilike(like, escape="\\")]
-        if num.isdigit() and len(num) <= 9:
+        if num.isascii() and num.isdigit() and len(num) <= 9:  # not superscripts like "²"
             match.append(Ticket.number == int(num))
         match.append(
             exists().where(
@@ -254,7 +254,9 @@ async def list_tickets(
         await db.execute(
             select(
                 func.count().filter(open_),
-                func.count().filter(and_(open_, _due(settings, "resolve_hours") < now)),
+                func.count().filter(and_(open_, _due(settings, "resolve_hours") < now))
+                if _hours(settings, "resolve_hours")
+                else literal(0),  # no severities: no SLA, nothing is late
                 func.count().filter(and_(open_, ~has_people)),
                 func.count().filter(
                     and_(
@@ -360,6 +362,8 @@ async def take(db: AsyncSession, user: User, ticket_id: int, reason: str) -> dic
     """Adds me to the ticket's assignees (others stay). Taking a ticket you already have changes nothing."""
     why = check_reason(reason)
     t = await get_ticket(db, ticket_id)
+    if t.status in _done_keys(await ticket_settings_service.get_settings(db)):
+        raise AppError(409, "ticket_done", "This ticket is already done. Reopen it first.")
     # Two clicks at once (or two tabs) add one row only: the second insert does nothing
     added = await db.scalar(
         pg_insert(TicketAssignee)

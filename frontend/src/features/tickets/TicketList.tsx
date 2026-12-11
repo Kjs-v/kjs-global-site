@@ -66,11 +66,13 @@ export default function TicketList() {
 
   const c = data?.counts;
   const pages = data ? Math.max(1, Math.ceil(data.total / data.size)) : 1;
+  // The tiles count open tickets only, so clicking one also keeps the list to the open statuses
+  const openKeys = settings.statuses.filter((s) => !s.done).map((s) => s.key);
   const tiles: [string, number | undefined, boolean, () => void][] = [
     ['Open', c?.open, !filtered, () => { setSearch(''); setF({ ...EMPTY_FILTER, sort: f.sort, desc: f.desc }); }],
     ['Past SLA', c?.breached, false, () => {}],
-    ['Unassigned', c?.unassigned, f.assignee.length === 1 && f.assignee[0] === 0, () => change({ assignee: [0] })],
-    ['Mine', c?.mine, f.assignee.length === 1 && f.assignee[0] === me.id, () => change({ assignee: [me.id] })],
+    ['Unassigned', c?.unassigned, f.assignee.length === 1 && f.assignee[0] === 0, () => change({ assignee: [0], status: openKeys })],
+    ['Mine', c?.mine, f.assignee.length === 1 && f.assignee[0] === me.id, () => change({ assignee: [me.id], status: openKeys })],
   ];
 
   return (
