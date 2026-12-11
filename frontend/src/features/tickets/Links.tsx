@@ -11,8 +11,9 @@ import { LINK_WORDS, ringPoints, type LinkKind, type LinkMessage, type TicketLin
 
 const W = 360, H = 240;
 
-export default function Links({ ticketId, label, prefix, w, onOpen }: {
+export default function Links({ ticketId, label, prefix, w, onOpen, onChanged }: {
   ticketId: number; label: string; prefix: string; w: (x: string) => string; onOpen: (id: number) => void;
+  onChanged: () => void; // a link added or removed: the panel reloads its Activity
 }) {
   const max = useMe().limits?.ticket_body_max ?? 5000;
   const [links, setLinks] = useState<TicketLinkRow[] | null>(null);
@@ -43,10 +44,12 @@ export default function Links({ ticketId, label, prefix, w, onOpen }: {
     run(async () => {
       setLinks(await api<TicketLinkRow[]>(`/tickets/${ticketId}/links`, { method: 'POST', body: { ticket: ref, kind } }));
       setRef('');
+      onChanged();
     }, 'Could not link. Check the number and try again.');
   };
   const unlink = (other: number) => run(async () => {
     setLinks(await api<TicketLinkRow[]>(`/tickets/${ticketId}/links/${other}`, { method: 'DELETE' }));
+    onChanged();
   }, 'Could not remove the link.');
   const send = (e: React.FormEvent) => {
     e.preventDefault();

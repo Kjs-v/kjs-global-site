@@ -56,7 +56,7 @@ export default function NewTicket({ settings, people, parentId, onDone, onClose 
   );
 
   return (
-    <div className="fixed inset-0 z-40 flex items-center justify-center bg-slate-900/40 p-4 backdrop-blur-sm" onKeyDown={(e) => e.key === 'Escape' && !e.defaultPrevented && !busy && onClose()}>
+    <div className="fixed inset-0 z-40 flex items-center justify-center bg-slate-900/40 p-4 backdrop-blur-sm" onKeyDown={(e) => { if (e.key === 'Escape' && !e.defaultPrevented) { e.preventDefault(); if (!busy) onClose(); } }}>
       <form onSubmit={send} role="dialog" aria-modal="true" aria-labelledby="nt-title-h" className="max-h-[90dvh] w-full max-w-2xl space-y-3 overflow-y-auto rounded-xl bg-white shadow-xl">
         <div className="flex items-center justify-between rounded-t-xl bg-portal-navy px-5 py-3 text-white">
           <h2 id="nt-title-h" className="text-base font-semibold">{w(parentId ? 'New sub-ticket' : 'New ticket')}</h2>
