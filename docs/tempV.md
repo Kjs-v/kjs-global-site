@@ -15,3 +15,5 @@ One subheading per task. Moved into the shared docs after the PR merges (see `do
    check in, so auto-assign skips them anyway.
 5. sla_check and board_alerts don't bell disabled people.
 6. purge_deleted_files: oldest try first, a failing file goes to the back. monitoring_events_purge: 5,000 a run.
+- Fix (12 Dec, review): a record with only a note is no longer kept for good: it comes back take_back_days working
+  days after its last save (the note goes into its notes). A batch always ends.

@@ -178,8 +178,8 @@ async def test_disabled_owner_gets_no_sla_bell(client, sla_20_60_10):  # noqa: F
     assert result["escalated"] == 1 and told and gone not in told
 
 
-async def test_a_record_with_an_outcome_note_is_not_taken_back(client, take_back_3):
-    await _setup(client, "a@kjsindia.com")
+async def test_a_note_restarts_the_clock_but_never_keeps_a_record_for_good(client, take_back_3):
+    (a,) = await _setup(client, "a@kjsindia.com")
     async with AsyncSessionLocal() as db:
         await assign_service.run(db)
     await login(client, "a@kjsindia.com")
@@ -190,12 +190,23 @@ async def test_a_record_with_an_outcome_note_is_not_taken_back(client, take_back
         headers=HDR,
     )
     assert r.status_code == 200, r.text
+    async with AsyncSessionLocal() as db:  # the note was written two working days later
+        rec = await db.get(BuyerRecord, first["id"])
+        rec.updated_at = await _at(2)
+        await db.commit()
     async with AsyncSessionLocal() as db:
         back = await assign_service.take_back(db, await _at(3))
         await db.commit()
         kept = await db.get(BuyerRecord, first["id"])
-    assert back["taken_back"] == 1  # only the one with nothing written on it
-    assert kept.status == "assigned" and kept.outcome == "Call back Friday" and kept.batch_id is not None
+        assert back["taken_back"] == 1  # only the one with nothing written on it
+        assert kept.status == "assigned" and kept.outcome == "Call back Friday"
+        later = await assign_service.take_back(db, await _at(5))  # 3 working days after the note
+        await db.commit()
+        gone = await db.get(BuyerRecord, first["id"], populate_existing=True)
+        batch = await db.scalar(select(Batch).where(Batch.user_id == a))
+    assert later["taken_back"] == 1 and gone.status == "new" and gone.outcome == ""
+    assert "Earlier note: Call back Friday" in gone.notes  # never lost
+    assert batch.status != "open"  # the batch ends: its person can get a new one
 
 
 async def test_the_previous_holder_gets_it_back_when_nobody_else_can(client):
