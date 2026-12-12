@@ -195,3 +195,21 @@ async def test_a_call_back_made_a_lead_leaves_the_call_back_flow(client):
         await db.commit()
         rec = await db.get(BuyerRecord, first["id"])
     assert rec.status == "done" and rec.call_back_on is None and rec.lead_id is not None
+
+
+async def test_a_call_back_lead_keeps_its_place_on_any_save(client):
+    from tests.test_call_back import _work
+
+    _, first, _ = await _worked(client)
+    url = f"/api/v1/assign/records/{first['id']}"
+    await client.patch(url, json={"status": "done", "outcome": "", "result": "call_back", "call_back_on": str(_work(1))}, headers=HDR)
+    await client.post(f"{url}/make-lead", headers=HDR)
+    # What the card sends for a note: the result it shows (call back) and a day
+    r = await client.patch(
+        url, json={"status": "done", "outcome": "Emailed", "result": "call_back", "call_back_on": str(_work(2))}, headers=HDR
+    )
+    assert r.status_code == 200
+    r = await client.patch(url, json={"status": "done", "outcome": "Emailed again"}, headers=HDR)
+    async with AsyncSessionLocal() as db:
+        rec = await db.get(BuyerRecord, first["id"])
+    assert rec.status == "done" and rec.result == "call_back" and rec.call_back_on is None and rec.outcome == "Emailed again"

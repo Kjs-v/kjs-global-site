@@ -851,9 +851,21 @@ async def update_record(
         # Closed after its last no-reply try: only its note can change (not its status, not its result)
         raise AppError(409, "no_reply_closed", "Nobody answered on any of its tries: it stays closed as no reply.")
     day = lambda d: d.isoformat() if d else None  # noqa: E731 (the audit row is JSON)
-    if r.lead_id and (status != r.status or (result is not None and result != r.result)):
-        # Made a lead: only its note can change (no undo, no new result: it would go back to the pool)
-        raise AppError(409, "already_lead", "This record is a lead now: work it from the lead.", {"lead_id": r.lead_id})
+    if r.lead_id:
+        # Made a lead: only its note can change. No undo, no new result or day (it would go back to the pool or the
+        # call-back flow); the status the form sends is ignored, so a note-only save never touches the result.
+        if result not in (None, r.result) or (result is None and status != r.status):
+            raise AppError(
+                409, "already_lead", "This record is a lead now: work it from the lead.", {"lead_id": r.lead_id}
+            )
+        before = r.outcome
+        r.outcome = outcome.strip()
+        audit_service.record(
+            db, actor=user, action="buyer_record.updated", entity_type="buyer_record", entity_id=r.id,
+            before={"outcome": before}, after={"outcome": r.outcome},
+        )
+        await db.commit()
+        return {"record": record_out(r), "batch_status": batch.status, "left": None}
     before = {"status": r.status, "outcome": r.outcome, "result": r.result, "call_back_on": day(r.call_back_on)}
     if result:
         # The status follows the result, so the two never disagree and the record never keeps the batch open:
