@@ -10,6 +10,21 @@ A word you don't know? Look it up in `../kb.md` (Ctrl + F).
 
 ---------------------------------------------------------------------------------------------------
 
+## 10-11 Dec 2026 (Excel / CSV preview, tickets)
+
+1. (T) Race tests found two deadlocks in tickets (take vs change; linking a pair). Fix: always lock rows in the
+   same order.
+
+2. (T) Postgres `now()` is the time the transaction started, not the moment of the write.
+
+3. (V) A package from outside npm can break a deploy months later: cached packages hid it until the server had
+   to download it again.
+
+4. (V) A library not built for hostile files can't be made safe with caps: each review found a new crafted file.
+   Doing the work in the viewer's browser limits the harm to that one tab.
+
+---------------------------------------------------------------------------------------------------
+
 ## 28 Nov - 3 Dec 2026 (monitoring, breaks, frontend restructure, new website, roles)
 
 1. (V) A guard test with holes is a bug. Plant one violation per rule on a copy of the code and check each is
