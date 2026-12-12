@@ -90,6 +90,7 @@ async def _save_run(name: str, started: datetime, status: str, result: dict | No
         "last_result": result,
         "last_error": error[:2000],
         "last_manual": manual,
+        "updated_at": datetime.now(timezone.utc),  # every saved run moves it (the page waits for it to change)
     }
     try:
         async with AsyncSessionLocal() as db:
@@ -191,7 +192,12 @@ async def _save_skipped(name: str, started: datetime) -> None:
                     JobSetting.name == name,
                     or_(JobSetting.last_finished_at.is_(None), JobSetting.last_finished_at < started),
                 )
-                .values(last_status="skipped", last_error="Already running: this click did nothing", last_manual=True)
+                .values(
+                    last_status="skipped",
+                    last_error="Already running: this click did nothing",
+                    last_manual=True,
+                    updated_at=datetime.now(timezone.utc),  # each skipped click moves it too
+                )
             )
             await db.commit()
     except Exception:

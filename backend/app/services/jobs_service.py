@@ -66,6 +66,9 @@ async def list_jobs(db: AsyncSession) -> dict:
                 "last_result": r.last_result if r else None,
                 "last_error": r.last_error if r else "",
                 "last_manual": r.last_manual if r else False,
+                "saved_at": r.updated_at if r else None,  # moves with every saved run or skipped click
+                # A Run now started here is still going (the page waits for this to turn false)
+                "manual_running": name in _running and not _running[name].done(),
             }
         )
     c = cfg().app
@@ -74,6 +77,7 @@ async def list_jobs(db: AsyncSession) -> dict:
         "in_job_hours": runner.in_job_hours(),
         "jobs_hours": c.jobs_hours,
         "interval_seconds": c.jobs_interval_seconds,
+        "job_timeout_seconds": c.job_timeout_seconds,  # the page waits this long for a Run now result
         "jobs": jobs,
     }
 

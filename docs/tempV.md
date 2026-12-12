@@ -49,3 +49,12 @@ ini") for the keys below only. Reset in the portal goes back to the file's value
    portal values. Production runs one API process (Dockerfile --workers 1), so the 10 s refresh is only a safety net.
 6. After a restart, jobs wait up to 120 s for the portal values (then start on the files, logged critical); deletes
    by keep days (visitor events, monitoring events, notification copies) wait until the portal values were read.
+
+## 11 Dec: Background jobs page, step 3 (plan B3), branch feat/jobs-page-3 (on top of feat/jobs-page-2)
+1. Settings › Background jobs (/admin/settings/jobs, jobs.manage; menu "Background jobs" under Reports & settings).
+2. One card per job: plain-words name, what it does, on/off switch, Run now (greyed while the master switch, its
+   area or the job is off), last run (ok / failed / took too long / stopped / skipped), its result or error.
+3. "Settings" opens the job's settings: value, where it comes from (changed here / file / default / server), the
+   allowed range; Save and Reset. Server messages are shown as they are. Auto-assign links to the Auto-assign page.
+4. Staff portal look only (shared/ui: Card, Chip, Switch, Button; tokens.css colours). Not run in a browser here
+   (low memory): typecheck, lint (0 errors) and npm test (225) only.
