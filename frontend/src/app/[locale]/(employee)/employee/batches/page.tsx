@@ -152,6 +152,7 @@ function RecordCard({ r, onDone, canUndo }: { r: BuyerRecord; onDone: () => void
   }
 
   function saveResult() {
+    if (r.lead_id) return save({ status: r.status, outcome }); // a lead now: only its note changes
     if (!result) return setErr('Pick a result first.');
     if (result === 'call_back' && !day) return setErr('Pick the day to call back.');
     // The server sets the status from the result; "done" is only what the form needs to send

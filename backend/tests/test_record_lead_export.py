@@ -213,3 +213,26 @@ async def test_a_call_back_lead_keeps_its_place_on_any_save(client):
     async with AsyncSessionLocal() as db:
         rec = await db.get(BuyerRecord, first["id"])
     assert rec.status == "done" and rec.result == "call_back" and rec.call_back_on is None and rec.outcome == "Emailed again"
+
+
+async def test_a_lead_note_saves_without_a_day(client):
+    from tests.test_call_back import _work
+
+    _, first, _ = await _worked(client)
+    url = f"/api/v1/assign/records/{first['id']}"
+    await client.patch(url, json={"status": "done", "outcome": "", "result": "call_back", "call_back_on": str(_work(1))}, headers=HDR)
+    await client.post(f"{url}/make-lead", headers=HDR)
+    r = await client.patch(url, json={"status": "done", "outcome": "Price sent"}, headers=HDR)
+    assert r.status_code == 200 and r.json()["record"]["outcome"] == "Price sent"
+
+
+async def test_a_blank_contact_name_falls_back_to_the_company(client):
+    _, first, _ = await _worked(client)
+    await _result(client, first["id"], "order_won")
+    async with AsyncSessionLocal() as db:
+        rec = await db.get(BuyerRecord, first["id"])
+        rec.contact_name = "   "
+        await db.commit()
+    r = await client.post(f"/api/v1/assign/records/{first['id']}/make-lead", headers=HDR)
+    async with AsyncSessionLocal() as db:
+        assert (await db.get(Lead, r.json()["lead_id"])).name == "Al Noor"

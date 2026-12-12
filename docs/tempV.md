@@ -141,8 +141,8 @@ ini") for the keys below only. Reset in the portal goes back to the file's value
 - Migration 0054.
 
 ## C step 2b: Make a lead + Excel of records (feat/outcomes-3)
-- "Make a lead" (leads.view): a record with a worked result (not waste; done or call back) becomes an internal
-  lead of the person who has it; buyer_records.lead_id (migration 0055) stops a second one. Needs a phone or email.
+- "Make a lead" (leads.view): a record with a worked result (someone answered) and a phone becomes an internal
+  lead of the person who has it; buyer_records.lead_id (migration 0055) stops a second one.
 - Excel of records on the Auto-assign page: assign.manage AND leads.download (protected). Filters: result (any /
   none yet / one), status, category, person, file, finished from-to. Every cell text (no formulas). Over
   assign.ini export_max_rows (20000) = refused with the count. Audit row "records.exported".

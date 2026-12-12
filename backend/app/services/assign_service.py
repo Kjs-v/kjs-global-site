@@ -827,6 +827,21 @@ async def update_record(
     )
     if r.batch_id != batch.id:
         raise AppError(409, "taken_back", "This record was taken back (no outcome in time) and is no longer yours.")
+    if r.lead_id:
+        # Made a lead: only its note can change. No undo, no new result or day (it would go back to the pool or the
+        # call-back flow); the status the form sends is ignored, so a note-only save never touches the result.
+        if result not in (None, r.result) or (result is None and status != r.status):
+            raise AppError(
+                409, "already_lead", "This record is a lead now: work it from the lead.", {"lead_id": r.lead_id}
+            )
+        before = r.outcome
+        r.outcome = outcome.strip()
+        audit_service.record(
+            db, actor=user, action="buyer_record.updated", entity_type="buyer_record", entity_id=r.id,
+            before={"outcome": before}, after={"outcome": r.outcome},
+        )
+        await db.commit()
+        return {"record": record_out(r), "batch_status": batch.status, "left": None}
     if result == "call_back" and not (r.status == "call_back" and call_back_on == r.call_back_on):
         # A new day (the one already set may be today: a note-only save keeps it)
         today, most = local_day(datetime.now(timezone.utc)), cfg().assign.call_back_max_days
@@ -851,21 +866,6 @@ async def update_record(
         # Closed after its last no-reply try: only its note can change (not its status, not its result)
         raise AppError(409, "no_reply_closed", "Nobody answered on any of its tries: it stays closed as no reply.")
     day = lambda d: d.isoformat() if d else None  # noqa: E731 (the audit row is JSON)
-    if r.lead_id:
-        # Made a lead: only its note can change. No undo, no new result or day (it would go back to the pool or the
-        # call-back flow); the status the form sends is ignored, so a note-only save never touches the result.
-        if result not in (None, r.result) or (result is None and status != r.status):
-            raise AppError(
-                409, "already_lead", "This record is a lead now: work it from the lead.", {"lead_id": r.lead_id}
-            )
-        before = r.outcome
-        r.outcome = outcome.strip()
-        audit_service.record(
-            db, actor=user, action="buyer_record.updated", entity_type="buyer_record", entity_id=r.id,
-            before={"outcome": before}, after={"outcome": r.outcome},
-        )
-        await db.commit()
-        return {"record": record_out(r), "batch_status": batch.status, "left": None}
     before = {"status": r.status, "outcome": r.outcome, "result": r.result, "call_back_on": day(r.call_back_on)}
     if result:
         # The status follows the result, so the two never disagree and the record never keeps the batch open:
@@ -1051,12 +1051,12 @@ async def make_lead(db: AsyncSession, user: User, record_id: int) -> dict:
     if r.status not in ("done", "call_back") or not r.result or r.result in WASTE or r.result == "no_reply":
         # No reply: nobody spoke to the buyer, so there is no conversation to stand for consent
         raise AppError(409, "not_worked", "Give it a result first (someone answered; not spam, wrong number and the like).")
-    if not r.phone.strip() and not r.email.strip():
-        raise AppError(422, "no_contact", "This record has no phone or email: add one on the lead form instead.")
+    if not r.phone.strip():  # every lead needs a phone (the lead form's rule)
+        raise AppError(422, "no_contact", "This record has no phone: add one on the New lead form instead.")
     # The same checks as every other lead (phone required and valid, a real email, a one-line name)
     try:
         data = InternalLeadIn(
-            name=(r.contact_name or r.company).strip(),
+            name=(r.contact_name.strip() or r.company.strip())[:120],
             company=r.company.strip(),
             email=r.email.strip() or None,
             phone=r.phone.strip(),
