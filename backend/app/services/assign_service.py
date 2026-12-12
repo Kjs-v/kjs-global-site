@@ -43,7 +43,7 @@ from app.models.lead import Lead
 from app.models.leave import LeaveRequest
 from app.models.user import User
 from app.schemas.lead import InternalLeadIn
-from app.services import audit_service, lead_service, notification_service
+from app.services import audit_service, lead_service, notification_service, ticket_service
 from app.services.attendance_service import local_day, to_utc, tz
 from app.services.calendar_service import CalendarService, holiday_set
 
@@ -441,6 +441,20 @@ async def run(db: AsyncSession, actor: User | None = None, now: datetime | None 
         await db.flush()
         for r in records:
             r.status, r.batch_id, r.assigned_at = "assigned", batch.id, now
+        # Every assignment is a ticket (plan D): no customer details in it, everyone can read tickets
+        t = await ticket_service.work_ticket(
+            db,
+            actor,  # None = the auto_assign job (the system)
+            title=f"Batch of {len(records)} records, {local_day(now):%d %b}",
+            description=(
+                f"{len(records)} buyer records ({', '.join(sorted({r.category for r in records}))}) given to "
+                f"{user.name}. Work them on My batches. This ticket closes by itself when every record has a result."
+            ),
+            assignee_ids=[user.id],
+            source="batch",
+            page_path="/employee/batches",
+        )
+        batch.ticket_id = t["id"] if t else None  # None: the super admin's ticket lists are empty
         notification_service.notify(
             db,
             [user.id],
@@ -624,6 +638,7 @@ async def take_back(db: AsyncSession, now: datetime) -> dict:
                     .where(BuyerRecord.batch_id == batch.id, BuyerRecord.status.in_(WORKED))
                 )
                 batch.status = "done" if worked or batch.no_replies else "returned"
+                await _batch_over(db, batch, None, f"Records with no outcome after {days} working days were taken back.")
             notification_service.notify(
                 db,
                 [batch.user_id],
@@ -666,6 +681,12 @@ async def auto_assign(db: AsyncSession) -> dict:
     if not in_assign_hours(now):
         return {"skipped": "outside assign hours"}
     return await run(db, None, now)
+
+
+async def _batch_over(db: AsyncSession, batch: Batch, actor: User | None, why: str) -> None:
+    """The batch is finished (or taken back): its ticket closes too. Call after setting batch.status."""
+    if batch.ticket_id and batch.status != "open":
+        await ticket_service.close_work(db, actor, batch.ticket_id, why)
 
 
 # ---------- Working a batch ----------
@@ -779,6 +800,7 @@ async def return_open_batch(db: AsyncSession, user_id: int) -> int:
         )
     ).rowcount
     batch.status = "returned"
+    await _batch_over(db, batch, None, "Its person left or was disabled: the records went back to the pool.")
     return back + called
 
 
@@ -917,6 +939,7 @@ async def update_record(
             .where(BuyerRecord.batch_id == batch.id, BuyerRecord.status.in_(WORKED))
         )
         batch.status = "done" if worked or batch.no_replies else "returned"
+        await _batch_over(db, batch, user, "Every record has a result.")
     audit_service.record(
         db,
         actor=user,

@@ -150,3 +150,12 @@ ini") for the keys below only. Reset in the portal goes back to the file's value
   only crucial/data-loss items get fixed.
 - Later (not crucial, from review): "Make a lead" on the screen only reaches the newest 10 batches (my_batches
   window); older worked records need the New lead form or a paged "worked, not a lead" list (fits plan E).
+
+## D: every batch is a ticket (feat/assign-tickets)
+- run() raises a work ticket per batch (ticket_service.work_ticket, source "batch", Low = the least urgent
+  non-P1 severity, first project, type Task), assigned to the person. No customer details in it.
+- The job has no person: create_ticket / tell / work_ticket now take user None (created_by NULL, events
+  detail.system). Touches Nishita's ticket_service: only the None path, her callers unchanged. Tell her.
+- batches.ticket_id (migration 0056). ticket_service.close_work moves it to the first finished status when the
+  batch ends: all worked (update_record), taken back (take_back), person left (return_open_batch).
+- Empty ticket lists: the batch is still given, ticket_id NULL.
