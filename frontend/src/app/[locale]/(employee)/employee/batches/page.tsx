@@ -177,11 +177,11 @@ function RecordCard({ r, onDone, canUndo }: { r: BuyerRecord; onDone: () => void
       </div>
       {r.notes && <p className="whitespace-pre-line text-sm text-slate-600">{r.notes}</p>}
       <div className="flex flex-wrap gap-2">
-        <select value={result} onChange={(e) => setResult(e.target.value)} className="input w-auto" aria-label="Result">
+        <select value={result} onChange={(e) => setResult(e.target.value)} disabled={!!r.lead_id} title={r.lead_id ? 'A lead now: only the note can change' : undefined} className="input w-auto" aria-label="Result">
           <option value="">Result…</option>
           {outcomes.map((o) => <option key={o.key} value={o.key}>{o.label}</option>)}
         </select>
-        {result === 'call_back' && (
+        {result === 'call_back' && !r.lead_id && (
           <input type="date" value={day} min={indiaDay(1)} onChange={(e) => setDay(e.target.value)} className="input w-auto" aria-label="Call back on" />
         )}
         <input value={outcome} onChange={(e) => setOutcome(e.target.value)} maxLength={300} placeholder="Note: e.g. emailed catalogue, wants samples" className="input min-w-[14rem] flex-1" />

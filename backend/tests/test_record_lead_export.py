@@ -155,10 +155,16 @@ async def test_bad_details_are_refused_like_on_the_lead_form(client):
     await _result(client, first["id"], "order_won")
     async with AsyncSessionLocal() as db:
         rec = await db.get(BuyerRecord, first["id"])
-        rec.contact_name, rec.email, rec.phone = "Omar\nKhan", "n/a", ""
+        rec.email = "n/a"  # phone stays valid: the email is what fails
         await db.commit()
     r = await client.post(f"/api/v1/assign/records/{first['id']}/make-lead", headers=HDR)
-    assert r.status_code == 422 and r.json()["code"] == "lead_form"
+    assert r.status_code == 422 and r.json()["code"] == "lead_form" and "email" in r.json()["details"]["fields"]
+    async with AsyncSessionLocal() as db:
+        rec = await db.get(BuyerRecord, first["id"])
+        rec.email, rec.phone = "omar@alnoor.ae", "  "
+        await db.commit()
+    r = await client.post(f"/api/v1/assign/records/{first['id']}/make-lead", headers=HDR)
+    assert r.status_code == 422 and r.json()["code"] == "no_contact"
     async with AsyncSessionLocal() as db:
         assert (await db.scalars(select(Lead))).all() == []
 
