@@ -159,3 +159,6 @@ ini") for the keys below only. Reset in the portal goes back to the file's value
 - batches.ticket_id (migration 0056). ticket_service.close_work moves it to the first finished status when the
   batch ends: all worked (update_record), taken back (take_back), person left (return_open_batch).
 - Empty ticket lists: the batch is still given, ticket_id NULL.
+- Later (review of #69, not crucial): batch tickets run on the Low SLA clock, so "late" alerts come before the
+  3-day take-back (Vineet: keep as is; a "Leads" severity can fix it from Ticket settings); a new batch sends two
+  bells (batch + ticket); if every severity is P1, each batch would raise a P1 alert.
