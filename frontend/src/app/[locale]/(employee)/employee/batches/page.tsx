@@ -20,7 +20,8 @@ export default function MyBatches() {
   const [loadErr, setLoadErr] = useState<unknown>(null);
   const load = useCallback(() => {
     setLoadErr(null);
-    Promise.all([api<BatchInfo[]>('/assign/my-batches'), api<CallBack[]>('/assign/my-call-backs')])
+    // Call-backs failing to load must never hide the batch itself
+    Promise.all([api<BatchInfo[]>('/assign/my-batches'), api<CallBack[]>('/assign/my-call-backs').catch(() => [] as CallBack[])])
       .then(([b, c]) => { setBatches(b); setCallBacks(c); })
       .catch(setLoadErr);
   }, []);

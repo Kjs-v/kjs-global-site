@@ -290,3 +290,18 @@ async def test_no_bell_while_on_leave_it_waits_for_their_return(client):
         out = await assign_service.take_back(db, _noon(nxt))
         await db.commit()
     assert out["call_backs_due"] == 1
+
+
+async def test_back_to_to_do_gets_a_fresh_clock(client, take_back_3):
+    _, first, _ = await _two(client)
+    await _call_back(client, first["id"], _work(1))
+    async with AsyncSessionLocal() as db:  # given long ago
+        rec = await db.get(BuyerRecord, first["id"])
+        rec.assigned_at = datetime.now(timezone.utc) - timedelta(days=20)
+        await db.commit()
+    await client.patch(f"/api/v1/assign/records/{first['id']}", json={"status": "assigned", "outcome": ""}, headers=HDR)
+    async with AsyncSessionLocal() as db:
+        await assign_service.take_back(db, _noon(_today()))
+        await db.commit()
+        rec = await db.get(BuyerRecord, first["id"])
+    assert rec.status == "assigned"  # not taken back at once

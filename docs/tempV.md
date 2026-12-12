@@ -104,3 +104,5 @@ ini") for the keys below only. Reset in the portal goes back to the file's value
 - Migration 0054.
 - Fix (12 Dec, review): a note no longer restarts a call-back's take-back clock (a record could be kept for good);
   only a new call-back day does (max call_back_max_days ahead each time).
+- Later (review of #65, 12 Dec): take_back_days=1 skips the warning bell for call-backs; Run now on a Sunday can ring
+  call-back bells (Sunday is not in `away`).

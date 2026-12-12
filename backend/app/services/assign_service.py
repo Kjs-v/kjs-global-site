@@ -863,6 +863,8 @@ async def update_record(
         # A note alone never restarts the take-back clock (else a record could be kept for good): to keep working
         # it, pick a new call-back day (at most call_back_max_days ahead each time)
     else:
+        if before["status"] == "call_back" and status == "assigned":
+            r.assigned_at = datetime.now(timezone.utc)  # back to "to do": a fresh take-back clock, never an old one
         r.call_back_on = r.call_back_rang_on = r.call_back_warned_on = None
     r.done_at = datetime.now(timezone.utc) if status in ("done", "skipped") else None
     if result == "no_reply" and r.no_reply_count + 1 < cfg().assign.no_reply_tries:
