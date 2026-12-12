@@ -25,7 +25,7 @@ def _filters(
     result: str | None = Query(None, max_length=40),  # "" = no result yet
     category: str | None = Query(None, max_length=80),
     country: str | None = Query(None, max_length=80),
-    person: int | None = Query(None),
+    person: int | None = Query(None, ge=1, le=2**31 - 1),
     q: str | None = Query(None, max_length=100),
     date_from: date | None = Query(None),
     date_to: date | None = Query(None),
@@ -53,7 +53,7 @@ async def countries(user: User = Depends(require_permission("leads.assign")), db
 
 
 class Share(BaseModel):
-    user_id: int
+    user_id: int = Field(ge=1, le=2**31 - 1)
     count: int | None = Field(default=None, ge=0, le=100000)  # None for everyone = split evenly
 
 

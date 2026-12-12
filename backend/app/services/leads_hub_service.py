@@ -55,6 +55,15 @@ def _same_text(col, v: str):
     return func.lower(func.trim(col)) == v.strip().lower()
 
 
+MAX_ID = 2**31 - 1
+
+
+def _lead_free() -> tuple:
+    """An enquiry that may be given: nobody has it, still open, no outcome. One place for the list's
+    "unassigned" and for assign(), so the two never disagree."""
+    return (Lead.assigned_to.is_(None), Lead.status != "closed", Lead.outcome == "")
+
+
 def _leads_q(f: dict):
     q = select(
         literal("lead", String).label("kind"),
@@ -72,7 +81,7 @@ def _leads_q(f: dict):
     ).outerjoin(Category, Category.id == Lead.category_id)
     open_ = Lead.status != "closed"
     if f.get("state") == "unassigned":
-        q = q.where(Lead.assigned_to.is_(None), open_)
+        q = q.where(*_lead_free())
     elif f.get("state") == "assigned":
         q = q.where(Lead.assigned_to.is_not(None), open_)
     elif f.get("state") == "closed":
@@ -201,7 +210,7 @@ def _parse_keys(keys: list[str]) -> list[tuple[str, int]]:
     out, seen = [], set()
     for k in keys:
         kind, _, n = k.partition(":")
-        if kind not in KINDS or not n.isdigit():
+        if kind not in KINDS or not (n.isascii() and n.isdigit()) or not 0 < int(n) <= MAX_ID:
             raise AppError(422, "bad_key", "Some rows were not understood: reload the page.", {"key": k[:40]})
         if (kind, int(n)) not in seen:
             seen.add((kind, int(n)))
@@ -268,6 +277,10 @@ async def assign(db: AsyncSession, actor: User, keys: list[str], people: list[di
             raise AppError(422, "bad_user", f"{u.name} can't work on leads.", {"user_id": uid})
         if uid in away:
             raise AppError(422, "on_leave", f"{u.name} is on leave today.", {"user_id": uid})
+        if any(k == "record" for k, _ in items) and not visible(u, "batches"):
+            # Records go into their batch: someone who can't open My batches would hold them (and be blocked
+            # from new batches) for nothing
+            raise AppError(422, "no_batches", f"{u.name} can't open My batches: give them enquiries only.", {"user_id": uid})
     lead_ids = sorted(n for k, n in items if k == "lead")
     rec_ids = sorted(n for k, n in items if k == "record")
     # Lock the picked rows (id order: two admins at once never deadlock); unused ones only, the rest are skipped
@@ -275,7 +288,7 @@ async def assign(db: AsyncSession, actor: User, keys: list[str], people: list[di
         x.id: x
         for x in (
             await db.scalars(
-                select(Lead).where(Lead.id.in_(lead_ids)).order_by(Lead.id).with_for_update()
+                select(Lead).where(Lead.id.in_(lead_ids), *_lead_free()).order_by(Lead.id).with_for_update()
                 .execution_options(populate_existing=True)
             )
         ).all()
@@ -284,22 +297,18 @@ async def assign(db: AsyncSession, actor: User, keys: list[str], people: list[di
         x.id: x
         for x in (
             await db.scalars(
-                select(BuyerRecord).where(BuyerRecord.id.in_(rec_ids)).order_by(BuyerRecord.id).with_for_update()
+                # Free ones only: a record in someone's batch is never locked here (its batch is locked first by
+                # update_record and take_back: locking it here too could deadlock)
+                select(BuyerRecord)
+                .where(BuyerRecord.id.in_(rec_ids), *_giveable())
+                .order_by(BuyerRecord.id)
+                .with_for_update()
                 .execution_options(populate_existing=True)
             )
         ).all()
     } if rec_ids else {}
-    tries = cfg().assign.no_reply_tries
-    free = []
-    for kind, n in items:  # the order the admin picked (newest first, oldest first...)
-        if kind == "lead":
-            x = leads.get(n)
-            if x and x.assigned_to is None and x.status == "new" and not x.outcome:
-                free.append((kind, x))
-        else:
-            x = recs.get(n)
-            if x and x.status == "new" and x.lead_id is None and x.result in ("", "no_reply") and x.no_reply_count < tries:
-                free.append((kind, x))
+    # Only what the locked queries found free, in the order the admin picked (newest first, oldest first...)
+    free = [(k, x) for k, n in items if (x := (leads if k == "lead" else recs).get(n)) is not None]
     shares = _shares(len(free), people)
     now = datetime.now(timezone.utc)
     given, pos = [], 0

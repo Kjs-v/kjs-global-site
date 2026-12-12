@@ -28,12 +28,12 @@ async def _uid(email):
         return await db.scalar(select(User.id).where(User.email == email))
 
 
-async def _leads(*names, country="UAE", **extra) -> list[int]:
+async def _leads(*names, country="UAE", status="new", **extra) -> list[int]:
     now = datetime.now(timezone.utc)
     async with AsyncSessionLocal() as db:
         rows = [
             Lead(name=n, email=f"{n.lower()}@x.ae", phone="+971501234567", country=country, source="enquiry_form",
-                 status="new", consent=True, consent_at=now, **extra)
+                 status=status, consent=True, consent_at=now, **extra)
             for n in names
         ]
         db.add_all(rows)
@@ -181,8 +181,9 @@ async def test_bad_keys_and_too_many(client, monkeypatch):
     await make_user("ravi@kjsindia.com")
     await _boss(client)
     ravi = await _uid("ravi@kjsindia.com")
-    r = await client.post(f"{URL}/assign", json={"keys": ["lead:1; drop"], "people": [{"user_id": ravi}]}, headers=HDR)
-    assert r.status_code == 422 and r.json()["code"] == "bad_key"
+    for bad in ("lead:1; drop", "lead:²", "lead:99999999999", "lead:0"):
+        r = await client.post(f"{URL}/assign", json={"keys": [bad], "people": [{"user_id": ravi}]}, headers=HDR)
+        assert r.status_code == 422 and r.json()["code"] == "bad_key", bad
     monkeypatch.setenv("KJS__LEADS__ASSIGN_MAX", "10")
     ini.reload_now()
     try:
@@ -205,3 +206,14 @@ async def test_the_download_needs_its_own_permission_and_writes_text_only(client
     assert r.status_code == 200
     ws = load_workbook(io.BytesIO(r.content)).active
     assert ws.max_row == 3 and all(c.data_type != "f" for row in ws.iter_rows(min_row=2) for c in row)
+
+
+async def test_what_the_list_calls_unassigned_can_be_given(client):
+    # A "contacted" enquiry with nobody on it (its person left) is listed as unassigned: it must be givable too
+    ids = await _leads("C1", status="contacted")
+    await make_user("ravi@kjsindia.com")
+    await _boss(client)
+    rows = (await client.get(URL, params={"state": "unassigned"})).json()["rows"]
+    assert [r["key"] for r in rows] == [f"lead:{ids[0]}"]
+    r = await client.post(f"{URL}/assign", json={"keys": [rows[0]["key"]], "people": [{"user_id": await _uid("ravi@kjsindia.com")}]}, headers=HDR)
+    assert r.json()["skipped"] == 0 and r.json()["given"][0]["leads"] == 1
