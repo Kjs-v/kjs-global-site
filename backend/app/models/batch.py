@@ -34,7 +34,7 @@ class BuyerRecord(Base, TimestampMixin):
     notes: Mapped[str] = mapped_column(Text, default="")
     status: Mapped[str] = mapped_column(
         String(20), default="new", index=True
-    )  # new | assigned | done | skipped
+    )  # new | assigned | done | skipped | call_back
     batch_id: Mapped[int | None] = mapped_column(ForeignKey("batches.id"), index=True)
     outcome: Mapped[str] = mapped_column(String(300), default="")  # the person's note (free text)
     # One of app/core/outcomes.py (plan C); "" = none yet. A waste one is never sent to anyone again
@@ -46,6 +46,10 @@ class BuyerRecord(Base, TimestampMixin):
     assigned_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     returned_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     returned_from: Mapped[int | None] = mapped_column(ForeignKey("users.id"))
+    # Call back (status call_back): the day to call again; it stays with its batch's person, who gets a bell that
+    # day (call_back_rang_on = the day the bell went)
+    call_back_on: Mapped[date | None] = mapped_column(Date, index=True)
+    call_back_rang_on: Mapped[date | None] = mapped_column(Date)
 
 
 class Batch(Base, TimestampMixin):

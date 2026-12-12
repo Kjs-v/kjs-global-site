@@ -129,3 +129,13 @@ ini") for the keys below only. Reset in the portal goes back to the file's value
    in the system (leads included); the reason is neutral ("already in the system"), not "a lead of X".
    Phone matching stops here (agreed limits above): numbers shorter than 10 digits and national lengths other
    than 10 are best-effort; the import never deletes anything, a missed match only means one extra call.
+
+## C step 2a: call back with a date (feat/outcomes-2)
+- "Call back" needs a day (tomorrow .. assign.ini call_back_max_days, default 30). Record status call_back, keeps
+  its batch_id; the batch no longer waits for it (counts as worked).
+- On the day the auto-assign run (take_back) rings one bell per person. Still no outcome take_back_days working
+  days after the day (leave + holidays skipped): back to the pool, note kept in notes.
+- A call-back in a finished batch can still get any result or a new day; never back to "to do".
+- Someone leaving (return_open_batch): their call-backs go back to the pool too.
+- My batches page: result picker (one outcome list), date for call back, "Call back today" and "coming up" lists.
+- Migration 0054.
