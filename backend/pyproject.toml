@@ -1,6 +1,9 @@
 [tool.pytest.ini_options]
 asyncio_mode = "auto"
 testpaths = ["tests"]
+# A test running over 5 minutes prints where every thread is waiting (pytest's own faulthandler, nothing to
+# install): a stuck CI run then says which test and which lock, instead of hanging silently for hours
+faulthandler_timeout = 300
 
 [tool.ruff]
 line-length = 110

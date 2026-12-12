@@ -71,11 +71,12 @@ async def my_batches(user: User = Depends(current_user), db: AsyncSession = Depe
 
 class RecordIn(BaseModel):
     status: Literal["assigned", "done", "skipped"]
-    outcome: str = Field(default="", max_length=300)
+    outcome: str = Field(default="", max_length=300)  # the note
+    result: str | None = Field(default=None, max_length=40)  # from the outcome list (None = leave as it is)
 
 
 @router.patch("/records/{record_id}")
 async def update_record(
     record_id: int, data: RecordIn, user: User = Depends(current_user), db: AsyncSession = Depends(get_db)
 ):
-    return await assign_service.update_record(db, user, record_id, data.status, data.outcome)
+    return await assign_service.update_record(db, user, record_id, data.status, data.outcome, data.result)

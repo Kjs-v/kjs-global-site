@@ -23,16 +23,19 @@ import zlib
 from datetime import datetime, timedelta, timezone
 
 from openpyxl import load_workbook
-from sqlalchemy import and_, func, or_, select, text, update
+from sqlalchemy import and_, case, func, or_, select, text, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core import modules
 from app.core.config.ini import cfg
 from app.core.errors import AppError
+from app.core.outcomes import KEYS as OUTCOME_KEYS
+from app.core.outcomes import WASTE
 from app.jobs.runner import job
 from app.models.attendance import Attendance
 from app.models.batch import Batch, BuyerRecord, RecordList
 from app.models.catalog import Category
+from app.models.lead import Lead
 from app.models.leave import LeaveRequest
 from app.models.user import User
 from app.services import audit_service, notification_service
@@ -152,6 +155,37 @@ def _buyer_keys(
     return ((company, email) if email else (company, "phone:" + digits)), by_phone
 
 
+def _giveable() -> tuple:
+    """A record that may be handed out: new, not waste, its no-reply tries not used up. One place for run(), the
+    preview and the overview's "unassigned" count, so they never disagree."""
+    return (
+        BuyerRecord.status == "new",
+        BuyerRecord.result.not_in(WASTE),  # never sent again, whatever happened to its status
+        BuyerRecord.no_reply_count < cfg().assign.no_reply_tries,  # its tries are used up
+    )
+
+
+def _phone(phone: str | None) -> tuple[str, bool]:
+    """(its digits in one form, is it written without a country code). No "(0)" (only when written so: +380 keeps
+    its 0), no "00" in front, no trunk 0 of a local number (098765 43210). "" when too short to compare."""
+    d = re.sub(r"\D", "", (phone or "").replace("(0)", ""))
+    if d.startswith("00"):
+        d = d[2:]
+    if len(d) == 11 and d.startswith("0"):
+        d = d[1:]  # a local number with its trunk 0
+    return (d if len(d) >= 6 else ""), len(d) == 10
+
+
+def _same_phone(a: str, a_country: str, b: str, b_country: str) -> bool:
+    """The same number: the same digits; or one is written without a country code and the last 10 digits are the
+    same. "+91 98765 43210" and "+1 98765 43210" (both with a code) stay two people. (Country names are free text,
+    "IN" / "India", so they are not compared: two different numbers sharing their last 10 digits is very rare.)"""
+    (da, la), (db_, lb) = _phone(a), _phone(b)
+    if not da or not db_:
+        return False
+    return da == db_ or bool((la or lb) and da[-10:] == db_[-10:])
+
+
 async def import_records(
     db: AsyncSession, user: User, filename: str, data: bytes, default_category: str
 ) -> dict:
@@ -184,6 +218,30 @@ async def import_records(
             seen.add(key)
             if (e or "").strip() and by_phone is not None:
                 phones_of_email_buyers.add(by_phone)
+    # Already a lead (website, Koko, added by staff): the same email (any case), or the same phone (_same_phone). They are being worked there: never a second call from this list. Only the leads matching
+    # this file are read (by its emails and the last 10 digits of its phones), not every lead.
+    file_emails = sorted({(r["email"] or "").strip().lower() for r in rows if (r["email"] or "").strip()})
+    file_tails = sorted({k[-10:] for r in rows if (k := _phone(r["phone"])[0])})
+    # The same steps as _phone for the last 10 digits ("(0)" out, then digits only): both sides always agree
+    lead_digits = func.regexp_replace(
+        func.regexp_replace(func.replace(Lead.phone, "(0)", ""), r"\D", "", "g"), "^00", ""
+    )  # (a trunk 0 never changes the last 10 digits)
+    lead_keys = set()
+    lead_phones: dict[str, list[tuple[str, str]]] = {}  # last 10 digits -> (phone, email) of matching leads
+    for i in range(0, max(len(file_emails), len(file_tails), 1), 1000):
+        em, tl = file_emails[i : i + 1000], file_tails[i : i + 1000]
+        conds = ([func.lower(func.trim(Lead.email)).in_(em)] if em else []) + ([func.right(lead_digits, 10).in_(tl)] if tl else [])
+        if not conds:
+            continue
+        # A lead closed as spam or wrong number doesn't count: its details may not be the real buyer's. Any other
+        # lead (open, or closed with a real outcome: won, not interested...) means: don't call them from a list.
+        junk = and_(Lead.status == "closed", Lead.outcome.in_(("spam", "wrong_number")))
+        query = select(Lead.email, Lead.phone, Lead.country).where(or_(*conds), ~junk)
+        for e, p, ctry in (await db.execute(query)).all():
+            if e:
+                lead_keys.add("e:" + e.strip().lower())
+            if k := _phone(p)[0]:
+                lead_phones.setdefault(k[-10:], []).append((p, (e or "").strip().lower()))
     added, skipped = 0, []
     for n, r in enumerate(rows, start=2):  # row 1 = headers
         cat = cats.get((r["category"] or default_category).strip().lower())
@@ -192,6 +250,17 @@ async def import_records(
             continue
         if not cat:
             skipped.append({"row": n, "reason": f"unknown category '{r['category'] or default_category}'"})
+            continue
+        row_phone = _phone(r["phone"])[0]
+        row_email = (r["email"] or "").strip().lower()
+        # Another email on the same line (a company's switchboard) is another person, as the import's own rule
+        same_phone = bool(row_phone) and any(
+            _same_phone(r["phone"], "", p, "") and not (row_email and le and row_email != le)
+            for p, le in lead_phones.get(row_phone[-10:], [])
+        )
+        if ("e:" + (r["email"] or "").strip().lower() in lead_keys and (r["email"] or "").strip()) or same_phone:
+            # Said like this on purpose: the importer may not see other people's leads
+            skipped.append({"row": n, "reason": "already in the system"})
             continue
         key, by_phone = _buyer_keys(r["company"], r["email"], r["phone"])
         # Also already imported: the same company and phone saved earlier with no email (this file adds one)
@@ -290,7 +359,7 @@ async def preview(db: AsyncSession, now: datetime | None = None) -> list[dict]:
         (
             await db.execute(
                 select(BuyerRecord.category, func.count())
-                .where(BuyerRecord.status == "new")
+                .where(*_giveable())
                 .group_by(BuyerRecord.category)
             )
         ).all()
@@ -320,6 +389,12 @@ async def run(db: AsyncSession, actor: User | None = None, now: datetime | None 
     # waits for the first click), so nobody gets two open batches.
     await db.execute(text("SELECT pg_advisory_xact_lock(:k)"), {"k": zlib.crc32(b"auto_assign")})
     taken = await take_back(db, now)
+    # Tries used up (e.g. assign.ini no_reply_tries was lowered): close them as no reply, never left out of sight
+    await db.execute(
+        update(BuyerRecord)
+        .where(BuyerRecord.status == "new", BuyerRecord.no_reply_count >= cfg().assign.no_reply_tries)
+        .values(status="done", result="no_reply", done_at=now)
+    )
     size, given = cfg().assign.batch_size, []
     people = await _eligible(db, now)
     day_start = to_utc(local_day(now), "00:00")
@@ -332,7 +407,7 @@ async def run(db: AsyncSession, actor: User | None = None, now: datetime | None 
             await db.scalars(
                 select(BuyerRecord)
                 .where(
-                    BuyerRecord.status == "new",
+                    *_giveable(),
                     BuyerRecord.category.in_(user.categories),
                     or_(
                         BuyerRecord.returned_from.is_(None),
@@ -457,7 +532,7 @@ async def take_back(db: AsyncSession, now: datetime) -> dict:
                     .select_from(BuyerRecord)
                     .where(BuyerRecord.batch_id == batch.id, BuyerRecord.status.in_(("done", "skipped")))
                 )
-                batch.status = "done" if worked else "returned"
+                batch.status = "done" if worked or batch.no_replies else "returned"
             notification_service.notify(
                 db,
                 [batch.user_id],
@@ -516,6 +591,7 @@ def record_out(r: BuyerRecord) -> dict:
         "notes": r.notes,
         "status": r.status,
         "outcome": r.outcome,
+        "result": r.result,
         "done_at": r.done_at,
     }
 
@@ -534,7 +610,7 @@ async def my_batches(db: AsyncSession, user: User) -> list[dict]:
         recs = (
             await db.scalars(select(BuyerRecord).where(BuyerRecord.batch_id == b.id).order_by(BuyerRecord.id))
         ).all()
-        done = sum(1 for r in recs if r.status in ("done", "skipped"))
+        done = sum(1 for r in recs if r.status in ("done", "skipped")) + b.no_replies  # no-reply calls count too
         out.append(
             {
                 "id": b.id,
@@ -557,11 +633,25 @@ async def return_open_batch(db: AsyncSession, user_id: int) -> int:
     )
     if batch is None:
         return 0
+    # A waste result (spam, wrong number...) is finished, never sent to anyone again
+    await db.execute(
+        update(BuyerRecord)
+        .where(BuyerRecord.batch_id == batch.id, BuyerRecord.status == "assigned", BuyerRecord.result.in_(WASTE))
+        .values(status="skipped", done_at=datetime.now(timezone.utc))
+    )
     back = (
         await db.execute(
             update(BuyerRecord)
             .where(BuyerRecord.batch_id == batch.id, BuyerRecord.status == "assigned")
             .values(
+                # The last person's call-back and note were theirs: the note is kept in the notes, the next person
+                # starts clean (else their take-back would never come)
+                notes=case(
+                    (BuyerRecord.outcome != "", BuyerRecord.notes + "\nEarlier note: " + BuyerRecord.outcome),
+                    else_=BuyerRecord.notes,
+                ),
+                outcome="",
+                result="",
                 status="new",
                 batch_id=None,
                 assigned_at=None,
@@ -574,7 +664,14 @@ async def return_open_batch(db: AsyncSession, user_id: int) -> int:
     return back
 
 
-async def update_record(db: AsyncSession, user: User, record_id: int, status: str, outcome: str) -> dict:
+async def update_record(
+    db: AsyncSession, user: User, record_id: int, status: str, outcome: str, result: str | None = None
+) -> dict:
+    if result is not None and result != "" and result not in OUTCOME_KEYS:
+        raise AppError(422, "bad_result", "Pick a result from the list.", {"value": result})
+    if result == "call_back":
+        # Needs a date, so it comes back to the person on that day (plan C step 2). Until then a note says it.
+        raise AppError(422, "call_back_later", "Call back with a date comes soon: for now, write it in the note.")
     r = await db.get(BuyerRecord, record_id)
     # Lock the batch: two quick "done" clicks on its last two records must not both see "1 left"
     batch = await db.get(Batch, r.batch_id, with_for_update=True) if r and r.batch_id else None
@@ -592,18 +689,56 @@ async def update_record(db: AsyncSession, user: User, record_id: int, status: st
     if batch.status != "open":
         # A finished batch stays finished; reopening it would also block this person from new batches.
         raise AppError(409, "batch_closed", "This batch is already finished.")
-    before = {"status": r.status, "outcome": r.outcome}
+    if (
+        r.result == "no_reply"
+        and r.no_reply_count >= cfg().assign.no_reply_tries
+        and (status != "done" or (result is not None and result != "no_reply"))
+    ):
+        # Closed after its last no-reply try: only its note can change (not its status, not its result)
+        raise AppError(409, "no_reply_closed", "Nobody answered on any of its tries: it stays closed as no reply.")
+    before = {"status": r.status, "outcome": r.outcome, "result": r.result}
+    if result:
+        # A result is final (until call-back dates, step 2): the status follows it, so the two never disagree and
+        # the record never keeps the batch open. Waste (spam, wrong number...) = skipped, the rest = done.
+        status = "skipped" if result in WASTE else "done"
+    elif result is None and r.result and status != ("skipped" if r.result in WASTE else "done"):
+        result = ""  # the status changed away from what its result says (reopened...): the old result goes
     if status == "assigned" and r.status != "assigned":
         r.assigned_at = datetime.now(timezone.utc)  # back to "to do" (undo): a fresh take-back clock, never an old one
     r.status, r.outcome = status, outcome.strip()
+    if result is not None:
+        r.result = result
     r.done_at = datetime.now(timezone.utc) if status in ("done", "skipped") else None
+    if result == "no_reply" and r.no_reply_count + 1 < cfg().assign.no_reply_tries:
+        # Nobody answered: another person tries later. It goes back to the pool (behind fresh records, not to this
+        # person); the try is counted and kept in its notes. The last allowed try closes it as no reply (done).
+        r.no_reply_count += 1
+        now = datetime.now(timezone.utc)
+        r.notes = (r.notes + "\n" if r.notes else "") + f"Earlier: no reply ({local_day(now):%d %b})" + (
+            f" - {r.outcome}" if r.outcome else ""
+        )
+        r.status, r.batch_id, r.assigned_at, r.result, r.outcome, r.done_at = "new", None, None, "", "", None
+        r.returned_at, r.returned_from = now, batch.user_id
+        batch.no_replies += 1  # it left the batch, but the call was made: it counts as worked here
+    elif result == "no_reply" and before["result"] != "no_reply":
+        r.no_reply_count += 1  # the last allowed try: closed as no reply (done), never given out again
     await db.flush()
     left = await db.scalar(
         select(func.count())
         .select_from(BuyerRecord)
         .where(BuyerRecord.batch_id == batch.id, BuyerRecord.status == "assigned")
     )
-    batch.status = "open" if left else "done"
+    if left:
+        batch.status = "open"
+    else:
+        # Nothing left to work: "done" if any of it was worked, or emptied by "no reply" calls (the calls were made,
+        # so it counts for the day); "returned" only if nothing was done at all
+        worked = await db.scalar(
+            select(func.count())
+            .select_from(BuyerRecord)
+            .where(BuyerRecord.batch_id == batch.id, BuyerRecord.status.in_(("done", "skipped")))
+        )
+        batch.status = "done" if worked or batch.no_replies else "returned"
     audit_service.record(
         db,
         actor=user,
@@ -611,7 +746,7 @@ async def update_record(db: AsyncSession, user: User, record_id: int, status: st
         entity_type="buyer_record",
         entity_id=r.id,
         before=before,
-        after={"status": r.status, "outcome": r.outcome},
+        after={"status": r.status, "outcome": r.outcome, "result": result or r.result, "no_replies": r.no_reply_count},
     )
     await db.commit()
     return {"record": record_out(r), "batch_status": batch.status, "left": left}
@@ -659,7 +794,7 @@ async def overview(db: AsyncSession) -> dict:
         (
             await db.execute(
                 select(BuyerRecord.category, func.count())
-                .where(BuyerRecord.status == "new")
+                .where(*_giveable())
                 .group_by(BuyerRecord.category)
             )
         ).all()
@@ -679,7 +814,10 @@ async def overview(db: AsyncSession) -> dict:
                 "checked_in": u.id in checked_in,
                 "batches_today": today_counts.get(u.id, 0),
                 "open_batch": (
-                    {"size": open_batches[u.id].size, "done": progress.get(open_batches[u.id].id, 0)}
+                    {
+                        "size": open_batches[u.id].size,
+                        "done": progress.get(open_batches[u.id].id, 0) + open_batches[u.id].no_replies,
+                    }
                     if u.id in open_batches
                     else None
                 ),
