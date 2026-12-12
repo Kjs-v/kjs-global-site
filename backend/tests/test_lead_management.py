@@ -143,13 +143,12 @@ async def test_lead_tasks(client):
     r = await client.post(
         f"/api/v1/employee/leads/{lead_id}/tasks", json={"title": "Send samples"}, headers=HDR
     )
-    assert r.status_code == 201, r.text
-    assert r.json()["source_ref"] == f"lead:{lead_id}"
-    assert [t["title"] for t in (await client.get(f"/api/v1/employee/leads/{lead_id}/tasks")).json()] == [
-        "Send samples"
-    ]
-    # It is also in my own task list
-    assert any(t["title"] == "Send samples" for t in (await client.get("/api/v1/tasks")).json())
+    assert r.status_code == 201, r.text  # a ticket for me, naming only the lead's number
+    assert r.json()["source"] == "lead" and r.json()["page_path"] == f"/employee/contacts/{lead_id}"
+    assert f"lead #{lead_id}" in r.json()["description"]
+    from tests.test_tickets_list import tickets_of
+
+    assert await tickets_of("a@kjs.in") == [("Send samples", "New")]
 
 
 async def test_lead_tasks_forbidden_on_someone_elses_lead(client):

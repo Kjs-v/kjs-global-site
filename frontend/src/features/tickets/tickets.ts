@@ -12,7 +12,7 @@ export type TicketSettings = {
 export type PersonRef = { id: number; name: string };
 export type Ticket = {
   id: number; number: number; label: string; title: string; description: string; status: string; severity: string;
-  kind: string; project: string; sub_project: string | null; escalated: boolean; parent_id: number | null; source: string;
+  kind: string; project: string; sub_project: string | null; escalated: boolean; parent_id: number | null; source: string; page_path: string | null;
   created_at: string; updated_at: string; created_by: PersonRef | null; assignees: PersonRef[];
   first_response_at: string | null; done_at: string | null; response_due: string | null; resolution_due: string | null;
   can_decide_files?: boolean; // only on GET /tickets/{id}: may approve this ticket's file delete requests

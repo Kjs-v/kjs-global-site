@@ -258,3 +258,16 @@ async def test_no_severities_means_nothing_is_past_sla(client):
         await db.commit()
     body = (await client.get(T)).json()
     assert body["counts"]["open"] == 1 and body["counts"]["breached"] == 0
+
+
+async def tickets_of(email: str | None = None, source: str | None = None) -> list[tuple[str, str]]:
+    """(title, status) of the tickets one person is on, or of one source (board, lead, task), by title."""
+    async with AsyncSessionLocal() as db:
+        q = select(Ticket.title, Ticket.status).order_by(Ticket.title)
+        if email:
+            q = q.join(TicketAssignee, TicketAssignee.ticket_id == Ticket.id).where(
+                TicketAssignee.user_id == await uid(email)
+            )
+        if source:
+            q = q.where(Ticket.source == source)
+        return [tuple(r) for r in (await db.execute(q)).all()]

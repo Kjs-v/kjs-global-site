@@ -13,7 +13,6 @@ from app.core.config.ini import LoggingIni
 from app.core.database import AsyncSessionLocal
 from app.jobs import runner
 from app.models.lead import Lead
-from app.models.task import Task
 from app.models.user import User
 from app.services import attendance_service, auth_service, notification_service
 from tests.conftest import HDR, id_token, login, make_user, real_png
@@ -284,7 +283,7 @@ async def test_lead_status_rules_keep_the_timers_right(client):
 
 
 # ---------- Order boards ----------
-async def test_board_finishes_once_and_closes_its_tasks(client):
+async def test_board_finishes_once_and_closes_its_tickets(client):
     await make_user("boss@kjsindia.com", permissions=["leads.view", "boards.manage"])
     await make_user("pack@kjsindia.com")
     _, pack = await _ids("boss@kjsindia.com", "pack@kjsindia.com")
@@ -296,9 +295,10 @@ async def test_board_finishes_once_and_closes_its_tasks(client):
         "/api/v1/boards/ABC117-3/finish", json={"final_status": "Delivered"}, headers=HDR
     )
     assert again.status_code == 409
-    async with AsyncSessionLocal() as db:
-        statuses = (await db.scalars(select(Task.status).where(Task.source == "board"))).all()
-    assert statuses and set(statuses) == {"done"}
+    from tests.test_tickets_list import tickets_of
+
+    statuses = [s for _, s in await tickets_of(source="board")]
+    assert statuses and set(statuses) == {"Resolved"}  # the first finished status
 
 
 async def test_board_dates_and_sizes_are_bounded(client):
@@ -409,11 +409,14 @@ async def test_task_dates_need_a_time_zone_and_fields_cant_be_nulled(client):
         "/api/v1/tasks", json={"title": "Call Omar", "due_at": "2026-10-27T10:00:00"}, headers=HDR
     )
     assert naive.status_code == 422
-    t = (
+    assert (
         await client.post(
             "/api/v1/tasks", json={"title": "Call Omar", "due_at": "2026-10-27T10:00:00Z"}, headers=HDR
         )
-    ).json()
+    ).status_code == 201  # a ticket now; an old task can still be changed:
+    from tests.test_tasks import _old_task
+
+    t = {"id": await _old_task("e@kjsindia.com", "Call Omar", "2026-10-27T10:00:00+00:00")}
     assert (
         await client.patch(f"/api/v1/tasks/{t['id']}", json={"title": None}, headers=HDR)
     ).status_code == 422
