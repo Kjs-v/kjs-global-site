@@ -38,6 +38,11 @@ class BuyerRecord(Base, TimestampMixin):
     batch_id: Mapped[int | None] = mapped_column(ForeignKey("batches.id"), index=True)
     outcome: Mapped[str] = mapped_column(String(300), default="")
     done_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    # Take-back (assign.ini take_back_days): when it was given to its current batch, and when / from whom it last
+    # came back with no outcome. Fresh records (returned_at empty) are given out first.
+    assigned_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    returned_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    returned_from: Mapped[int | None] = mapped_column(ForeignKey("users.id"))
 
 
 class Batch(Base, TimestampMixin):
@@ -53,4 +58,6 @@ class Batch(Base, TimestampMixin):
     user_id: Mapped[int] = mapped_column(ForeignKey("users.id"), index=True)
     day: Mapped[date] = mapped_column(Date, index=True)  # IST date
     size: Mapped[int] = mapped_column(Integer)
-    status: Mapped[str] = mapped_column(String(20), default="open")  # open | done | returned (owner disabled)
+    # open | done | returned (owner disabled, or records taken back after take_back_days with no outcome)
+    status: Mapped[str] = mapped_column(String(20), default="open")
+    warned_on: Mapped[date | None] = mapped_column(Date)  # last "taken back tomorrow" bell (one a day)
