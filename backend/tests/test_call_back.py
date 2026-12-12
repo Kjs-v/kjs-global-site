@@ -18,6 +18,14 @@ def _today():
     return local_day(datetime.now(timezone.utc))
 
 
+def _work(n, back=False):
+    """A working (non-Sunday) day n days from today; back=True looks earlier instead (to stay under a limit)."""
+    d = _today() + timedelta(days=n)
+    while d.weekday() == 6:
+        d += timedelta(days=-1 if back else 1)
+    return d
+
+
 def _noon(day):
     return datetime.combine(day, time(12, 0), tzinfo=tz()).astimezone(timezone.utc)
 
@@ -48,7 +56,7 @@ async def test_call_back_needs_a_day_from_tomorrow_to_the_limit(client):
             body["call_back_on"] = str(day)
         r = await client.patch(url, json=body, headers=HDR)
         assert r.status_code == 422 and r.json()["code"] == "call_back_date", day
-    r = await _call_back(client, first["id"], _today() + timedelta(days=30))
+    r = await _call_back(client, first["id"], _work(30, back=True))
     assert r.status_code == 200
     rec = r.json()["record"]
     assert rec["status"] == "call_back" and rec["result"] == "call_back" and rec["outcome"] == "Ring after Eid"
@@ -56,7 +64,7 @@ async def test_call_back_needs_a_day_from_tomorrow_to_the_limit(client):
 
 async def test_a_call_back_doesnt_keep_the_batch_open_and_stays_workable(client):
     _, first, second = await _two(client)
-    await _call_back(client, first["id"], _today() + timedelta(days=2))
+    await _call_back(client, first["id"], _work(2))
     r = await client.patch(
         f"/api/v1/assign/records/{second['id']}", json={"status": "done", "outcome": "", "result": "quote_sent"},
         headers=HDR,
@@ -77,7 +85,7 @@ async def test_a_call_back_doesnt_keep_the_batch_open_and_stays_workable(client)
 
 async def test_someone_else_cant_touch_my_call_back(client):
     _, first, _ = await _two(client)
-    await _call_back(client, first["id"], _today() + timedelta(days=2))
+    await _call_back(client, first["id"], _work(2))
     from tests.conftest import make_user
 
     await make_user("b@kjsindia.com")
@@ -91,7 +99,7 @@ async def test_someone_else_cant_touch_my_call_back(client):
 
 async def test_the_bell_rings_once_on_the_day(client):
     uid, first, _ = await _two(client)
-    day = _today() + timedelta(days=1)
+    day = _work(1)
     await _call_back(client, first["id"], day)
     async with AsyncSessionLocal() as db:
         await assign_service.take_back(db, _noon(_today()))  # not yet
@@ -110,22 +118,24 @@ async def test_the_bell_rings_once_on_the_day(client):
 
 async def test_a_new_day_rings_again(client):
     _, first, _ = await _two(client)
-    day = _today() + timedelta(days=1)
+    day = _work(1)
     await _call_back(client, first["id"], day)
     async with AsyncSessionLocal() as db:
         await assign_service.take_back(db, _noon(day))
         await db.commit()
-    await _call_back(client, first["id"], _today() + timedelta(days=3), "Not in, try again")
+    await _call_back(client, first["id"], _work(3), "Not in, try again")
     async with AsyncSessionLocal() as db:
         rec = await db.get(BuyerRecord, first["id"])
-        assert rec.call_back_rang_on is None and rec.call_back_on == _today() + timedelta(days=3)
+        assert rec.call_back_rang_on is None and rec.call_back_on == _work(3)
 
 
 async def test_a_forgotten_call_back_goes_to_someone_else(client, take_back_3):
     uid, first, _ = await _two(client)
-    day = _today() + timedelta(days=1)
+    day = _work(1)
     await _call_back(client, first["id"], day)
     async with AsyncSessionLocal() as db:
+        await assign_service.take_back(db, _noon(day))  # the bell
+        await db.commit()
         out = await assign_service.take_back(db, _noon(day + timedelta(days=20)))
         await db.commit()
         assert out["call_backs_back"] == 1
@@ -136,14 +146,14 @@ async def test_a_forgotten_call_back_goes_to_someone_else(client, take_back_3):
 
 async def test_a_call_back_counts_as_worked_on_the_batch(client):
     _, first, second = await _two(client)
-    await _call_back(client, first["id"], _today() + timedelta(days=1))
-    r = await _call_back(client, second["id"], _today() + timedelta(days=1))
+    await _call_back(client, first["id"], _work(1))
+    r = await _call_back(client, second["id"], _work(1))
     assert r.json()["batch_status"] == "done"  # a call made, never "returned"
 
 
 async def test_someone_leaving_gives_their_call_backs_back(client):
     uid, first, second = await _two(client)
-    await _call_back(client, first["id"], _today() + timedelta(days=1))
+    await _call_back(client, first["id"], _work(1))
     await client.patch(
         f"/api/v1/assign/records/{second['id']}", json={"status": "done", "outcome": "", "result": "quote_sent"},
         headers=HDR,
@@ -158,9 +168,40 @@ async def test_someone_leaving_gives_their_call_backs_back(client):
 
 async def test_reopening_a_call_back_in_an_open_batch_clears_its_day(client):
     _, first, _ = await _two(client)
-    await _call_back(client, first["id"], _today() + timedelta(days=1))
+    await _call_back(client, first["id"], _work(1))
     r = await client.patch(
         f"/api/v1/assign/records/{first['id']}", json={"status": "assigned", "outcome": ""}, headers=HDR
     )
     rec = r.json()["record"]
     assert r.status_code == 200 and rec["status"] == "assigned" and rec["result"] == "" and rec["call_back_on"] is None
+
+
+async def test_never_taken_back_before_its_bell_rang(client, take_back_3):
+    # The job didn't run on the day (server down a week): the first run rings, it doesn't take it away
+    _, first, _ = await _two(client)
+    day = _work(1)
+    await _call_back(client, first["id"], day)
+    async with AsyncSessionLocal() as db:
+        out = await assign_service.take_back(db, _noon(day + timedelta(days=20)))
+        await db.commit()
+        rec = await db.get(BuyerRecord, first["id"])
+    assert out["call_backs_due"] == 1 and out["call_backs_back"] == 0 and rec.status == "call_back"
+
+
+async def test_a_sunday_cant_be_the_call_back_day(client):
+    _, first, _ = await _two(client)
+    sunday = _today() + timedelta(days=1)
+    while sunday.weekday() != 6:
+        sunday += timedelta(days=1)
+    r = await _call_back(client, first["id"], sunday)
+    assert r.status_code == 422 and r.json()["code"] == "call_back_holiday"
+
+
+async def test_the_admin_overview_counts_call_backs_like_my_page(client):
+    uid, first, _ = await _two(client)
+    await _call_back(client, first["id"], _work(1))
+    mine = (await client.get("/api/v1/assign/my-batches")).json()[0]["done"]
+    await login(client, "boss@kjsindia.com")
+    body = (await client.get("/api/v1/assign/overview")).json()
+    (row,) = [x for x in body["staff"] if x["user_id"] == uid]
+    assert mine == 1 and row["open_batch"]["done"] == 1

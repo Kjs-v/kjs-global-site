@@ -57,16 +57,10 @@ export default function MyBatches() {
         </section>
       )}
       {later.length > 0 && (
-        <section className="space-y-2">
+        <section className="space-y-3">
           <h2 className="text-lg font-bold">Call backs coming up</h2>
-          <div className="card divide-y text-sm">
-            {later.map((c) => (
-              <div key={c.id} className="flex justify-between gap-3 p-3">
-                <span><span className="font-semibold">{c.company}</span>{c.outcome && <span className="text-slate-500"> · {c.outcome}</span>}</span>
-                <span className="shrink-0 text-slate-500">{c.call_back_on && fmtDay(c.call_back_on)}</span>
-              </div>
-            ))}
-          </div>
+          {/* Workable any time: the buyer may ring first, or the day was wrong */}
+          {later.map((r) => <RecordCard key={r.id} r={r} onDone={load} canUndo={false} />)}
         </section>
       )}
       {past.length > 0 && (
@@ -137,7 +131,7 @@ function RecordCard({ r, onDone, canUndo }: { r: BuyerRecord; onDone: () => void
         )}
         <input value={outcome} onChange={(e) => setOutcome(e.target.value)} maxLength={300} placeholder="Note: e.g. emailed catalogue, wants samples" className="input min-w-[14rem] flex-1" />
         <button onClick={saveResult} disabled={busy} className="btn-dark">Save</button>
-        {canUndo && (finished || r.status === 'call_back') && (
+        {canUndo && finished && (
           <button onClick={() => save({ status: 'assigned', outcome })} disabled={busy} className="btn-ghost">Undo</button>
         )}
       </div>

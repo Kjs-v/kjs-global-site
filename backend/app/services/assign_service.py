@@ -507,7 +507,9 @@ async def _call_backs(db: AsyncSession, now: datetime, holidays: set) -> dict:
     for r, user_id in rows:
         if user_id not in away_of:
             away_of[user_id] = await _away_days(db, user_id, today - timedelta(days=400), holidays)
-        if today >= CalendarService.add_working_days(r.call_back_on, days, away_of[user_id]):
+        if r.call_back_rang_on is not None and today >= CalendarService.add_working_days(
+            r.call_back_rang_on, days, away_of[user_id]
+        ):  # counted from the bell, never before it rang (the job may not have run on the day itself)
             r.notes = (r.notes + "\n" if r.notes else "") + f"Earlier: call back {r.call_back_on:%d %b}, not done" + (
                 f" - {r.outcome}" if r.outcome else ""
             )
@@ -694,6 +696,10 @@ async def return_open_batch(db: AsyncSession, user_id: int) -> int:
     """Give back the unfinished buyers of this person's open batch (they left, or were disabled). The
     batch becomes "returned" (not "done": half of it was never worked on). Returns how many came back.
     The caller commits."""
+    # The open batch is locked first, then records: the same order as update_record and take_back (no deadlock)
+    batch = await db.scalar(
+        select(Batch).where(Batch.user_id == user_id, Batch.status == "open").with_for_update()
+    )
     # Their call-backs (in any of their batches) go back too: nobody would call them
     mine = select(Batch.id).where(Batch.user_id == user_id).scalar_subquery()
     called = (
@@ -717,9 +723,6 @@ async def return_open_batch(db: AsyncSession, user_id: int) -> int:
             )
         )
     ).rowcount
-    batch = await db.scalar(
-        select(Batch).where(Batch.user_id == user_id, Batch.status == "open").with_for_update()
-    )
     if batch is None:
         return called
     # A waste result (spam, wrong number...) is finished, never sent to anyone again
@@ -791,6 +794,9 @@ async def update_record(
                 422, "call_back_date", f"Pick the day to call back: from tomorrow up to {most} days ahead.",
                 {"max_days": most},
             )
+        # Its bell rings only on a working day (the auto-assign run skips Sundays and holidays)
+        if call_back_on.weekday() == 6 or call_back_on in await holiday_set(db, call_back_on.year, call_back_on.year):
+            raise AppError(422, "call_back_holiday", "That day is a Sunday or a holiday: pick a working day.")
     r = await db.get(BuyerRecord, record_id)
     # Lock the batch: two quick "done" clicks on its last two records must not both see "1 left"
     batch = await db.get(Batch, r.batch_id, with_for_update=True) if r and r.batch_id else None
@@ -916,7 +922,7 @@ async def overview(db: AsyncSession) -> dict:
             await db.execute(
                 select(BuyerRecord.batch_id, func.count())
                 .where(
-                    BuyerRecord.status.in_(["done", "skipped"]),
+                    BuyerRecord.status.in_(WORKED),
                     BuyerRecord.batch_id.in_([b.id for b in open_batches.values()]),
                 )
                 .group_by(BuyerRecord.batch_id)
