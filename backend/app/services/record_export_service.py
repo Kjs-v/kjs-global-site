@@ -10,6 +10,7 @@ import io
 from datetime import date, timedelta
 
 from openpyxl import Workbook
+from openpyxl.cell import WriteOnlyCell
 from openpyxl.cell.cell import ILLEGAL_CHARACTERS_RE
 from openpyxl.styles import Font, PatternFill
 from openpyxl.utils import get_column_letter
@@ -90,21 +91,33 @@ def _clean(v) -> str:
     return ILLEGAL_CHARACTERS_RE.sub("", v or "")
 
 
+def _text(ws, v: str):
+    """Plain text as is; text Excel would read as a formula ("=", "+", "-", "@" first) in a cell marked text."""
+    if v[:1] not in ("=", "+", "-", "@"):
+        return v
+    c = WriteOnlyCell(ws, value=v)
+    c.data_type = "s"  # text only, never a formula
+    return c
+
+
 def _book(rows: list[list[str]]) -> bytes:
-    wb = Workbook()
-    ws = wb.active
-    ws.title = "Records"
-    ws.append(HEADS)
-    for c in ws[1]:
-        c.font = Font(bold=True, color="FFFFFF")
-        c.fill = PatternFill(start_color="1E293B", end_color="1E293B", fill_type="solid")
-    for row in rows:
-        ws.append([_clean(v) for v in row])
-        for c in ws[ws.max_row]:
-            c.data_type = "s"  # text only, never a formula
+    """Streamed (write-only): each row is written once and never read back, so 20 000 rows take seconds and
+    little memory (a normal sheet re-scans every cell per row). Every cell is text, never a formula."""
+    wb = Workbook(write_only=True)
+    ws = wb.create_sheet("Records")
     for i, h in enumerate(HEADS, 1):
-        ws.column_dimensions[get_column_letter(i)].width = max(12, len(h) + 2)
+        ws.column_dimensions[get_column_letter(i)].width = max(12, len(h) + 4)
     ws.freeze_panes = "A2"
+    head_font = Font(bold=True, color="FFFFFF")
+    head_fill = PatternFill(start_color="1E293B", end_color="1E293B", fill_type="solid")
+    heads = []
+    for h in HEADS:
+        c = WriteOnlyCell(ws, value=h)
+        c.font, c.fill = head_font, head_fill
+        heads.append(c)
+    ws.append(heads)
+    for row in rows:
+        ws.append([_text(ws, _clean(v)) for v in row])
     out = io.BytesIO()
     wb.save(out)
     return out.getvalue()

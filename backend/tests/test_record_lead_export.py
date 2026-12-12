@@ -245,3 +245,27 @@ async def test_a_blank_contact_name_falls_back_to_the_company(client):
     r = await client.post(f"/api/v1/assign/records/{first['id']}/make-lead", headers=HDR)
     async with AsyncSessionLocal() as db:
         assert (await db.get(Lead, r.json()["lead_id"])).name == "Al Noor"
+
+
+async def test_no_second_lead_for_a_buyer_already_a_lead(client):
+    from datetime import datetime, timezone
+
+    _, first, _ = await _worked(client)
+    await _result(client, first["id"], "quote_sent")
+    async with AsyncSessionLocal() as db:  # someone typed Omar in already, phone written another way
+        db.add(Lead(name="Omar K", email="", phone="00971 50 123 4567", source="internal", status="contacted",
+                    consent=True, consent_at=datetime.now(timezone.utc)))
+        await db.commit()
+        existing = await db.scalar(select(Lead.id).where(Lead.name == "Omar K"))
+    r = await client.post(f"/api/v1/assign/records/{first['id']}/make-lead", headers=HDR)
+    assert r.status_code == 409 and r.json()["code"] == "lead_exists" and r.json()["details"]["lead_id"] == existing
+
+
+async def test_a_big_excel_is_quick():
+    import time
+
+    from app.services import record_export_service
+
+    t = time.monotonic()
+    record_export_service._book([["Al Noor", "=1+1"] + ["x"] * 13 for _ in range(20000)])
+    assert time.monotonic() - t < 60  # was minutes (every row re-read the whole sheet)
