@@ -98,6 +98,8 @@ export function eventText(e: Pick<TicketEvent, 'kind' | 'detail' | 'names'>, w: 
   const who = (ids: unknown) => (Array.isArray(ids) ? ids.map((i) => e.names?.[String(i)] || `#${i}`).join(', ') : '');
   if (e.kind === 'created') return 'raised the ticket';
   if (e.kind === 'deleted') return 'deleted the ticket';
+  if (e.kind === 'p1_alert') return 'sent the P1 alert';
+  if (e.kind === 'escalated' && d.system === true) return 'escalated it (past its resolution time)';
   if (e.kind === 'assignees') {
     const parts = [];
     if (Array.isArray(d.added) && d.added.length) parts.push(`added ${who(d.added)}`);

@@ -46,6 +46,8 @@ class Ticket(Base, TimestampMixin):
     page_path: Mapped[str | None] = mapped_column(String(300))  # Report a problem: the page it was sent from
     first_response_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     done_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))  # resolved or closed
+    # The resolution deadline counts from here (NULL: created_at). Moved on reopen or a stricter severity.
+    sla_from: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     # Deleted by the super admin: hidden everywhere, kept in the database (nothing is lost, the audit row says who)
     deleted_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
 

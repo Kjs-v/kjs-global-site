@@ -146,19 +146,25 @@ async def _out(db: AsyncSession, tickets: list[Ticket], settings: dict) -> list[
                 "first_response_at": t.first_response_at,
                 "done_at": t.done_at,
                 "response_due": t.created_at + timedelta(hours=r_h) if r_h is not None else None,
-                "resolution_due": t.created_at + timedelta(hours=s_h) if s_h is not None else None,
+                "resolution_due": (t.sla_from or t.created_at) + timedelta(hours=s_h)
+                if s_h is not None
+                else None,
             }
         )
     return out
 
 
 def _due(settings: dict, which: str):
-    """created_at + this severity's SLA hours, as SQL (for sorting and the breached count)."""
+    """The start + this severity's SLA hours, as SQL (for sorting and the breached count). The resolution clock
+    starts at sla_from (moved on reopen or a stricter severity), the response clock at created_at."""
     hours = _hours(settings, which)
+    start = (
+        func.coalesce(Ticket.sla_from, Ticket.created_at) if which == "resolve_hours" else Ticket.created_at
+    )
     if not hours:
-        return Ticket.created_at
+        return start
     return case(
-        *[(Ticket.severity == k, Ticket.created_at + timedelta(hours=h)) for k, h in hours.items()],
+        *[(Ticket.severity == k, start + timedelta(hours=h)) for k, h in hours.items()],
         else_=literal(None),
     )
 
@@ -391,6 +397,10 @@ async def create_ticket(
     )
     await db.refresh(t, ["number"])  # made by the database at the insert
     await tell(db, t, user, people, "ticket.assigned", "assigned to you", t.description, settings["prefix"])
+    from app.services import ticket_sla_service  # here: it imports this module
+
+    if t.severity in ticket_sla_service.p1_keys(settings):
+        await ticket_sla_service.p1_alert(db, t, user, settings)
     await db.commit()
     await db.refresh(t)
     return (await _out(db, [t], settings))[0]
@@ -561,6 +571,17 @@ async def update_ticket(
         after=_json(after),
     )
     p = settings["prefix"]
+    from app.services import ticket_sla_service  # here: it imports this module
+
+    if before["status"] != t.status or before["severity"] != t.severity:
+        await ticket_sla_service.set_clock(db, t, settings)
+
+    p1 = ticket_sla_service.p1_keys(settings)
+    # Becoming an open P1 (raised to P1 while open, or reopened as P1) alerts once per incident (see p1_sent)
+    became_open_p1 = t.severity in p1 and t.status not in done
+    moved_in = before["severity"] not in p1 or before["status"] in done
+    if became_open_p1 and moved_in and not await ticket_sla_service.p1_sent(db, t, done, p1):
+        await ticket_sla_service.p1_alert(db, t, user, settings)
     await tell(db, t, user, adding, "ticket.assigned", f"{user.name} assigned it to you", why, p)
     if before["status"] != t.status:  # the raiser and the people on it hear about a new status
         told = ({t.created_by} | set(after["assignees"])) - set(adding)  # the newly added already heard
