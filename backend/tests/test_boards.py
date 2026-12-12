@@ -13,6 +13,7 @@ from app.models.order_board import BoardStep
 from app.models.user import User
 from app.services import board_service as svc
 from tests.conftest import HDR, login, make_user
+from tests.test_tickets_list import tickets_of
 
 MON, SAT = date(2026, 10, 26), date(2026, 10, 31)
 
@@ -107,10 +108,11 @@ async def test_board_flow(client):
     )
     assert (await client.post("/api/v1/boards", json=board_body(pack, blend), headers=HDR)).status_code == 409
 
-    # Step 1 member got the template tasks; step 2 member got nothing yet
+    # Step 1 member got the checklist as tickets; step 2 member got nothing yet
     await login(client, "blend@kjsindia.com")
-    titles = [t["title"] for t in (await client.get("/api/v1/tasks")).json()]
-    assert sorted(titles) == ["ABC117-3 · Blending: QC sample", "ABC117-3 · Blending: Weigh raw materials"]
+    titles = [t for t, _ in await tickets_of("blend@kjsindia.com")]
+    assert titles == ["ABC117-3 · Blending: QC sample", "ABC117-3 · Blending: Weigh raw materials"]
+    assert await tickets_of("pack@kjsindia.com") == []
     board = (await client.get("/api/v1/boards/ABC117-3")).json()
     step1, step2 = board["steps"]
     assert board["my_step_ids"] == [step1["id"]]
@@ -126,7 +128,7 @@ async def test_board_flow(client):
     assert [s["status"] for s in r.json()["steps"]] == ["done", "active"]
 
     await login(client, "pack@kjsindia.com")
-    assert [t["source"] for t in (await client.get("/api/v1/tasks")).json()] == ["board"]
+    assert await tickets_of("pack@kjsindia.com") == [("ABC117-3 · Packing: Pack 100k sticks", "New")]
     assert [x["code"] for x in (await client.get("/api/v1/boards")).json()] == ["ABC117-3"]
 
     await login(client, "other@kjsindia.com")
