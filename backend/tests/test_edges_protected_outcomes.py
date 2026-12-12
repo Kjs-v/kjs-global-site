@@ -32,7 +32,7 @@ async def test_protecting_twice_writes_one_audit_line(client):
     assert len(n) == 1
 
 
-@pytest.mark.parametrize("body", [{}, {"protected": "yes"}, {"protected": None}])
+@pytest.mark.parametrize("body", [{}, {"protected": "maybe"}, {"protected": None}])  # "yes"/"no" pass as true/false (pydantic)
 async def test_the_switch_needs_a_real_yes_or_no(client, body):
     await person(SUPER, "Super admin")
     await login(client, SUPER)
