@@ -40,14 +40,16 @@ async def test_run_now_without_changes_still_uses_the_saved_list(client):
     assert r.status_code == 200 and r.json()["given"][0]["user_id"] == a
 
 
-async def test_one_run_refuses_unknown_categories_and_people_who_cant_work(client):
+async def test_someone_switched_off_or_unknown_categories_are_left_out_the_rest_run(client):
     await _setup(client, "a@kjsindia.com")
     await make_user("off@kjsindia.com", status="disabled")
     a, off = await _uid("a@kjsindia.com"), await _uid("off@kjsindia.com")
-    bad = await client.post("/api/v1/assign/run", json={"people": [{"user_id": a, "categories": ["gold"], "size": 2}]}, headers=HDR)
-    assert bad.status_code == 422 and bad.json()["code"] == "bad_category"
-    gone = await client.post("/api/v1/assign/run", json={"people": [{"user_id": off, "categories": ["coffee"], "size": 2}]}, headers=HDR)
-    assert gone.status_code == 422 and gone.json()["code"] == "bad_user"
+    body = {"people": [
+        {"user_id": off, "categories": ["coffee"], "size": 2, "added": True},
+        {"user_id": a, "categories": ["gold", "coffee"], "size": 2},
+    ]}
+    r = await client.post("/api/v1/assign/run", json=body, headers=HDR)
+    assert r.status_code == 200 and [g["user_id"] for g in r.json()["given"]] == [a]
     twice = await client.post("/api/v1/assign/run", json={"people": [{"user_id": a, "categories": ["coffee"], "size": 1}] * 2}, headers=HDR)
     assert twice.status_code == 422
 

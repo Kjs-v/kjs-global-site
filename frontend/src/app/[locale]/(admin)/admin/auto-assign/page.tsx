@@ -129,9 +129,9 @@ export default function AutoAssign() {
       </PageTitle>
       <Msg msg={msg} keep />
 
-      {run && plan && (
+      {run && (
         <OneRun
-          rows={run} plan={plan} cats={cats} staff={o.staff} busy={busy}
+          rows={run} plan={plan ?? []} cats={cats} staff={o.staff} busy={busy}
           onChange={(rows) => { setRun(rows); previewRun(rows); }}
           onRun={runChanged} onClose={() => { setRun(null); setPlan(null); }}
         />
@@ -225,7 +225,7 @@ function OneRun({ rows, plan, cats, staff, busy, onChange, onRun, onClose }: {
                   <button key={c.slug} type="button" onClick={() => edit(i, { categories: r.categories.includes(c.slug) ? r.categories.filter((x) => x !== c.slug) : [...r.categories, c.slug] })}
                     className={`rounded-full px-2 py-0.5 text-xs ${r.categories.includes(c.slug) ? 'bg-ink text-white' : 'bg-white text-slate-500 ring-1 ring-slate-200'}`}>{c.name}</button>
                 ))}</div></td>
-                <td className="p-2"><input type="number" min={1} max={500} value={r.size} onChange={(e) => edit(i, { size: Math.min(500, Math.max(1, Math.floor(Number(e.target.value) || 1))) })} className="input w-20 py-1" aria-label={`How many for ${r.name}`} /></td>
+                <td className="p-2"><SizeBox value={r.size} onDone={(size) => edit(i, { size })} label={r.name} /></td>
                 <td className="p-2">{r.on ? (got(r.user_id) ?? 'can\'t get one now') : 'left out'}</td>
               </tr>
             ))}
@@ -242,5 +242,19 @@ function OneRun({ rows, plan, cats, staff, busy, onChange, onRun, onClose }: {
         <button onClick={onRun} disabled={busy || !total} className="btn-dark">Run with these</button>
       </div>
     </div>
+  );
+}
+
+/** "How many": typed freely, used when the box is left (or Enter), so clearing it to type 50 never makes 150. */
+function SizeBox({ value, onDone, label }: { value: number; onDone: (n: number) => void; label: string }) {
+  const [text, setText] = useState(String(value));
+  const done = () => {
+    const n = Math.max(1, Math.floor(Number(text) || 0) || value);
+    setText(String(n));
+    if (n !== value) onDone(n);
+  };
+  return (
+    <input type="number" min={1} value={text} onChange={(e) => setText(e.target.value)} onBlur={done}
+      onKeyDown={(e) => { if (e.key === 'Enter') done(); }} className="input w-20 py-1" aria-label={`How many for ${label}`} />
   );
 }

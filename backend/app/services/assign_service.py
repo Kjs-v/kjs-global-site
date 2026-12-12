@@ -405,11 +405,10 @@ async def _run_list(db: AsyncSession, now: datetime, one_run: list[dict] | None)
     limit, out = cfg().assign.max_batches_per_day, []
     for x in one_run:
         u = users.get(x["user_id"])
-        if u is None or u.status != "active":
-            raise AppError(422, "bad_user", "Pick active colleagues.", {"user_id": x["user_id"]})
-        cats = [c for c in dict.fromkeys(x["categories"])]
-        if not cats or any(c not in known for c in cats):
-            raise AppError(422, "bad_category", f"Pick categories for {u.name}.", {"user_id": u.id})
+        # Someone switched off, or categories deleted, since the preview: left out (the others still run)
+        cats = [c for c in dict.fromkeys(x["categories"]) if c in known]
+        if u is None or u.status != "active" or not cats:
+            continue
         if (
             not modules.visible(u, "batches")  # couldn't open it
             or u.id in away
