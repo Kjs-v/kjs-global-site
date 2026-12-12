@@ -279,6 +279,7 @@ async def test_every_table_that_names_a_person_is_decided():
         "site_sections",
         "client_packs",  # website builder content: kept, like the partner logos and hero
         "roles",
+        "protected_permissions",  # the protected list: kept; names only who added a key (SET NULL)
         "config_overrides",  # job settings changed in the portal: kept; names only who set it (SET NULL)
         "ticket_settings",  # the super admin's ticket settings: kept (names only who last saved them, SET NULL)
         "job_settings",  # Background jobs on/off: kept; names only who last switched it (SET NULL)

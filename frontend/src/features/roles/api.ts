@@ -6,4 +6,5 @@ export type Role = {
   is_default: boolean; // new sign-ups get it
   version: number; // sent back on save: someone else's save in between is refused, never overwritten
   people: number;
+  can_give?: boolean; // the server's answer: may the person asking give this role (protected permissions, plan F)
 };

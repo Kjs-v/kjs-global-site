@@ -3,7 +3,7 @@
 from datetime import date, datetime
 from typing import Literal
 
-from fastapi import APIRouter, Depends, Query
+from fastapi import APIRouter, Depends, Path, Query
 from pydantic import BaseModel, Field, field_validator
 from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -37,6 +37,8 @@ from app.services import (
     file_service,
     job_title_service,
     lead_service,
+    protected_service,
+    role_service,
 )
 
 router = APIRouter()
@@ -73,8 +75,34 @@ async def stats(
 
 
 @router.get("/permissions")
-async def permissions(_: User = Depends(require_permission("staff.approve"))):
-    return [{"key": k, "label": v} for k, v in PERMISSIONS.items()]
+async def permissions(user: User = Depends(require_permission("staff.approve"))):
+    # can_give: may this person tick or untick it for someone (protected ones: plan F). The list itself stays hidden.
+    return [
+        {"key": k, "label": v, "can_give": role_service.can_give_key(user, k)} for k, v in PERMISSIONS.items()
+    ]
+
+
+class ProtectedIn(BaseModel):
+    protected: bool
+
+
+@router.get("/protected-permissions")
+async def protected_list(
+    _: User = Depends(require_permission("roles.manage")), db: AsyncSession = Depends(get_db)
+):
+    """Plan F: the protected list (the super admin only)."""
+    await protected_service.load(db)
+    return protected_service.listing()
+
+
+@router.put("/protected-permissions/{key}")
+async def protected_set(
+    data: ProtectedIn,
+    key: str = Path(pattern=r"^[a-z_.]{1,60}$"),
+    user: User = Depends(require_permission("roles.manage")),
+    db: AsyncSession = Depends(get_db),
+):
+    return await protected_service.set_key(db, user, key, data.protected)
 
 
 @router.get("/users", response_model=list[UserOut])

@@ -22,7 +22,7 @@ from app.core.errors import AppError
 from app.jobs import runner
 from app.models.config_override import ConfigOverride
 from app.models.user import User
-from app.services import audit_service
+from app.services import audit_service, protected_service
 
 log = logging.getLogger(__name__)
 REFRESH_SECONDS = 10  # other API processes pick up a portal change within this
@@ -97,6 +97,10 @@ async def refresh_loop() -> None:
             loaded.set()
         except Exception:
             log.exception("config_overrides.refresh_failed")
+        try:
+            await protected_service.load()  # the protected permissions list (plan F), same rhythm
+        except Exception:
+            log.exception("protected_permissions.refresh_failed")
         await asyncio.sleep(REFRESH_SECONDS)
 
 
