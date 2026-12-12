@@ -339,7 +339,7 @@ async def create_ticket(
     page_path: str | None = None,
 ) -> dict:
     """Raises a ticket in the first status of the list. Assignees are optional (none = it waits in the queue)."""
-    settings = await ticket_settings_service.get_settings(db)
+    settings = await ticket_settings_service.get_settings(db, share=True)
     _check_item(settings, "severities", severity, "severity")
     _check_item(settings, "types", kind, "type")
     _check_item(settings, "projects", project, "project")
@@ -481,7 +481,7 @@ async def update_ticket(
     row (from -> to, with the reason) and the whole change one audit row, in the same transaction.
     The row is locked while it changes, so two people saving at once are applied one after the other."""
     why = check_reason(reason)
-    settings = await ticket_settings_service.get_settings(db)
+    settings = await ticket_settings_service.get_settings(db, share=True)
     t = await get_ticket(db, ticket_id, lock=True)
     people = await _assignee_ids(db, t.id)
     before = _snapshot(t, people)

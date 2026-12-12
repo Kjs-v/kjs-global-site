@@ -153,3 +153,36 @@ export function ringPoints(n: number, cx: number, cy: number, r: number): { x: n
     return { x: Math.round(cx + r * Math.cos(a)), y: Math.round(cy + r * Math.sin(a)) };
   });
 }
+
+// ---------- Settings page (super admin) ----------
+
+/** The panel tabs the super admin may hide (Details always shows). */
+export const HIDEABLE_TABS = ['Comments', 'Files', 'Links', 'Sub-tickets', 'Activity'] as const;
+
+/** A list with item i moved one place up (-1) or down (+1); unchanged at the ends. */
+export function moveItem<T>(list: T[], i: number, by: -1 | 1): T[] {
+  const j = i + by;
+  if (i < 0 || i >= list.length || j < 0 || j >= list.length) return list;
+  const out = [...list];
+  [out[i], out[j]] = [out[j], out[i]];
+  return out;
+}
+
+/** "Leads, Chat ,, Leads" -> ["Leads", "Chat"]: sub projects typed as one comma list (empty and repeats dropped). */
+export function subsFromText(text: string): string[] {
+  const out: string[] = [];
+  for (const raw of text.split(',')) {
+    const s = raw.split(/\s+/).filter(Boolean).join(' ');
+    if (s && !out.some((x) => x.toLowerCase() === s.toLowerCase())) out.push(s);
+  }
+  return out;
+}
+
+/** The server's "which values are still on tickets" answer as one line per list, e.g. "Severities: Low". */
+export function inUseLines(details: unknown): string[] {
+  if (!details || typeof details !== 'object') return [];
+  const names: Record<string, string> = { statuses: 'Statuses', severities: 'Severities', types: 'Types', projects: 'Projects', sub_projects: 'Sub projects' };
+  return Object.entries(details as Record<string, unknown>)
+    .filter(([, v]) => Array.isArray(v) && v.length)
+    .map(([k, v]) => `${names[k] ?? k}: ${(v as unknown[]).map(String).join(', ')}`);
+}

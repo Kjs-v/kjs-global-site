@@ -3,3 +3,4 @@
 // public file (frontend/CLAUDE.md item 6).
 export * from './tickets';
 export { default as TicketList } from './TicketList';
+export { default as TicketSettingsPage } from './TicketSettings';

@@ -6,7 +6,7 @@ from typing import Annotated, Literal
 from zoneinfo import ZoneInfo
 
 from fastapi import APIRouter, Depends, Path, Query
-from pydantic import BaseModel, Field, Strict, field_validator
+from pydantic import BaseModel, Field, Strict, StrictBool, field_validator
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.config.ini import cfg
@@ -40,6 +40,76 @@ async def get_settings(_: User = Depends(current_user), db: AsyncSession = Depen
     out = await ticket_settings_service.get_settings(db)
     await db.commit()  # keeps the row made on the first read
     return out
+
+
+# ---------- Settings: the super admin saves them (tickets.manage) ----------
+# The shape only (strict: true is not 1, "5" is not 5, unknown keys refused); the limits from tickets.ini, the
+# in-use check and the version are checked in ticket_settings_service.save_settings.
+
+Name = Annotated[str, Field(max_length=200)]
+Hours = Annotated[float, Strict(), Field(gt=0, lt=100_000)]  # 5 or 4.5; not true, not "5"
+
+
+class _Strict(BaseModel):
+    model_config = {"extra": "forbid"}
+
+
+class StatusIn(_Strict):
+    key: Name
+    done: StrictBool = False
+
+
+class SeverityIn(_Strict):
+    key: Name
+    respond_hours: Hours | None
+    resolve_hours: Hours | None
+    p1: StrictBool = False
+
+
+class TypeIn(_Strict):
+    key: Name
+
+
+class ProjectIn(_Strict):
+    key: Name
+    subs: list[Name] = Field(default=[], max_length=200)
+
+
+class AutoAssignIn(_Strict):
+    enabled: StrictBool
+    after_minutes: Annotated[int, Strict(), Field(ge=1, le=10080)]  # up to a week
+
+
+class ReportIn(_Strict):
+    assignee_ids: list[BodyId] = Field(default=[], max_length=50)
+    kind: Name
+    project: Name
+    severity: Name
+
+
+class SettingsIn(_Strict):
+    version: Annotated[int, Strict(), Field(ge=1, le=INT4)]
+    prefix: Annotated[str, Field(max_length=40)]
+    terms: dict[Name, Name] = Field(max_length=300)
+    statuses: list[StatusIn] = Field(max_length=200)
+    severities: list[SeverityIn] = Field(max_length=200)
+    types: list[TypeIn] = Field(max_length=200)
+    projects: list[ProjectIn] = Field(max_length=200)
+    hidden_tabs: list[Literal["Comments", "Files", "Links", "Sub-tickets", "Activity"]] = Field(max_length=10)
+    auto_assign: AutoAssignIn
+    p1_alert_user_ids: list[BodyId] = Field(default=[], max_length=50)
+    report: ReportIn
+
+
+@router.put("/settings")
+async def save_settings(
+    data: SettingsIn,
+    user: User = Depends(require_permission("tickets.manage")),
+    db: AsyncSession = Depends(get_db),
+):
+    body = data.model_dump()
+    version = body.pop("version")
+    return await ticket_settings_service.save_settings(db, user, body, version)
 
 
 def _ist_day_start(d: date) -> datetime:
