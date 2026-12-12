@@ -118,7 +118,9 @@ async def test_work_through_batch(client):
         headers=HDR,
     )
     assert r.json()["batch_status"] == "done"
-    assert (await client.get("/api/v1/employee/notifications")).json()["unread"] == 1
+    bells = (await client.get("/api/v1/employee/notifications")).json()
+    # One "new batch" bell (plan D adds the batch's ticket bell: "ticket.assigned")
+    assert sorted(n["kind"] for n in bells["items"]) == ["batch.assigned", "ticket.assigned"]
 
 
 async def test_not_available_gets_nothing(client):

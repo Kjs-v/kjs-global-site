@@ -128,3 +128,15 @@ ini") for the keys below only. Reset in the portal goes back to the file's value
 - Later (reviews 12 Dec): take-back counts the giving day as day 0 (a batch given late gets ~N-1 full days);
   `others` for the "last resort" rule counts only this run's eligible people; the "Make a lead" button shows to
   batches-only staff without leads.view (the click is refused).
+
+## D: every batch is a ticket (feat/assign-tickets)
+- run() raises a work ticket per batch (ticket_service.work_ticket, source "batch", Low = the least urgent
+  non-P1 severity, first project, type Task), assigned to the person. No customer details in it.
+- The job has no person: create_ticket / tell / work_ticket now take user None (created_by NULL, events
+  detail.system). Touches Nishita's ticket_service: only the None path, her callers unchanged. Tell her.
+- batches.ticket_id (migration 0056). ticket_service.close_work moves it to the first finished status when the
+  batch ends: all worked (update_record), taken back (take_back), person left (return_open_batch).
+- Empty ticket lists: the batch is still given, ticket_id NULL.
+- Later (review of #69, not crucial): batch tickets run on the Low SLA clock, so "late" alerts come before the
+  3-day take-back (Vineet: keep as is; a "Leads" severity can fix it from Ticket settings); a new batch sends two
+  bells (batch + ticket); if every severity is P1, each batch would raise a P1 alert.

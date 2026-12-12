@@ -326,7 +326,7 @@ async def one(db: AsyncSession, ticket_id: int) -> dict:
 
 async def create_ticket(
     db: AsyncSession,
-    user: User,
+    user: User | None,
     *,
     title: str,
     description: str,
@@ -366,7 +366,7 @@ async def create_ticket(
         kind=kind,
         project=project,
         sub_project=sub_project or None,
-        created_by=user.id,
+        created_by=user.id if user else None,  # None = the system (a job)
         parent_id=parent_id,
         source=source,
         page_path=page_path,
@@ -374,13 +374,13 @@ async def create_ticket(
     db.add(t)
     await db.flush()
     for uid in people:
-        db.add(TicketAssignee(ticket_id=t.id, user_id=uid, assigned_by=user.id))
+        db.add(TicketAssignee(ticket_id=t.id, user_id=uid, assigned_by=user.id if user else None))
     db.add(
         TicketEvent(
             ticket_id=t.id,
-            actor_id=user.id,
+            actor_id=user.id if user else None,
             kind="created",
-            detail={"assignees": people, "parent_id": parent_id, "source": source},
+            detail={"assignees": people, "parent_id": parent_id, "source": source} | ({} if user else {"system": True}),
         )
     )
     if parent_id is not None:  # the parent's Activity shows its new sub-ticket
@@ -388,7 +388,7 @@ async def create_ticket(
         db.add(
             TicketEvent(
                 ticket_id=parent_id,
-                actor_id=user.id,
+                actor_id=user.id if user else None,
                 kind="sub_ticket",
                 detail={"child": t.id, "number": t.number},
             )
@@ -665,11 +665,11 @@ def link(ticket_id: int) -> str:
 
 
 async def tell(
-    db: AsyncSession, t: Ticket, actor: User, who, kind: str, title: str, body: str = "", prefix: str = ""
+    db: AsyncSession, t: Ticket, actor: User | None, who, kind: str, title: str, body: str = "", prefix: str = ""
 ) -> None:
     """In-app and email (the send_emails job) to these people, never to whoever did it nor to anyone no longer
     active. `title` gets the ticket's number and name in front."""
-    people = set(who) - {actor.id, None}
+    people = set(who) - {actor.id if actor else None, None}
     if people:
         # active, and able to open the tickets area (modules.ini "admin" = admins only)
         users = (await db.scalars(select(User).where(User.id.in_(people), User.status == "active"))).all()
@@ -693,7 +693,7 @@ def board_path(code: str, step: int | None = None) -> str:
 
 
 async def work_ticket(
-    db: AsyncSession, user: User, *, title: str, description: str, assignee_ids, source: str, page_path: str
+    db: AsyncSession, user: User | None, *, title: str, description: str, assignee_ids, source: str, page_path: str
 ) -> dict | None:
     """A ticket for work, inside the caller's transaction. Least urgent severity that is not P1, type "Task" (else
     the first type), the first project. None if the super admin left a list empty: the work itself never fails."""
@@ -844,3 +844,27 @@ async def raise_report(db: AsyncSession, user: User, *, title: str, description:
             )
             await db.commit()
     return t
+
+
+async def close_work(db: AsyncSession, user: User | None, ticket_id: int, why: str) -> bool:
+    """A work ticket whose work is over (a batch with every record worked): moved to the first finished status.
+    Inside the caller's transaction. False if it is already finished, deleted, or there is no finished status."""
+    s = await ticket_settings_service.get_settings(db, share=True)
+    done = _done_keys(s)
+    t = await db.scalar(
+        select(Ticket).where(Ticket.id == ticket_id, Ticket.deleted_at.is_(None)).with_for_update()
+    )
+    if t is None or not done or t.status in done:
+        return False
+    now = datetime.now(timezone.utc)
+    db.add(
+        TicketEvent(
+            ticket_id=t.id,
+            actor_id=user.id if user else None,
+            kind="status",
+            detail={"from": t.status, "to": done[0]} | ({} if user else {"system": True}),
+            reason=why,
+        )
+    )
+    t.status, t.done_at, t.updated_at = done[0], now, now
+    return True
