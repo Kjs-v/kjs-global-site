@@ -140,3 +140,4 @@ ini") for the keys below only. Reset in the portal goes back to the file's value
 - /export (leads.assign + leads.download, NO PIN yet: Vineet 12 Dec, later). Text-only cells, row cap, audit row.
 - Migration 0057 (assignment_items, leads.handed_at, leads.handed_warned_on).
 - Data: list/export read only; assign/take-back change only who holds a row (audit + ticket for each).
+- Fix (12 Dec, review): the leads page Excel is streamed too (write-only), like the records one.
