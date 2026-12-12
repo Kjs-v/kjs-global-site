@@ -41,7 +41,7 @@ async def import_records(
 class OneRunPerson(BaseModel):
     user_id: int = Field(ge=1, le=2**31 - 1)
     categories: list[str] = Field(min_length=1, max_length=20)
-    size: int = Field(ge=1, le=100000)  # how many for this person, this run (batch_size can be set high)
+    size: int = Field(ge=1, le=500)  # how many for this person, this run (assign.ini batch_size's own bound)
     added: bool = False  # added for this run by the admin (no checked-in / receiving-tasks check)
 
 

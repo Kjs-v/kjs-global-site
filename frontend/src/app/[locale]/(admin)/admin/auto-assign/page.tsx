@@ -130,7 +130,7 @@ export default function AutoAssign() {
       >
         <div className="flex gap-2">
           <button disabled={busy || run !== null} title={run ? 'Close the run editor first (Cancel)' : undefined} onClick={preview} className="btn-ghost">{doing === 'preview' && <Spinner />}Preview</button>
-          <button disabled={busy} onClick={runNow} className="btn-dark">{doing === 'run' && <Spinner />}{doing === 'run' ? 'Working…' : 'Run now'}</button>
+          <button disabled={busy || run !== null} title={run ? 'Use "Run with these" below, or Cancel' : undefined} onClick={runNow} className="btn-dark">{doing === 'run' && <Spinner />}{doing === 'run' ? 'Working…' : 'Run now'}</button>
         </div>
       </PageTitle>
       <Msg msg={msg} keep />
@@ -255,7 +255,7 @@ function OneRun({ rows, plan, cats, staff, busy, onChange, onRun, onClose }: {
 function SizeBox({ value, onDone, label }: { value: number; onDone: (n: number) => void; label: string }) {
   const [text, setText] = useState(String(value));
   const done = () => {
-    const n = Math.min(100000, Math.max(1, Math.floor(Number(text) || 0) || value)); // the server's limit
+    const n = Math.min(500, Math.max(1, Math.floor(Number(text) || 0) || value)); // the server's limit (batch_size's own bound)
     setText(String(n));
     if (n !== value) onDone(n);
   };
