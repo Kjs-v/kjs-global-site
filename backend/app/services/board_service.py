@@ -44,7 +44,7 @@ from app.models.file import StoredFile
 from app.models.order_board import BoardMember, BoardPerson, BoardStep, OrderBoard
 from app.models.task import Task
 from app.models.user import User
-from app.services import audit_service, file_service, notification_service, task_service
+from app.services import audit_service, file_service, notification_service, ticket_service
 from app.services.attendance_service import local_day, to_utc
 from app.services.calendar_service import CalendarService, holiday_set
 
@@ -305,18 +305,19 @@ async def create(db: AsyncSession, user: User, data) -> dict:
 
 async def _start_step(db: AsyncSession, board: OrderBoard, step: BoardStep, actor: User) -> None:
     step.status, step.started_at = "active", datetime.now(timezone.utc)
-    due = to_utc(step.planned_end, cfg().app.shift_end)
-    for uid in await _member_ids(db, board.id, step.id):
-        for title in step.task_templates:
-            task_service.add(
-                db,
-                assignee_id=uid,
-                title=f"{board.code} · {step.name}: {title}",
-                source="board",
-                source_ref=f"board:{board.code}:step:{step.position}",
-                due_at=due,
-                created_by=None,
-            )  # made by the board: nobody may edit them as "creator" (CR16)
+    members = await _member_ids(db, board.id, step.id)
+    for title in step.task_templates:  # one ticket per checklist line, for all the step's people
+        await ticket_service.work_ticket(
+            db,
+            actor,
+            title=f"{board.code} · {step.name}: {title}",
+            description=f"Order board {board.code}: {board.name} for {board.client}. Step '{step.name}', "
+            f"planned until {step.planned_end:%d %b}.",
+            assignee_ids=members,
+            source="board",
+            page_path=ticket_service.board_path(board.code, step.id),
+        )
+    for uid in members:
         # The order and client too: for step-1 people this is the only message about a new board (CR24.ii)
         notification_service.notify(
             db,
@@ -542,7 +543,15 @@ async def finish(db: AsyncSession, user: User, code: str, final_status: str) -> 
     before = {"status": b.status, "final_status": b.final_status}
     b.status, b.final_status = "finished", final_status
     # Its open tasks would otherwise show as overdue on people's lists forever.
-    closed = await _close_tasks(db, b.code, f"board finished as {final_status}")
+    closed = await _close_tasks(db, b.code, f"board finished as {final_status}")  # tasks made before tickets
+    closed += await ticket_service.work_people(
+        db,
+        user,
+        ticket_service.board_path(b.code),
+        f"board finished as {final_status}",
+        close=True,
+        prefix=True,
+    )
     audit_service.record(
         db,
         actor=user,
@@ -639,7 +648,10 @@ async def remove_person(db: AsyncSession, user: User, code: str, person_id: int)
     await db.execute(
         delete(BoardPerson).where(BoardPerson.board_id == b.id, BoardPerson.user_id == person_id)
     )
-    closed = await _close_tasks(db, b.code, "removed from the board", user_id=person_id)
+    closed = await _close_tasks(db, b.code, "removed from the board", user_id=person_id)  # before tickets
+    closed += await ticket_service.work_people(
+        db, user, ticket_service.board_path(b.code), "removed from the board", remove=[person_id], prefix=True
+    )
     name = await db.scalar(select(User.name).where(User.id == person_id))
     audit_service.record(
         db,
@@ -706,20 +718,16 @@ async def set_assignees(
     for uid in new - await _people_ids(db, b.id):
         db.add(BoardPerson(board_id=b.id, user_id=uid, added_by=user.id))
     closed = 0
-    if step.status == "active":
-        due = to_utc(step.planned_end, cfg().app.shift_end)
-        for uid in new - old:
-            for title in step.task_templates:
-                task_service.add(
-                    db,
-                    assignee_id=uid,
-                    title=f"{b.code} · {step.name}: {title}",
-                    source="board",
-                    source_ref=f"board:{b.code}:step:{step.position}",
-                    due_at=due,
-                    created_by=None,
-                )  # CR16
-        for uid in old - new:
+    if step.status == "active":  # the step's tickets follow its people
+        closed += await ticket_service.work_people(
+            db,
+            user,
+            ticket_service.board_path(b.code, step.id),
+            f"people of step '{step.name}' changed",
+            add=sorted(new - old),
+            remove=sorted(old - new),
+        )
+        for uid in old - new:  # tasks made before tickets
             closed += await _close_tasks(
                 db, b.code, f"taken off step '{step.name}'", user_id=uid, step_position=step.position
             )
@@ -883,7 +891,10 @@ async def edit_plan(db: AsyncSession, user: User, code: str, data) -> dict:
     # Removed steps: their tasks (none before a step starts) are closed, never deleted
     for s in removed:
         members = sorted(await _member_ids(db, b.id, s.id))
-        await _close_tasks(db, b.code, f"step '{s.name}' removed", step_position=s.position)
+        await _close_tasks(db, b.code, f"step '{s.name}' removed", step_position=s.position)  # before tickets
+        await ticket_service.work_people(
+            db, user, ticket_service.board_path(b.code, s.id), f"step '{s.name}' removed", close=True
+        )
         audit_service.record(
             db,
             actor=user,
@@ -970,7 +981,7 @@ async def edit_plan(db: AsyncSession, user: User, code: str, data) -> dict:
     await db.flush()
 
     if active is not None:
-        if active.planned_end != old_active_end:  # its open tasks follow the new planned end
+        if active.planned_end != old_active_end:  # its open tasks (made before tickets) follow the new end
             await db.execute(
                 update(Task)
                 .where(

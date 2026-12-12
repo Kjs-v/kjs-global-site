@@ -13,8 +13,16 @@ async def _leads(*people: tuple[str, str]) -> None:
     """One lead per (email, phone)."""
     async with AsyncSessionLocal() as db:
         for email, phone in people:
-            db.add(Lead(source="enquiry_form", name="Test buyer", email=email, phone=phone,
-                        consent=True, consent_at=datetime.now(timezone.utc)))
+            db.add(
+                Lead(
+                    source="enquiry_form",
+                    name="Test buyer",
+                    email=email,
+                    phone=phone,
+                    consent=True,
+                    consent_at=datetime.now(timezone.utc),
+                )
+            )
         await db.commit()
 
 
@@ -87,9 +95,16 @@ async def _aged(*rows: tuple[str, int]) -> None:
 
     async with AsyncSessionLocal() as db:
         for status, minutes in rows:
-            db.add(Lead(source="enquiry_form", name="Test buyer", status=status, consent=True,
-                        consent_at=datetime.now(timezone.utc),
-                        created_at=datetime.now(timezone.utc) - timedelta(minutes=minutes)))
+            db.add(
+                Lead(
+                    source="enquiry_form",
+                    name="Test buyer",
+                    status=status,
+                    consent=True,
+                    consent_at=datetime.now(timezone.utc),
+                    created_at=datetime.now(timezone.utc) - timedelta(minutes=minutes),
+                )
+            )
         await db.commit()
 
 

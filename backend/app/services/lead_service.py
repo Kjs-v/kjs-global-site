@@ -33,6 +33,7 @@ from app.services import (
     lead_reader,
     notification_service,
     task_service,
+    ticket_service,
 )
 from app.services.attendance_service import local_day, to_utc
 from app.services.calendar_service import CalendarService, holiday_set
@@ -614,29 +615,25 @@ async def lead_tasks(db: AsyncSession, user: User, lead_id: int) -> list[dict]:
 async def add_lead_task(
     db: AsyncSession, user: User, lead_id: int, title: str, notes: str, due_at: datetime | None
 ) -> dict:
-    """A to-do on this lead, for me. It also shows in my Tasks page (source "lead")."""
+    """A to-do on this lead, for me: a ticket now (Tasks & Track is the ticket list). The due date has no place
+    on a ticket: it goes in the text. Only the lead number, never its customer's details (everyone sees tickets)."""
     lead = await _lead_for(db, user, lead_id, lock=True)
-    t = task_service.add(
+    when = f" Due {due_at:%d %b %Y %H:%M} UTC." if due_at else ""
+    t = await ticket_service.work_ticket(
         db,
-        assignee_id=user.id,
-        title=title.strip(),
-        notes=notes.strip(),
-        due_at=due_at,
+        user,
+        title=title,
+        description=f"{notes.strip()}\n\nAbout lead #{lead.id} (open it from Leads).{when}".strip(),
+        assignee_ids=[user.id],
         source="lead",
-        source_ref=f"lead:{lead.id}",
-        created_by=user.id,
+        page_path=f"/employee/contacts/{lead.id}",
     )
-    await db.flush()
-    audit_service.record(
-        db,
-        actor=user,
-        action="task.created",
-        entity_type="task",
-        entity_id=t.id,
-        after={"title": t.title, "lead_id": lead.id},
-    )
+    if t is None:
+        raise AppError(
+            409, "no_ticket_settings", "Tickets can't be raised until the super admin fills the lists."
+        )
     await db.commit()
-    return task_service.task_out(t, {user.id: user.name}, datetime.now(timezone.utc))
+    return await ticket_service.one(db, t["id"])
 
 
 async def _lead_for(db: AsyncSession, user: User, lead_id: int, lock: bool = False) -> Lead:
