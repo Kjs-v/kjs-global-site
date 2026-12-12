@@ -17,3 +17,6 @@ One subheading per task. Moved into the shared docs after the PR merges (see `do
 6. purge_deleted_files: oldest try first, a failing file goes to the back. monitoring_events_purge: 5,000 a run.
 - Fix (12 Dec, review): a record with only a note is no longer kept for good: it comes back take_back_days working
   days after its last save (the note goes into its notes). A batch always ends.
+- Fix (12 Dec, review): undo (done -> to do) restarts the take-back clock. Later (not crucial): batch.size not
+  lowered after a partial take-back; taken-back records can go back to the same person when colleagues aren't in yet;
+  return_open_batch's returned_from keeps retired test users from being deleted by the clean-up scripts.

@@ -593,6 +593,8 @@ async def update_record(db: AsyncSession, user: User, record_id: int, status: st
         # A finished batch stays finished; reopening it would also block this person from new batches.
         raise AppError(409, "batch_closed", "This batch is already finished.")
     before = {"status": r.status, "outcome": r.outcome}
+    if status == "assigned" and r.status != "assigned":
+        r.assigned_at = datetime.now(timezone.utc)  # back to "to do" (undo): a fresh take-back clock, never an old one
     r.status, r.outcome = status, outcome.strip()
     r.done_at = datetime.now(timezone.utc) if status in ("done", "skipped") else None
     await db.flush()

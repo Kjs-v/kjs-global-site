@@ -274,3 +274,23 @@ async def test_an_update_to_a_record_taken_back_meanwhile_is_refused(client, tak
     async with AsyncSessionLocal() as db:
         rec = await db.get(BuyerRecord, second["id"])
     assert rec.status == "new" and rec.outcome == ""
+
+
+async def test_undo_gets_a_fresh_take_back_clock(client, take_back_3):
+    await _setup(client, "a@kjsindia.com")
+    async with AsyncSessionLocal() as db:
+        await assign_service.run(db)
+    await login(client, "a@kjsindia.com")
+    first, _ = (await client.get("/api/v1/assign/my-batches")).json()[0]["records"]
+    url = f"/api/v1/assign/records/{first['id']}"
+    await client.patch(url, json={"status": "done", "outcome": "x"}, headers=HDR)
+    async with AsyncSessionLocal() as db:  # given long ago
+        rec = await db.get(BuyerRecord, first["id"])
+        rec.assigned_at = rec.assigned_at.replace(year=rec.assigned_at.year - 1)
+        await db.commit()
+    await client.patch(url, json={"status": "assigned", "outcome": ""}, headers=HDR)  # undo
+    async with AsyncSessionLocal() as db:
+        await assign_service.take_back(db, await _at(1))
+        await db.commit()
+        rec = await db.get(BuyerRecord, first["id"])
+    assert rec.status == "assigned"  # not taken back at once
