@@ -27,6 +27,7 @@ from datetime import date, datetime, timedelta, timezone
 
 from openpyxl import load_workbook
 from sqlalchemy import and_, case, func, or_, select, text, update
+from pydantic import ValidationError
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core import modules
@@ -41,7 +42,8 @@ from app.models.catalog import Category
 from app.models.lead import Lead
 from app.models.leave import LeaveRequest
 from app.models.user import User
-from app.services import audit_service, notification_service
+from app.schemas.lead import InternalLeadIn
+from app.services import audit_service, lead_service, notification_service
 from app.services.attendance_service import local_day, to_utc, tz
 from app.services.calendar_service import CalendarService, holiday_set
 
@@ -166,6 +168,7 @@ def _giveable() -> tuple:
     preview and the overview's "unassigned" count, so they never disagree."""
     return (
         BuyerRecord.status == "new",
+        BuyerRecord.lead_id.is_(None),  # made a lead: it belongs to the leads flow now
         BuyerRecord.result.not_in(WASTE),  # never sent again, whatever happened to its status
         BuyerRecord.no_reply_count < cfg().assign.no_reply_tries,  # its tries are used up
     )
@@ -848,6 +851,9 @@ async def update_record(
         # Closed after its last no-reply try: only its note can change (not its status, not its result)
         raise AppError(409, "no_reply_closed", "Nobody answered on any of its tries: it stays closed as no reply.")
     day = lambda d: d.isoformat() if d else None  # noqa: E731 (the audit row is JSON)
+    if r.lead_id and (status != r.status or (result is not None and result != r.result)):
+        # Made a lead: only its note can change (no undo, no new result: it would go back to the pool)
+        raise AppError(409, "already_lead", "This record is a lead now: work it from the lead.", {"lead_id": r.lead_id})
     before = {"status": r.status, "outcome": r.outcome, "result": r.result, "call_back_on": day(r.call_back_on)}
     if result:
         # The status follows the result, so the two never disagree and the record never keeps the batch open:
@@ -1033,35 +1039,32 @@ async def make_lead(db: AsyncSession, user: User, record_id: int) -> dict:
     if r.status not in ("done", "call_back") or not r.result or r.result in WASTE or r.result == "no_reply":
         # No reply: nobody spoke to the buyer, so there is no conversation to stand for consent
         raise AppError(409, "not_worked", "Give it a result first (someone answered; not spam, wrong number and the like).")
-    if len(r.phone.strip()) > 30:  # a lead's phone holds 30: never cut a number short
-        raise AppError(422, "phone_too_long", "This phone is too long for a lead (two numbers?): use the lead form instead.")
     if not r.phone.strip() and not r.email.strip():
         raise AppError(422, "no_contact", "This record has no phone or email: add one on the lead form instead.")
+    # The same checks as every other lead (phone required and valid, a real email, a one-line name)
+    try:
+        data = InternalLeadIn(
+            name=(r.contact_name or r.company).strip(),
+            company=r.company.strip(),
+            email=r.email.strip() or None,
+            phone=r.phone.strip(),
+            country=r.country.strip(),
+            message="\n".join(x for x in (r.notes.strip(), f"Note: {r.outcome}" if r.outcome else "") if x)[:4000],
+        )
+    except ValidationError as e:
+        bad = sorted({str(x["loc"][0]) for x in e.errors() if x.get("loc")})
+        raise AppError(
+            422, "lead_form", "Some of this record's details aren't valid for a lead: use the New lead form.",
+            {"fields": bad},
+        ) from None
     category_id = await db.scalar(select(Category.id).where(Category.slug == r.category)) if r.category else None
-    now = datetime.now(timezone.utc)
-    lead = Lead(
-        source="internal",
-        name=(r.contact_name or r.company).strip()[:120],
-        company=r.company.strip()[:200],
-        email=r.email.strip().lower()[:255],
-        phone=r.phone.strip(),
-        country=r.country.strip()[:80],
-        buyer_type="",
-        category_id=category_id,
-        quantity="",
-        message="\n".join(x for x in (r.notes.strip(), f"Note: {r.outcome}" if r.outcome else "") if x)[:4000],
-        source_page="",
-        consent=True,  # the person spoke to the buyer (same assumption as a typed-in internal lead)
-        consent_at=now,
-        ip_hash=None,
-        status="new",
-        assigned_to=user.id,
-        created_by=user.id,
-        extra={},
-    )
+    lead = lead_service.new_internal_lead(user, data, category_id)
     db.add(lead)
     await db.flush()
-    r.lead_id = lead.id
+    # It is a lead now: finished here, out of the call-back and take-back flows, never handed to anyone else
+    r.lead_id, r.status = lead.id, "done"
+    r.call_back_on = r.call_back_rang_on = r.call_back_warned_on = None
+    r.done_at = r.done_at or datetime.now(timezone.utc)
     audit_service.record(
         db,
         actor=user,

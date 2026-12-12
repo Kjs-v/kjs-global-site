@@ -136,7 +136,7 @@ async def test_a_long_phone_is_refused_never_cut(client):
         rec.phone = "+971 50 123 4567 / +971 4 123 4567"
         await db.commit()
     r = await client.post(f"/api/v1/assign/records/{first['id']}/make-lead", headers=HDR)
-    assert r.status_code == 422 and r.json()["code"] == "phone_too_long"
+    assert r.status_code == 422 and r.json()["code"] == "lead_form" and "phone" in r.json()["details"]["fields"]
 
 
 async def test_a_finished_batch_still_lists_its_records_for_make_a_lead(client):
@@ -148,3 +148,50 @@ async def test_a_finished_batch_still_lists_its_records_for_make_a_lead(client):
     assert batch["status"] == "done" and {x["id"] for x in batch["records"]} == {first["id"], second["id"]}
     made = await client.post(f"/api/v1/assign/records/{first['id']}/make-lead", headers=HDR)
     assert made.status_code == 201
+
+
+async def test_bad_details_are_refused_like_on_the_lead_form(client):
+    _, first, _ = await _worked(client)
+    await _result(client, first["id"], "order_won")
+    async with AsyncSessionLocal() as db:
+        rec = await db.get(BuyerRecord, first["id"])
+        rec.contact_name, rec.email, rec.phone = "Omar\nKhan", "n/a", ""
+        await db.commit()
+    r = await client.post(f"/api/v1/assign/records/{first['id']}/make-lead", headers=HDR)
+    assert r.status_code == 422 and r.json()["code"] == "lead_form"
+    async with AsyncSessionLocal() as db:
+        assert (await db.scalars(select(Lead))).all() == []
+
+
+async def test_a_lead_record_cant_be_undone_or_sent_back(client):
+    _, first, _ = await _worked(client)
+    await _result(client, first["id"], "quote_sent")
+    await client.post(f"/api/v1/assign/records/{first['id']}/make-lead", headers=HDR)
+    url = f"/api/v1/assign/records/{first['id']}"
+    for body in ({"status": "assigned", "outcome": ""}, {"status": "done", "outcome": "", "result": "no_reply"},
+                 {"status": "done", "outcome": "", "result": "spam"}):
+        r = await client.patch(url, json=body, headers=HDR)
+        assert r.status_code == 409 and r.json()["code"] == "already_lead", body
+    ok = await client.patch(url, json={"status": "done", "outcome": "Sent price list", "result": "quote_sent"}, headers=HDR)
+    assert ok.status_code == 200  # the note can still change
+
+
+async def test_a_call_back_made_a_lead_leaves_the_call_back_flow(client):
+    from datetime import timedelta
+
+    from tests.test_call_back import _noon, _work
+
+    _, first, _ = await _worked(client)
+    day = _work(1)
+    await client.patch(
+        f"/api/v1/assign/records/{first['id']}",
+        json={"status": "done", "outcome": "", "result": "call_back", "call_back_on": str(day)}, headers=HDR,
+    )
+    assert (await client.post(f"/api/v1/assign/records/{first['id']}/make-lead", headers=HDR)).status_code == 201
+    async with AsyncSessionLocal() as db:
+        await assign_service.take_back(db, _noon(day))
+        await db.commit()
+        await assign_service.take_back(db, _noon(day + timedelta(days=30)))
+        await db.commit()
+        rec = await db.get(BuyerRecord, first["id"])
+    assert rec.status == "done" and rec.call_back_on is None and rec.lead_id is not None
