@@ -162,3 +162,18 @@ ini") for the keys below only. Reset in the portal goes back to the file's value
 - Later (review of #69, not crucial): batch tickets run on the Low SLA clock, so "late" alerts come before the
   3-day take-back (Vineet: keep as is; a "Leads" severity can fix it from Ticket settings); a new batch sends two
   bells (batch + ticket); if every severity is P1, each batch would raise a P1 alert.
+
+## E1: leads page backend (feat/leads-hub-1)
+- /admin/leads-hub (leads.assign): one list = UNION ALL of leads + buyer_records (records only if Auto-assign is
+  visible to you). Filters: kind, state (unassigned/assigned/closed), result ("" = none), category, country (case
+  and spaces ignored; free text so "UAE" vs "United Arab Emirates" still differ), person, search, dates, order.
+- /assign: keys ("lead:N"/"record:N") in the picked order + people (count each, or none = even turn by turn).
+  Only unused rows (unassigned, open, no outcome) are given; the rest skipped and counted (Vineet: option 1).
+  Refused: inactive, on leave today, no leads.view. Same advisory lock as auto-assign; people then rows, id order.
+  Records go into the person's open batch (or a new one). One ticket per person (source "assignment") +
+  assignment_items; closes when nothing is still open with them (record worked / lead closed / moved / taken back).
+- Enquiries given here: still "new" after take_back_days working days -> unassigned again (job leads_take_back),
+  bell the working day before. A hand-over by the old assign button stops that clock.
+- /export (leads.assign + leads.download, NO PIN yet: Vineet 12 Dec, later). Text-only cells, row cap, audit row.
+- Migration 0057 (assignment_items, leads.handed_at, leads.handed_warned_on).
+- Data: list/export read only; assign/take-back change only who holds a row (audit + ticket for each).

@@ -1,6 +1,6 @@
-from datetime import datetime
+from datetime import date, datetime
 
-from sqlalchemy import Boolean, DateTime, ForeignKey, Index, Integer, String, Text
+from sqlalchemy import Boolean, Date, DateTime, ForeignKey, Index, Integer, String, Text
 from sqlalchemy.dialects.postgresql import JSONB
 from sqlalchemy.orm import Mapped, mapped_column
 
@@ -44,6 +44,9 @@ class Lead(Base, TimestampMixin):
     # Set when a closed lead is opened again: its resolve timer counts from here, not from created_at (CR12, 0034)
     reopened_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     outcome: Mapped[str] = mapped_column(String(40), default="")  # quote_sent, not_interested, …
+    # Given from the leads page (plan E): still "new" take_back_days working days later -> unassigned again
+    handed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    handed_warned_on: Mapped[date | None] = mapped_column(Date)  # the "taken back tomorrow" bell
     escalation_level: Mapped[int] = mapped_column(
         Integer, default=0
     )  # 1 = respond late reported, 2 = resolve late reported

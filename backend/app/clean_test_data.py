@@ -41,6 +41,7 @@ from app.services import audit_service
 
 # Emptied, in this order (rows that point at others first). Tables a database doesn't have yet are skipped.
 EMPTIED = (
+    "assignment_items",  # the leads page's assignments (point at leads, records, tickets)
     "notifications",
     "lead_notes",
     "leads",
