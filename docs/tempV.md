@@ -15,6 +15,11 @@ One subheading per task. Moved into the shared docs after the PR merges (see `do
    check in, so auto-assign skips them anyway.
 5. sla_check and board_alerts don't bell disabled people.
 6. purge_deleted_files: oldest try first, a failing file goes to the back. monitoring_events_purge: 5,000 a run.
+- Fix (12 Dec, review): a record with only a note is no longer kept for good: it comes back take_back_days working
+  days after its last save (the note goes into its notes). A batch always ends.
+- Fix (12 Dec, review): undo (done -> to do) restarts the take-back clock. Later (not crucial): batch.size not
+  lowered after a partial take-back; taken-back records can go back to the same person when colleagues aren't in yet;
+  return_open_batch's returned_from keeps retired test users from being deleted by the clean-up scripts.
 
 ## 11 Dec: Background jobs page, step 1 (plan B1), branch feat/jobs-page-1 (on top of fix/job-fixes)
 1. New permission `jobs.manage`, left out of ADMIN_BASE: nobody has it until it is given (the Super admin role gets
@@ -102,6 +107,10 @@ ini") for the keys below only. Reset in the portal goes back to the file's value
 - Someone leaving (return_open_batch): their call-backs go back to the pool too.
 - My batches page: result picker (one outcome list), date for call back, "Call back today" and "coming up" lists.
 - Migration 0054.
+- Fix (12 Dec, review): a note no longer restarts a call-back's take-back clock (a record could be kept for good);
+  only a new call-back day does (max call_back_max_days ahead each time).
+- Later (review of #65, 12 Dec): take_back_days=1 skips the warning bell for call-backs; Run now on a Sunday can ring
+  call-back bells (Sunday is not in `away`).
 
 ## C step 2b: Make a lead + Excel of records (feat/outcomes-3)
 - "Make a lead" (leads.view): a record with a worked result (someone answered) and a phone becomes an internal
@@ -113,6 +122,12 @@ ini") for the keys below only. Reset in the portal goes back to the file's value
   only crucial/data-loss items get fixed.
 - Later (not crucial, from review): "Make a lead" on the screen only reaches the newest 10 batches (my_batches
   window); older worked records need the New lead form or a paged "worked, not a lead" list (fits plan E).
+- Fix (12 Dec, review): Make a lead refuses a buyer who is already an open lead (same email any case, or same phone
+  by the import's rule): 409 lead_exists with its id. The Excel is streamed (write-only): 20 000 rows in ~9 s,
+  little memory; only text Excel would read as a formula is wrapped as a text cell.
+- Later (reviews 12 Dec): take-back counts the giving day as day 0 (a batch given late gets ~N-1 full days);
+  `others` for the "last resort" rule counts only this run's eligible people; the "Make a lead" button shows to
+  batches-only staff without leads.view (the click is refused).
 
 ## D: every batch is a ticket (feat/assign-tickets)
 - run() raises a work ticket per batch (ticket_service.work_ticket, source "batch", Low = the least urgent
@@ -140,6 +155,7 @@ ini") for the keys below only. Reset in the portal goes back to the file's value
 - /export (leads.assign + leads.download, NO PIN yet: Vineet 12 Dec, later). Text-only cells, row cap, audit row.
 - Migration 0057 (assignment_items, leads.handed_at, leads.handed_warned_on).
 - Data: list/export read only; assign/take-back change only who holds a row (audit + ticket for each).
+- Fix (12 Dec, review): the leads page Excel is streamed too (write-only), like the records one.
 - Later (review of #71, not crucial): an assignment ticket closes at the next leads_take_back sweep (job hours),
   not at once, when its lead is handed over by hand / made a lead / its record taken back / its person disabled.
   If that job is switched off, those tickets stay open (no data lost).
@@ -155,6 +171,7 @@ ini") for the keys below only. Reset in the portal goes back to the file's value
 - Later (review 3 of #72): Ticked preview split counts rows the server will skip; a nonsense date (year 99999)
   shows the error page until a reload (backend _dates should refuse years out of range with 422); download
   button shows when total > download_max_rows.
+- Fix (12 Dec, review): the leads page asks before giving ("Give up to N leads (Ravi 25, Priya 25)?").
 
 ## E3: auto-assign preview with one-run changes (feat/leads-hub-3)
 - Auto-assign page: Preview opens the saved list as an editable copy (untick, add someone, categories, how many).

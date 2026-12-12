@@ -35,7 +35,8 @@ export default function LeadsHub() {
     setErr(null);
     const n = ++asked.current;
     api<HubPage>(`/admin/leads-hub?${hubParams(f, { offset: String(offset) })}`)
-      .then((p) => { if (n === asked.current) setPage(p); })
+      // A new page: ticks are only ever for rows on screen (a tick made on the old rows before it arrived goes)
+      .then((p) => { if (n === asked.current) { setPage(p); setPicked(new Set()); } })
       .catch((e) => { if (n === asked.current) setErr(e); });
   }, [f, offset]);
   useEffect(() => {
@@ -187,6 +188,9 @@ function AssignPanel({ f, people, picked, onDone, onError }: {
   async function go() {
     if (!ids.length) return onError('Pick at least one person.');
     if (leadsOnly && f.kind === 'record') return onError('Someone picked takes enquiries only, and this list shows imported records only.');
+    // One click can hand out hundreds of leads and raise tickets: say what will happen first
+    const names = ids.map((id, i) => `${people.find((p) => p.id === id)?.name ?? 'someone'} ${plan[i] ?? 0}`).join(', ');
+    if (!confirm(`Give up to ${want} leads (${names})? One ticket each. Rows already with someone are skipped.`)) return;
     setBusy(true);
     try {
       const k = await keys();
@@ -258,9 +262,9 @@ function Download({ f, total }: { f: HubFilters; total: number }) {
       document.body.appendChild(a);
       a.click();
       a.remove();
-      URL.revokeObjectURL(url);
+      setTimeout(() => URL.revokeObjectURL(url), 10_000); // some browsers start the download after the click returns
     } catch (e) {
-      setErr(e instanceof Error ? e.message : 'Download failed.');
+      setErr(e instanceof Error && e.name === 'Error' ? e.message : 'Download failed. Check your connection and try again.');
     } finally {
       setBusy(false);
     }
