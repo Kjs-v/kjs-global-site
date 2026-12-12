@@ -205,3 +205,17 @@ async def test_the_admin_overview_counts_call_backs_like_my_page(client):
     body = (await client.get("/api/v1/assign/overview")).json()
     (row,) = [x for x in body["staff"] if x["user_id"] == uid]
     assert mine == 1 and row["open_batch"]["done"] == 1
+
+
+async def test_on_the_day_a_note_only_save_keeps_the_day(client):
+    _, first, _ = await _two(client)
+    await _call_back(client, first["id"], _work(1))
+    async with AsyncSessionLocal() as db:  # its day has come
+        rec = await db.get(BuyerRecord, first["id"])
+        rec.call_back_on, rec.call_back_rang_on = _today(), _today()
+        await db.commit()
+    r = await _call_back(client, first["id"], _today(), "Spoke, will email Monday")
+    assert r.status_code == 200 and r.json()["record"]["outcome"] == "Spoke, will email Monday"
+    async with AsyncSessionLocal() as db:
+        rec = await db.get(BuyerRecord, first["id"])
+    assert rec.call_back_on == _today() and rec.call_back_rang_on == _today()  # no second bell

@@ -787,16 +787,6 @@ async def update_record(
 ) -> dict:
     if result is not None and result != "" and result not in OUTCOME_KEYS:
         raise AppError(422, "bad_result", "Pick a result from the list.", {"value": result})
-    if result == "call_back":
-        today, most = local_day(datetime.now(timezone.utc)), cfg().assign.call_back_max_days
-        if call_back_on is None or not today < call_back_on <= today + timedelta(days=most):
-            raise AppError(
-                422, "call_back_date", f"Pick the day to call back: from tomorrow up to {most} days ahead.",
-                {"max_days": most},
-            )
-        # Its bell rings only on a working day (the auto-assign run skips Sundays and holidays)
-        if call_back_on.weekday() == 6 or call_back_on in await holiday_set(db, call_back_on.year, call_back_on.year):
-            raise AppError(422, "call_back_holiday", "That day is a Sunday or a holiday: pick a working day.")
     r = await db.get(BuyerRecord, record_id)
     # Lock the batch: two quick "done" clicks on its last two records must not both see "1 left"
     batch = await db.get(Batch, r.batch_id, with_for_update=True) if r and r.batch_id else None
@@ -811,6 +801,17 @@ async def update_record(
     )
     if r.batch_id != batch.id:
         raise AppError(409, "taken_back", "This record was taken back (no outcome in time) and is no longer yours.")
+    if result == "call_back" and not (r.status == "call_back" and call_back_on == r.call_back_on):
+        # A new day (the one already set may be today: a note-only save keeps it)
+        today, most = local_day(datetime.now(timezone.utc)), cfg().assign.call_back_max_days
+        if call_back_on is None or not today < call_back_on <= today + timedelta(days=most):
+            raise AppError(
+                422, "call_back_date", f"Pick the day to call back: from tomorrow up to {most} days ahead.",
+                {"max_days": most},
+            )
+        # Its bell rings only on a working day (the auto-assign run skips Sundays and holidays)
+        if call_back_on.weekday() == 6 or call_back_on in await holiday_set(db, call_back_on.year, call_back_on.year):
+            raise AppError(422, "call_back_holiday", "That day is a Sunday or a holiday: pick a working day.")
     was_open = batch.status == "open"
     if not was_open and (r.status != "call_back" or (status == "assigned" and not result)):
         # A finished batch stays finished; reopening it would also block this person from new batches. Only a
@@ -835,7 +836,7 @@ async def update_record(
     if result is not None:
         r.result = result
     if status == "call_back":
-        if result == "call_back":  # a (new) day: its bell rings again that day
+        if result == "call_back" and call_back_on != r.call_back_on:  # a new day: its bell rings again that day
             r.call_back_on, r.call_back_rang_on = call_back_on, None
     else:
         r.call_back_on = r.call_back_rang_on = None
