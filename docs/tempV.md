@@ -177,3 +177,12 @@ ini") for the keys below only. Reset in the portal goes back to the file's value
 - /export (leads.assign + leads.download, NO PIN yet: Vineet 12 Dec, later). Text-only cells, row cap, audit row.
 - Migration 0057 (assignment_items, leads.handed_at, leads.handed_warned_on).
 - Data: list/export read only; assign/take-back change only who holds a row (audit + ticket for each).
+- Later (review of #71, not crucial): an assignment ticket closes at the next leads_take_back sweep (job hours),
+  not at once, when its lead is handed over by hand / made a lead / its record taken back / its person disabled.
+  If that job is switched off, those tickets stay open (no data lost).
+
+## E2: leads page screen (feat/leads-hub-2)
+- Leads › All leads tab (/admin/leads-hub, leads.assign). State chips, filters (kind, result, category, country,
+  person, order, dates, search), table with ticks, pager. Panel: Latest / Oldest N unassigned of the filters, or
+  ticked rows; people with a number each (empty = even); on-leave people greyed. Download button with
+  leads.download (no PIN yet). GET /admin/leads-hub/people for the picker.

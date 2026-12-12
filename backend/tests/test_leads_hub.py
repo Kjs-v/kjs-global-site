@@ -217,3 +217,11 @@ async def test_what_the_list_calls_unassigned_can_be_given(client):
     assert [r["key"] for r in rows] == [f"lead:{ids[0]}"]
     r = await client.post(f"{URL}/assign", json={"keys": [rows[0]["key"]], "people": [{"user_id": await _uid("ravi@kjsindia.com")}]}, headers=HDR)
     assert r.json()["skipped"] == 0 and r.json()["given"][0]["leads"] == 1
+
+
+async def test_the_people_list_shows_who_can_take_leads(client):
+    await make_user("ravi@kjsindia.com")
+    await make_user("off@kjsindia.com", status="disabled")
+    await _boss(client)
+    names = {p["name"] for p in (await client.get(f"{URL}/people")).json()}
+    assert "ravi" in names and "off" not in names
