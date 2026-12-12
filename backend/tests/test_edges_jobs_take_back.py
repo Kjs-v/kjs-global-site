@@ -44,7 +44,7 @@ async def test_take_back_twice_in_a_row_does_nothing_the_second_time(client, tak
         await db.commit()
         second = await assign_service.take_back(db, await _at(3))
         await db.commit()
-    assert first["taken_back"] == 2 and second == {"taken_back": 0, "warned": 0}
+    assert first["taken_back"] == 2 and (second["taken_back"], second["warned"]) == (0, 0)
 
 
 async def test_a_holiday_moves_the_take_back_day(client, take_back_3):
@@ -124,7 +124,7 @@ async def test_a_batch_finished_in_full_is_never_touched(client, take_back_3):
         back = await assign_service.take_back(db, await _at(10))
         await db.commit()
         batch = await db.scalar(select(Batch))
-    assert back == {"taken_back": 0, "warned": 0} and batch.status == "done"
+    assert (back["taken_back"], back["warned"]) == (0, 0) and batch.status == "done"
 
 
 # ---------- Background jobs page ----------

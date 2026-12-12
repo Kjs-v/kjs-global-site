@@ -76,7 +76,8 @@ async def test_take_back_after_working_days_with_one_warning(client, take_back_3
         await db.commit()
         again = await assign_service.take_back(db, await _at(2))  # same day: no second bell
         await db.commit()
-    assert (early, warn, again) == (
+    pick = lambda d: {k: d[k] for k in ("taken_back", "warned")}  # noqa: E731 (call-back counts: test_call_back)
+    assert (pick(early), pick(warn), pick(again)) == (
         {"taken_back": 0, "warned": 0},
         {"taken_back": 0, "warned": 1},
         {"taken_back": 0, "warned": 0},
