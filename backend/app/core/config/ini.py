@@ -108,6 +108,7 @@ class AssignIni(BaseModel):
     take_back_days: int = Field(3, ge=1, le=30)  # working days a record may sit with no outcome, then back to pool
     no_reply_tries: int = Field(3, ge=1, le=10)  # "no reply" this many times: closed as no reply, not given again
     call_back_max_days: int = Field(30, ge=1, le=180)  # furthest call-back date, in days from today
+    export_max_rows: int = Field(20000, ge=100, le=100000)  # most records in one Excel download
 
     @model_validator(mode="after")
     def work_order(self):

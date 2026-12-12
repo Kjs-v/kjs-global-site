@@ -111,3 +111,20 @@ ini") for the keys below only. Reset in the portal goes back to the file's value
   only a new call-back day does (max call_back_max_days ahead each time).
 - Later (review of #65, 12 Dec): take_back_days=1 skips the warning bell for call-backs; Run now on a Sunday can ring
   call-back bells (Sunday is not in `away`).
+
+## C step 2b: Make a lead + Excel of records (feat/outcomes-3)
+- "Make a lead" (leads.view): a record with a worked result (someone answered) and a phone becomes an internal
+  lead of the person who has it; buyer_records.lead_id (migration 0055) stops a second one.
+- Excel of records on the Auto-assign page: assign.manage AND leads.download (protected). Filters: result (any /
+  none yet / one), status, category, person, file, finished from-to. Every cell text (no formulas). Over
+  assign.ini export_max_rows (20000) = refused with the count. Audit row "records.exported".
+- Not done (later, not crucial): review "important" items from #65 that were extras are already in; going forward
+  only crucial/data-loss items get fixed.
+- Later (not crucial, from review): "Make a lead" on the screen only reaches the newest 10 batches (my_batches
+  window); older worked records need the New lead form or a paged "worked, not a lead" list (fits plan E).
+- Fix (12 Dec, review): Make a lead refuses a buyer who is already an open lead (same email any case, or same phone
+  by the import's rule): 409 lead_exists with its id. The Excel is streamed (write-only): 20 000 rows in ~9 s,
+  little memory; only text Excel would read as a formula is wrapped as a text cell.
+- Later (reviews 12 Dec): take-back counts the giving day as day 0 (a batch given late gets ~N-1 full days);
+  `others` for the "last resort" rule counts only this run's eligible people; the "Make a lead" button shows to
+  batches-only staff without leads.view (the click is refused).
