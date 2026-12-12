@@ -155,3 +155,4 @@ ini") for the keys below only. Reset in the portal goes back to the file's value
 - Later (review 3 of #72): Ticked preview split counts rows the server will skip; a nonsense date (year 99999)
   shows the error page until a reload (backend _dates should refuse years out of range with 422); download
   button shows when total > download_max_rows.
+- Fix (12 Dec, review): the leads page asks before giving ("Give up to N leads (Ravi 25, Priya 25)?").

@@ -187,6 +187,9 @@ function AssignPanel({ f, people, picked, onDone, onError }: {
   async function go() {
     if (!ids.length) return onError('Pick at least one person.');
     if (leadsOnly && f.kind === 'record') return onError('Someone picked takes enquiries only, and this list shows imported records only.');
+    // One click can hand out hundreds of leads and raise tickets: say what will happen first
+    const names = ids.map((id, i) => `${people.find((p) => p.id === id)?.name ?? 'someone'} ${plan[i] ?? 0}`).join(', ');
+    if (!confirm(`Give up to ${want} leads (${names})? One ticket each. Rows already with someone are skipped.`)) return;
     setBusy(true);
     try {
       const k = await keys();
