@@ -38,16 +38,38 @@ async def import_records(
     return await assign_service.import_records(db, user, file.filename or "import", data, default_category)
 
 
+class OneRunPerson(BaseModel):
+    user_id: int = Field(ge=1, le=2**31 - 1)
+    categories: list[str] = Field(min_length=1, max_length=20)
+    size: int = Field(ge=1, le=500)  # how many for this person, this run
+
+
+class OneRunIn(BaseModel):
+    """Changes for ONE run (plan E): who runs, with which categories and how many. Never saved."""
+
+    people: list[OneRunPerson] = Field(max_length=200)
+
+
 @router.get("/preview")
 async def preview(_: User = Depends(require_permission("assign.manage")), db: AsyncSession = Depends(get_db)):
     return await assign_service.preview(db)
 
 
+@router.post("/preview")
+async def preview_one_run(
+    data: OneRunIn, _: User = Depends(require_permission("assign.manage")), db: AsyncSession = Depends(get_db)
+):
+    return await assign_service.preview(db, one_run=[p.model_dump() for p in data.people])
+
+
 @router.post("/run")
 async def run_now(
-    user: User = Depends(require_permission("assign.manage")), db: AsyncSession = Depends(get_db)
+    data: OneRunIn | None = None,
+    user: User = Depends(require_permission("assign.manage")),
+    db: AsyncSession = Depends(get_db),
 ):
-    return await assign_service.run(db, user)
+    """Run now; with a body, the changes apply to this run only (the saved list stays as it is)."""
+    return await assign_service.run(db, user, one_run=[p.model_dump() for p in data.people] if data else None)
 
 
 class CategoriesIn(BaseModel):

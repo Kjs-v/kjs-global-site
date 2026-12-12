@@ -192,3 +192,10 @@ ini") for the keys below only. Reset in the portal goes back to the file's value
 - Later (review 3 of #72): Ticked preview split counts rows the server will skip; a nonsense date (year 99999)
   shows the error page until a reload (backend _dates should refuse years out of range with 422); download
   button shows when total > download_max_rows.
+
+## E3: auto-assign preview with one-run changes (feat/leads-hub-3)
+- Auto-assign page: Preview opens the saved list as an editable copy (untick, add someone, categories, how many).
+  POST /assign/preview and POST /assign/run take {people: [{user_id, categories, size}]} for THIS run only;
+  nothing saved; audit row "batches.assigned" carries one_run. Without a body, Run now = the saved list as before.
+- Someone added must be active, able to open My batches, not on leave, no open batch, under max per day
+  (checked in / receiving tasks are the admin's call for a one-run add).

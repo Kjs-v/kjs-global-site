@@ -360,10 +360,55 @@ async def _eligible(db: AsyncSession, now: datetime) -> list[tuple[User, int]]:
     return sorted(out, key=lambda x: (x[1], x[0].id))  # fewest batches today first
 
 
-async def preview(db: AsyncSession, now: datetime | None = None) -> list[dict]:
+async def _run_list(db: AsyncSession, now: datetime, one_run: list[dict] | None) -> list[tuple[User, int, list[str], int]]:
+    """(user, batches today, categories, how many) for a run. one_run=None: the saved list (_eligible, everyone's own
+    categories, batch_size). one_run: the admin's changes for THIS run only (plan E): people ticked or added, their
+    categories and numbers; nothing is saved. Someone added still must be active, not on leave today, without an open
+    batch, under max_batches_per_day and able to open My batches; checked in / receiving tasks are the admin's call."""
+    if one_run is None:
+        size = cfg().assign.batch_size
+        return [(u, n, list(u.categories), size) for u, n in await _eligible(db, now)]
+    today = local_day(now)
+    ids = [x["user_id"] for x in one_run]
+    if len(set(ids)) != len(ids):
+        raise AppError(422, "bad_people", "Each person once.")
+    known = {c for c in await db.scalars(select(Category.slug))}
+    users = {u.id: u for u in (await db.scalars(select(User).where(User.id.in_(ids)))).all()}
+    has_open = set(await db.scalars(select(Batch.user_id).where(Batch.status == "open", Batch.user_id.in_(ids))))
+    away = set(
+        await db.scalars(
+            select(LeaveRequest.user_id).where(
+                LeaveRequest.user_id.in_(ids), LeaveRequest.status == "approved",
+                LeaveRequest.start_date <= today, LeaveRequest.end_date >= today,
+            )
+        )
+    )
+    counts = dict(
+        (
+            await db.execute(
+                select(Batch.user_id, func.count())
+                .where(Batch.day == today, Batch.status != "returned", Batch.user_id.in_(ids))
+                .group_by(Batch.user_id)
+            )
+        ).all()
+    )
+    limit, out = cfg().assign.max_batches_per_day, []
+    for x in one_run:
+        u = users.get(x["user_id"])
+        if u is None or u.status != "active" or not modules.visible(u, "batches"):
+            raise AppError(422, "bad_user", "Pick active colleagues who can open My batches.", {"user_id": x["user_id"]})
+        cats = [c for c in dict.fromkeys(x["categories"])]
+        if not cats or any(c not in known for c in cats):
+            raise AppError(422, "bad_category", f"Pick categories for {u.name}.", {"user_id": u.id})
+        if u.id in away or u.id in has_open or counts.get(u.id, 0) >= limit:
+            continue  # can't get a batch right now: left out, like the saved list does
+        out.append((u, counts.get(u.id, 0), cats, x["size"]))
+    return sorted(out, key=lambda e: (e[1], e[0].id))
+
+
+async def preview(db: AsyncSession, now: datetime | None = None, one_run: list[dict] | None = None) -> list[dict]:
     """Who would get how many records if we ran now (nothing is saved)."""
     now = now or datetime.now(timezone.utc)
-    size = cfg().assign.batch_size
     free = dict(
         (
             await db.execute(
@@ -374,9 +419,9 @@ async def preview(db: AsyncSession, now: datetime | None = None) -> list[dict]:
         ).all()
     )
     plan = []
-    for user, done_today in await _eligible(db, now):
+    for user, done_today, cats, size in await _run_list(db, now, one_run):
         take = 0
-        for cat in user.categories:
+        for cat in cats:
             n = min(size - take, free.get(cat, 0))
             free[cat] = free.get(cat, 0) - n
             take += n
@@ -384,7 +429,8 @@ async def preview(db: AsyncSession, now: datetime | None = None) -> list[dict]:
             {
                 "user_id": user.id,
                 "name": user.name,
-                "categories": user.categories,
+                "categories": cats,
+                "size": size,
                 "batches_today": done_today,
                 "would_get": take,
             }
@@ -392,7 +438,9 @@ async def preview(db: AsyncSession, now: datetime | None = None) -> list[dict]:
     return plan
 
 
-async def run(db: AsyncSession, actor: User | None = None, now: datetime | None = None) -> dict:
+async def run(
+    db: AsyncSession, actor: User | None = None, now: datetime | None = None, one_run: list[dict] | None = None
+) -> dict:
     now = now or datetime.now(timezone.utc)
     # Same lock as the auto_assign job: "Run now" waits for a running job (and a double click
     # waits for the first click), so nobody gets two open batches.
@@ -404,20 +452,20 @@ async def run(db: AsyncSession, actor: User | None = None, now: datetime | None 
         .where(BuyerRecord.status == "new", BuyerRecord.no_reply_count >= cfg().assign.no_reply_tries)
         .values(status="done", result="no_reply", done_at=now)
     )
-    size, given = cfg().assign.batch_size, []
-    people = await _eligible(db, now)
+    given = []
+    people = await _run_list(db, now, one_run)
     day_start = to_utc(local_day(now), "00:00")
-    for user, _ in people:
+    for user, _, cats, size in people:
         # A taken-back record goes back to the person it came from only as a last resort: nobody else in this run
         # works its category, and it came back before today (not the same moment it was taken from them).
-        others = {c for u, _ in people if u.id != user.id for c in u.categories}
-        solo = [c for c in user.categories if c not in others]
+        others = {c for u, _, cs, _ in people if u.id != user.id for c in cs}
+        solo = [c for c in cats if c not in others]
         records = (
             await db.scalars(
                 select(BuyerRecord)
                 .where(
                     *_giveable(),
-                    BuyerRecord.category.in_(user.categories),
+                    BuyerRecord.category.in_(cats),
                     or_(
                         BuyerRecord.returned_from.is_(None),
                         BuyerRecord.returned_from != user.id,
@@ -479,7 +527,8 @@ async def run(db: AsyncSession, actor: User | None = None, now: datetime | None 
             actor=actor,
             action="batches.assigned",
             entity_type="batch",
-            after={"given": given, "by": "run_now" if actor else "job"},
+            # one_run: the changes made for this run only (the saved list stayed as it was)
+            after={"given": given, "by": "run_now" if actor else "job"} | ({"one_run": one_run} if one_run is not None else {}),
         )
     await db.commit()
     return {"batches": len(given), "given": given, **taken}
