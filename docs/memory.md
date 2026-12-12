@@ -311,7 +311,7 @@ Don't know a word in here? Search for it in `kb.md` (Ctrl + F).
     `admin` (admins only) or `off`. Off hides the area everywhere (sidebar, typed-in address, API 404
     `module_off`, files, its job, shared pages, notification and email links); no data is deleted. Areas:
     batches, order_boards, attendance, website_admin, analytics, alerts, audit, chat, site_insights, monitoring,
-    breaks, website_builder, roles, people (10 Dec; lead_harvester went with the harvester, decision 77). Always on:
+    breaks, website_builder, roles, people, tickets (11 Dec, decision 81; lead_harvester went with the harvester, decision 77). Always on:
     Leads (website enquiries must never pile up unseen), Tasks, My day, Profile, Approvals, Manage users,
     Overview, Settings, Holidays. Today batches and order_boards are `off`, the rest `on` (`config/modules.ini`). Rule: batches needs attendance. A new API route must get an area or be listed as always
     on (a test fails otherwise). Code: `backend/app/core/modules.py`, `frontend/src/shared/lib/modules.ts` (keep
@@ -592,6 +592,51 @@ Don't know a word in here? Search for it in `kb.md` (Ctrl + F).
     `window.history.state` as the first argument (Next 16 then skips its router, which later writes the old
     address back). kb: "replaceState in Next 16".
 
+81. 11 Dec. Tasks & Track became a ticketing tool (Nishita, #46-#48, #50, #52, #53, #56, #57, #59 on
+    kjs-global-site; migrations 0048, 0048a). Spec: the prototype artifact. Module `tickets` in modules.ini, limits
+    in `config/tickets.ini`. Backlog R147-R148.
+    i.    Everyone sees every ticket; anyone raises, takes, changes status, comments, adds files and links. Every
+          change asks "Why?" (Activity + audit). Only the super admin (`tickets.manage`) edits the settings and
+          deletes tickets (soft).
+    ii.   Settings live in the database (one `ticket_settings` row, `version` for "someone saved meanwhile"),
+          changed on Settings › Ticket settings with no deploy: renamed words, statuses (Finished), severities
+          (SLA hours, P1), types, projects + sub projects, prefix, hidden tabs, auto-assign, P1 people, Report a
+          problem values and people. A value tickets use can't be removed or change Finished (409, lists which).
+          Saved names pass unchanged even if a limit in tickets.ini is lowered later.
+    iii.  SLA counts every hour. The resolution clock starts at `sla_from` (raise, reopen, or a stricter severity,
+          but a more urgent ticket never gets more time). The list ("breached") and the job use the same deadline.
+    iv.   Job `ticket_watch` (needs the jobs switched on, PR #45): auto-assign after N minutes unassigned to the
+          person with the fewest open tickets (not someone taken off it, not the raiser unless alone, only
+          `is_available`; nights/Sundays/holidays only P1); escalation once per deadline to assignees + their
+          managers (else the raiser's manager, else admins). P1 alert: every admin + the picked people, once per
+          incident.
+    v.    Report a problem raises a ticket (tickets on), screenshot on the ticket; bells/emails of report tickets
+          never carry the title or text. Settings that can't make a ticket → saved as a complaint (never lost).
+          Complaints is out of the menu; the page still works at /admin/complaints.
+    vi.   Old tasks are not shown anywhere (agreed): a lead's Task tab raises a ticket (only the lead number in
+          it); Today's tiles count tickets.
+    vii.  Locks are always taken in the same order (two deadlocks found by race tests: take vs change; linking a
+          pair).
+
+82. 10 Dec. Excel / CSV preview is read in the browser with `read-excel-file` (pinned 9.3.25); SheetJS (`xlsx`)
+    removed (Vineet, #43). Why: the VPS can't reach cdn.sheetjs.com, so the deploy hung at `npm ci`; `xlsx` was
+    our only package from outside npm. Reading on the server with openpyxl (#42) was closed: three review rounds
+    each found a crafted file past its memory caps. In the browser a bad file only slows the viewer's own tab.
+    exceljs was turned down (unmaintained since Oct 2023, 169 packages, 8 audit findings; read-excel-file has 7, 0).
+    i.    `read-excel-file/universal-single-thread` (no workers: our CSP blocks blob: workers). Numbers come as the
+          exact text in the file, so IDs keep every digit.
+    ii.   `shared/lib/preview.ts`: cell text (dates read as UTC: 20-Nov-2026, 20-Nov-2026 14:30, 09:05 for a time
+          alone; TRUE/FALSE; float noise to 15 digits; 1904 files), limits (1000 rows, 50 columns, 20 sheets,
+          cut), a small CSV reader (quotes incl. line breaks, `,` `;` tab, UTF-8 BOM / UTF-16 else windows-1252).
+    iii.  Not like Excel: % and fixed decimals (12.5% shows 0.125), formula errors (#N/A) show empty; a note under
+          the table says so. Old .xls: Download only. Hidden sheets show. Backlog R149-R151.
+
+83. 10 Dec. Manage employees: a plain click on a link to the page you are on (sidebar "Employees", the "People"
+    tab) clears its search (Vineet, #44). Next.js keeps the page open and only changes the address, so the
+    search stayed. `isLinkToPage` in `shared/lib/address.ts` (same path on this site, this tab, no Ctrl / Cmd /
+    Shift / Alt, not _blank or download). Back from a name still gives the search back. Ctrl K to the same page
+    keeps it (R152).
+
 
 ---------------------------------------------------------------------------------------------------
 
@@ -606,7 +651,7 @@ Don't know a word in here? Search for it in `kb.md` (Ctrl + F).
    v.    `api/v1/endpoints/`: thin routes. Read the request, call a service, return the result.
    vi.   `jobs/`: the background loop.
    vii.  `knowledge/kjs_facts.md`: Koko's facts (now also editable in Admin > Koko).
-   viii. `alembic/versions/`: migrations 0001 to 0047 on `main` (10 Dec). Check open PRs before taking a number.
+   viii. `alembic/versions/`: migrations 0001 to 0048a on `main` (12 Dec; 0048a follows 0048). Check open PRs before taking a number.
    ix.   `backend/CLAUDE.md` and `frontend/CLAUDE.md`: how to run, test and typecheck each part.
 
 
@@ -689,6 +734,20 @@ Don't know a word in here? Search for it in `kb.md` (Ctrl + F).
 ---------------------------------------------------------------------------------------------------
 
 ## 9. Session log (newest first)
+
+1. 11 Dec 2026 (Tickets; Nishita)
+
+   i.    PRs #46-#48, #50, #52, #53, #56, #57, #59, stacked and merged in that order. Decision 81; backlog
+         R147-R148. Each was code-reviewed until no crucial finding was left.
+   ii.   After pulling: `alembic upgrade head` (0048_tickets, 0048a_ticket_sla_from).
+   iii.  Race tests found two deadlocks; Postgres `now()` is the transaction's start time (kb "now() in Postgres").
+
+1. 10 Dec 2026 (Excel / CSV preview in the browser, Manage employees search; Vineet)
+
+   i.    PRs #43, #44 (#42 closed unmerged). Decisions 82-83; backlog R149-R152.
+   ii.   A deploy hung at `npm ci` because one package came from outside npm; earlier deploys reused cached
+         packages, so nobody noticed.
+   iii.  npm test 224 pass, tsc, lint 0 errors; CI checks the build.
 
 1. 4-10 Dec 2026 (Lead Harvester removed, chat for all, staff portal new look, names open a day; Vineet)
 
