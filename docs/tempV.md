@@ -2,43 +2,6 @@
 
 One subheading per task. Moved into the shared docs after the PR merges (see `docs/prompt.md` section 7).
 
-## Excel / CSV preview read in the browser with read-excel-file; SheetJS removed (10 Dec, `feat/sheet-preview-browser`)
-
-Why: the deploy after #39/#41 hung at `npm ci`: the VPS can't reach cdn.sheetjs.com (a download from a container
-timed out after 3 min 49 s; npm downloads took < 0.5 s). `xlsx` was the only package from outside npm, used only by
-the in-page Excel/CSV preview. Earlier deploys reused cached packages, so nobody noticed.
-Tried first: reading on the server with openpyxl (#42, closed unmerged). Three review rounds each found a crafted
-file that got past its memory caps (renamed parts, millions of cells in a row, huge styles, CSV quote tricks):
-openpyxl isn't built for hostile files. Reading in the browser can only slow the viewer's own tab.
-Compared: exceljs (unmaintained since Oct 2023, 169 packages, 8 audit findings) vs read-excel-file (7 packages,
-0 findings, released Dec 2026). Chosen: read-excel-file, pinned 9.3.25.
-1. `read-excel-file/universal-single-thread`: no workers (our CSP blocks blob: workers). Numbers come as the
-   exact text in the file (`ExcelNumber`): IDs keep every digit (Excel itself keeps 15).
-2. `shared/lib/preview.ts`: cellText (dates read as UTC: 20-Nov-2026, 20-Nov-2026 14:30, 09:05 for a time
-   alone; TRUE/FALSE; float noise shown to 15 digits), limitRows (1000 rows, 50 columns, 20 sheets, cut), a
-   small CSV reader (quotes incl. line breaks, `,` `;` tab, UTF-8 BOM else windows-1252, cells as written).
-3. Not shown like Excel: % and fixed decimals (12.5% shows 0.125). Old .xls: Download. Hidden sheets show.
-4. Tests: cell text, CSV edges, limits, a real .xlsx (tests/fixtures/preview.xlsx, `*.xlsx binary` in
-   .gitattributes) read through the library, every package from npm. Two deliberate breaks caught.
-5. Ran: tsc, lint (0 errors), npm test 222 pass. The build is checked by CI.
-6. Backlog later: % and decimals like Excel (read the formats ourselves); Node 24 in the Dockerfile (Firebase
-   asks for >= 24.12, warnings only); read-excel-file has one maintainer for 3 of its 7 packages.
-7. Review fixes: the separator check treats a quote like parseCsv (an inch mark 2" no longer hides ";");
-   a time alone in an old Mac (1904) file shows as a time; times rounded to the second; UTF-16 CSV read;
-   "first 1000 rows are empty" instead of "empty" + "cut"; a note under Excel tables: no number formats,
-   formula errors (#N/A) show empty (read-excel-file drops them). CI build passed: the library bundles.
-
-## Manage employees: a link to the open page clears its search (10 Dec, `fix/users-menu-clears-search`)
-
-Found in the live test after #43: on /admin/users with a search typed, the sidebar's "Employees" (or the "People"
-tab) reset the tab to Accepted but kept the search (Next.js keeps the page open and only changes the address).
-1. `shared/lib/address.ts` `isLinkToPage(click, path, origin)`: a plain click (or Enter) on a link to exactly that
-   path on this site, opening in this tab (language prefix, ?query and #part ignored; /admin/users/new is not it;
-   Ctrl / Cmd / Shift / Alt, other mouse buttons, target=_blank and download links don't count).
-2. users/page.tsx listens for such clicks (capture) and clears the search. Back from a name still gives it back.
-3. Not covered: Ctrl K quick find opening the same page keeps the search (rare; noted in the code).
-4. Ran: npm test 224 pass (a deliberate break caught), tsc, lint (0 errors).
-
 ## 11 Dec: job fixes (plan A), branch fix/job-fixes
 1. Take-back: a record with no outcome after `assign.ini take_back_days` (3) working days goes back to the pool
    (inside every auto-assign run, same lock). Bell the working day before (once a day, `batches.warned_on`).

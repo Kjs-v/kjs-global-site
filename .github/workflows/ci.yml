@@ -11,9 +11,17 @@ on:
 permissions:
   contents: read
 
+# A new push to a PR cancels that PR's older run (only the newest commit matters, and a stuck run
+# must not hold a runner slot). Pushes to main are never cancelled: every merge is tested.
+concurrency:
+  group: ci-${{ github.event.pull_request.number || github.sha }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
 jobs:
   backend:
     runs-on: ubuntu-latest
+    # A normal run takes 7-11 min; a hung test used to hold the runner for GitHub's 6 h limit
+    timeout-minutes: 25
     services:
       postgres:
         image: pgvector/pgvector:pg17  # same major version as production (CR36)
@@ -31,10 +39,24 @@ jobs:
       - uses: actions/checkout@v4
       - uses: astral-sh/setup-uv@v5
       - run: uv venv --python 3.12 .venv && uv pip install --python .venv -r requirements-dev.txt
-      - run: .venv/bin/python -m pytest -q
+      # The test database is thrown away after the run: it doesn't need crash-safe disk writes, and every
+      # test empties all tables (mostly disk work). Never done on a real database.
+      - name: Fast test database
+        env:
+          PGPASSWORD: kjs_test
+        run: |
+          for s in "fsync = off" "synchronous_commit = off" "full_page_writes = off"; do
+            psql -h 127.0.0.1 -p 5433 -U kjs_test -d kjs_test -v ON_ERROR_STOP=1 -c "ALTER SYSTEM SET $s"
+          done
+          psql -h 127.0.0.1 -p 5433 -U kjs_test -d kjs_test -v ON_ERROR_STOP=1 -c "SELECT pg_reload_conf()"
+      # --durations: the 25 slowest tests, to see where the time goes.
+      # faulthandler_timeout: a test stuck for 5 min prints where every thread is waiting (built into pytest),
+      # so a hang names its test instead of showing only dots.
+      - run: .venv/bin/python -m pytest -q --durations=25 -o faulthandler_timeout=300
 
   frontend:
     runs-on: ubuntu-latest
+    timeout-minutes: 15
     defaults:
       run:
         working-directory: frontend
