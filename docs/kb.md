@@ -928,6 +928,12 @@ Sections:
           stops one with an error. Avoid it by always locking in the same order (e.g. person, then lead).
 
 
+### now() in Postgres
+
+   What   `now()` gives the time the transaction started, not the moment of the write. Every row written in
+          one transaction gets the same time. For the real clock time use `clock_timestamp()`.
+
+
 ### Savepoint
 
    What   A mark inside a transaction you can roll back to without losing the whole transaction
