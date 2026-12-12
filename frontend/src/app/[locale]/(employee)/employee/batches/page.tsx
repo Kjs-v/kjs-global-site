@@ -97,6 +97,19 @@ function RecordCard({ r, onDone, canUndo }: { r: BuyerRecord; onDone: () => void
     }
   }
 
+  async function makeLead() {
+    setErr('');
+    setBusy(true);
+    try {
+      await api(`/assign/records/${r.id}/make-lead`, { method: 'POST' });
+      onDone();
+    } catch (e) {
+      setErr(e instanceof ApiFailure ? e.message : 'Could not make the lead.');
+    } finally {
+      setBusy(false);
+    }
+  }
+
   function saveResult() {
     if (!result) return setErr('Pick a result first.');
     if (result === 'call_back' && !day) return setErr('Pick the day to call back.');
@@ -131,6 +144,10 @@ function RecordCard({ r, onDone, canUndo }: { r: BuyerRecord; onDone: () => void
         )}
         <input value={outcome} onChange={(e) => setOutcome(e.target.value)} maxLength={300} placeholder="Note: e.g. emailed catalogue, wants samples" className="input min-w-[14rem] flex-1" />
         <button onClick={saveResult} disabled={busy} className="btn-dark">Save</button>
+        {!r.lead_id && (r.status === 'done' || r.status === 'call_back') && r.result && outcomes.find((o) => o.key === r.result)?.kind === 'worked' && (
+          <button onClick={makeLead} disabled={busy} className="btn-ghost">Make a lead</button>
+        )}
+        {r.lead_id && <span className="self-center text-sm text-slate-500">Lead #{r.lead_id}</span>}
         {canUndo && finished && (
           <button onClick={() => save({ status: 'assigned', outcome })} disabled={busy} className="btn-ghost">Undo</button>
         )}

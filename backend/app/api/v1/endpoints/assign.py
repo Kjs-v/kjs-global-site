@@ -3,7 +3,7 @@
 from datetime import date
 from typing import Literal
 
-from fastapi import APIRouter, Depends, File, Form, UploadFile
+from fastapi import APIRouter, Depends, File, Form, Query, Response, UploadFile
 from pydantic import BaseModel, Field
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -12,7 +12,8 @@ from app.core.database import get_db
 from app.core.deps import current_user, require_permission
 from app.core.errors import AppError
 from app.models.user import User
-from app.services import assign_service
+from app.core.permissions import effective_permissions
+from app.services import assign_service, audit_service, record_export_service
 
 router = APIRouter()
 
@@ -83,6 +84,47 @@ async def update_record(
 ):
     return await assign_service.update_record(
         db, user, record_id, data.status, data.outcome, data.result, data.call_back_on
+    )
+
+
+@router.post("/records/{record_id}/make-lead", status_code=201)
+async def make_lead(
+    record_id: int, user: User = Depends(require_permission("leads.view")), db: AsyncSession = Depends(get_db)
+):
+    """A worked record becomes an internal lead of the person who worked it."""
+    return await assign_service.make_lead(db, user, record_id)
+
+
+@router.get("/records/export")
+async def export_records(
+    result: str | None = Query(None, max_length=40),  # "" = no result yet
+    status: str | None = Query(None, max_length=20),
+    category: str | None = Query(None, max_length=60),
+    user_id: int | None = Query(None),
+    list_id: int | None = Query(None),
+    done_from: date | None = Query(None),
+    done_to: date | None = Query(None),
+    user: User = Depends(require_permission("assign.manage")),
+    db: AsyncSession = Depends(get_db),
+):
+    """Excel of the records matching the filters. Buyer contacts leave the portal: needs leads.download too
+    (a protected permission), like every download of leads."""
+    if "leads.download" not in effective_permissions(user):
+        raise AppError(403, "forbidden", "You don't have permission to do this.", {"needs": "leads.download"})
+    data = await record_export_service.excel(
+        db, result=result, status=status, category=category, user_id=user_id, list_id=list_id,
+        done_from=done_from, done_to=done_to,
+    )
+    audit_service.record(
+        db, actor=user, action="records.exported", entity_type="buyer_record",
+        after={"result": result, "status": status, "category": category, "user_id": user_id, "list_id": list_id,
+               "done_from": str(done_from or ""), "done_to": str(done_to or "")},
+    )
+    await db.commit()
+    return Response(
+        data,
+        media_type="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+        headers={"Content-Disposition": 'attachment; filename="KJS_records.xlsx"', "Cache-Control": "no-store"},
     )
 
 

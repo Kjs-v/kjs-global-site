@@ -51,6 +51,7 @@ class BuyerRecord(Base, TimestampMixin):
     call_back_on: Mapped[date | None] = mapped_column(Date, index=True)
     call_back_rang_on: Mapped[date | None] = mapped_column(Date)  # or the last note after it (the clock's start)
     call_back_warned_on: Mapped[date | None] = mapped_column(Date)  # last "taken back tomorrow" bell
+    lead_id: Mapped[int | None] = mapped_column(ForeignKey("leads.id", ondelete="SET NULL"))  # "Make a lead"
 
 
 class Batch(Base, TimestampMixin):

@@ -139,3 +139,12 @@ ini") for the keys below only. Reset in the portal goes back to the file's value
 - Someone leaving (return_open_batch): their call-backs go back to the pool too.
 - My batches page: result picker (one outcome list), date for call back, "Call back today" and "coming up" lists.
 - Migration 0054.
+
+## C step 2b: Make a lead + Excel of records (feat/outcomes-3)
+- "Make a lead" (leads.view): a record with a worked result (not waste; done or call back) becomes an internal
+  lead of the person who has it; buyer_records.lead_id (migration 0055) stops a second one. Needs a phone or email.
+- Excel of records on the Auto-assign page: assign.manage AND leads.download (protected). Filters: result (any /
+  none yet / one), status, category, person, file, finished from-to. Every cell text (no formulas). Over
+  assign.ini export_max_rows (20000) = refused with the count. Audit row "records.exported".
+- Not done (later, not crucial): review "important" items from #65 that were extras are already in; going forward
+  only crucial/data-loss items get fixed.

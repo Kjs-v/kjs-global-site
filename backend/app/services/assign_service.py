@@ -681,6 +681,7 @@ def record_out(r: BuyerRecord) -> dict:
         "outcome": r.outcome,
         "result": r.result,
         "call_back_on": r.call_back_on,
+        "lead_id": r.lead_id,
         "done_at": r.done_at,
     }
 
@@ -1012,3 +1013,59 @@ async def set_categories(db: AsyncSession, actor: User, user_id: int, categories
         after={"categories": u.categories},
     )
     await db.commit()
+
+
+# ---------- Make a lead ----------
+async def make_lead(db: AsyncSession, user: User, record_id: int) -> dict:
+    """A worked record (a real result, not waste) becomes an internal lead of the person who worked it, so it joins
+    the leads flow. Once only: the record keeps the lead's id."""
+    r = await db.get(BuyerRecord, record_id)
+    batch = await db.get(Batch, r.batch_id, with_for_update=True) if r and r.batch_id else None
+    if r is None or batch is None or batch.user_id != user.id:
+        raise AppError(404, "not_found", "Record not found.")
+    r = await db.scalar(
+        select(BuyerRecord).where(BuyerRecord.id == record_id).with_for_update().execution_options(populate_existing=True)
+    )
+    if r.batch_id != batch.id:
+        raise AppError(409, "taken_back", "This record was taken back and is no longer yours.")
+    if r.lead_id:
+        raise AppError(409, "already_lead", "This record is already a lead.", {"lead_id": r.lead_id})
+    if r.status not in ("done", "call_back") or not r.result or r.result in WASTE:
+        raise AppError(409, "not_worked", "Give it a result first (not spam, wrong number and the like).")
+    if not r.phone.strip() and not r.email.strip():
+        raise AppError(422, "no_contact", "This record has no phone or email: add one on the lead form instead.")
+    category_id = await db.scalar(select(Category.id).where(Category.slug == r.category)) if r.category else None
+    now = datetime.now(timezone.utc)
+    lead = Lead(
+        source="internal",
+        name=(r.contact_name or r.company).strip()[:120],
+        company=r.company.strip()[:200],
+        email=r.email.strip().lower()[:255],
+        phone=r.phone.strip()[:30],
+        country=r.country.strip()[:80],
+        buyer_type="",
+        category_id=category_id,
+        quantity="",
+        message="\n".join(x for x in (r.notes.strip(), f"Note: {r.outcome}" if r.outcome else "") if x)[:4000],
+        source_page="",
+        consent=True,  # the person spoke to the buyer (same assumption as a typed-in internal lead)
+        consent_at=now,
+        ip_hash=None,
+        status="new",
+        assigned_to=user.id,
+        created_by=user.id,
+        extra={},
+    )
+    db.add(lead)
+    await db.flush()
+    r.lead_id = lead.id
+    audit_service.record(
+        db,
+        actor=user,
+        action="lead.created",
+        entity_type="lead",
+        entity_id=lead.id,
+        after={"source": "internal", "assigned_to": user.id, "from_record": r.id, "result": r.result},
+    )
+    await db.commit()
+    return {"lead_id": lead.id}
