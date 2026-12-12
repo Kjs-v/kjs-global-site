@@ -88,14 +88,15 @@ export default function AutoAssign() {
 
   // Preview opens the saved list as an editable copy: untick, add someone, change categories or how many. The
   // changes are for the next Run only; the saved list (the table below) stays as it is.
+  const asked = useRef(0); // the newest preview request (older answers are dropped)
   const preview = () => act('preview', async () => {
+    asked.current++; // a POST preview still on its way must not land on the fresh list
     const p = await api<Plan>('/assign/preview');
     setPlan(p);
     setRun(p.map((x) => ({ user_id: x.user_id, name: x.name, categories: x.categories, size: x.size, on: true, added: false })));
   }, 'Could not load the preview.');
   const onRun = (rows: RunRow[]) => rows.filter((r) => r.on && r.categories.length).map((r) => ({ user_id: r.user_id, categories: r.categories, size: r.size, added: r.added }));
   // Only the newest preview may show (a slower older one must not); an error keeps the editor and its changes
-  const asked = useRef(0);
   const previewRun = async (rows: RunRow[]) => {
     const n = ++asked.current;
     try {
@@ -128,7 +129,7 @@ export default function AutoAssign() {
         sub={`Batches of ${s.batch_size} records, max ${s.max_batches_per_day} per person per day, ${s.work_start}–${s.work_end} IST. Only to people who are checked in, receiving tasks, and have categories. (Edit config/assign.ini to change.)`}
       >
         <div className="flex gap-2">
-          <button disabled={busy} onClick={preview} className="btn-ghost">{doing === 'preview' && <Spinner />}Preview</button>
+          <button disabled={busy || run !== null} title={run ? 'Close the run editor first (Cancel)' : undefined} onClick={preview} className="btn-ghost">{doing === 'preview' && <Spinner />}Preview</button>
           <button disabled={busy} onClick={runNow} className="btn-dark">{doing === 'run' && <Spinner />}{doing === 'run' ? 'Working…' : 'Run now'}</button>
         </div>
       </PageTitle>
@@ -254,7 +255,7 @@ function OneRun({ rows, plan, cats, staff, busy, onChange, onRun, onClose }: {
 function SizeBox({ value, onDone, label }: { value: number; onDone: (n: number) => void; label: string }) {
   const [text, setText] = useState(String(value));
   const done = () => {
-    const n = Math.max(1, Math.floor(Number(text) || 0) || value);
+    const n = Math.min(100000, Math.max(1, Math.floor(Number(text) || 0) || value)); // the server's limit
     setText(String(n));
     if (n !== value) onDone(n);
   };
