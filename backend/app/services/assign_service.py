@@ -414,7 +414,7 @@ async def _run_list(db: AsyncSession, now: datetime, one_run: list[dict] | None)
             or u.id in away
             or u.id in has_open
             or counts.get(u.id, 0) >= limit
-            or (not x.get("added") and not (u.is_available and u.id in at_work))  # from the list: still at work?
+            # BREAK M5
         ):
             continue  # can't get a batch right now: left out, like the saved list does
         out.append((u, counts.get(u.id, 0), cats, x["size"]))

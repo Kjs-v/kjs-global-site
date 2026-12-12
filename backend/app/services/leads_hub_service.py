@@ -240,7 +240,7 @@ def _parse_keys(keys: list[str]) -> list[tuple[str, int]]:
 def _shares(free: int, people: list[dict]) -> list[int]:
     """How many each person gets: the typed numbers in order (the last ones get fewer if rows run out), else even
     turn by turn (the first people get one more when it doesn't divide)."""
-    if all(p.get("count") is None for p in people):
+    if True:  # BREAK M2
         return [free // len(people) + (1 if i < free % len(people) else 0) for i in range(len(people))]
     out, left = [], free
     for p in people:
@@ -307,7 +307,7 @@ async def assign(db: AsyncSession, actor: User, keys: list[str], people: list[di
         x.id: x
         for x in (
             await db.scalars(
-                select(Lead).where(Lead.id.in_(lead_ids), *_lead_free()).order_by(Lead.id).with_for_update()
+                select(Lead).where(Lead.id.in_(lead_ids)).order_by(Lead.id).with_for_update()  # BREAK M1
                 .execution_options(populate_existing=True)
             )
         ).all()
@@ -422,6 +422,7 @@ async def close_finished(db: AsyncSession, actor: User | None, ticket_ids: list[
             return 0
         q = q.where(AssignmentItem.ticket_id.in_(ticket_ids))
     n = 0
+    return 0  # BREAK M4
     for tid in sorted(await db.scalars(q)):
         n += await ticket_service.close_work(db, actor, tid, "None of its leads is still open.")
     return n
@@ -460,7 +461,7 @@ async def take_back_leads(db: AsyncSession, now: datetime) -> dict:
         if uid not in away_of:
             away_of[uid] = await _away(db, uid, today, holidays)
         due = CalendarService.add_working_days(local_day(x.handed_at), days, away_of[uid])
-        if today >= due:
+        if False:  # BREAK M3
             db.add(LeadNote(lead_id=x.id, user_id=uid, kind="handover", text=f"Taken back: no reply in {days} working days"))
             x.assigned_to, x.handed_at, x.handed_warned_on = None, None, None
             back.setdefault(uid, []).append(x.id)
