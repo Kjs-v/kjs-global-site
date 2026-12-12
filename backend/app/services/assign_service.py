@@ -1078,6 +1078,25 @@ async def make_lead(db: AsyncSession, user: User, record_id: int) -> dict:
             422, "lead_form", "Some of this record's details aren't valid for a lead: use the New lead form.",
             {"fields": bad},
         ) from None
+    # Already a lead (open, any owner)? The same email (any case) or the same phone (the import's rule): never a
+    # second lead for one buyer; the person adds to the existing one
+    email = (data.email or "").strip().lower()
+    digits = func.regexp_replace(
+        func.regexp_replace(func.replace(Lead.phone, "(0)", ""), r"\D", "", "g"), "^00", ""
+    )
+    mine, _ = _phone(data.phone)
+    conds = [func.right(digits, 10) == mine[-10:]] if len(mine) >= 6 else []
+    if email:
+        conds.append(func.lower(func.trim(Lead.email)) == email)
+    if conds:
+        for lid, lphone, lemail in (
+            await db.execute(select(Lead.id, Lead.phone, Lead.email).where(or_(*conds), Lead.status != "closed"))
+        ).all():
+            same_mail = bool(email) and (lemail or "").strip().lower() == email
+            if same_mail or _same_phone(data.phone, "", lphone, ""):
+                raise AppError(
+                    409, "lead_exists", f"This buyer is already lead #{lid}: add your note there.", {"lead_id": lid}
+                )
     category_id = await db.scalar(select(Category.id).where(Category.slug == r.category)) if r.category else None
     lead = lead_service.new_internal_lead(user, data, category_id)
     db.add(lead)

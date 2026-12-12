@@ -113,3 +113,6 @@ ini") for the keys below only. Reset in the portal goes back to the file's value
   only crucial/data-loss items get fixed.
 - Later (not crucial, from review): "Make a lead" on the screen only reaches the newest 10 batches (my_batches
   window); older worked records need the New lead form or a paged "worked, not a lead" list (fits plan E).
+- Fix (12 Dec, review): Make a lead refuses a buyer who is already an open lead (same email any case, or same phone
+  by the import's rule): 409 lead_exists with its id. The Excel is streamed (write-only): 20 000 rows in ~9 s,
+  little memory; only text Excel would read as a formula is wrapped as a text cell.
