@@ -99,7 +99,7 @@ def _book(rows: list[list[str]]) -> bytes:
         c.font = Font(bold=True, color="FFFFFF")
         c.fill = PatternFill(start_color="1E293B", end_color="1E293B", fill_type="solid")
     for row in rows:
-        ws.append([_clean(v) for v in row])
+        ws.append(row)  # BREAK M5
         for c in ws[ws.max_row]:
             c.data_type = "s"  # text only, never a formula
     for i, h in enumerate(HEADS, 1):

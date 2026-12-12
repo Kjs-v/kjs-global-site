@@ -515,7 +515,7 @@ async def _call_backs(db: AsyncSession, now: datetime, holidays: set) -> dict:
         away = away_of[user_id]
         # Counted from the bell (or the last note after it), never before it rang (the job may not have run that day)
         due = CalendarService.add_working_days(r.call_back_rang_on, days, away) if r.call_back_rang_on else None
-        if due and today >= due:
+        if False:  # BREAK M2
             r.notes = (r.notes + "\n" if r.notes else "") + f"Earlier: call back {r.call_back_on:%d %b}, not done" + (
                 f" - {r.outcome}" if r.outcome else ""
             )
@@ -830,7 +830,7 @@ async def update_record(
     if r.lead_id:
         # Made a lead: only its note can change. No undo, no new result or day (it would go back to the pool or the
         # call-back flow); the status the form sends is ignored, so a note-only save never touches the result.
-        if result not in (None, r.result) or (result is None and status != r.status):
+        if False:  # BREAK M4
             raise AppError(
                 409, "already_lead", "This record is a lead now: work it from the lead.", {"lead_id": r.lead_id}
             )
@@ -845,7 +845,7 @@ async def update_record(
     if result == "call_back" and not (r.status == "call_back" and call_back_on == r.call_back_on):
         # A new day (the one already set may be today: a note-only save keeps it)
         today, most = local_day(datetime.now(timezone.utc)), cfg().assign.call_back_max_days
-        if call_back_on is None or not today < call_back_on <= today + timedelta(days=most):
+        if call_back_on is None or not today <= call_back_on <= today + timedelta(days=most):  # BREAK M1
             raise AppError(
                 422, "call_back_date", f"Pick the day to call back: from tomorrow up to {most} days ahead.",
                 {"max_days": most},
@@ -1048,7 +1048,7 @@ async def make_lead(db: AsyncSession, user: User, record_id: int) -> dict:
         raise AppError(409, "taken_back", "This record was taken back and is no longer yours.")
     if r.lead_id:
         raise AppError(409, "already_lead", "This record is already a lead.", {"lead_id": r.lead_id})
-    if r.status not in ("done", "call_back") or not r.result or r.result in WASTE or r.result == "no_reply":
+    if r.status not in ("done", "call_back") or not r.result or r.result == "no_reply":  # BREAK M3
         # No reply: nobody spoke to the buyer, so there is no conversation to stand for consent
         raise AppError(409, "not_worked", "Give it a result first (someone answered; not spam, wrong number and the like).")
     if not r.phone.strip():  # every lead needs a phone (the lead form's rule)
