@@ -488,9 +488,10 @@ async def _away_days(db: AsyncSession, user_id: int, since: date, holidays: set)
 
 
 async def _call_backs(db: AsyncSession, now: datetime, holidays: set) -> dict:
-    """Call-backs due today: one bell per person (once per record). One still with no outcome take_back_days working
-    days after its date goes back to the pool, its note kept in the notes. Records are locked one by one (SKIP
-    LOCKED: one being saved right now is checked next run). The caller commits."""
+    """Call-backs due today: one bell per person (once per record, never on their leave or a holiday: it waits for
+    their next working day). take_back_days working days after that bell (or after the last note written since), one
+    still not finished goes back to the pool, its note kept in the notes; the working day before, a warning bell.
+    Records are locked one by one (SKIP LOCKED: one being saved right now is checked next run). The caller commits."""
     today, days = local_day(now), cfg().assign.take_back_days
     rows = (
         await db.execute(
@@ -502,24 +503,31 @@ async def _call_backs(db: AsyncSession, now: datetime, holidays: set) -> dict:
         )
     ).all()
     ring: dict[int, int] = {}
+    warn: dict[int, int] = {}
     back: dict[int, list[int]] = {}
     away_of: dict[int, set] = {}
     for r, user_id in rows:
         if user_id not in away_of:
             away_of[user_id] = await _away_days(db, user_id, today - timedelta(days=400), holidays)
-        if r.call_back_rang_on is not None and today >= CalendarService.add_working_days(
-            r.call_back_rang_on, days, away_of[user_id]
-        ):  # counted from the bell, never before it rang (the job may not have run on the day itself)
+        away = away_of[user_id]
+        # Counted from the bell (or the last note after it), never before it rang (the job may not have run that day)
+        due = CalendarService.add_working_days(r.call_back_rang_on, days, away) if r.call_back_rang_on else None
+        if due and today >= due:
             r.notes = (r.notes + "\n" if r.notes else "") + f"Earlier: call back {r.call_back_on:%d %b}, not done" + (
                 f" - {r.outcome}" if r.outcome else ""
             )
             r.status, r.batch_id, r.assigned_at, r.result, r.outcome = "new", None, None, "", ""
-            r.call_back_on = r.call_back_rang_on = None
+            r.call_back_on = r.call_back_rang_on = r.call_back_warned_on = None
             r.returned_at, r.returned_from = now, user_id
             back.setdefault(user_id, []).append(r.id)
+        elif today in away:
+            continue  # on leave or a holiday: the bell waits for their next working day
         elif r.call_back_rang_on is None:
             r.call_back_rang_on = today
             ring[user_id] = ring.get(user_id, 0) + 1
+        elif CalendarService.add_working_days(today, 1, away) >= due and r.call_back_warned_on != today:
+            r.call_back_warned_on = today  # like other records: a bell the working day before
+            warn[user_id] = warn.get(user_id, 0) + 1
     for user_id, n in ring.items():
         notification_service.notify(
             db,
@@ -527,6 +535,15 @@ async def _call_backs(db: AsyncSession, now: datetime, holidays: set) -> dict:
             "record.call_back_due",
             f"{n} call back{'s' if n > 1 else ''} due today",
             "You asked to call these back today.",
+            "/employee/batches",
+        )
+    for user_id, n in warn.items():
+        notification_service.notify(
+            db,
+            [user_id],
+            "batch.take_back_soon",
+            f"{n} call back{'s' if n > 1 else ''} will be taken back tomorrow",
+            "Add an outcome to each one today, or they go to someone else.",
             "/employee/batches",
         )
     for user_id, ids in back.items():
@@ -545,7 +562,11 @@ async def _call_backs(db: AsyncSession, now: datetime, holidays: set) -> dict:
             entity_type="buyer_record",
             after={"records": ids, "user_id": user_id, "days": days},
         )
-    return {"call_backs_due": sum(ring.values()), "call_backs_back": sum(len(v) for v in back.values())}
+    return {
+        "call_backs_due": sum(ring.values()),
+        "call_backs_warned": sum(warn.values()),
+        "call_backs_back": sum(len(v) for v in back.values()),
+    }
 
 
 async def take_back(db: AsyncSession, now: datetime) -> dict:
@@ -718,6 +739,7 @@ async def return_open_batch(db: AsyncSession, user_id: int) -> int:
                 assigned_at=None,
                 call_back_on=None,
                 call_back_rang_on=None,
+                call_back_warned_on=None,
                 returned_at=datetime.now(timezone.utc),
                 returned_from=user_id,
             )
@@ -837,9 +859,12 @@ async def update_record(
         r.result = result
     if status == "call_back":
         if result == "call_back" and call_back_on != r.call_back_on:  # a new day: its bell rings again that day
-            r.call_back_on, r.call_back_rang_on = call_back_on, None
+            r.call_back_on, r.call_back_rang_on, r.call_back_warned_on = call_back_on, None, None
+        elif r.call_back_rang_on is not None and r.outcome != before["outcome"]:
+            # A note after the bell: it was worked, so the take-back clock starts again from today
+            r.call_back_rang_on, r.call_back_warned_on = local_day(datetime.now(timezone.utc)), None
     else:
-        r.call_back_on = r.call_back_rang_on = None
+        r.call_back_on = r.call_back_rang_on = r.call_back_warned_on = None
     r.done_at = datetime.now(timezone.utc) if status in ("done", "skipped") else None
     if result == "no_reply" and r.no_reply_count + 1 < cfg().assign.no_reply_tries:
         # Nobody answered: another person tries later. It goes back to the pool (behind fresh records, not to this

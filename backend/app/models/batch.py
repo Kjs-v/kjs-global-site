@@ -49,7 +49,8 @@ class BuyerRecord(Base, TimestampMixin):
     # Call back (status call_back): the day to call again; it stays with its batch's person, who gets a bell that
     # day (call_back_rang_on = the day the bell went)
     call_back_on: Mapped[date | None] = mapped_column(Date, index=True)
-    call_back_rang_on: Mapped[date | None] = mapped_column(Date)
+    call_back_rang_on: Mapped[date | None] = mapped_column(Date)  # or the last note after it (the clock's start)
+    call_back_warned_on: Mapped[date | None] = mapped_column(Date)  # last "taken back tomorrow" bell
 
 
 class Batch(Base, TimestampMixin):

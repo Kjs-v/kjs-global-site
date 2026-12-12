@@ -219,3 +219,58 @@ async def test_on_the_day_a_note_only_save_keeps_the_day(client):
     async with AsyncSessionLocal() as db:
         rec = await db.get(BuyerRecord, first["id"])
     assert rec.call_back_on == _today() and rec.call_back_rang_on == _today()  # no second bell
+
+
+async def test_a_note_after_the_bell_restarts_the_clock(client, take_back_3):
+    _, first, _ = await _two(client)
+    await _call_back(client, first["id"], _work(1))
+    async with AsyncSessionLocal() as db:  # the bell rang long ago
+        rec = await db.get(BuyerRecord, first["id"])
+        rec.call_back_on = rec.call_back_rang_on = _today() - timedelta(days=20)
+        await db.commit()
+    await _call_back(client, first["id"], _today() - timedelta(days=20), "Spoke, emailing the price list")
+    async with AsyncSessionLocal() as db:
+        out = await assign_service.take_back(db, _noon(_today()))
+        await db.commit()
+        rec = await db.get(BuyerRecord, first["id"])
+    assert out["call_backs_back"] == 0 and rec.status == "call_back" and rec.call_back_rang_on == _today()
+
+
+async def test_a_warning_the_working_day_before_it_is_taken(client, take_back_3):
+    from app.services.calendar_service import CalendarService, holiday_set
+
+    uid, first, _ = await _two(client)
+    day = _work(1)
+    await _call_back(client, first["id"], day)
+    async with AsyncSessionLocal() as db:
+        await assign_service.take_back(db, _noon(day))  # the bell
+        await db.commit()
+        hol = await holiday_set(db, day.year - 1, day.year + 1)
+        due = CalendarService.add_working_days(day, 3, hol)
+        eve = due - timedelta(days=1)
+        while eve.weekday() == 6 or eve in hol:
+            eve -= timedelta(days=1)
+        out = await assign_service.take_back(db, _noon(eve))
+        await db.commit()
+        again = await assign_service.take_back(db, _noon(eve))
+        await db.commit()
+    assert out["call_backs_warned"] == 1 and again["call_backs_warned"] == 0
+
+
+async def test_no_bell_while_on_leave_it_waits_for_their_return(client):
+    from app.models.leave import LeaveRequest
+
+    uid, first, _ = await _two(client)
+    day = _work(1)
+    await _call_back(client, first["id"], day)
+    async with AsyncSessionLocal() as db:
+        db.add(LeaveRequest(user_id=uid, leave_type="casual", start_date=day, end_date=day, reason="x", status="approved"))
+        await db.commit()
+        out = await assign_service.take_back(db, _noon(day))
+        await db.commit()
+        rec = await db.get(BuyerRecord, first["id"])
+        assert out["call_backs_due"] == 0 and rec.call_back_rang_on is None
+        nxt = _work((day - _today()).days + 1)
+        out = await assign_service.take_back(db, _noon(nxt))
+        await db.commit()
+    assert out["call_backs_due"] == 1
