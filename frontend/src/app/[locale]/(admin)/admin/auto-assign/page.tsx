@@ -1,7 +1,7 @@
 'use client';
 // Auto-assign: import buyer lists, choose each person's categories, preview, run now.
 // Settings (batch size, max per day, hours) live in config/assign.ini.
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { Msg, PageTitle, Pill } from '@/shared/ui/ui';
 import { api, ApiFailure, upload } from '@/shared/lib/api';
 import { type Category } from '@/features/catalogue/api';
@@ -93,8 +93,18 @@ export default function AutoAssign() {
     setPlan(p);
     setRun(p.map((x) => ({ user_id: x.user_id, name: x.name, categories: x.categories, size: x.size, on: true, added: false })));
   }, 'Could not load the preview.');
-  const onRun = (rows: RunRow[]) => rows.filter((r) => r.on && r.categories.length).map((r) => ({ user_id: r.user_id, categories: r.categories, size: r.size }));
-  const previewRun = (rows: RunRow[]) => act('preview', async () => setPlan(await api<Plan>('/assign/preview', { method: 'POST', body: { people: onRun(rows) } })), 'Could not load the preview.');
+  const onRun = (rows: RunRow[]) => rows.filter((r) => r.on && r.categories.length).map((r) => ({ user_id: r.user_id, categories: r.categories, size: r.size, added: r.added }));
+  // Only the newest preview may show (a slower older one must not); an error keeps the editor and its changes
+  const asked = useRef(0);
+  const previewRun = async (rows: RunRow[]) => {
+    const n = ++asked.current;
+    try {
+      const p = await api<Plan>('/assign/preview', { method: 'POST', body: { people: onRun(rows) } });
+      if (n === asked.current) setPlan(p);
+    } catch (err) {
+      if (n === asked.current) setMsg({ ok: false, text: err instanceof ApiFailure ? err.message : 'Could not load the preview.' });
+    }
+  };
   const runChanged = () => act('run', async () => {
     const r = await api<{ batches: number; given: { name: string; records: number }[] }>('/assign/run', { method: 'POST', body: { people: onRun(run ?? []) } });
     setMsg({ ok: true, text: r.batches ? `Gave ${r.given.map((g) => `${g.records} to ${g.name}`).join(', ')} (this run's changes only; the saved list is unchanged).` : 'Nobody could get a batch with these choices.' });

@@ -364,7 +364,9 @@ async def _run_list(db: AsyncSession, now: datetime, one_run: list[dict] | None)
     """(user, batches today, categories, how many) for a run. one_run=None: the saved list (_eligible, everyone's own
     categories, batch_size). one_run: the admin's changes for THIS run only (plan E): people ticked or added, their
     categories and numbers; nothing is saved. Someone added still must be active, not on leave today, without an open
-    batch, under max_batches_per_day and able to open My batches; checked in / receiving tasks are the admin's call."""
+    batch, under max_batches_per_day and able to open My batches (else left out); checked in / receiving tasks are
+    the admin's call for someone ADDED (added=True) only: people from the saved list still need both, as they may
+    have checked out since the preview."""
     if one_run is None:
         size = cfg().assign.batch_size
         return [(u, n, list(u.categories), size) for u, n in await _eligible(db, now)]
@@ -392,15 +394,29 @@ async def _run_list(db: AsyncSession, now: datetime, one_run: list[dict] | None)
             )
         ).all()
     )
+    at_work = set(
+        await db.scalars(
+            select(Attendance.user_id).where(
+                Attendance.user_id.in_(ids), Attendance.day == today,
+                Attendance.check_in_at.is_not(None), Attendance.check_out_at.is_(None),
+            )
+        )
+    )
     limit, out = cfg().assign.max_batches_per_day, []
     for x in one_run:
         u = users.get(x["user_id"])
-        if u is None or u.status != "active" or not modules.visible(u, "batches"):
-            raise AppError(422, "bad_user", "Pick active colleagues who can open My batches.", {"user_id": x["user_id"]})
+        if u is None or u.status != "active":
+            raise AppError(422, "bad_user", "Pick active colleagues.", {"user_id": x["user_id"]})
         cats = [c for c in dict.fromkeys(x["categories"])]
         if not cats or any(c not in known for c in cats):
             raise AppError(422, "bad_category", f"Pick categories for {u.name}.", {"user_id": u.id})
-        if u.id in away or u.id in has_open or counts.get(u.id, 0) >= limit:
+        if (
+            not modules.visible(u, "batches")  # couldn't open it
+            or u.id in away
+            or u.id in has_open
+            or counts.get(u.id, 0) >= limit
+            or (not x.get("added") and not (u.is_available and u.id in at_work))  # from the list: still at work?
+        ):
             continue  # can't get a batch right now: left out, like the saved list does
         out.append((u, counts.get(u.id, 0), cats, x["size"]))
     return sorted(out, key=lambda e: (e[1], e[0].id))

@@ -42,6 +42,7 @@ class OneRunPerson(BaseModel):
     user_id: int = Field(ge=1, le=2**31 - 1)
     categories: list[str] = Field(min_length=1, max_length=20)
     size: int = Field(ge=1, le=500)  # how many for this person, this run
+    added: bool = False  # added for this run by the admin (no checked-in / receiving-tasks check)
 
 
 class OneRunIn(BaseModel):

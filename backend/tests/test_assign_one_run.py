@@ -21,7 +21,7 @@ async def test_one_run_adds_someone_and_leaves_the_list_as_it_was(client):
     (a,) = await _setup(client, "a@kjsindia.com", csv=CSV4)  # a: checked in, coffee
     await make_user("b@kjsindia.com")  # b: not checked in, no categories
     b = await _uid("b@kjsindia.com")
-    body = {"people": [{"user_id": b, "categories": ["coffee"], "size": 3}]}  # a left out, b added
+    body = {"people": [{"user_id": b, "categories": ["coffee"], "size": 3, "added": True}]}  # a left out, b added
     plan = (await client.post("/api/v1/assign/preview", json=body, headers=HDR)).json()
     assert [(p["user_id"], p["would_get"]) for p in plan] == [(b, 3)]
     r = await client.post("/api/v1/assign/run", json=body, headers=HDR)
@@ -58,3 +58,16 @@ async def test_someone_with_an_open_batch_is_left_out_not_given_two(client):
     assert (await client.post("/api/v1/assign/run", json=body, headers=HDR)).json()["batches"] == 1
     again = await client.post("/api/v1/assign/run", json=body, headers=HDR)
     assert again.json()["batches"] == 0
+
+
+async def test_someone_from_the_list_who_checked_out_since_is_left_out(client):
+    from app.models.attendance import Attendance
+    from datetime import datetime, timezone
+
+    (a,) = await _setup(client, "a@kjsindia.com")
+    async with AsyncSessionLocal() as db:
+        row = await db.scalar(select(Attendance).where(Attendance.user_id == a))
+        row.check_out_at = datetime.now(timezone.utc)
+        await db.commit()
+    r = await client.post("/api/v1/assign/run", json={"people": [{"user_id": a, "categories": ["coffee"], "size": 2}]}, headers=HDR)
+    assert r.json()["batches"] == 0
