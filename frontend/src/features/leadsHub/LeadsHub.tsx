@@ -163,7 +163,7 @@ function AssignPanel({ f, people, picked, onDone, onError }: {
   const [chosen, setChosen] = useState<Record<number, string>>({}); // person id -> typed number ('' = even)
   const [busy, setBusy] = useState(false);
   const ids = Object.keys(chosen).map(Number);
-  const counts = ids.map((i) => (chosen[i] === '' ? null : Math.max(0, Number(chosen[i]) || 0)));
+  const counts = ids.map((i) => (chosen[i] === '' ? null : Math.min(100000, Math.max(0, Math.floor(Number(chosen[i]) || 0)))));
   const want = mode === 'picked' ? picked.size : n;
   const plan = useMemo(() => shares(want, counts), [want, counts]);
 
@@ -186,6 +186,7 @@ function AssignPanel({ f, people, picked, onDone, onError }: {
 
   async function go() {
     if (!ids.length) return onError('Pick at least one person.');
+    if (leadsOnly && f.kind === 'record') return onError('Someone picked takes enquiries only, and this list shows imported records only.');
     setBusy(true);
     try {
       const k = await keys();
