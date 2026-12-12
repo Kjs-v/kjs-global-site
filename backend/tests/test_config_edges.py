@@ -43,3 +43,20 @@ def test_env_problems_names_odd_keys(config_dir, monkeypatch):
     for k in ("KJS__SLA:", "KJS__NOPE__X", "KJS__SLA__RESPOND_MINUTES__X", "KJS____"):
         assert any(p.startswith(k) for p in problems), k
     assert any("sla.ini" in p and "respond_minutes" in p for p in problems)
+
+
+def test_a_log_line_written_while_loading_does_not_hang():
+    """load() logs under its lock; the log formatter calls cfg(), which may call load() again. Must not deadlock."""
+    import threading
+
+    from app.core.config import ini
+
+    def inside_load():
+        with ini._store.lock:  # as if load() were running and writing a log line
+            ini._store.checked_at = 0.0  # make cfg() want to re-check the files
+            ini.cfg()
+
+    t = threading.Thread(target=inside_load, daemon=True)
+    t.start()
+    t.join(10)
+    assert not t.is_alive(), "cfg() called while loading hung on the config lock"
