@@ -5,7 +5,7 @@
 # Testing & Deterministic Clock Control
 pytest==8.2.2
 pytest-asyncio==0.23.7
-freezegun==1.5.1
+freezegun==1.5.5
 
 # Linting & formatting (checks the code without running it)
 ruff==0.17.6
