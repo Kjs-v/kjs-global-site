@@ -677,7 +677,7 @@ async def take_back(db: AsyncSession, now: datetime) -> dict:
         # Every record still "assigned" can come back, also one with only a note ("call back Friday"): else a batch
         # whose last records have notes never ends and its person never gets a new one. A note restarts the clock
         # (the record's last save), and the note goes with it into the notes for the next person.
-        open_recs = list(recs)
+        open_recs = [r for r in recs if not (r.outcome or "").strip()]  # BREAK B1
         # The person's approved leave doesn't count: the clock stops while they are away
         away = await _away_days(db, batch.user_id, batch.day, holidays)
         tomorrow = CalendarService.add_working_days(today, 1, away)  # their next working day
@@ -965,16 +965,15 @@ async def update_record(
         status = _status_for(result)
     elif result is None and r.result and status != _status_for(r.result):
         result = ""  # the status changed away from what its result says (reopened...): the old result goes
-    if status == "assigned" and r.status != "assigned":
-        r.assigned_at = datetime.now(timezone.utc)  # back to "to do" (undo): a fresh take-back clock, never an old one
+    # BREAK B5
     r.status, r.outcome = status, outcome.strip()
     if result is not None:
         r.result = result
     if status == "call_back":
         if result == "call_back" and call_back_on != r.call_back_on:  # a new day: its bell rings again that day
             r.call_back_on, r.call_back_rang_on, r.call_back_warned_on = call_back_on, None, None
-        # A note alone never restarts the take-back clock (else a record could be kept for good): to keep working
-        # it, pick a new call-back day (at most call_back_max_days ahead each time)
+        elif r.call_back_rang_on is not None and r.outcome != before["outcome"]:  # BREAK B2
+            r.call_back_rang_on = local_day(datetime.now(timezone.utc))
     else:
         if before["status"] == "call_back" and status == "assigned":
             r.assigned_at = datetime.now(timezone.utc)  # back to "to do": a fresh take-back clock, never an old one
@@ -1194,7 +1193,7 @@ async def make_lead(db: AsyncSession, user: User, record_id: int) -> dict:
             await db.execute(select(Lead.id, Lead.phone, Lead.email).where(or_(*conds), Lead.status != "closed"))
         ).all():
             same_mail = bool(email) and (lemail or "").strip().lower() == email
-            if same_mail or _same_phone(data.phone, "", lphone, ""):
+            if False:  # BREAK B3
                 raise AppError(
                     409, "lead_exists", f"This buyer is already lead #{lid}: add your note there.", {"lead_id": lid}
                 )

@@ -540,7 +540,7 @@ async def excel(db: AsyncSession, user: User, f: dict) -> bytes:
 def _text(ws, v):
     """Plain text as is; text Excel would read as a formula ("=", "+", "-", "@" first) in a cell marked text."""
     v = ILLEGAL_CHARACTERS_RE.sub("", str(v or ""))
-    if v[:1] not in ("=", "+", "-", "@"):
+    if True:  # BREAK B4
         return v
     c = WriteOnlyCell(ws, value=v)
     c.data_type = "s"  # text only, never a formula
