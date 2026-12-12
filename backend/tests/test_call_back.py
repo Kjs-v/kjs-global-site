@@ -221,7 +221,7 @@ async def test_on_the_day_a_note_only_save_keeps_the_day(client):
     assert rec.call_back_on == _today() and rec.call_back_rang_on == _today()  # no second bell
 
 
-async def test_a_note_after_the_bell_restarts_the_clock(client, take_back_3):
+async def test_a_note_after_the_bell_never_keeps_it_for_good(client, take_back_3):
     _, first, _ = await _two(client)
     await _call_back(client, first["id"], _work(1))
     async with AsyncSessionLocal() as db:  # the bell rang long ago
@@ -233,7 +233,23 @@ async def test_a_note_after_the_bell_restarts_the_clock(client, take_back_3):
         out = await assign_service.take_back(db, _noon(_today()))
         await db.commit()
         rec = await db.get(BuyerRecord, first["id"])
-    assert out["call_backs_back"] == 0 and rec.status == "call_back" and rec.call_back_rang_on == _today()
+    assert out["call_backs_back"] == 1 and rec.status == "new"  # a note alone: still taken back on time
+    assert "Spoke, emailing the price list" in rec.notes  # its note kept for the next person
+
+
+async def test_a_new_day_keeps_it(client, take_back_3):
+    _, first, _ = await _two(client)
+    await _call_back(client, first["id"], _work(1))
+    async with AsyncSessionLocal() as db:
+        rec = await db.get(BuyerRecord, first["id"])
+        rec.call_back_on = rec.call_back_rang_on = _today() - timedelta(days=20)
+        await db.commit()
+    await _call_back(client, first["id"], _work(3), "Away till Monday")
+    async with AsyncSessionLocal() as db:
+        out = await assign_service.take_back(db, _noon(_today()))
+        await db.commit()
+        rec = await db.get(BuyerRecord, first["id"])
+    assert out["call_backs_back"] == 0 and rec.status == "call_back" and rec.call_back_on == _work(3)
 
 
 async def test_a_warning_the_working_day_before_it_is_taken(client, take_back_3):
@@ -274,3 +290,18 @@ async def test_no_bell_while_on_leave_it_waits_for_their_return(client):
         out = await assign_service.take_back(db, _noon(nxt))
         await db.commit()
     assert out["call_backs_due"] == 1
+
+
+async def test_back_to_to_do_gets_a_fresh_clock(client, take_back_3):
+    _, first, _ = await _two(client)
+    await _call_back(client, first["id"], _work(1))
+    async with AsyncSessionLocal() as db:  # given long ago
+        rec = await db.get(BuyerRecord, first["id"])
+        rec.assigned_at = datetime.now(timezone.utc) - timedelta(days=20)
+        await db.commit()
+    await client.patch(f"/api/v1/assign/records/{first['id']}", json={"status": "assigned", "outcome": ""}, headers=HDR)
+    async with AsyncSessionLocal() as db:
+        await assign_service.take_back(db, _noon(_today()))
+        await db.commit()
+        rec = await db.get(BuyerRecord, first["id"])
+    assert rec.status == "assigned"  # not taken back at once

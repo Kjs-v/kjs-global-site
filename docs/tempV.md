@@ -15,6 +15,11 @@ One subheading per task. Moved into the shared docs after the PR merges (see `do
    check in, so auto-assign skips them anyway.
 5. sla_check and board_alerts don't bell disabled people.
 6. purge_deleted_files: oldest try first, a failing file goes to the back. monitoring_events_purge: 5,000 a run.
+- Fix (12 Dec, review): a record with only a note is no longer kept for good: it comes back take_back_days working
+  days after its last save (the note goes into its notes). A batch always ends.
+- Fix (12 Dec, review): undo (done -> to do) restarts the take-back clock. Later (not crucial): batch.size not
+  lowered after a partial take-back; taken-back records can go back to the same person when colleagues aren't in yet;
+  return_open_batch's returned_from keeps retired test users from being deleted by the clean-up scripts.
 
 ## 11 Dec: Background jobs page, step 1 (plan B1), branch feat/jobs-page-1 (on top of fix/job-fixes)
 1. New permission `jobs.manage`, left out of ADMIN_BASE: nobody has it until it is given (the Super admin role gets
@@ -102,6 +107,10 @@ ini") for the keys below only. Reset in the portal goes back to the file's value
 - Someone leaving (return_open_batch): their call-backs go back to the pool too.
 - My batches page: result picker (one outcome list), date for call back, "Call back today" and "coming up" lists.
 - Migration 0054.
+- Fix (12 Dec, review): a note no longer restarts a call-back's take-back clock (a record could be kept for good);
+  only a new call-back day does (max call_back_max_days ahead each time).
+- Later (review of #65, 12 Dec): take_back_days=1 skips the warning bell for call-backs; Run now on a Sunday can ring
+  call-back bells (Sunday is not in `away`).
 
 ## C step 2b: Make a lead + Excel of records (feat/outcomes-3)
 - "Make a lead" (leads.view): a record with a worked result (someone answered) and a phone becomes an internal
