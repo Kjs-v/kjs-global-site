@@ -13,6 +13,7 @@ export const JOB_TITLES: Record<string, string> = {
   purge_deleted_files: 'Remove deleted files from storage',
   site_events_cleanup: 'Delete old website visits',
   ticket_watch: 'Tickets: P1 alerts, auto-assign, escalation',
+  leads_take_back: 'Leads page: take back unanswered enquiries',
 };
 
 export const jobTitle = (name: string) => JOB_TITLES[name] ?? name.replace(/_/g, ' ');

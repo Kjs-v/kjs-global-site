@@ -1,4 +1,5 @@
 # Import every model here so Alembic autogenerate can see all tables.
+from app.models.assignment import AssignmentItem  # noqa: F401
 from app.models.attendance import Attendance, AttendancePunch, Regularization  # noqa: F401
 from app.models.audit import AuditLog  # noqa: F401
 from app.models.batch import Batch, BuyerRecord, RecordList  # noqa: F401
