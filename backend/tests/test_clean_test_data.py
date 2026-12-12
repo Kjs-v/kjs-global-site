@@ -280,6 +280,7 @@ async def test_every_table_that_names_a_person_is_decided():
         "client_packs",  # website builder content: kept, like the partner logos and hero
         "roles",
         "ticket_settings",  # the super admin's ticket settings: kept (names only who last saved them, SET NULL)
+        "job_settings",  # Background jobs on/off: kept; names only who last switched it (SET NULL)
     }  # the roles (Part 3) stay: they only name who made or last changed them (SET NULL)
     async with AsyncSessionLocal() as db:
         refs = set(
