@@ -2773,3 +2773,49 @@ R146. Lead API for the new harvester system (later)  🟢
    ii.   Reuse from git history (before 6ca88ff): the duplicate check (leads + buyer records by email / phone)
          and the DPDP filter (`harvest_filter.py`), the SSRF guard (`harvest_net.py`).
 
+
+
+---------------------------------------------------------------------------------------------------
+
+## 38. Tickets follow-ups (Nishita, 11 Dec, PRs #46-#59)
+
+
+R147. Automatic tasks nobody sees  🟢
+
+   i.    Old tasks are not shown anywhere since tickets (memory decision 81), but the order-board and monitoring
+         jobs still make automatic tasks. Make them raise tickets, or stop them.
+
+
+R148. Migration numbers clash with the open job PRs  🟠
+
+   i.    Open PRs #49 → #51 → #55 have 0049 → 0050 → 0051, with 0049 after 0047. `main` now has 0048 and 0048a
+         after 0047. Before merging #49, point its first migration's `down_revision` at 0048a (one head only).
+
+
+
+---------------------------------------------------------------------------------------------------
+
+## 39. Vineet's follow-ups (10 Dec: Excel / CSV preview, Manage employees search)
+
+
+R149. Preview: % and decimals like Excel  🟢
+
+   i.    12.5% shows 0.125 and fixed decimals are lost (memory decision 82). Needs reading the number formats
+         ourselves.
+
+
+R150. Node 24 in the Dockerfile  🟢
+
+   i.    Firebase asks for Node >= 24.12; warnings only for now.
+
+
+R151. read-excel-file has one maintainer  🟢
+
+   i.    The same person owns 3 of its 7 packages. Watch it; we pin 9.3.25.
+
+
+R152. Ctrl K to the open page keeps the search  🟢
+
+   i.    On Manage employees, Ctrl K "Find a page" opening the same page keeps the search (memory decision 83).
+         Rare; noted in the code.
+
