@@ -27,6 +27,12 @@ class ComplaintIn(BaseModel):
     # A second "/" right after the first is refused too: "//site.com/x" means another website.
     page_path: str = Field(max_length=300, pattern=r"^/([^/\s]\S*)?$")
 
+    @field_validator("title", "description", mode="before")
+    @classmethod
+    def no_nul(cls, v):
+        """Postgres can't store NUL: dropped before the word rules (it was a 500)."""
+        return v.replace("\x00", "") if isinstance(v, str) else v
+
     @field_validator("title")
     @classmethod
     def title_words(cls, v: str) -> str:

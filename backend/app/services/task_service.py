@@ -79,6 +79,9 @@ def add(
 async def create(
     db: AsyncSession, user: User, title: str, notes: str, due_at: datetime | None, assignee_id: int | None
 ) -> dict:
+    """A new task is a ticket now (Tasks & Track is the ticket list); same rules for giving it to someone."""
+    from app.services import ticket_service
+
     assignee_id = assignee_id or user.id
     if assignee_id != user.id:
         if not _can_assign(user):
@@ -88,44 +91,33 @@ async def create(
         target = await db.get(User, assignee_id)
         if target is None or target.status != "active":
             raise AppError(422, "bad_user", "Pick an active colleague.")
-    t = add(
+    when = f" Due {due_at:%d %b %Y %H:%M} UTC." if due_at else ""
+    t = await ticket_service.work_ticket(
         db,
-        assignee_id=assignee_id,
-        title=title.strip(),
-        notes=notes.strip(),
-        due_at=due_at,
-        source="own" if assignee_id == user.id else "manager",
-        created_by=user.id,
+        user,
+        title=title,
+        description=f"{notes.strip()}{when}".strip() or title.strip(),
+        assignee_ids=[assignee_id],
+        source="task",
+        page_path="/employee/tasks",
     )
-    await db.flush()
-    audit_service.record(
-        db,
-        actor=user,
-        action="task.created",
-        entity_type="task",
-        entity_id=t.id,
-        after={"title": t.title, "assignee_id": assignee_id},
-    )
-    if assignee_id != user.id:
-        notification_service.notify(
-            db,
-            [assignee_id],
-            "task.assigned",
-            f"New task: {t.title}",
-            f"From {user.name}.",
-            "/employee/tasks",
+    if t is None:
+        raise AppError(
+            409, "no_ticket_settings", "Tickets can't be raised until the super admin fills the lists."
         )
+    if assignee_id != user.id:  # Team activity: the other admins see who was given work (the assignee's bell
+        # comes from the ticket)
         await notification_service.copy_to_admins(
             db,
             "task.assigned",
-            f"New task for {target.name}: {t.title}",
+            f"New task for {target.name}: {' '.join(title.split())}",
             f"From {user.name}.",
-            "/employee/tasks",
+            ticket_service.link(t["id"]),
             actor=user.id,
             told=[assignee_id],
         )
     await db.commit()
-    return _out(t, await _names(db), datetime.now(timezone.utc))
+    return await ticket_service.one(db, t["id"])
 
 
 async def update(db: AsyncSession, user: User, task_id: int, changes: dict) -> dict:

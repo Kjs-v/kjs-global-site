@@ -137,6 +137,7 @@ async def _out(db: AsyncSession, tickets: list[Ticket], settings: dict) -> list[
                 "escalated": t.escalated,
                 "parent_id": t.parent_id if t.parent_id in live_parents else None,
                 "source": t.source,
+                "page_path": t.page_path,  # where it came from: Report a problem's page, a board step, a lead
                 "created_at": t.created_at,
                 "updated_at": t.updated_at,
                 "created_by": {"id": t.created_by, "name": names.get(t.created_by, "")}
@@ -337,8 +338,10 @@ async def create_ticket(
     parent_id: int | None = None,
     source: str = "portal",
     page_path: str | None = None,
+    commit: bool = True,
 ) -> dict:
-    """Raises a ticket in the first status of the list. Assignees are optional (none = it waits in the queue)."""
+    """Raises a ticket in the first status of the list. Assignees are optional (none = it waits in the queue).
+    commit=False: inside the caller's transaction (an order board, a lead); returns only id and number."""
     settings = await ticket_settings_service.get_settings(db, share=True)
     _check_item(settings, "severities", severity, "severity")
     _check_item(settings, "types", kind, "type")
@@ -352,6 +355,9 @@ async def create_ticket(
         raise AppError(409, "no_statuses", "The super admin must add at least one status first.")
     people = await _active_ids(db, assignee_ids or [])
 
+    # NUL can't be stored by Postgres: dropped here too, whatever route the text came from (Report a problem)
+    title, description = title.replace("\x00", ""), description.replace("\x00", "")
+    page_path = page_path.replace("\x00", "") if page_path else page_path
     t = Ticket(
         title=" ".join(title.split()),
         description=description.strip(),
@@ -402,6 +408,8 @@ async def create_ticket(
 
     if t.severity in ticket_sla_service.p1_keys(settings):
         await ticket_sla_service.p1_alert(db, t, user, settings)
+    if not commit:
+        return {"id": t.id, "number": t.number}
     await db.commit()
     await db.refresh(t)
     return (await _out(db, [t], settings))[0]
@@ -673,6 +681,104 @@ async def tell(
 
 
 REPORT_BELL = "Sent with Report a problem. Open the ticket to read it."
+
+
+# ---------- Work that used to make tasks (order board steps, a lead's to-do, a task given to someone) ----------
+# Tasks & Track is the ticket list now: this work raises tickets instead. page_path names where it came from
+# (the board's step or the lead), so a board can find its own tickets again.
+def board_path(code: str, step: int | None = None) -> str:
+    """A board's step tickets: "/employee/order-boards/B-1?step=7" (the step's id: positions move when steps are
+    added or removed). Without a step, the prefix of all of them."""
+    return f"/employee/order-boards/{code}?step=" + ("" if step is None else str(step))
+
+
+async def work_ticket(
+    db: AsyncSession, user: User, *, title: str, description: str, assignee_ids, source: str, page_path: str
+) -> dict | None:
+    """A ticket for work, inside the caller's transaction. Least urgent severity that is not P1, type "Task" (else
+    the first type), the first project. None if the super admin left a list empty: the work itself never fails."""
+    s = await ticket_settings_service.get_settings(db, share=True)
+    if not (s["severities"] and s["types"] and s["projects"] and s["statuses"]):
+        return None
+    sev = [x for x in s["severities"] if not x.get("p1")] or s["severities"]
+    types = [x["key"] for x in s["types"]]
+    want = list(dict.fromkeys(assignee_ids))
+    active = (
+        set(await db.scalars(select(User.id).where(User.id.in_(want), User.status == "active")))
+        if want
+        else set()
+    )
+    return await create_ticket(
+        db,
+        user,
+        title=" ".join(title.split())[:200] or "Task",
+        description=description,
+        severity=sev[-1]["key"],
+        kind="Task" if "Task" in types else types[0],
+        project=s["projects"][0]["key"],
+        assignee_ids=[i for i in want if i in active],  # someone who left is skipped: the work never fails
+        source=source,
+        page_path=page_path[:300],
+        commit=False,
+    )
+
+
+async def work_people(
+    db: AsyncSession, user: User, path: str, why: str, *, add=(), remove=(), close: bool = False, prefix=False
+) -> int:
+    """A board's open tickets at `path` (or starting with it, prefix=True): people added or taken off, or all
+    closed (the first finished status). Inside the caller's transaction. Returns how many tickets changed."""
+    s = await ticket_settings_service.get_settings(db, share=True)
+    done = _done_keys(s)
+    q = select(Ticket).where(
+        Ticket.source == "board", Ticket.deleted_at.is_(None), Ticket.status.not_in(done)
+    )
+    q = q.where(Ticket.page_path.startswith(path, autoescape=True) if prefix else Ticket.page_path == path)
+    tickets = (await db.scalars(q.order_by(Ticket.id).with_for_update())).all()  # id order: never deadlocks
+    now, changed = datetime.now(timezone.utc), 0
+    for t in tickets:
+        people = await _assignee_ids(db, t.id)
+        if close and done:
+            db.add(
+                TicketEvent(
+                    ticket_id=t.id,
+                    actor_id=user.id,
+                    kind="status",
+                    detail={"from": t.status, "to": done[0]},
+                    reason=why,
+                )
+            )
+            t.status, t.done_at, t.updated_at = done[0], now, now
+            changed += 1
+            continue
+        live = set(await db.scalars(select(User.id).where(User.id.in_(list(add)), User.status == "active")))
+        adding = [i for i in add if i in live and i not in people]
+        removing = [i for i in remove if i in people]
+        if not (adding or removing):
+            continue
+        for uid in adding:
+            db.add(TicketAssignee(ticket_id=t.id, user_id=uid, assigned_by=user.id))
+        if removing:
+            await db.execute(
+                TicketAssignee.__table__.delete().where(
+                    TicketAssignee.ticket_id == t.id, TicketAssignee.user_id.in_(removing)
+                )
+            )
+        db.add(
+            TicketEvent(
+                ticket_id=t.id,
+                actor_id=user.id,
+                kind="assignees",
+                detail={"added": adding, "removed": removing},
+                reason=why,
+            )
+        )
+        t.updated_at = now
+        await tell(
+            db, t, user, adding, "ticket.assigned", f"{user.name} assigned it to you", why, s["prefix"]
+        )
+        changed += 1
+    return changed
 
 
 def bell_name(t: Ticket) -> str:
