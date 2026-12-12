@@ -112,6 +112,11 @@ export default function AutoAssign() {
     load();
   }, 'Could not run auto-assign.');
 
+  // The page reloaded (a category toggle, Run now, an error) while the editor is open: ask its numbers again
+  useEffect(() => {
+    if (run && plan === null) void previewRun(run);
+  }, [run, plan]); // eslint-disable-line react-hooks/exhaustive-deps
+
   if (loadErr) return <LoadError error={loadErr} onRetry={load} />;
   if (!o) return <Loading />;
   const s = o.settings;
@@ -225,7 +230,7 @@ function OneRun({ rows, plan, cats, staff, busy, onChange, onRun, onClose }: {
                   <button key={c.slug} type="button" onClick={() => edit(i, { categories: r.categories.includes(c.slug) ? r.categories.filter((x) => x !== c.slug) : [...r.categories, c.slug] })}
                     className={`rounded-full px-2 py-0.5 text-xs ${r.categories.includes(c.slug) ? 'bg-ink text-white' : 'bg-white text-slate-500 ring-1 ring-slate-200'}`}>{c.name}</button>
                 ))}</div></td>
-                <td className="p-2"><SizeBox value={r.size} onDone={(size) => edit(i, { size })} label={r.name} /></td>
+                <td className="p-2"><SizeBox key={r.size} value={r.size} onDone={(size) => edit(i, { size })} label={r.name} /></td>
                 <td className="p-2">{r.on ? (got(r.user_id) ?? 'can\'t get one now') : 'left out'}</td>
               </tr>
             ))}
