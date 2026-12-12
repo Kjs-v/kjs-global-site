@@ -1,6 +1,19 @@
 """Complaints ("Report a problem"): any staff member files one, admins list them, word rules, screenshot access."""
 
+import pytest
+
 from tests.conftest import HDR, login, make_user
+
+
+@pytest.fixture(autouse=True)
+def tickets_off(monkeypatch):
+    """These are the old complaint path: with the tickets area on, Report a problem raises a ticket instead
+    (test_tickets_report.py)."""
+    from app.core.config import ini
+
+    monkeypatch.setenv("KJS__MODULES__TICKETS", "off")
+    ini.reload_now()
+
 
 PNG = ("screen.png", b"\x89PNG\r\n\x1a\n..IEND\xaeB`\x82", "image/png")
 GOOD = {
@@ -132,3 +145,10 @@ async def test_screenshot_must_be_a_picture(client):
     assert r.status_code == 422 and r.json()["code"] == "file_type"
     # The error names what a complaint takes, not every type the app allows
     assert r.json()["details"]["allowed"] == ["jpeg", "jpg", "png", "webp"]
+
+
+async def test_nul_in_a_complaint_is_dropped_not_a_500(client):
+    await make_user("e@kjsindia.com")
+    await login(client, "e@kjsindia.com")
+    r = await _file(client, title="Import\x00 button does nothing")
+    assert r.status_code == 201, r.text

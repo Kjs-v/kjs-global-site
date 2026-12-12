@@ -6,17 +6,18 @@ from app.core.database import AsyncSessionLocal
 from app.models.task import Task
 from tests.conftest import HDR, login, make_user
 from tests.test_boards import _ids, board_body
+from tests.test_tickets_list import tickets_of
 
 
-async def test_board_tasks_have_no_creator_who_could_edit_colleagues_tasks(client):  # CR16
+async def test_a_board_makes_tickets_not_tasks(client):  # CR16: no board task anyone could edit as creator
     await make_user("boss@kjsindia.com", permissions=["leads.view", "boards.manage"])
     await make_user("pack@kjsindia.com")
     (pack,) = await _ids("pack@kjsindia.com")
     await login(client, "boss@kjsindia.com")
     assert (await client.post("/api/v1/boards", json=board_body(pack, pack), headers=HDR)).status_code == 201
     async with AsyncSessionLocal() as db:
-        creators = (await db.scalars(select(Task.created_by).where(Task.source == "board"))).all()
-    assert creators and all(c is None for c in creators)
+        assert (await db.scalars(select(Task))).all() == []
+    assert await tickets_of(source="board")
 
 
 async def test_buyers_without_email_are_told_apart_by_phone(client):  # CR17.i
