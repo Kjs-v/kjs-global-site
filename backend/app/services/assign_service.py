@@ -593,21 +593,27 @@ async def take_back(db: AsyncSession, now: datetime) -> dict:
                 select(BuyerRecord).where(BuyerRecord.batch_id == batch.id, BuyerRecord.status == "assigned")
             )
         ).all()
-        # A record with an outcome written on it (still "assigned", e.g. "call back Friday") has been worked: it
-        # stays with its person and its note is never handed to someone else.
-        open_recs = [r for r in recs if not (r.outcome or "").strip() and not r.result]
+        # Every record still "assigned" can come back, also one with only a note ("call back Friday"): else a batch
+        # whose last records have notes never ends and its person never gets a new one. A note restarts the clock
+        # (the record's last save), and the note goes with it into the notes for the next person.
+        open_recs = list(recs)
         # The person's approved leave doesn't count: the clock stops while they are away
         away = await _away_days(db, batch.user_id, batch.day, holidays)
         tomorrow = CalendarService.add_working_days(today, 1, away)  # their next working day
         due_now, due_tomorrow = [], 0
         for r in open_recs:
             given = local_day(r.assigned_at or batch.created_at)
+            if (r.outcome or "").strip() and r.updated_at:
+                given = max(given, local_day(r.updated_at))  # noted: counted from the last save
             due = CalendarService.add_working_days(given, days, away)
             if today >= due:
                 due_now.append(r)
             elif tomorrow >= due:
                 due_tomorrow += 1
         for r in due_now:
+            if (r.outcome or "").strip():  # kept for the next person, never lost; they start clean
+                r.notes = (r.notes + "\n" if r.notes else "") + f"Earlier note: {r.outcome.strip()}"
+                r.outcome = ""
             r.status, r.batch_id, r.assigned_at = "new", None, None
             r.returned_at, r.returned_from = now, batch.user_id
         if due_now:
@@ -854,6 +860,8 @@ async def update_record(
         status = _status_for(result)
     elif result is None and r.result and status != _status_for(r.result):
         result = ""  # the status changed away from what its result says (reopened...): the old result goes
+    if status == "assigned" and r.status != "assigned":
+        r.assigned_at = datetime.now(timezone.utc)  # back to "to do" (undo): a fresh take-back clock, never an old one
     r.status, r.outcome = status, outcome.strip()
     if result is not None:
         r.result = result
