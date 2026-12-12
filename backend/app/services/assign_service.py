@@ -1061,7 +1061,8 @@ async def make_lead(db: AsyncSession, user: User, record_id: int) -> dict:
             email=r.email.strip() or None,
             phone=r.phone.strip(),
             country=r.country.strip(),
-            message="\n".join(x for x in (r.notes.strip(), f"Note: {r.outcome}" if r.outcome else "") if x)[:4000],
+            # The person's own note first: if old notes are long, they are what gets cut, never the newest note
+            message="\n".join(x for x in (f"Note: {r.outcome}" if r.outcome else "", r.notes.strip()) if x)[:4000],
         )
     except ValidationError as e:
         bad = sorted({str(x["loc"][0]) for x in e.errors() if x.get("loc")})

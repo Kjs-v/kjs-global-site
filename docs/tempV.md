@@ -148,3 +148,5 @@ ini") for the keys below only. Reset in the portal goes back to the file's value
   assign.ini export_max_rows (20000) = refused with the count. Audit row "records.exported".
 - Not done (later, not crucial): review "important" items from #65 that were extras are already in; going forward
   only crucial/data-loss items get fixed.
+- Later (not crucial, from review): "Make a lead" on the screen only reaches the newest 10 batches (my_batches
+  window); older worked records need the New lead form or a paged "worked, not a lead" list (fits plan E).
