@@ -158,6 +158,10 @@ export default function TicketPanel({ id, settings, people, onChanged, onClose, 
                     <div className="flex justify-between text-sm"><span className="text-slate-500">{w('Sub-ticket of')}</span>
                       <button onClick={() => onOpen(t.parent_id as number)} className="font-medium hover:underline">{w('Open parent')}</button></div>
                   )}
+                  {(t.source === 'board' || t.source === 'lead') && t.page_path?.startsWith('/employee/') && (
+                    <div className="flex justify-between text-sm"><span className="text-slate-500">{w('Came from')}</span>
+                      <a href={t.page_path} className="font-medium hover:underline">{w(t.source === 'board' ? 'Open the order board' : 'Open the lead')}</a></div>
+                  )}
                   <div className="flex justify-between text-sm"><span className="text-slate-500">{w('Raised by')}</span><span>{t.created_by?.name || '—'}</span></div>
                   <div className="flex justify-between text-sm"><span className="text-slate-500">{w('Created')}</span><span>{fmtIST(t.created_at)}</span></div>
                   {t.done_at && <div className="flex justify-between text-sm"><span className="text-slate-500">{w('Done')}</span><span>{fmtIST(t.done_at)}</span></div>}

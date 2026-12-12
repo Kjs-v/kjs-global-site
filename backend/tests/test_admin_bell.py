@@ -218,12 +218,12 @@ async def test_a_task_for_someone_is_copied_to_the_other_admins(team):
         and "Send the sheet" in copies[0].title
         and copies[0].email_status == "skipped"
     )
-    assert [n.user_id for n in await _rows("task.assigned", copies=False)] == [team["me"].id]
+    assert [n.user_id for n in await _rows("ticket.assigned", copies=False)] == [team["me"].id]
 
 
 async def test_an_admin_who_is_told_anyway_gets_no_copy(team):
     await _do(task_service.create, team["a"], "For b", "", None, team["b"].id)
-    assert await _ids("task.assigned") == [team["b"].id]
+    assert await _ids("ticket.assigned") == [team["b"].id]
 
 
 async def test_a_lead_given_to_someone_is_copied(team):
@@ -521,7 +521,7 @@ async def test_other_emails_still_go_back_in_the_queue(team, mail, monkeypatch):
 
     monkeypatch.setattr(notification_service, "_smtp_connect", down)
     await _send()
-    assert [n.email_status for n in await _rows("task.assigned", copies=False)] == ["pending"]
+    assert [n.email_status for n in await _rows("ticket.assigned", copies=False)] == ["pending"]
     monkeypatch.setattr(notification_service, "_smtp_connect", lambda: mail)
     await _send()
     assert mail.sent == [team["me"].email]

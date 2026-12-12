@@ -181,6 +181,8 @@ export default function TicketList() {
                         {t.escalated && <Chip tone="bad">{w('Escalated')}</Chip>}
                         {late && !done && <Chip tone="warn">{w('Past SLA')}</Chip>}
                         {t.source === 'report' && <Chip tone="info">{w('Reported problem')}</Chip>}
+                        {t.source === 'board' && <Chip tone="info">{w('Order board')}</Chip>}
+                        {t.source === 'lead' && <Chip tone="info">{w('Lead')}</Chip>}
                       </div>
                     </td>
                     <td className="whitespace-nowrap px-3 py-2"><Chip tone={done ? 'ok' : 'plain'}>{w(t.status)}</Chip></td>
