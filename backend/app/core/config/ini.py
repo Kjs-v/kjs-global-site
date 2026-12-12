@@ -987,7 +987,7 @@ class _Store:
         self.config = Config()
         self.mtimes: dict[str, float] = {}
         self.checked_at = 0.0
-        self.lock = threading.Lock()
+        self.lock = threading.RLock()  # re-entrant: a log line written while loading calls cfg() again (logs.mask)
         self.listeners: list[Callable[[Config], None]] = []
         self.loaded_from_files = False
         self.portal_version = 0  # set_portal_values bumps it: a portal change reloads like a file change
