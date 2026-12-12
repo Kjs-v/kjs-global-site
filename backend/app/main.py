@@ -17,6 +17,7 @@ from app.jobs import runner
 from app.services import (  # noqa: F401  (importing them registers their background jobs)
     assign_service,
     board_service,
+    config_override_service,
     file_service,
     jobs_service,
     lead_service,
@@ -43,13 +44,11 @@ async def lifespan(_: FastAPI):
         log.error("config.env_invalid", extra={"problem": p})
     log.info("app.started", extra={"env": settings.APP_ENV, "jobs": list(runner.JOBS)})
     # Tests run jobs directly (runner.run_job), never on a timer.
-    task = None if settings.APP_ENV == "test" else asyncio.create_task(runner.loop())
-    if settings.APP_ENV != "test":
-        # Old visitor events go even while background jobs are off (app.ini jobs_enabled). Never blocks start-up.
-        try:
-            await site_insights_service.cleanup_at_start()
-        except Exception:
-            log.exception("site_insights.cleanup_at_start_failed")
+    # Job settings changed in the portal (plan B2): read now and every few seconds. Jobs and the start-up clean-up
+    # wait until they were read once, else a restart would run them on the file's values (e.g. delete visitor
+    # events the portal says to keep). Start-up itself never waits for it.
+    refresher = None if settings.APP_ENV == "test" else asyncio.create_task(config_override_service.refresh_loop())
+    task = None if settings.APP_ENV == "test" else asyncio.create_task(_jobs_after_portal_settings())
     if task:
         task.add_done_callback(_loop_ended)
     yield
@@ -57,9 +56,31 @@ async def lifespan(_: FastAPI):
         task.cancel()
         with suppress(asyncio.CancelledError):
             await task
+    if refresher:
+        refresher.cancel()
+        with suppress(asyncio.CancelledError):
+            await refresher
     await jobs_service.stop_running()  # Run now clicks still going: stopped and saved as cancelled first
     await engine.dispose()  # close DB connections cleanly
     log.info("app.stopped")
+
+
+PORTAL_WAIT_SECONDS = 120  # jobs wait this long for the portal values at start, then run on the files' values
+
+
+async def _jobs_after_portal_settings() -> None:
+    try:
+        await asyncio.wait_for(config_override_service.loaded.wait(), PORTAL_WAIT_SECONDS)
+    except TimeoutError:
+        # The table can't be read (database down, or migration 0051 not run yet). Jobs must not stop for good:
+        # they start on the files' values. Clean-ups by keep days still wait (ini.portal_ready).
+        log.critical("config_overrides.not_loaded_jobs_start_on_files")
+    # Old visitor events go even while background jobs are off (app.ini jobs_enabled). Never stops the jobs.
+    try:
+        await site_insights_service.cleanup_at_start()
+    except Exception:
+        log.exception("site_insights.cleanup_at_start_failed")
+    await runner.loop()
 
 
 def _loop_ended(task: asyncio.Task) -> None:

@@ -34,7 +34,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import Session, aliased
 
 from app.core.config import settings
-from app.core.config.ini import cfg
+from app.core.config.ini import cfg, portal_ready
 from app.core.database import AsyncSessionLocal
 from app.core.errors import AppError
 from app.core.modules import running, visible
@@ -352,6 +352,8 @@ async def auto_out(db: AsyncSession, now: datetime | None = None) -> dict:
 @job("monitoring_events_purge", any_time=True)
 async def purge_events(db: AsyncSession, now: datetime | None = None) -> dict:
     now = now or datetime.now(timezone.utc)
+    if not portal_ready():  # keep_events_days may be changed in the portal: never delete on the file's value
+        return {"skipped": "portal settings not read yet"}
     keep = timedelta(days=cfg().monitoring_link.keep_events_days)
     # In chunks (like the notification clean-up): a first clean-up after a long time off must not hold the table
     old = select(AttendanceEvent.id).where(AttendanceEvent.created_at < now - keep).limit(PURGE_CHUNK)
