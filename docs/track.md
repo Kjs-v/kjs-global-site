@@ -8,7 +8,7 @@ The simple version for KJS is `trackEXP.md`. Keep both in step.
 
 ---------------------------------------------------------------------------------------------------
 
-## 1. Status today (10 Dec 2026)
+## 1. Status today (12 Dec 2026)
 
 1. Phase 1 (all features): DONE
 
@@ -242,6 +242,20 @@ The simple version for KJS is `trackEXP.md`. Keep both in step.
          the by-eye check is still to do. Follow-ups: `backlog.md` section 37 (R144-R146).
 
 
+4zd. Tickets: Tasks & Track became a ticketing tool (Nishita): merged 11 Dec
+
+   i.    #46-#48, #50, #52, #53, #56, #57, #59 (stacked). Decision 81. Migrations up to 0048a: run
+         `alembic upgrade head` after pulling, and on the server.
+   ii.   Auto-assign and escalation run in the `ticket_watch` job, so they need the jobs switched on (open PR #45).
+   iii.  Follow-ups: `backlog.md` section 38 (R147-R148). Before merging #49, fix its migration order (R148).
+
+
+4ze. Excel / CSV preview in the browser, Manage employees search (Vineet): merged 10 Dec
+
+   i.    #43 (SheetJS removed, so the deploy no longer hangs at `npm ci`), #44. Decisions 82-83.
+   ii.   Follow-ups: `backlog.md` section 39 (R149-R152).
+
+
 5. Waiting on
 
    i.    Vineet: review the assumptions in `backlog.md` section 3 (A1–A66). Decide D20.
@@ -372,6 +386,7 @@ The simple version for KJS is `trackEXP.md`. Keep both in step.
 18. 1 Dec: go-live. 28 Nov - 3 Dec: monitoring, breaks, frontend by feature, new website, roles (4za).
     4-10 Dec: Auto Mailing, Employees window, ESLint (4zb); harvester removed, chat for all, staff portal new
     look switched on (4zc). 9 Dec: the repo moved to Kjs-v/kjs-global-site.
+    10 Dec: Excel / CSV preview in the browser (4ze). 11 Dec: tickets replace Tasks & Track (4zd).
 
 15. 18 Nov: coffee-only switch: photo upload when adding a product (#93), Show/Hide per category (#97,
     migration 0030, Neon migrated), the site follows the switches (#99). Coffee-only = hide Confectionery,
