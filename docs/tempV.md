@@ -189,3 +189,6 @@ ini") for the keys below only. Reset in the portal goes back to the file's value
 - Later (review of #72, not crucial): Previous steps by the last page's size; Added shows the UTC day; "How many"
   max 500 is fixed (server: leads.ini assign_max); a pill can say unassigned for a lead with an outcome; the
   download has no time limit; the "With" filter lists only active people with leads.view.
+- Later (review 3 of #72): Ticked preview split counts rows the server will skip; a nonsense date (year 99999)
+  shows the error page until a reload (backend _dates should refuse years out of range with 422); download
+  button shows when total > download_max_rows.
