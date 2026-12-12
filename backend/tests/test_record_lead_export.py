@@ -193,7 +193,10 @@ async def test_a_call_back_made_a_lead_leaves_the_call_back_flow(client):
         f"/api/v1/assign/records/{first['id']}",
         json={"status": "done", "outcome": "", "result": "call_back", "call_back_on": str(day)}, headers=HDR,
     )
-    assert (await client.post(f"/api/v1/assign/records/{first['id']}/make-lead", headers=HDR)).status_code == 201
+    made = await client.post(f"/api/v1/assign/records/{first['id']}/make-lead", headers=HDR)
+    assert made.status_code == 201
+    async with AsyncSessionLocal() as db:
+        assert f"Call back on {day:%d %b %Y}" in (await db.get(Lead, made.json()["lead_id"])).message
     async with AsyncSessionLocal() as db:
         await assign_service.take_back(db, _noon(day))
         await db.commit()
