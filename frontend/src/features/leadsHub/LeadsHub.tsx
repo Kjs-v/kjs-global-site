@@ -2,7 +2,7 @@
 // The leads page (plan E): every enquiry and imported record in one list. Filter, tick or pick a range, give to one
 // or more people (a number each, or split evenly), one ticket each. Rows already with someone are never moved.
 // Reading changes nothing; giving changes only who holds a row.
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { api, ApiFailure } from '@/shared/lib/api';
 import { useMe } from '@/shared/lib/me';
 import { fmtDay, Msg, Pill } from '@/shared/ui/ui';
@@ -30,9 +30,13 @@ export default function LeadsHub() {
   const [picked, setPicked] = useState<Set<string>>(new Set());
   const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null);
 
+  const asked = useRef(0); // only the newest request may fill the table (a slow older search must not)
   const load = useCallback(() => {
     setErr(null);
-    api<HubPage>(`/admin/leads-hub?${hubParams(f, { offset: String(offset) })}`).then(setPage).catch(setErr);
+    const n = ++asked.current;
+    api<HubPage>(`/admin/leads-hub?${hubParams(f, { offset: String(offset) })}`)
+      .then((p) => { if (n === asked.current) setPage(p); })
+      .catch((e) => { if (n === asked.current) setErr(e); });
   }, [f, offset]);
   useEffect(() => {
     load();
@@ -43,7 +47,8 @@ export default function LeadsHub() {
     api<HubPerson[]>('/admin/leads-hub/people').then(setPeople).catch(() => setPeople([]));
   }, []);
 
-  const set = (k: keyof HubFilters, v: string) => { setF({ ...f, [k]: v } as HubFilters); setOffset(0); };
+  // New filters: back to page 1, and ticks go (never give rows that are no longer on screen)
+  const set = (k: keyof HubFilters, v: string) => { setF({ ...f, [k]: v } as HubFilters); setOffset(0); setPicked(new Set()); };
   const label = (k: string) => outcomes.find((o) => o.key === k)?.label ?? k.replace(/_/g, ' ');
 
   if (err) return <LoadError error={err} onRetry={load} />;
@@ -92,7 +97,7 @@ export default function LeadsHub() {
             <input type="date" value={f.date_from} onChange={(e) => set('date_from', e.target.value)} className="input w-auto" aria-label="Added from" />
             <input type="date" value={f.date_to} onChange={(e) => set('date_to', e.target.value)} className="input w-auto" aria-label="Added to" />
             <input type="search" value={f.q} onChange={(e) => set('q', e.target.value)} placeholder="Search name, company, email, phone" maxLength={100} className="input min-w-[12rem] flex-1" />
-            {JSON.stringify(f) !== JSON.stringify(NO_FILTERS) && <button onClick={() => { setF(NO_FILTERS); setOffset(0); }} className="btn-ghost">Clear</button>}
+            {JSON.stringify(f) !== JSON.stringify(NO_FILTERS) && <button onClick={() => { setF(NO_FILTERS); setOffset(0); setPicked(new Set()); }} className="btn-ghost">Clear</button>}
           </div>
           <div className="overflow-x-auto">
             <table className="w-full text-sm">
@@ -124,7 +129,7 @@ export default function LeadsHub() {
             const who = r.given.map((g) => `${g.name} ${g.leads + g.records}`).join(', ');
             const extra = [r.skipped ? `${r.skipped} skipped (already with someone or worked)` : '', r.not_given ? `${r.not_given} left over (numbers ran out)` : ''].filter(Boolean).join('; ');
             setMsg({ ok: r.given.length > 0, text: r.given.length ? `Given: ${who}. One ticket each.${extra ? ` ${extra}.` : ''}` : `Nothing given.${extra ? ` ${extra}.` : ''}` });
-            load();
+            if (offset) setOffset(0); else load(); // fewer rows now: page 1, never an empty later page
           }}
           onError={(t) => setMsg({ ok: false, text: t })}
         />
@@ -162,13 +167,16 @@ function AssignPanel({ f, people, picked, onDone, onError }: {
   const want = mode === 'picked' ? picked.size : n;
   const plan = useMemo(() => shares(want, counts), [want, counts]);
 
+  // Someone who can't open My batches takes enquiries only: records are left out (else the whole give is refused)
+  const leadsOnly = ids.some((id) => people.find((p) => p.id === id)?.records === false);
+
   /** The keys to send: ticked rows, or the first N unassigned rows of the current filters (newest or oldest). */
   async function keys(): Promise<string[]> {
-    if (mode === 'picked') return [...picked];
+    if (mode === 'picked') return [...picked].filter((k) => !leadsOnly || k.startsWith('lead:'));
     const out: string[] = [];
     let offset = 0;
     while (out.length < n) {
-      const p = await api<HubPage>(`/admin/leads-hub?${hubParams({ ...f, state: 'unassigned', order: mode === 'latest' ? 'new' : 'old' }, { offset: String(offset) })}`);
+      const p = await api<HubPage>(`/admin/leads-hub?${hubParams({ ...f, state: 'unassigned', order: mode === 'latest' ? 'new' : 'old', ...(leadsOnly ? { kind: 'lead' } : {}) }, { offset: String(offset) })}`);
       out.push(...p.rows.map((r) => r.key));
       offset += p.rows.length;
       if (!p.rows.length || offset >= p.total) break;
@@ -226,6 +234,7 @@ function AssignPanel({ f, people, picked, onDone, onError }: {
           })}
         </div>
       </div>
+      {leadsOnly && <p className="text-xs text-slate-500">Someone picked takes enquiries only: imported records are left out of this give.</p>}
       {ids.length > 0 && <p className="rounded-lg bg-slate-50 p-2">Up to <b>{want}</b>: {ids.map((id, i) => `${people.find((p) => p.id === id)?.name} ${plan[i] ?? 0}`).join(', ')}. One ticket each.</p>}
       <button onClick={go} disabled={busy || !ids.length || (mode === 'picked' && !picked.size)} className="btn-dark w-full">{busy ? 'Giving…' : 'Give and raise tickets'}</button>
     </aside>

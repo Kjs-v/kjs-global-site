@@ -186,3 +186,6 @@ ini") for the keys below only. Reset in the portal goes back to the file's value
   person, order, dates, search), table with ticks, pager. Panel: Latest / Oldest N unassigned of the filters, or
   ticked rows; people with a number each (empty = even); on-leave people greyed. Download button with
   leads.download (no PIN yet). GET /admin/leads-hub/people for the picker.
+- Later (review of #72, not crucial): Previous steps by the last page's size; Added shows the UTC day; "How many"
+  max 500 is fixed (server: leads.ini assign_max); a pill can say unassigned for a lead with an outcome; the
+  download has no time limit; the "With" filter lists only active people with leads.view.
