@@ -860,9 +860,8 @@ async def update_record(
     if status == "call_back":
         if result == "call_back" and call_back_on != r.call_back_on:  # a new day: its bell rings again that day
             r.call_back_on, r.call_back_rang_on, r.call_back_warned_on = call_back_on, None, None
-        elif r.call_back_rang_on is not None and r.outcome != before["outcome"]:
-            # A note after the bell: it was worked, so the take-back clock starts again from today
-            r.call_back_rang_on, r.call_back_warned_on = local_day(datetime.now(timezone.utc)), None
+        # A note alone never restarts the take-back clock (else a record could be kept for good): to keep working
+        # it, pick a new call-back day (at most call_back_max_days ahead each time)
     else:
         r.call_back_on = r.call_back_rang_on = r.call_back_warned_on = None
     r.done_at = datetime.now(timezone.utc) if status in ("done", "skipped") else None

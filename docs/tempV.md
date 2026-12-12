@@ -102,3 +102,5 @@ ini") for the keys below only. Reset in the portal goes back to the file's value
 - Someone leaving (return_open_batch): their call-backs go back to the pool too.
 - My batches page: result picker (one outcome list), date for call back, "Call back today" and "coming up" lists.
 - Migration 0054.
+- Fix (12 Dec, review): a note no longer restarts a call-back's take-back clock (a record could be kept for good);
+  only a new call-back day does (max call_back_max_days ahead each time).
