@@ -1,13 +1,16 @@
 """Excel download of imported buyer records (plan C step 2), with the Auto-assign page's filters.
 
+Not on a route yet: the download comes with the leads page (plan E), behind leads.download AND the Mailing PIN.
 Every cell is written as text (never a formula: a company called "=HYPERLINK(...)" stays words). At most
 assign.ini export_max_rows rows; past that the download is refused, never cut quietly.
 """
 
+import asyncio
 import io
 from datetime import date, timedelta
 
 from openpyxl import Workbook
+from openpyxl.cell.cell import ILLEGAL_CHARACTERS_RE
 from openpyxl.styles import Font, PatternFill
 from openpyxl.utils import get_column_letter
 from sqlalchemy import func, select
@@ -69,6 +72,25 @@ async def excel(db: AsyncSession, **filters) -> bytes:
             .order_by(BuyerRecord.id)
         )
     ).all()
+    out = [
+        [
+            r.company, r.contact_name, r.email, r.phone, r.country, r.website, r.category,
+            r.status.replace("_", " "), labels.get(r.result, r.result), r.outcome,
+            r.call_back_on.isoformat() if r.call_back_on else "", person or "",
+            r.done_at.astimezone(tz()).strftime("%Y-%m-%d %H:%M") if r.done_at else "",
+            file or "", str(r.lead_id or ""),
+        ]
+        for r, person, file in rows
+    ]
+    return await asyncio.to_thread(_book, out)  # openpyxl is slow and blocking: never on the event loop
+
+
+def _clean(v) -> str:
+    """Text Excel can hold: control characters (a vertical tab pasted in a name) would fail the whole file."""
+    return ILLEGAL_CHARACTERS_RE.sub("", v or "")
+
+
+def _book(rows: list[list[str]]) -> bytes:
     wb = Workbook()
     ws = wb.active
     ws.title = "Records"
@@ -76,14 +98,8 @@ async def excel(db: AsyncSession, **filters) -> bytes:
     for c in ws[1]:
         c.font = Font(bold=True, color="FFFFFF")
         c.fill = PatternFill(start_color="1E293B", end_color="1E293B", fill_type="solid")
-    for r, person, file in rows:
-        ws.append([
-            r.company, r.contact_name, r.email, r.phone, r.country, r.website, r.category,
-            r.status.replace("_", " "), labels.get(r.result, r.result), r.outcome,
-            r.call_back_on.isoformat() if r.call_back_on else "", person or "",
-            r.done_at.astimezone(tz()).strftime("%Y-%m-%d %H:%M") if r.done_at else "",
-            file or "", str(r.lead_id or ""),
-        ])
+    for row in rows:
+        ws.append([_clean(v) for v in row])
         for c in ws[ws.max_row]:
             c.data_type = "s"  # text only, never a formula
     for i, h in enumerate(HEADS, 1):

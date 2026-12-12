@@ -708,7 +708,7 @@ async def my_batches(db: AsyncSession, user: User) -> list[dict]:
                 "status": b.status,
                 "size": b.size,
                 "done": done,
-                "records": [record_out(r) for r in recs] if b.status == "open" else [],
+                "records": [record_out(r) for r in recs],  # a finished batch's too: "Make a lead" stays possible
             }
         )
     return out
@@ -1030,8 +1030,11 @@ async def make_lead(db: AsyncSession, user: User, record_id: int) -> dict:
         raise AppError(409, "taken_back", "This record was taken back and is no longer yours.")
     if r.lead_id:
         raise AppError(409, "already_lead", "This record is already a lead.", {"lead_id": r.lead_id})
-    if r.status not in ("done", "call_back") or not r.result or r.result in WASTE:
-        raise AppError(409, "not_worked", "Give it a result first (not spam, wrong number and the like).")
+    if r.status not in ("done", "call_back") or not r.result or r.result in WASTE or r.result == "no_reply":
+        # No reply: nobody spoke to the buyer, so there is no conversation to stand for consent
+        raise AppError(409, "not_worked", "Give it a result first (someone answered; not spam, wrong number and the like).")
+    if len(r.phone.strip()) > 30:  # a lead's phone holds 30: never cut a number short
+        raise AppError(422, "phone_too_long", "This phone is too long for a lead (two numbers?): use the lead form instead.")
     if not r.phone.strip() and not r.email.strip():
         raise AppError(422, "no_contact", "This record has no phone or email: add one on the lead form instead.")
     category_id = await db.scalar(select(Category.id).where(Category.slug == r.category)) if r.category else None
@@ -1041,7 +1044,7 @@ async def make_lead(db: AsyncSession, user: User, record_id: int) -> dict:
         name=(r.contact_name or r.company).strip()[:120],
         company=r.company.strip()[:200],
         email=r.email.strip().lower()[:255],
-        phone=r.phone.strip()[:30],
+        phone=r.phone.strip(),
         country=r.country.strip()[:80],
         buyer_type="",
         category_id=category_id,

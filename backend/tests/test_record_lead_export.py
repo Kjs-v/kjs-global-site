@@ -68,51 +68,83 @@ async def test_only_the_person_who_has_it(client):
     assert r.status_code == 404
 
 
-async def _download(client, **params):
-    return await client.get("/api/v1/assign/records/export", params=params)
+async def _xlsx(**filters):
+    from app.services import record_export_service
+
+    full = {k: None for k in ("result", "status", "category", "user_id", "list_id", "done_from", "done_to")}
+    async with AsyncSessionLocal() as db:
+        return load_workbook(io.BytesIO(await record_export_service.excel(db, **(full | filters)))).active
 
 
-async def test_the_download_needs_the_protected_permission_too(client):
-    await _worked(client)
-    await make_user("mgr@kjsindia.com", permissions=["assign.manage"])
-    await login(client, "mgr@kjsindia.com")
-    r = await _download(client)
-    assert r.status_code == 403 and r.json()["details"]["needs"] == "leads.download"
-    await make_user("e@kjsindia.com")
-    await login(client, "e@kjsindia.com")
-    assert (await _download(client)).status_code == 403
+async def test_the_download_is_not_open_yet_it_comes_with_the_pin():
+    from app.main import app
+
+    assert not [r for r in app.routes if "export" in getattr(r, "path", "") and "/assign/" in r.path]
 
 
-async def test_the_download_filters_and_never_makes_formulas(client):
+async def test_the_excel_filters_and_never_makes_formulas_or_fails_on_odd_characters(client):
     _, first, second = await _worked(client)
-    await _result(client, first["id"], "quote_sent", "=1+1")
-    await make_user("dl@kjsindia.com", permissions=["assign.manage", "leads.download"])
-    await login(client, "dl@kjsindia.com")
-    r = await _download(client)
-    assert r.status_code == 200
-    ws = load_workbook(io.BytesIO(r.content)).active
+    await _result(client, first["id"], "quote_sent", "=1+1\x0bodd")
+    ws = await _xlsx()
     rows = list(ws.iter_rows(values_only=True))
     assert rows[0][0] == "Company" and len(rows) == 3
-    cells = [c for row in ws.iter_rows(min_row=2) for c in row]
-    assert all(c.data_type != "f" for c in cells)  # "=HYPERLINK(...)" and "=1+1" stay text
-    only = load_workbook(io.BytesIO((await _download(client, result="quote_sent")).content)).active
-    assert [row[0] for row in only.iter_rows(min_row=2, values_only=True)] == ["Al Noor"]
-    none_yet = load_workbook(io.BytesIO((await _download(client, result="")).content)).active
-    assert len(list(none_yet.iter_rows(min_row=2))) == 1
+    assert all(c.data_type != "f" for row in ws.iter_rows(min_row=2) for c in row)  # "=HYPERLINK(...)" stays text
+    assert [row[0] for row in (await _xlsx(result="quote_sent")).iter_rows(min_row=2, values_only=True)] == ["Al Noor"]
+    assert len(list((await _xlsx(result="")).iter_rows(min_row=2))) == 1
 
 
 async def test_a_bad_filter_or_too_many_rows_is_refused(client, monkeypatch):
     from app.core.config import ini
+    from app.core.errors import AppError
 
     await _worked(client)
-    await make_user("dl@kjsindia.com", permissions=["assign.manage", "leads.download"])
-    await login(client, "dl@kjsindia.com")
-    assert (await _download(client, result="great")).status_code == 422
-    assert (await _download(client, status="lost")).status_code == 422
+    for bad in ({"result": "great"}, {"status": "lost"}):
+        try:
+            await _xlsx(**bad)
+            raise AssertionError(bad)
+        except AppError as e:
+            assert e.status_code == 422
     monkeypatch.setenv("KJS__ASSIGN__EXPORT_MAX_ROWS", "100")
     ini.reload_now()
     try:
-        assert (await _download(client)).status_code == 200  # 2 rows is fine
+        assert len(list((await _xlsx()).iter_rows(min_row=2))) == 2
     finally:
         monkeypatch.undo()
         ini.reload_now()
+
+
+async def test_no_reply_is_never_made_a_lead(client, monkeypatch):
+    from app.core.config import ini
+
+    monkeypatch.setenv("KJS__ASSIGN__NO_REPLY_TRIES", "1")  # the first no reply closes it (done, no_reply)
+    ini.reload_now()
+    try:
+        _, first, _ = await _worked(client)
+        await _result(client, first["id"], "no_reply")
+        r = await client.post(f"/api/v1/assign/records/{first['id']}/make-lead", headers=HDR)
+        assert r.status_code == 409 and r.json()["code"] == "not_worked"
+    finally:
+        monkeypatch.undo()
+        ini.reload_now()
+
+
+async def test_a_long_phone_is_refused_never_cut(client):
+    _, first, _ = await _worked(client)
+    await _result(client, first["id"], "order_won")
+    async with AsyncSessionLocal() as db:
+        rec = await db.get(BuyerRecord, first["id"])
+        rec.phone = "+971 50 123 4567 / +971 4 123 4567"
+        await db.commit()
+    r = await client.post(f"/api/v1/assign/records/{first['id']}/make-lead", headers=HDR)
+    assert r.status_code == 422 and r.json()["code"] == "phone_too_long"
+
+
+async def test_a_finished_batch_still_lists_its_records_for_make_a_lead(client):
+    _, first, second = await _worked(client)
+    await _result(client, first["id"], "order_won")
+    r = await _result(client, second["id"], "spam")
+    assert r.json()["batch_status"] == "done"
+    (batch,) = (await client.get("/api/v1/assign/my-batches")).json()
+    assert batch["status"] == "done" and {x["id"] for x in batch["records"]} == {first["id"], second["id"]}
+    made = await client.post(f"/api/v1/assign/records/{first['id']}/make-lead", headers=HDR)
+    assert made.status_code == 201

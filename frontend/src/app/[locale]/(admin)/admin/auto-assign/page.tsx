@@ -8,8 +8,6 @@ import { type Category } from '@/features/catalogue/api';
 import Loading from '@/shared/ui/Loading';
 import LoadError from '@/shared/ui/LoadError';
 import Spinner from '@/shared/ui/Spinner';
-import ExportRecords from '@/features/assign/ExportRecords';
-import { useMe } from '@/shared/lib/me';
 
 type StaffRow = {
   user_id: number; name: string; categories: string[]; is_available: boolean; checked_in: boolean;
@@ -23,7 +21,6 @@ type Overview = {
 type Plan = { user_id: number; name: string; would_get: number; batches_today: number }[];
 
 export default function AutoAssign() {
-  const me = useMe();
   const [o, setO] = useState<Overview | null>(null);
   const [cats, setCats] = useState<Category[]>([]);
   const [plan, setPlan] = useState<Plan | null>(null);
@@ -157,17 +154,6 @@ export default function AutoAssign() {
           </table>
         </div>
       </section>
-
-      {me.permissions.includes('leads.download') && (
-        <section className="space-y-3">
-          <h2 className="text-lg font-bold">Download records</h2>
-          <ExportRecords
-            categories={cats.map((c) => ({ value: c.slug, label: c.name }))}
-            people={o.staff.map((r) => ({ value: String(r.user_id), label: r.name }))}
-            lists={o.lists.map((l) => ({ value: String(l.id), label: l.name }))}
-          />
-        </section>
-      )}
 
       <section className="space-y-3">
         <h2 className="text-lg font-bold">Import buyer records</h2>
