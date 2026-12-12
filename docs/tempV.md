@@ -116,3 +116,6 @@ ini") for the keys below only. Reset in the portal goes back to the file's value
 - Fix (12 Dec, review): Make a lead refuses a buyer who is already an open lead (same email any case, or same phone
   by the import's rule): 409 lead_exists with its id. The Excel is streamed (write-only): 20 000 rows in ~9 s,
   little memory; only text Excel would read as a formula is wrapped as a text cell.
+- Later (reviews 12 Dec): take-back counts the giving day as day 0 (a batch given late gets ~N-1 full days);
+  `others` for the "last resort" rule counts only this run's eligible people; the "Make a lead" button shows to
+  batches-only staff without leads.view (the click is refused).

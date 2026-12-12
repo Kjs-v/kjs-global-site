@@ -1079,7 +1079,9 @@ async def make_lead(db: AsyncSession, user: User, record_id: int) -> dict:
             {"fields": bad},
         ) from None
     # Already a lead (open, any owner)? The same email (any case) or the same phone (the import's rule): never a
-    # second lead for one buyer; the person adds to the existing one
+    # second lead for one buyer; the person adds to the existing one. One make-a-lead at a time (until commit), so
+    # two people clicking for the same buyer at once can't both find nothing and both add one.
+    await db.execute(text("SELECT pg_advisory_xact_lock(:k)"), {"k": zlib.crc32(b"make_lead")})
     email = (data.email or "").strip().lower()
     digits = func.regexp_replace(
         func.regexp_replace(func.replace(Lead.phone, "(0)", ""), r"\D", "", "g"), "^00", ""
