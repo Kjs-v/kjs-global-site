@@ -10,8 +10,10 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.core.config.ini import cfg
 from app.core.database import get_db
 from app.core.deps import current_user, require_permission
+from app.core.errors import AppError
+from app.core.modules import visible
 from app.models.user import User
-from app.services import complaint_service
+from app.services import complaint_service, ticket_service
 from app.services.complaint_service import words
 
 router = APIRouter()
@@ -42,10 +44,35 @@ class ComplaintIn(BaseModel):
         return v
 
 
+KIND_WORDS = {"bug": "Bug", "issue": "Issue", "suggestion": "Suggestion"}
+
+
 @router.post("", status_code=201)
 async def file_complaint(
     data: ComplaintIn, user: User = Depends(current_user), db: AsyncSession = Depends(get_db)
 ):
+    """With tickets on for this person, Report a problem raises a ticket: the type, project, severity and people the
+    super admin set (Settings > Ticket settings > Report a problem). The screenshot is then a ticket file.
+    With tickets off it is saved as a complaint, as before."""
+    if visible(user, "tickets"):
+        try:
+            t = await ticket_service.raise_report(
+                db,
+                user,
+                title=data.title,
+                description=f"{data.description.strip()}\n\n({KIND_WORDS[data.kind]}, sent with Report a problem"
+                f" from {data.page_path})",
+                page_path=data.page_path,
+            )
+        except AppError:
+            # The ticket settings can't make a ticket now (an empty list, no statuses): the report is still saved,
+            # as a complaint, and never lost
+            await db.rollback()
+            await db.refresh(user)  # the rollback expired it
+            return await complaint_service.file_complaint(
+                db, user, data.kind, data.title, data.description, data.page_path
+            )
+        return {"id": t["id"], "ticket": True, "label": t["label"]}
     return await complaint_service.file_complaint(
         db, user, data.kind, data.title, data.description, data.page_path
     )

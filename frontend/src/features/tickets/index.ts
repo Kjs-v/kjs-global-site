@@ -4,3 +4,4 @@
 export * from './tickets';
 export { default as TicketList } from './TicketList';
 export { default as TicketSettingsPage } from './TicketSettings';
+export { default as NewTicket } from './NewTicket';

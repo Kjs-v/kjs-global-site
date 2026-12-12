@@ -11,7 +11,7 @@ import LeadsTable from '@/features/leads/LeadsTable';
 import { useMe } from '@/shared/lib/me';
 import TodayCard from '@/features/attendance/TodayCard';
 import { api } from '@/shared/lib/api';
-import { type TaskStats } from '@/features/tasks/api';
+import { type TicketPage } from '@/features/tickets/tickets';
 import { canSee } from '@/shared/lib/modules';
 import { useUpdates } from '@/shared/lib/updates';
 import { withFrom } from '@/shared/lib/safe-url';
@@ -37,21 +37,23 @@ function EmployeeDashboard() {
   // no menu link to All approvals any more: their way in is here (and the notifications)
   const approver = approvalsOnToday(me.permissions);
   const waiting = updates?.approvals ?? 0;
-  const [stats, setStats] = useState<TaskStats | null>(null);
+  const [stats, setStats] = useState<TicketPage['counts'] | null>(null);
+  const ticketsOn = canSee(me, 'tickets');
   const behindPanel = open === 'activity';
   useEffect(() => {
-    if (!behindPanel) api<TaskStats>('/tasks/stats').then(setStats).catch(() => undefined);
-  }, [behindPanel]);
+    // Tasks became tickets: the counts of Tasks & Track (size 1: only the counts are needed)
+    if (!behindPanel && ticketsOn) api<TicketPage>('/tickets?size=1').then((p) => setStats(p.counts)).catch(() => undefined);
+  }, [behindPanel, ticketsOn]);
   // Shown whatever monitoring says: when it's off for this person, My activity says so (no silent plain Today)
   if (behindPanel) return <Panel label="My activity" onClose={() => router.replace(HERE)}><MyActivity /></Panel>;
 
   const hour = Number(new Date().toLocaleString('en-IN', { hour: 'numeric', hour12: false, timeZone: 'Asia/Kolkata' }));
   const greet = hour < 12 ? 'Good morning' : hour < 17 ? 'Good afternoon' : 'Good evening';
   const tiles: { label: string; value: number; icon: IconName; tone: Tone; alert?: boolean }[] = stats ? [
-    { label: 'Tasks', value: stats.total, icon: 'tasks', tone: 'slate' },
-    { label: 'Done', value: stats.done, icon: 'check', tone: 'green' },
-    { label: 'Pending', value: stats.pending, icon: 'clock', tone: 'gold' },
-    { label: 'Overdue', value: stats.overdue, icon: 'bell', tone: stats.overdue > 0 ? 'red' : 'slate', alert: stats.overdue > 0 },
+    { label: 'My tickets', value: stats.mine, icon: 'tasks', tone: 'slate' },
+    { label: 'Open', value: stats.open, icon: 'clock', tone: 'gold' },
+    { label: 'Unassigned', value: stats.unassigned, icon: 'users', tone: 'slate' },
+    { label: 'Late', value: stats.breached, icon: 'bell', tone: stats.breached > 0 ? 'red' : 'slate', alert: stats.breached > 0 },
   ] : [];
 
   return (

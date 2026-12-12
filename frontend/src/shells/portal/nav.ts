@@ -150,7 +150,6 @@ export const NAV: NavGroup[] = [
     items: [
       { href: '/admin/analytics', label: 'Reports', icon: 'chart', perm: page('/admin/analytics') }, // tabs: Website insights, Business
       { href: '/admin/alerts', label: 'Alerts', icon: 'bell', perm: page('/admin/alerts') },
-      { href: '/admin/complaints', label: 'Complaints', icon: 'info', perm: page('/admin/complaints') },
       { href: '/admin/audit', label: 'Activity log', icon: 'file', perm: page('/admin/audit') },
       { href: '/admin/settings', label: 'Manage settings', icon: 'settings', perm: page('/admin/settings') },
       { href: '/admin/settings/roles', label: 'Roles', icon: 'users', perm: page('/admin/settings/roles') },

@@ -1,6 +1,19 @@
 """Complaints ("Report a problem"): any staff member files one, admins list them, word rules, screenshot access."""
 
+import pytest
+
 from tests.conftest import HDR, login, make_user
+
+
+@pytest.fixture(autouse=True)
+def tickets_off(monkeypatch):
+    """These are the old complaint path: with the tickets area on, Report a problem raises a ticket instead
+    (test_tickets_report.py)."""
+    from app.core.config import ini
+
+    monkeypatch.setenv("KJS__MODULES__TICKETS", "off")
+    ini.reload_now()
+
 
 PNG = ("screen.png", b"\x89PNG\r\n\x1a\n..IEND\xaeB`\x82", "image/png")
 GOOD = {

@@ -396,7 +396,8 @@ async def create_ticket(
         after={"title": t.title, "assignees": people},
     )
     await db.refresh(t, ["number"])  # made by the database at the insert
-    await tell(db, t, user, people, "ticket.assigned", "assigned to you", t.description, settings["prefix"])
+    # A report may hold a customer's details: its bell and email carry no text (open the ticket to read it)
+    await tell(db, t, user, people, "ticket.assigned", "assigned to you", bell_text(t), settings["prefix"])
     from app.services import ticket_sla_service  # here: it imports this module
 
     if t.severity in ticket_sla_service.p1_keys(settings):
@@ -667,5 +668,73 @@ async def tell(
         people = {u.id for u in users if visible(u, "tickets")}
     if people:
         notification_service.notify(
-            db, people, kind, f"{prefix}{t.number} {t.title}: {title}"[:200], body[:500], link(t.id)
+            db, people, kind, f"{prefix}{t.number} {bell_name(t)}: {title}"[:200], body[:500], link(t.id)
         )
+
+
+REPORT_BELL = "Sent with Report a problem. Open the ticket to read it."
+
+
+def bell_name(t: Ticket) -> str:
+    """The ticket's name in a bell or email. A report may hold a customer's details: only "Report a problem"."""
+    return "Report a problem" if t.source == "report" else t.title
+
+
+def bell_text(t: Ticket) -> str:
+    """The ticket's text in a bell or email (none for a report, see bell_name)."""
+    return REPORT_BELL if t.source == "report" else t.description
+
+
+async def raise_report(db: AsyncSession, user: User, *, title: str, description: str, page_path: str) -> dict:
+    """Report a problem (header button): a ticket with the values the super admin set (Ticket settings > Report a
+    problem), given to their people. It must never fail because of the settings: someone who left is skipped, a
+    value no longer in its list falls back to the list's first, and with nobody to give it to the admins are told
+    (as they were for complaints)."""
+    s = await ticket_settings_service.get_settings(db)
+    rep = s["report"]
+
+    def pick(field: str, name: str) -> str:
+        keys = [x["key"] for x in s[name]]
+        return rep[field] if rep[field] in keys or not keys else keys[0]
+
+    want = list(dict.fromkeys(rep["assignee_ids"]))
+    active = (
+        set((await db.scalars(select(User.id).where(User.id.in_(want), User.status == "active"))).all())
+        if want
+        else set()
+    )
+    people = [i for i in want if i in active]
+    t = await create_ticket(
+        db,
+        user,
+        title=title,
+        description=description,
+        severity=pick("severity", "severities"),
+        kind=pick("kind", "types"),
+        project=pick("project", "projects"),
+        assignee_ids=people,
+        source="report",
+        page_path=page_path,
+    )
+    from app.services import ticket_sla_service  # here: it imports this module
+
+    # Who actually hears about it (create_ticket tells only people who can open tickets, never the reporter):
+    # nobody -> the admins
+    heard = {u.id for u in await ticket_sla_service._can_open_tickets(db, people)} - {user.id}
+    if not heard:  # as complaints did: everyone who approves staff (staff.approve), and the admins
+        approvers = set(await notification_service.users_with(db, "staff.approve"))
+        admins = await ticket_sla_service._can_open_tickets(
+            db, approvers | set(await ticket_sla_service._admins(db))
+        )
+        who = {u.id for u in admins} - {user.id}
+        if who:
+            notification_service.notify(
+                db,
+                who,
+                "ticket.report",
+                f"Report a problem: {t['label']}"[:200],
+                REPORT_BELL,
+                link(t["id"]),
+            )
+            await db.commit()
+    return t
