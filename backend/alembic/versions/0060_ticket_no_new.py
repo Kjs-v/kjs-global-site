@@ -8,6 +8,7 @@ Revises: 0059
 - The saved ticket settings (ticket_settings row 1) lose New from their status list. If that list has no Open
   (a super admin renamed or removed it), Open is put first, so the moved tickets have a status that exists. If New
   was first (where a new ticket starts), Open moves to the top, so new tickets start Open, never in a done status.
+  If a super admin made Open a done status, the New tickets go to the first unfinished status instead.
 - Down: New goes back to the top of the saved list; the tickets stay Open (which ones were New is not known).
 """
 
@@ -22,6 +23,8 @@ revision: str = "0060"
 down_revision: Union[str, None] = "0059"
 branch_labels: Union[str, Sequence[str], None] = None
 depends_on: Union[str, Sequence[str], None] = None
+
+KEY_MAX = 60  # the same as ticket_settings_service.KEY_MAX (a migration keeps its own copy)
 
 
 def _statuses(bind) -> tuple[dict, list] | None:
@@ -38,25 +41,60 @@ def _save(bind, data: dict) -> None:
     )
 
 
+def _valid(x) -> bool:
+    """An entry the app uses (ticket_settings_service._clean_list): a dict with a real text key."""
+    k = x.get("key") if isinstance(x, dict) else None
+    return isinstance(k, str) and bool(k.strip()) and "\x00" not in k and len(k) <= KEY_MAX
+
+
+def _is(x, key: str) -> bool:
+    return _valid(x) and x["key"] == key
+
+
+def _open_target(statuses: list) -> tuple[list, str | None]:
+    """The new status list and the status the New tickets move to (None: leave them, no unfinished status at all).
+    - New leaves the list.
+    - The tickets go to Open when it exists unfinished; a missing Open is added where New was; an Open the super
+      admin marked done is kept as it is, and the tickets go to the first unfinished status instead.
+    - When New was the first status the app uses (where a new ticket starts), the target takes that place, so new
+      tickets never start in whatever came next (maybe a done one)."""
+    first = next((x for x in statuses if _valid(x)), None)
+    new_first = first is not None and first["key"] == "New"
+    new_at = next((i for i, x in enumerate(statuses) if _is(x, "New")), None)
+    kept = [x for x in statuses if not _is(x, "New")]
+    opens = [x for x in kept if _is(x, "Open")]
+    if not opens:
+        target_entry = {"key": "Open", "done": False}
+        kept.insert(
+            0 if new_first or new_at is None else sum(1 for x in statuses[:new_at] if not _is(x, "New")),
+            target_entry,
+        )
+    elif opens[0].get("done") is not True:
+        target_entry = opens[0]
+    else:  # Open is a finished status here: the first unfinished one instead
+        target_entry = next((x for x in kept if _valid(x) and x.get("done") is not True), None)
+        if target_entry is None:
+            return statuses, None
+    if new_first:
+        kept.remove(target_entry)
+        at = next((i for i, x in enumerate(kept) if _valid(x)), len(kept))
+        kept.insert(at, target_entry)
+    return kept, target_entry["key"]
+
+
 def upgrade() -> None:
     bind = op.get_bind()
+    target = "Open"
     saved = _statuses(bind)
     if saved is not None:
         data, statuses = saved
-        is_key = lambda s, k: isinstance(s, dict) and s.get("key") == k  # noqa: E731
-        new_first = bool(statuses) and is_key(statuses[0], "New")
-        kept = [s for s in statuses if not is_key(s, "New")]
-        opens = [s for s in kept if is_key(s, "Open")]
-        if not opens:
-            kept.insert(0, {"key": "Open", "done": False})
-        elif new_first and not is_key(kept[0], "Open"):
-            # New was where a new ticket starts: Open takes its place (not whatever came next, maybe a done one)
-            kept.remove(opens[0])
-            kept.insert(0, opens[0])
+        kept, target = _open_target(statuses)
+        if target is None:
+            return  # no unfinished status to move New tickets to: change nothing (a super admin must fix the list)
         if kept != statuses:
             data["statuses"] = kept
             _save(bind, data)
-    bind.execute(sa.text("UPDATE tickets SET status = 'Open' WHERE status = 'New'"))
+    bind.execute(sa.text("UPDATE tickets SET status = :t WHERE status = 'New'"), {"t": target})
 
 
 def downgrade() -> None:

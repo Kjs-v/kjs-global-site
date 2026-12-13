@@ -168,7 +168,12 @@ async def test_no_settings_row_and_odd_rows_are_left_alone():
             row.data = {**row.data, "statuses": odd}
             await db.commit()
         await _run("upgrade")  # never fails on a hand-edited row
-    assert await _statuses() == [{"key": "Open", "done": False}, None, 5, "New"]
+    assert await _statuses() == [
+        None,
+        5,
+        "New",
+        {"key": "Open", "done": False},
+    ]  # the first entry the app uses
 
 
 async def test_only_the_exact_word_new_moves():
@@ -207,3 +212,42 @@ async def test_a_super_admins_order_stays_when_new_was_not_first():
     await _statuses([{"key": "Triage"}, {"key": "New"}, {"key": "Open"}, {"key": "Done", "done": True}])
     await _run("upgrade")
     assert [s["key"] for s in await _statuses()] == ["Triage", "Open", "Done"]
+
+
+async def test_an_open_marked_done_is_never_the_start_or_the_target():
+    """A super admin made Open a finished status: the New tickets go to the first unfinished one, which also
+    becomes the start when New was first; Open keeps its done flag."""
+    tid = await _add("New")
+    await _statuses(
+        [{"key": "New"}, {"key": "Open", "done": True}, {"key": "Doing"}, {"key": "Closed", "done": True}]
+    )
+    await _run("upgrade")
+    assert await _status_of(tid) == "Doing"
+    assert [(s["key"], s.get("done")) for s in await _statuses()] == [
+        ("Doing", None),
+        ("Open", True),
+        ("Closed", True),
+    ]
+
+
+async def test_nothing_changes_when_no_status_is_unfinished():
+    tid = await _add("New")
+    odd = [{"key": "New"}, {"key": "Open", "done": True}, {"key": "Closed", "done": True}]
+    await _statuses(odd)
+    await _run("upgrade")
+    assert (
+        await _status_of(tid) == "New" and await _statuses() == odd
+    )  # a super admin must fix the list first
+
+
+async def test_a_missing_open_goes_where_new_was():
+    await _statuses([{"key": "Triage"}, {"key": "New"}, {"key": "Doing"}, {"key": "Done", "done": True}])
+    await _run("upgrade")
+    assert [s["key"] for s in await _statuses()] == ["Triage", "Open", "Doing", "Done"]  # Triage still starts
+
+
+async def test_first_means_the_first_entry_the_app_uses():
+    """Broken entries before New don't count: New was still where tickets started, so Open takes that place."""
+    await _statuses([None, {"key": "  "}, {"key": "New"}, {"key": "Resolved", "done": True}, {"key": "Open"}])
+    await _run("upgrade")
+    assert await _statuses() == [None, {"key": "  "}, {"key": "Open"}, {"key": "Resolved", "done": True}]
