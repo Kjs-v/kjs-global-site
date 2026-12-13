@@ -8,3 +8,4 @@ export { default as LeaveModal } from './LeaveModal';
 export { default as MissedPunchModal } from './MissedPunchModal';
 export * from './api';
 export * from './time';
+export { useAttendance } from './useAttendance';
