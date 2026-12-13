@@ -177,10 +177,11 @@ async def test_no_settings_row_and_odd_rows_are_left_alone():
 
 
 async def test_only_the_exact_word_new_moves():
-    """'new', 'New ' and 'Newer' are other statuses (a super admin may have made them): they stay."""
+    """'new' is New in other capitals (one name to the settings page): it moves. 'New ' and 'Newer' are other
+    statuses (a super admin may have made them): they stay."""
     ids = [await _add(s) for s in ("new", "New ", "Newer", "New")]
     await _run("upgrade")
-    assert [await _status_of(t) for t in ids] == ["new", "New ", "Newer", "Open"]
+    assert [await _status_of(t) for t in ids] == ["Open", "New ", "Newer", "Open"]
 
 
 async def test_a_deleted_ticket_that_was_new_moves_too():
@@ -268,3 +269,30 @@ async def test_a_new_marked_done_keeps_its_tickets_finished():
     await _run("upgrade")
     assert await _status_of(tid) == "Closed"  # never reopened by the migration
     assert await _statuses() == [{"key": "Open"}, {"key": "Closed", "done": True}]
+
+
+# ---------- Names with other capitals (the settings page treats "open" and "Open" as one name) ----------
+
+
+async def test_a_saved_lower_case_open_is_used_not_doubled(client):
+    """A super admin saved "open": no second "Open" is added (the settings page would refuse every save then), and
+    the New tickets move to "open" exactly as saved."""
+    from tests.test_tickets_settings import boss, body, save
+
+    tid = await _add("New")
+    await _statuses([{"key": "New"}, {"key": "open"}, {"key": "Closed", "done": True}])
+    await _run("upgrade")
+    assert [s["key"] for s in await _statuses()] == ["open", "Closed"]
+    assert await _status_of(tid) == "open"
+    cur = await boss(client)
+    assert (await save(client, body(cur, prefix="Z-"))).status_code == 200  # the page still saves
+
+
+async def test_a_saved_upper_case_new_is_new(client):
+    """A list saying "NEW": it is New; tickets on "NEW" or "New" both move (one name to the settings page)."""
+    on_new, other = await _add("NEW"), await _add("New")
+    await _statuses([{"key": "NEW"}, {"key": "Open"}, {"key": "Closed", "done": True}])
+    await _run("upgrade")
+    assert [s["key"] for s in await _statuses()] == ["Open", "Closed"]
+    assert await _status_of(on_new) == "Open"
+    assert await _status_of(other) == "Open"
