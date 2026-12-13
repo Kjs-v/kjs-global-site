@@ -701,7 +701,11 @@ async def _files_access(db: AsyncSession, user: User, owner_id: str, action: str
         # Typed in by this user, then sent to the buyer's colleague (one buyer, one person): they may still add
         # the visiting card they picked in the same form, and see it
         lead = await db.get(Lead, lead_id)
-        return lead is not None and lead.created_by == user.id and action in ("read", "add")
+        window = timedelta(minutes=cfg().leads.creator_file_minutes)
+        return (
+            lead is not None and lead.created_by == user.id and action == "add"
+            and datetime.now(timezone.utc) - lead.created_at <= window
+        )
     return action == "read" or lead.assigned_to == user.id or _can_see_all(user)
 
 
@@ -722,9 +726,9 @@ async def set_status(db: AsyncSession, user: User, lead_id: int, status: str, ou
     if status == "closed" and not outcome:
         # The screen always asks; a script or an old tab must not close a lead the outcome reports can't count
         raise AppError(422, "outcome_required", "Choose an outcome to close this lead.")
-    if status != "closed":
+    if status != "closed" and (lead.assigned_to is None or lead.status == "closed"):
         # One buyer, one colleague: taking a free enquiry or reopening one is refused while the buyer is with
-        # someone else (they, or an admin with Move, decide)
+        # someone else (they, or an admin with Move, decide). Working your own open enquiry is never refused.
         other = await lead_person_service.holder_of(db, lead.person_id or lead.id, not_leads={lead.id})
         if other is not None and other.id != (lead.assigned_to or user.id):
             raise AppError(
@@ -834,7 +838,9 @@ async def assign(db: AsyncSession, user: User, lead_id: int, to_user_id: int) ->
     # (auth_service.set_status) waits for this handover, or this waits for it, so a lead never lands on a
     # just-disabled account (R98). Same order as set_status (person, then leads): no deadlock.
     target = await db.get(User, to_user_id, with_for_update={"read": True}, populate_existing=True)
-    first = await _lead_for(db, user, lead_id)  # can this user touch it at all (404 if not)
+    # Can this user touch it at all (404 if not). Not locked here: the buyer's leads are locked next, in id order
+    # (locking this one first could deadlock with another Move). A merge meanwhile drops it from `every`: 404 below.
+    first = await _lead_for(db, user, lead_id)
     pid = first.person_id or first.id
     q = select(Lead).where(lead_person_service.PERSON == pid).order_by(Lead.id).with_for_update()
     every = (await db.scalars(q.execution_options(populate_existing=True))).all()
@@ -846,6 +852,11 @@ async def assign(db: AsyncSession, user: User, lead_id: int, to_user_id: int) ->
     if "leads.view" not in effective_permissions(target):
         raise AppError(422, "bad_user", f"{target.name} can't work on leads.")
     may = _can_see_all(user)
+    if not may:
+        # A hand-over never splits a buyer: refused when the buyer is with a colleague other than you or them
+        other = await lead_person_service.holder_of(db, pid, not_leads={x.id for x in every if x.assigned_to in (None, user.id)})
+        if other is not None and other.id not in (user.id, target.id):
+            raise AppError(409, "buyer_with_colleague", f"This buyer is with {other.name}: ask them, or an admin.")
     moving = [lead] + [
         x for x in every
         if x.id != lead.id and x.status != "closed" and x.assigned_to != target.id

@@ -145,6 +145,9 @@ def _no_matching_lead():
     return not_(exists(select(Lead.id).where(same)))
 
 
+_ACTIVE = select(User.id).where(User.status == "active").scalar_subquery()  # holders who can still work a buyer
+
+
 def _people_q(f: dict, user: User):
     """One row per buyer (person). A buyer is listed when any of their enquiries matches the filters (state aside);
     the state is the buyer's: with someone (an open enquiry is held), closed (nothing open), else unassigned (and
@@ -163,7 +166,7 @@ def _people_q(f: dict, user: User):
             PERSON.label("pid"),
             func.count().label("n"),
             func.count().filter(open_).label("open_n"),
-            func.count().filter(and_(Lead.assigned_to.is_not(None), open_)).label("held_n"),
+            func.count().filter(and_(Lead.assigned_to.in_(_ACTIVE), open_)).label("held_n"),
             func.count().filter(and_(*_lead_free())).label("free_n"),
             func.max(Lead.created_at).label("last_at"),
         )
@@ -454,10 +457,12 @@ async def assign(db: AsyncSession, actor: User, keys: list[str], people: list[di
     by_person: dict[int, list[Lead]] = {}
     for x in locked:
         by_person.setdefault(x.person_id or x.id, []).append(x)
+    held_by = {x.assigned_to for x in locked if x.assigned_to is not None}
+    active = set(await db.scalars(select(User.id).where(User.id.in_(held_by), User.status == "active"))) if held_by else set()
     people_free: dict[int, list[Lead]] = {}
     for p in order:
         group = by_person.get(p, [])
-        if any(x.assigned_to is not None and x.status != "closed" for x in group):
+        if any(x.assigned_to in active and x.status != "closed" for x in group):
             continue  # the buyer is with someone: skipped, never moved
         free_ones = [x for x in group if x.assigned_to is None and x.status != "closed" and x.outcome == ""]
         if free_ones:

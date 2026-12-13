@@ -324,3 +324,64 @@ async def test_reopening_or_taking_is_refused_while_the_buyer_is_with_someone_el
     r = await client.patch(f"/api/v1/employee/leads/{old}", json={"status": "contacted"}, headers=HDR)
     assert r.status_code == 409 and r.json()["code"] == "buyer_with_colleague"
     assert (await _lead(old)).status == "closed"
+
+
+async def test_an_owner_always_works_their_own_open_enquiry(client):
+    await make_user("ravi@kjsindia.com", permissions=["leads.view"])
+    await make_user("amit@kjsindia.com", permissions=["leads.view"])
+    a = await _web("Sara")
+    b = await _web("Sara again")
+    await _give(a, "ravi@kjsindia.com")
+    await _give(b, "amit@kjsindia.com")  # two holders (old data / a merge)
+    await login(client, "ravi@kjsindia.com")
+    r = await client.patch(f"/api/v1/employee/leads/{a}", json={"status": "contacted"}, headers=HDR)
+    assert r.status_code == 204, r.text
+
+
+async def test_a_hand_over_never_splits_a_buyer(client):
+    for e in ("ravi", "priya", "amit"):
+        await make_user(f"{e}@kjsindia.com", permissions=["leads.view"])
+    held = await _web("Sara")
+    await _give(held, "ravi@kjsindia.com")
+    async with AsyncSessionLocal() as db:  # a free enquiry of hers (old data)
+        x = Lead(name="Sara", phone=PHONE, source="koko", consent=True, consent_at=datetime.now(timezone.utc), person_id=held)
+        db.add(x)
+        await db.commit()
+        free_id = x.id
+    await login(client, "priya@kjsindia.com")
+    r = await client.post(f"/api/v1/employee/leads/{free_id}/handover", json={"user_id": await _uid("amit@kjsindia.com")}, headers=HDR)
+    assert r.status_code == 409 and r.json()["code"] == "buyer_with_colleague"
+    assert (await _lead(free_id)).assigned_to is None
+
+
+async def test_a_switched_off_holder_does_not_keep_the_buyer_from_being_given(client):
+    await make_user("gone@kjsindia.com", permissions=["leads.view"])
+    await make_user("priya@kjsindia.com", permissions=["leads.view"])
+    old = await _web("Sara")
+    await _give(old, "gone@kjsindia.com")
+    async with AsyncSessionLocal() as db:
+        u = await db.scalar(select(User).where(User.email == "gone@kjsindia.com"))
+        u.status = "disabled"  # switched off with an old lead still on them
+        await db.commit()
+    new = await _web("Sara again")
+    await _boss(client)
+    assert (await client.get(HUB, params={"state": "unassigned"})).json()["total"] == 1
+    r = await client.post(f"{HUB}/assign", json={"keys": [f"person:{old}"], "people": [{"user_id": await _uid("priya@kjsindia.com")}]}, headers=HDR)
+    assert r.json()["given"][0]["leads"] == 1 and (await _lead(new)).assigned_to == await _uid("priya@kjsindia.com")
+
+
+async def test_moving_to_the_person_who_has_it_adds_nothing_twice(client):
+    await make_user("ravi@kjsindia.com", permissions=["leads.view"])
+    a = await _web("Sara")
+    await _boss(client)
+    ravi = await _uid("ravi@kjsindia.com")
+    await client.post(f"{HUB}/assign", json={"keys": [f"person:{a}"], "people": [{"user_id": ravi}]}, headers=HDR)
+    assert (await client.post(f"/api/v1/admin/leads/{a}/assign", json={"user_id": ravi}, headers=HDR)).status_code == 204
+    async with AsyncSessionLocal() as db:
+        n = await db.scalar(select(func.count()).select_from(AssignmentItem).where(AssignmentItem.lead_id == a))
+    assert n == 1
+
+
+async def test_placeholder_numbers_never_make_strangers_one_buyer():
+    assert lead_person_service.keys_of("0000000000", "") == []
+    assert lead_person_service.keys_of("123-456-7890", "") == []
