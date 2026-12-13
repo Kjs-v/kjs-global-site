@@ -20,9 +20,11 @@ from app.core.errors import AppError
 from app.core.permissions import effective_permissions
 from app.core.rate_limit import lead_limiter
 from app.jobs.runner import job
+from app.models.assignment import AssignmentItem
 from app.models.catalog import Category, Product
 from app.models.lead import Lead, LeadNote
 from app.models.task import Task
+from app.models.ticket import Ticket
 from app.models.user import User
 from app.schemas.lead import ChatMessage, InternalLeadFormIn, InternalLeadIn, LeadIn, LeadOut
 from app.services import (
@@ -377,7 +379,23 @@ async def contact_detail(db: AsyncSession, user: User, lead_id: int) -> dict:
     this = next((r for r in rows if r.id == lead.id), None)
     if this is None:  # can see it (checked above) but the list didn't bring it: never expected
         raise AppError(404, "not_found", "Lead not found.")
-    return {"lead": this, "enquiries": rows}
+    return {"lead": this, "enquiries": rows, "tickets": await _tickets_on(db, lead.id)}
+
+
+async def _tickets_on(db: AsyncSession, lead_id: int) -> list[dict]:
+    """The work tickets this enquiry is on (given from the Leads page, or its buyer's new enquiry): deadlines and
+    reminders run there, not on the lead (decided 13 Dec). Open ones first, newest first."""
+    rows = (
+        await db.execute(
+            select(Ticket.id, Ticket.title, Ticket.done_at, User.name)
+            .join(AssignmentItem, AssignmentItem.ticket_id == Ticket.id)
+            .outerjoin(User, User.id == AssignmentItem.user_id)
+            .where(AssignmentItem.lead_id == lead_id, Ticket.deleted_at.is_(None))
+            .order_by(Ticket.done_at.is_not(None), Ticket.id.desc())
+            .limit(20)
+        )
+    ).all()
+    return [{"id": i, "title": t, "open": d is None, "with": n} for i, t, d, n in rows]
 
 
 def new_internal_lead(user: User, data: InternalLeadIn, category_id: int | None) -> Lead:

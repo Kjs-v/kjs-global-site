@@ -147,7 +147,7 @@ function AdminDashboard() {
   );
   const showActivity = can(me, 'audit.view') && canSee(me, 'audit');
   // Links only to pages this person can open (the sidebar hides the others too)
-  const leadsHref = can(me, 'leads.view_all') ? '/admin/leads' : '/employee/dashboard';
+  const leadsHref = '/employee/leads';
 
   // One short line under the greeting: what needs attention, or "all caught up"
   const todo = [

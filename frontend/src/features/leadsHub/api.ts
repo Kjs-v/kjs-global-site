@@ -1,4 +1,4 @@
-// The leads page (plan E): what /admin/leads-hub sends and takes.
+// The Leads page (one page since 13 Dec): what /admin/leads-hub sends and takes, and the filters in the address.
 
 export type HubRow = {
   key: string; // "person:12" (a buyer: all their enquiries) or "record:7"
@@ -24,12 +24,42 @@ export type Given = { user_id: number; name: string; leads: number; records: num
 export type AssignResult = { given: Given[]; skipped: number; not_given: number };
 
 export type HubFilters = {
-  kind: string; state: string; result: string; category: string; country: string; person: string; q: string;
+  source: string; kind: string; state: string; result: string; category: string; country: string; person: string; q: string;
   date_from: string; date_to: string; order: 'new' | 'old';
 };
 export const NO_FILTERS: HubFilters = {
-  kind: '', state: '', result: '*', category: '', country: '', person: '', q: '', date_from: '', date_to: '', order: 'new',
+  source: '', kind: '', state: '', result: '*', category: '', country: '', person: '', q: '', date_from: '', date_to: '', order: 'new',
 };
+/** The source chips: '' = all (and imported records), the rest only enquiries from there. */
+export const SOURCES: [string, string][] = [['', 'All'], ['website', 'Website'], ['koko', 'Koko'], ['internal', 'Internal']];
+/** The filters kept behind "More filters" (search, source and state are always on screen). */
+export const MORE: (keyof HubFilters)[] = ['category', 'country', 'person', 'result', 'date_from', 'date_to', 'kind', 'order'];
+
+/** The filters from the page address (?source=koko&state=unassigned): a link or a reload shows the same list.
+ *  Anything unknown or malformed falls back to "no filter". */
+export function filtersFrom(q: URLSearchParams): HubFilters {
+  const f: HubFilters = { ...NO_FILTERS };
+  for (const k of Object.keys(NO_FILTERS) as (keyof HubFilters)[]) {
+    const v = q.get(k);
+    if (v === null) continue;
+    if (k === 'order') f.order = v === 'old' ? 'old' : 'new';
+    else if (k === 'source') f.source = SOURCES.some(([s]) => s === v) ? v : '';
+    else if (k === 'date_from' || k === 'date_to') f[k] = /^\d{4}-\d{2}-\d{2}$/.test(v) ? v : '';
+    else f[k] = v.slice(0, 100);
+  }
+  return f;
+}
+
+/** The address for these filters: only what differs from "no filter", so a plain /employee/leads stays plain. */
+export function filtersQuery(f: HubFilters): string {
+  const p = new URLSearchParams();
+  for (const [k, v] of Object.entries(f) as [keyof HubFilters, string][]) if (v !== NO_FILTERS[k]) p.set(k, v);
+  const s = p.toString();
+  return s ? `?${s}` : '';
+}
+
+/** How many of the "More filters" are in use (the number on the button). */
+export const moreInUse = (f: HubFilters) => MORE.filter((k) => f[k] !== NO_FILTERS[k]).length;
 
 /** Query string for the list / the download. result '*' = any, '' = no result yet. */
 export function hubParams(f: HubFilters, extra: Record<string, string> = {}): URLSearchParams {

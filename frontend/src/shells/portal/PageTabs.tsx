@@ -1,5 +1,5 @@
 'use client';
-// Tabs at the top of a group of pages: Leads (Leads · All Enquiries · Koko · Internal), Employees (People · Team ·
+// Tabs at the top of a group of pages: Employees (People · Team ·
 // Monitoring), Attendance (Mine · Team). Each tab is its own page, shown only to people who may open it (and whose
 // area is on), with its own count (new leads from the portal's 30-second check; Monitoring's unlock requests and
 // alerts). One tab left: no bar. `compact`: a small switch for the attendance workspace's top bar.

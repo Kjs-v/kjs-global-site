@@ -543,7 +543,8 @@ const BEFORE = {
   '/admin/dashboard': ['staff.approve'], '/admin/approvals': ['staff.approve', 'attendance.manage', 'files.approve'],
   '/admin/users': ['staff.approve'], '/admin/team-attendance': ['attendance.manage'],
   '/admin/monitoring': ['monitoring.view', 'monitoring.approve'], '/admin/holidays': ['calendar.edit'],
-  '/admin/leads': ['leads.view_all'], '/admin/order-boards': ['boards.manage'], '/admin/auto-assign': ['assign.manage'],
+  '/admin/leads': ['leads.view'], // 13 Dec: only sends people to the one Leads page (was leads.view_all)
+  '/admin/order-boards': ['boards.manage'], '/admin/auto-assign': ['assign.manage'],
   '/admin/products': ['catalog.edit'], '/admin/website': ['content.edit', 'leads.view_all'],
   '/admin/website-builder': ['website.layout'], '/admin/koko': ['content.edit'],
   '/admin/analytics': ['staff.approve', 'insights.view'], '/admin/alerts': ['staff.approve'],
@@ -553,7 +554,7 @@ const BEFORE = {
   '/admin/settings/jobs': ['jobs.manage'], // new 11 Dec (plan B3): Settings › Background jobs
   '/admin/settings/protected': ['roles.manage'], // new 11 Dec (plan F): Settings › Protected permissions
   '/admin/ticket-settings': ['tickets.manage'], // new 11 Dec: Settings › Ticket settings (super admin)
-  '/admin/leads-hub': ['leads.assign'], // new 12 Dec (plan E): Leads › All leads
+  '/admin/leads-hub': ['leads.view'], // 12 Dec (plan E); 13 Dec: only sends people to the one Leads page
 };
 const EVERY_PERM = [...new Set(Object.values(BEFORE).flat())];
 
@@ -673,40 +674,27 @@ test('My work: My activity and Profile left the menu; their pages still open and
   assert.deepEqual(staff, ['Today', 'Chat', 'Attendance', 'My batches', 'My order boards', 'Tasks & Track']);
 });
 
-test('Lead & Task: Leads holds the four lead lists as tabs; Tasks & Track stays; each opens for the right people', async () => {
+test('Lead & Task: Leads is one page (13 Dec), no tabs; the old lead lists only send people there', async () => {
   const nav = await navLib();
   const group = nav.NAV.find((g) => g.group === 'Lead & Task');
   assert.ok(group, 'no Lead & Task group');
   assert.ok(!nav.NAV.some((g) => g.group === 'Lead Management'));
   assert.deepEqual(group.items.map((i) => i.label), ['Leads', 'Tasks & Track']);
+  assert.equal(nav.LEAD_TABS, undefined); // the tabs are gone: Website / Koko / Internal are a filter on the page
   const links = nav.NAV.flatMap((g) => g.items).map((i) => i.href);
-  for (const p of ['/admin/leads', '/employee/koko-leads', '/employee/internal-leads']) assert.ok(!links.includes(p), `${p} still its own link`);
-  assert.deepEqual(nav.LEAD_TABS.map((t) => t.label), ['Leads', 'All Enquiries', 'All leads', 'Koko', 'Internal']);
-  const labels = (perms) => nav.tabsFor(nav.LEAD_TABS, { permissions: perms, modules: {} }).map((t) => t.label);
-  assert.deepEqual(labels(['leads.view']), ['Leads', 'Koko', 'Internal']); // All Enquiries needs leads.view_all
-  assert.deepEqual(labels(['leads.view', 'leads.view_all']), ['Leads', 'All Enquiries', 'Koko', 'Internal']);
-  // All leads (plan E) needs Assign leads (protected)
-  assert.deepEqual(labels(['leads.view', 'leads.assign']), ['Leads', 'All leads', 'Koko', 'Internal']);
-  assert.deepEqual(labels(['leads.view_all']), ['All Enquiries']);
-  assert.deepEqual(labels([]), []);
-  const leadsLink = (perms) => nav.navFor({ permissions: perms, modules: {} }).flatMap((g) => g.items)
-    .find((i) => i.tabs?.some((t) => nav.LEAD_TABS.some((l) => l.href === t.href))); // the lead link (named after its one tab when alone)
-  assert.equal(leadsLink(['leads.view']).href, '/employee/contacts');
-  assert.equal(leadsLink(['leads.view_all']).href, '/admin/leads'); // only All Enquiries: the link opens it, not a refused page
-  assert.equal(leadsLink(['leads.view_all']).label, 'All Enquiries'); // named after its one page
-  assert.equal(leadsLink(['leads.view']).label, 'Leads');
+  for (const p of ['/admin/leads', '/admin/leads-hub', '/employee/contacts', '/employee/koko-leads', '/employee/internal-leads'])
+    assert.ok(!links.includes(p), `${p} still a link`);
+  const leadsLink = (perms) => nav.navFor({ permissions: perms, modules: {} }).flatMap((g) => g.items).find((i) => i.label === 'Leads');
+  assert.equal(leadsLink(['leads.view']).href, '/employee/leads');
+  assert.equal(leadsLink(['leads.view']).tabs, undefined);
+  assert.equal(leadsLink(['leads.view']).badge, 'leads'); // new leads on the link; per source on the page's chips
   assert.equal(leadsLink([]), undefined);
-  assert.deepEqual([...nav.NAV.flatMap((g) => g.items).find((i) => i.tabs === nav.LEAD_TABS).perm].sort(), ['leads.assign', 'leads.view', 'leads.view_all']);
   assert.equal(leadsLink(['monitoring.view']), undefined);
-  // The link stands for all four pages (it stays lit on each); each tab opens for whoever sees it
-  // It stands for the person's OWN tabs only (lit on those pages, never on one they have no tab for)
-  assert.deepEqual(nav.pagesOf(leadsLink(['leads.view'])).sort(), ['/employee/contacts', '/employee/internal-leads', '/employee/koko-leads']);
-  assert.deepEqual(nav.pagesOf(leadsLink(['leads.view', 'leads.view_all', 'leads.assign'])).sort(), nav.LEAD_TABS.map((t) => t.href).sort());
-  assert.deepEqual(nav.pagesOf(leadsLink(['leads.view_all'])), ['/admin/leads']);
-  for (const perms of [['leads.view'], ['leads.view_all'], ['leads.view', 'leads.view_all'], ['leads.view', 'leads.assign']])
-    for (const t of nav.tabsFor(nav.LEAD_TABS, { permissions: perms, modules: {} })) assert.ok(nav.mayOpen(t.href, perms), `${t.href} ${perms}`);
-  // Counts: Leads = all new, Koko and Internal their own, All Enquiries none
-  assert.deepEqual(nav.LEAD_TABS.map((t) => t.badge ?? null), ['leads', null, null, 'koko', 'internal']);
+  // The old admin lead pages redirect: anyone who works leads may open them (never a refused page from a bookmark)
+  for (const p of ['/admin/leads', '/admin/leads-hub']) {
+    assert.equal(nav.mayOpen(p, ['leads.view']), true, p);
+    assert.equal(nav.mayOpen(p, []), false, p);
+  }
 });
 
 test('renamed groups keep their saved place and open / closed state', async () => {
@@ -2617,4 +2605,19 @@ test('ticket settings helpers: move, sub projects from text, in-use lines', () =
   assert.deepEqual(tk.inUseLines({ severities: ['Low'], sub_projects: ['IT / Net'], odd: 'x' }), ['Severities: Low', 'Sub projects: IT / Net']);
   assert.deepEqual(tk.inUseLines(null), []);
   assert.deepEqual(tk.inUseLines('x'), []);
+});
+
+// ---------- The one Leads page: the filters live in the address (features/leadsHub/api.ts) ----------
+test('Leads filters: the address round-trips, bad values fall back to "no filter", no filter = a plain address', async () => {
+  const hub = await load('features/leadsHub/api');
+  assert.equal(hub.filtersQuery(hub.NO_FILTERS), '');
+  const f = { ...hub.NO_FILTERS, source: 'koko', state: 'unassigned', result: '', order: 'old' };
+  const q = hub.filtersQuery(f);
+  assert.deepEqual(hub.filtersFrom(new URLSearchParams(q.slice(1))), f); // "no result yet" ('') survives the trip
+  const bad = hub.filtersFrom(new URLSearchParams('source=fax&order=sideways&date_from=13/12/2026&q=' + 'x'.repeat(300)));
+  assert.equal(bad.source, '');
+  assert.equal(bad.order, 'new');
+  assert.equal(bad.date_from, '');
+  assert.equal(bad.q.length, 100);
+  assert.equal(hub.moreInUse({ ...hub.NO_FILTERS, country: 'UAE', order: 'old', q: 'abc', source: 'koko' }), 2); // search and source are on screen
 });

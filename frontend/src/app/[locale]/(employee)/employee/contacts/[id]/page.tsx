@@ -2,7 +2,7 @@
 // Lead Management > Contacts > one contact. Opens on one enquiry (the lead in the address); the person's
 // other enquiries are chips under the name. Same page for admin and staff.
 // Left: the header, the lead pipeline (New → Contacted → Closed) and the tabs (Info, Notes, Task, Files,
-// Timeline, Proposals). Right: quick actions (Notes, Task, Files, Lead Share).
+// Timeline). Right: the work ticket (deadlines run there, 13 Dec) and quick actions (Notes, Tickets, Files, Move to).
 import Link from 'next/link';
 import { useOutcomes } from '@/features/leads/outcomes';
 import { useParams } from 'next/navigation';
@@ -18,7 +18,7 @@ import LoadError from '@/shared/ui/LoadError';
 import { api, ApiFailure, type Colleague } from '@/shared/lib/api';
 import NewTicket from '@/features/tickets/NewTicket';
 import { type Ticket, type TicketSettings } from '@/features/tickets/tickets';
-import { type ContactDetail, type Lead, type LeadNote } from '@/features/leads/api';
+import { type ContactDetail, type Lead, type LeadNote, type LeadTicket } from '@/features/leads/api';
 
 const SOURCE: Record<string, string> = {
   enquiry_form: 'Website enquiry', price_sheet: 'Price sheet', spec_pdf: 'Spec sheet', sample: 'Sample request',
@@ -30,14 +30,13 @@ const STAGES = [
   { key: 'contacted', label: 'Contacted', dot: 'bg-amber-500' },
   { key: 'closed', label: 'Closed', dot: 'bg-emerald-500' },
 ] as const;
-type Tab = 'info' | 'notes' | 'task' | 'files' | 'timeline' | 'proposals';
+type Tab = 'info' | 'notes' | 'task' | 'files' | 'timeline';
 const TABS: { key: Tab; label: string; icon: IconName }[] = [
   { key: 'info', label: 'Info', icon: 'info' },
   { key: 'notes', label: 'Notes', icon: 'note' },
-  { key: 'task', label: 'Task', icon: 'tasks' },
+  { key: 'task', label: 'Tickets', icon: 'tasks' }, // tasks are tickets: deadlines and reminders run there
   { key: 'files', label: 'Files', icon: 'file' },
   { key: 'timeline', label: 'Timeline', icon: 'history' },
-  { key: 'proposals', label: 'Proposals', icon: 'file' },
 ];
 
 export default function ContactPage() {
@@ -95,19 +94,19 @@ export default function ContactPage() {
               {tab === 'files' && <FileList ownerType="lead" ownerId={String(lead.id)}
                 canUpload={canWriteFiles} canRequestDelete={canWriteFiles} />}
               {tab === 'timeline' && <Timeline lead={lead} notes={notes} />}
-              {tab === 'proposals' && <EmptyState icon="file" title="No proposals yet" text="Quotes and proposals are not recorded in the portal yet. Log a sent quote as a note for now." />}
             </div>
           </div>
         </div>
 
         <aside className="space-y-4">
+          <TicketCard tickets={data.tickets ?? []} />
           <div className="card p-4">
             <h2 className="mb-3 text-xs font-bold uppercase tracking-wider text-slate-500">Quick actions</h2>
             <div className="grid grid-cols-2 gap-2">
               <Quick icon="note" label="Notes" onClick={() => setTab('notes')} />
-              <Quick icon="tasks" label="Task" onClick={() => setTab('task')} />
+              <Quick icon="tasks" label="Tickets" onClick={() => setTab('task')} />
               <Quick icon="file" label="Files" onClick={() => setTab('files')} wide />
-              <Quick icon="share" label="Lead Share" onClick={() => setSharing(!sharing)} wide />
+              <Quick icon="share" label="Move to…" onClick={() => setSharing(!sharing)} wide />
             </div>
             {sharing && <Share lead={lead} onDone={() => { setSharing(false); load(); }} />}
           </div>
@@ -117,12 +116,35 @@ export default function ContactPage() {
   );
 }
 
+/** The enquiry's work ticket (given from the Leads page, or its buyer's new enquiry): who has it, open or done. */
+function TicketCard({ tickets }: { tickets: LeadTicket[] }) {
+  const t = tickets[0];
+  return (
+    <div className="card space-y-3 p-4">
+      <h2 className="text-xs font-bold uppercase tracking-wider text-slate-500">Ticket</h2>
+      {t ? (
+        <>
+          <div className="flex flex-wrap items-center gap-2">
+            <span className="font-semibold">#{t.id}</span>
+            <span className={`rounded-full px-2.5 py-0.5 text-xs font-semibold ${t.open ? 'bg-indigo-100 text-indigo-800' : 'bg-slate-100 text-slate-700'}`}>{t.open ? 'Open' : 'Done'}</span>
+            {t.with && <span className="ml-auto text-sm text-slate-600">with {t.with}</span>}
+          </div>
+          <p className="text-sm text-slate-600">Deadlines and reminders run on the ticket. It closes by itself when nothing in it is open any more.</p>
+          <Link href={`/employee/tasks?ticket=${t.id}`} className="btn-ghost block text-center">Open ticket</Link>
+        </>
+      ) : (
+        <p className="text-sm text-slate-600">No ticket yet. One is raised when this lead is given out, or raise one from the Tickets tab.</p>
+      )}
+    </div>
+  );
+}
+
 function Back({ name }: { name: string }) {
   return (
     <nav aria-label="Breadcrumb" className="flex items-center gap-2 text-lg font-semibold">
-      <Link href="/employee/contacts" aria-label="Back to contacts" className="rounded p-1 text-slate-500 hover:bg-slate-100"><Icon name="arrow" className="h-5 w-5" /></Link>
+      <Link href="/employee/leads" aria-label="Back to Leads" className="rounded p-1 text-slate-500 hover:bg-slate-100"><Icon name="arrow" className="h-5 w-5" /></Link>
       <span className="text-slate-300">|</span>
-      <Link href="/employee/contacts" className="hover:underline">Contacts</Link>
+      <Link href="/employee/leads" className="hover:underline">Leads</Link>
       {name && <><span className="text-slate-400">›</span><span>{name}</span></>}
     </nav>
   );
@@ -212,7 +234,6 @@ function Pipeline({ lead, onChange }: { lead: Lead; onChange: () => void }) {
         <div className="flex flex-wrap gap-2 text-xs text-slate-600">
           <span className="rounded-md border border-slate-200 px-2 py-1">Received {fmtIST(lead.created_at)}</span>
           <span className="rounded-md border border-slate-200 px-2 py-1">{ago(lead.created_at)} ago</span>
-          {lead.sla_label && <Pill value={lead.sla_state === 'done' ? 'closed' : lead.sla_state} label={lead.sla_label} />}
         </div>
       </div>
       <div className="flex flex-wrap gap-2">
