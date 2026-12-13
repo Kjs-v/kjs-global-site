@@ -15,6 +15,7 @@ from app.core.errors import AppError
 from app.core.permissions import effective_permissions
 from app.models.user import User
 from app.services import audit_service, leads_hub_service
+from app.services.leads_hub import download, page
 
 router = APIRouter()
 
@@ -63,17 +64,17 @@ async def listing(
     user: User = Depends(_reader),  # staff see their own + unassigned buyers only
     db: AsyncSession = Depends(get_db),
 ):
-    return await leads_hub_service.listing(db, user, f, offset)
+    return await page.listing(db, user, f, offset)
 
 
 @router.get("/countries")
 async def countries(user: User = Depends(_reader), db: AsyncSession = Depends(get_db)):
-    return await leads_hub_service.countries(db, user)
+    return await page.countries(db, user)
 
 
 @router.get("/people")
 async def people(_: User = Depends(require_permission("leads.assign")), db: AsyncSession = Depends(get_db)):
-    return await leads_hub_service.people(db)
+    return await page.people(db)
 
 
 class Share(BaseModel):
@@ -104,7 +105,7 @@ async def export(
     """Excel of every row matching the filters. Customer contacts leave the portal: leads.download too."""
     if "leads.download" not in effective_permissions(user):
         raise AppError(403, "forbidden", "You don't have permission to do this.", {"needs": "leads.download"})
-    data = await leads_hub_service.excel(db, user, f)
+    data = await download.excel(db, user, f)
     audit_service.record(
         db,
         actor=user,
