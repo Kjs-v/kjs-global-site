@@ -5,7 +5,7 @@
 import { useState, useSyncExternalStore } from 'react';
 import { api } from '@/shared/lib/api';
 import { useMe } from '@/shared/lib/me';
-import { accountEpoch, rememberAccount } from '@/shared/lib/portal-session';
+import { accountEpoch, rememberAccount, rememberedAccount } from '@/shared/lib/portal-session';
 import { applyPortalTheme, PORTAL_DARK } from './theme';
 
 const SUN = <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden="true"><circle cx="12" cy="12" r="4" /><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4" /></svg>;
@@ -33,11 +33,14 @@ export default function ThemeSwitch() {
     setErr('');
     setBusy(true);
     applyPortalTheme(next); // at once: the save happens behind it
+    const askedAt = accountEpoch(); // before the save: a log out meanwhile must not bring this account back
     try {
       const theme = next ? 'dark' : 'light';
       await api('/auth/profile', { method: 'PATCH', body: { theme } });
-      // The account remembered for this tab too, so moving to an admin page doesn't show the old colours first
-      rememberAccount({ ...me, theme }, accountEpoch());
+      // The account remembered for this tab too, so moving to an admin page doesn't show the old colours first.
+      // Only the theme changes, on the newest remembered copy (PortalShell may have a newer one than `me`).
+      const known = rememberedAccount();
+      if (known) rememberAccount({ ...known, theme }, askedAt);
     } catch {
       applyPortalTheme(!next); // not saved: back to what the account still says
       setErr('Could not save the theme. Check your connection and try again.');

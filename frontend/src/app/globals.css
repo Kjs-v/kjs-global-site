@@ -113,47 +113,47 @@ html.dark body:has(.site-shell) .keep-light .text-slate-500 { color: #64748B; }
    <html class="portal-dark"> (shells/portal/theme.ts) AND the new look (.portal-new), on body so popups placed
    straight on <body> (dialogs, toasts) turn dark too. The portal-* colours change in shared/ui/tokens.css; here
    are the old fixed ones. Strong colours (red / gold buttons, white text) keep their own. */
-html.portal-dark body:has(.portal-new) { color-scheme: dark; background-color: #0b111c; color: #e2e8f0; }
+html.portal-dark body:has(.portal-new, .portal-wait) { color-scheme: dark; background-color: #0b111c; color: #e2e8f0; }
 /* Surfaces */
-html.portal-dark body:has(.portal-new) :is(.bg-white, .card, .input, .btn-ghost, .bg-portal-card) { background-color: #141b29; }
-html.portal-dark body:has(.portal-new) :is(.bg-white\/90, .newlook\:bg-white\/85) { background-color: rgb(20 27 41 / 0.88); }
-html.portal-dark body:has(.portal-new) :is(.bg-slate-50, .bg-stone-50, .bg-paper) { background-color: #18202f; }
-html.portal-dark body:has(.portal-new) :is(.bg-slate-100, .bg-stone-100) { background-color: #1f293a; }
-html.portal-dark body:has(.portal-new) :is(.bg-slate-200, .bg-stone-200) { background-color: #2a3548; }
-html.portal-dark body:has(.portal-new) :is(.bg-slate-300, .bg-slate-400) { background-color: #3a4760; }
-html.portal-dark body:has(.portal-new) :is(.hover\:bg-slate-50:hover, .hover\:bg-stone-50:hover, .hover\:bg-slate-50\/50:hover, .hover\:bg-portal-bg:hover) { background-color: #1c2535; }
-html.portal-dark body:has(.portal-new) :is(.hover\:bg-slate-100:hover, .hover\:bg-stone-100:hover, .hover\:bg-slate-200:hover, .hover\:bg-white:hover) { background-color: #253045; }
+html.portal-dark body:has(.portal-new, .portal-wait) :is(.bg-white, .card, .input, .btn-ghost, .bg-portal-card) { background-color: #141b29; }
+html.portal-dark body:has(.portal-new, .portal-wait) :is(.bg-white\/90, .newlook\:bg-white\/85) { background-color: rgb(20 27 41 / 0.88); }
+html.portal-dark body:has(.portal-new, .portal-wait) :is(.bg-slate-50, .bg-stone-50, .bg-paper) { background-color: #18202f; }
+html.portal-dark body:has(.portal-new, .portal-wait) :is(.bg-slate-100, .bg-stone-100) { background-color: #1f293a; }
+html.portal-dark body:has(.portal-new, .portal-wait) :is(.bg-slate-200, .bg-stone-200) { background-color: #2a3548; }
+html.portal-dark body:has(.portal-new, .portal-wait) :is(.bg-slate-300, .bg-slate-400) { background-color: #3a4760; }
+html.portal-dark body:has(.portal-new, .portal-wait) :is(.hover\:bg-slate-50:hover, .hover\:bg-stone-50:hover, .hover\:bg-slate-50\/50:hover, .hover\:bg-portal-bg:hover) { background-color: #1c2535; }
+html.portal-dark body:has(.portal-new, .portal-wait) :is(.hover\:bg-slate-100:hover, .hover\:bg-stone-100:hover, .hover\:bg-slate-200:hover, .hover\:bg-white:hover) { background-color: #253045; }
 /* Lines */
-html.portal-dark body:has(.portal-new) :is(.border-slate-100, .border-slate-200, .border-slate-300, .border-stone-200, .border-white, .card, .input, .btn-ghost, .divide-slate-100 > *) { border-color: #2c384d; }
-html.portal-dark body:has(.portal-new) :is(.border-slate-400, .hover\:border-slate-300:hover, .hover\:border-slate-400:hover) { border-color: #475569; }
-html.portal-dark body:has(.portal-new) :is(.ring-slate-200, .ring-slate-300, .ring-black\/5) { --tw-ring-color: #2c384d; }
-html.portal-dark body:has(.portal-new) .ring-offset-white { --tw-ring-offset-color: #141b29; }
+html.portal-dark body:has(.portal-new, .portal-wait) :is(.border-slate-100, .border-slate-200, .border-slate-300, .border-stone-200, .border-white, .card, .input, .btn-ghost, .divide-slate-100 > *) { border-color: #2c384d; }
+html.portal-dark body:has(.portal-new, .portal-wait) :is(.border-slate-400, .hover\:border-slate-300:hover, .hover\:border-slate-400:hover) { border-color: #475569; }
+html.portal-dark body:has(.portal-new, .portal-wait) :is(.ring-slate-200, .ring-slate-300, .ring-black\/5) { --tw-ring-color: #2c384d; }
+html.portal-dark body:has(.portal-new, .portal-wait) .ring-offset-white { --tw-ring-offset-color: #141b29; }
 /* Text (each still 4.5:1 or more on the card) */
-html.portal-dark body:has(.portal-new) :is(.text-slate-900, .text-slate-800, .text-stone-900, .text-stone-800, .text-ink, .input, .btn-ghost, .hover\:text-slate-900:hover, .hover\:text-slate-800:hover, .hover\:text-stone-800:hover) { color: #f1f5f9; }
-html.portal-dark body:has(.portal-new) :is(.text-slate-700, .text-stone-700) { color: #e2e8f0; }
-html.portal-dark body:has(.portal-new) :is(.text-slate-600, .text-stone-600, .label, .hover\:text-slate-600:hover) { color: #cbd5e1; }
-html.portal-dark body:has(.portal-new) :is(.text-slate-500, .text-stone-500) { color: #a3b1c6; }
-html.portal-dark body:has(.portal-new) :is(.text-slate-400, .text-stone-400) { color: #8a99ae; }
-html.portal-dark body:has(.portal-new) .input::placeholder { color: #8a99ae; }
+html.portal-dark body:has(.portal-new, .portal-wait) :is(.text-slate-900, .text-slate-800, .text-stone-900, .text-stone-800, .text-ink, .input, .btn-ghost, .hover\:text-slate-900:hover, .hover\:text-slate-800:hover, .hover\:text-stone-800:hover) { color: #f1f5f9; }
+html.portal-dark body:has(.portal-new, .portal-wait) :is(.text-slate-700, .text-stone-700) { color: #e2e8f0; }
+html.portal-dark body:has(.portal-new, .portal-wait) :is(.text-slate-600, .text-stone-600, .label, .hover\:text-slate-600:hover) { color: #cbd5e1; }
+html.portal-dark body:has(.portal-new, .portal-wait) :is(.text-slate-500, .text-stone-500) { color: #a3b1c6; }
+html.portal-dark body:has(.portal-new, .portal-wait) :is(.text-slate-400, .text-stone-400) { color: #8a99ae; }
+html.portal-dark body:has(.portal-new, .portal-wait) .input::placeholder { color: #8a99ae; }
 /* Dark buttons and marks would vanish on the dark page: a lighter slate (the sidebar keeps its navy) */
-html.portal-dark body:has(.portal-new) :is(.bg-ink, .bg-portal-navy, .btn-dark):not(#portal-sidebar *) { background-color: #334155; }
-html.portal-dark body:has(.portal-new) :is(.btn-dark, .hover\:bg-slate-800):not(#portal-sidebar *):hover { background-color: #475569; }
+html.portal-dark body:has(.portal-new, .portal-wait) :is(.bg-ink, .bg-portal-navy, .btn-dark):not(#portal-sidebar *) { background-color: #334155; }
+html.portal-dark body:has(.portal-new, .portal-wait) :is(.btn-dark, .hover\:bg-slate-800):not(#portal-sidebar *):hover { background-color: #475569; }
 /* Soft colour boxes (notes, chips, pills): a dark tint of the same colour, the words a light shade */
-html.portal-dark body:has(.portal-new) :is(.bg-red-50, .bg-red-100, .bg-rose-50, .bg-rose-100, .hover\:bg-red-50:hover, .bg-\[\#fef3f2\]) { background-color: #3a1a1d; }
-html.portal-dark body:has(.portal-new) :is(.bg-amber-50, .bg-amber-100, .bg-orange-50, .bg-yellow-50, .bg-\[\#fffaeb\]) { background-color: #3a2c12; }
-html.portal-dark body:has(.portal-new) :is(.bg-emerald-50, .bg-emerald-100, .bg-green-50, .bg-green-100, .bg-\[\#ecfdf3\]) { background-color: #12301f; }
-html.portal-dark body:has(.portal-new) :is(.bg-sky-50, .bg-sky-100, .bg-blue-50, .bg-blue-100, .bg-indigo-50, .bg-\[\#eff4ff\]) { background-color: #172a45; }
-html.portal-dark body:has(.portal-new) :is(.bg-violet-50, .bg-violet-100) { background-color: #2a2145; }
-html.portal-dark body:has(.portal-new) :is(.border-\[\#fecdca\], .border-red-200, .border-red-300) { border-color: #6b2a2a; }
-html.portal-dark body:has(.portal-new) :is(.border-\[\#fedf89\], .border-amber-200, .border-amber-300) { border-color: #6b5218; }
-html.portal-dark body:has(.portal-new) :is(.border-\[\#abefc6\], .border-emerald-200) { border-color: #1f5a3a; }
-html.portal-dark body:has(.portal-new) :is(.border-\[\#c7d7fe\], .border-sky-200, .border-blue-200) { border-color: #2c4a78; }
-html.portal-dark body:has(.portal-new) :is(.text-red-600, .text-red-700, .text-red-800, .text-rose-600, .text-rose-700, .text-rose-800, .text-\[\#b42318\], .hover\:text-red-700:hover, .hover\:text-red-800:hover) { color: #fca5a5; }
-html.portal-dark body:has(.portal-new) :is(.text-amber-600, .text-amber-700, .text-amber-800, .text-amber-900, .text-orange-600, .text-orange-700, .text-\[\#b54708\]) { color: #fcd34d; }
-html.portal-dark body:has(.portal-new) :is(.text-emerald-600, .text-emerald-700, .text-emerald-800, .text-emerald-900, .text-green-700, .text-teal-700, .text-\[\#067647\]) { color: #6ee7b7; }
-html.portal-dark body:has(.portal-new) :is(.text-sky-600, .text-sky-700, .text-sky-800, .text-sky-900, .text-blue-600, .text-blue-700, .text-blue-800, .text-indigo-700, .text-indigo-800, .text-\[\#3538cd\]) { color: #93c5fd; }
-html.portal-dark body:has(.portal-new) :is(.text-violet-700, .text-violet-800) { color: #c4b5fd; }
+html.portal-dark body:has(.portal-new, .portal-wait) :is(.bg-red-50, .bg-red-100, .bg-rose-50, .bg-rose-100, .hover\:bg-red-50:hover, .bg-\[\#fef3f2\]) { background-color: #3a1a1d; }
+html.portal-dark body:has(.portal-new, .portal-wait) :is(.bg-amber-50, .bg-amber-100, .bg-orange-50, .bg-yellow-50, .bg-\[\#fffaeb\]) { background-color: #3a2c12; }
+html.portal-dark body:has(.portal-new, .portal-wait) :is(.bg-emerald-50, .bg-emerald-100, .bg-green-50, .bg-green-100, .bg-\[\#ecfdf3\]) { background-color: #12301f; }
+html.portal-dark body:has(.portal-new, .portal-wait) :is(.bg-sky-50, .bg-sky-100, .bg-blue-50, .bg-blue-100, .bg-indigo-50, .bg-\[\#eff4ff\]) { background-color: #172a45; }
+html.portal-dark body:has(.portal-new, .portal-wait) :is(.bg-violet-50, .bg-violet-100) { background-color: #2a2145; }
+html.portal-dark body:has(.portal-new, .portal-wait) :is(.border-\[\#fecdca\], .border-red-200, .border-red-300) { border-color: #6b2a2a; }
+html.portal-dark body:has(.portal-new, .portal-wait) :is(.border-\[\#fedf89\], .border-amber-200, .border-amber-300) { border-color: #6b5218; }
+html.portal-dark body:has(.portal-new, .portal-wait) :is(.border-\[\#abefc6\], .border-emerald-200) { border-color: #1f5a3a; }
+html.portal-dark body:has(.portal-new, .portal-wait) :is(.border-\[\#c7d7fe\], .border-sky-200, .border-blue-200) { border-color: #2c4a78; }
+html.portal-dark body:has(.portal-new, .portal-wait) :is(.text-red-600, .text-red-700, .text-red-800, .text-rose-600, .text-rose-700, .text-rose-800, .text-\[\#b42318\], .hover\:text-red-700:hover, .hover\:text-red-800:hover) { color: #fca5a5; }
+html.portal-dark body:has(.portal-new, .portal-wait) :is(.text-amber-600, .text-amber-700, .text-amber-800, .text-amber-900, .text-orange-600, .text-orange-700, .text-\[\#b54708\]) { color: #fcd34d; }
+html.portal-dark body:has(.portal-new, .portal-wait) :is(.text-emerald-600, .text-emerald-700, .text-emerald-800, .text-emerald-900, .text-green-700, .text-teal-700, .text-\[\#067647\]) { color: #6ee7b7; }
+html.portal-dark body:has(.portal-new, .portal-wait) :is(.text-sky-600, .text-sky-700, .text-sky-800, .text-sky-900, .text-blue-600, .text-blue-700, .text-blue-800, .text-indigo-700, .text-indigo-800, .text-\[\#3538cd\]) { color: #93c5fd; }
+html.portal-dark body:has(.portal-new, .portal-wait) :is(.text-violet-700, .text-violet-800) { color: #c4b5fd; }
 /* Gold and amber fills stay bright in dark mode, so the words on them stay dark (the light-text rules above would
-   make them unreadable). Last, so it wins over those rules (same weight). */
-html.portal-dark body:has(.portal-new) :is(.btn-gold, .bg-gold, .bg-gold-light, .bg-portal-gold, .bg-portal-gold-2, .from-portal-gold-2, .newlook\:from-portal-gold-2, .bg-amber-300, .bg-amber-400, .bg-yellow-400),
-html.portal-dark body:has(.portal-new) :is(.btn-gold, .bg-gold, .bg-gold-light, .bg-portal-gold, .bg-portal-gold-2, .from-portal-gold-2, .newlook\:from-portal-gold-2, .bg-amber-300, .bg-amber-400, .bg-yellow-400) :is(.text-ink, .text-slate-900, .text-slate-800, .text-portal-ink) { color: #0b1220; }
+   make them unreadable). :not(#_) adds the weight of an id, so it beats those rules even their :hover forms. */
+html.portal-dark body:has(.portal-new, .portal-wait) :is(.btn-gold, .bg-gold, .bg-gold-light, .bg-portal-gold, .bg-portal-gold-2, .from-portal-gold-2, .newlook\:from-portal-gold-2, .bg-amber-300, .bg-amber-400, .bg-yellow-400):not(#_),
+html.portal-dark body:has(.portal-new, .portal-wait) :is(.btn-gold, .bg-gold, .bg-gold-light, .bg-portal-gold, .bg-portal-gold-2, .from-portal-gold-2, .newlook\:from-portal-gold-2, .bg-amber-300, .bg-amber-400, .bg-yellow-400) :is(.text-ink, .text-slate-900, .text-slate-800, .text-portal-ink):not(#_) { color: #0b1220; }

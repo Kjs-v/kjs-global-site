@@ -207,14 +207,16 @@ export default function PortalShell({ children, requirePerm }: { children: React
   // must not render and fire requests that fail with 403 meanwhile
   if (status.state === 'loading' || (status.state === 'ready' && !may(status.me)))
     return (
-      <div className="flex min-h-screen items-center justify-center">
+      // portal-wait: these screens come before the account (so before .portal-new); with a dark choice they are dark
+      // too (globals.css), so a dark-mode person sees no white flash while it loads
+      <div className="portal-wait flex min-h-screen items-center justify-center">
         <Loading />
       </div>
     );
   // Never a dead end: try again, or log out (the sidebar with Log out isn't shown without the account)
   if (status.state === 'error')
     return (
-      <div role="alert" className="flex min-h-screen flex-col items-center justify-center gap-3 p-4 text-center text-sm text-slate-600">
+      <div role="alert" className="portal-wait flex min-h-screen flex-col items-center justify-center gap-3 p-4 text-center text-sm text-slate-600">
         <p>Could not load your account. The server may be busy; please try again.</p>
         <div className="flex gap-2">
           <button onClick={loadMe} className="btn-dark">Try again</button>
