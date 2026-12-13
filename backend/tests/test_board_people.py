@@ -152,7 +152,7 @@ async def test_step_people_and_heads_can_change_and_tasks_follow(client):
     assert ids["extra"] in [p["id"] for p in r.json()["people"]]  # put on the board too
 
     # the running step's tickets went to the new person, and blend was taken off them (they stay open)
-    assert await tickets_of("extra@kjsindia.com") == [("ABC117-3 · Blending: Weigh raw materials", "New")]
+    assert await tickets_of("extra@kjsindia.com") == [("ABC117-3 · Blending: Weigh raw materials", "Open")]
     assert await tickets_of("blend@kjsindia.com") == []
 
     # blend is still on the board (taken off the step only): can still see it, can't mark step 1 done now
@@ -203,7 +203,7 @@ async def test_remove_person_keeps_every_step_staffed_and_loses_nothing(client):
     files = (await client.get("/api/v1/files?owner_type=board&owner_id=ABC117-3")).json()
     assert [f["name"] for f in files] == ["batch.pdf"]
     assert await tickets_of("blend@kjsindia.com") == []
-    assert await tickets_of("extra@kjsindia.com") == [("ABC117-3 · Blending: Weigh raw materials", "New")]
+    assert await tickets_of("extra@kjsindia.com") == [("ABC117-3 · Blending: Weigh raw materials", "Open")]
     removed = await _actions("board.person_removed")
     assert len(removed) == 1 and removed[0].before["steps"] == [1]
     await login(client, "blend@kjsindia.com")

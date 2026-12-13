@@ -2584,3 +2584,63 @@ test('Leads filters: the address round-trips, bad values fall back to "no filter
   assert.equal(bad.q.length, 100);
   assert.equal(hub.moreInUse({ ...hub.NO_FILTERS, country: 'UAE', order: 'old', q: 'abc', source: 'koko' }), 2); // search and source are on screen
 });
+
+test('tickets list: two-letter circles', () => {
+  assert.equal(tk.initials('Asha Rao'), 'AR');
+  assert.equal(tk.initials('  vineet   kumar  singh '), 'VS'); // first and last word, any spaces
+  assert.equal(tk.initials('Nishita'), 'NI');
+  assert.equal(tk.initials('X'), 'X');
+  assert.equal(tk.initials(''), '?');
+  assert.equal(tk.initials('   '), '?');
+  assert.equal(tk.initials('ಅನಿಲ್ ಕುಮಾರ್'), 'ಅಕ'); // other scripts: whole letters, not half of one
+  assert.equal(tk.initials('😀 Smile'), '😀S'); // an emoji is one letter, not two broken halves
+});
+
+test('tickets list: time in short words', () => {
+  const M = 60000, H = 60 * M;
+  assert.equal(tk.spanText(0), '1m'); // never "0m"
+  assert.equal(tk.spanText(29 * 1000), '1m');
+  assert.equal(tk.spanText(40 * M), '40m');
+  assert.equal(tk.spanText(60 * M), '1h');
+  assert.equal(tk.spanText(3 * H + 40 * M), '3h 40m');
+  assert.equal(tk.spanText(18 * H), '18h');
+  assert.equal(tk.spanText(24 * H), '1 day');
+  assert.equal(tk.spanText(47 * H), '1 day');
+  assert.equal(tk.spanText(4 * 24 * H), '4 days');
+  assert.equal(tk.spanText(-90 * M), '1h 30m'); // a negative length reads the same
+});
+
+test('tickets list: SLA cells (Due in, Met on time, Late by)', () => {
+  const now = Date.parse('2026-12-13T10:00:00Z');
+  const at = (h) => new Date(now + h * 3600000).toISOString();
+  assert.deepEqual(tk.slaCell(at(3 + 40 / 60), null, now), { state: 'due', text: 'Due in 3h 40m' });
+  assert.deepEqual(tk.slaCell(at(-18), null, now), { state: 'breached', text: 'Late by 18h' }); // still open, late
+  assert.deepEqual(tk.slaCell(at(-2), at(-1), now), { state: 'breached', text: 'Late by 1h' }); // stopped late: by how much it was late
+  assert.deepEqual(tk.slaCell(at(5), at(1), now), { state: 'met', text: 'Met on time' });
+  assert.deepEqual(tk.slaCell(at(0), at(0), now), { state: 'met', text: 'Met on time' }); // on the minute is on time
+  assert.equal(tk.slaCell(null, null, now), null); // no SLA for this severity
+  assert.equal(tk.slaCell('not a date', null, now), null); // never "Due in NaNm"
+  assert.equal(tk.slaCell(at(1), 'garbage', now), null);
+});
+
+test('tickets list: breaking cases for the helpers', () => {
+  const now = Date.parse('2026-12-13T10:00:00Z');
+  // Far past and far future: words, not exponent numbers
+  assert.equal(tk.slaCell('1970-01-01T00:00:00Z', null, now).text, 'Late by 20800 days');
+  assert.match(tk.slaCell('2099-01-01T00:00:00Z', null, now).text, /^Due in \d+ days$/);
+  assert.equal(tk.spanText(Number.MAX_SAFE_INTEGER).includes('e+'), false);
+  // A clock stopped before the ticket was due, by milliseconds: still on time
+  assert.equal(tk.slaCell('2026-12-13T10:00:00.001Z', '2026-12-13T10:00:00.000Z', now).state, 'met');
+  // Time zones in the text: the same moment, the same answer
+  assert.deepEqual(tk.slaCell('2026-12-13T15:29:00+05:30', null, now), { state: 'breached', text: 'Late by 1m' });
+  // An empty end is "still running", not "stopped at 1970"
+  assert.equal(tk.slaCell('2026-12-14T10:00:00Z', '', now).text, 'Due in 1 day');
+  // Names: very long, only symbols, tabs and new lines
+  assert.equal(tk.initials('a'.repeat(10000)), 'AA');
+  assert.equal(tk.initials('- -'), '--');
+  assert.equal(tk.initials('\tAsha\nRao\r'), 'AR');
+  // An old Activity line still reads right after New was removed
+  assert.equal(tk.eventText({ kind: 'status', detail: { from: 'New', to: 'Open' } }), 'changed Status from New to Open');
+  // A status list with no New: the query keeps whatever is asked (old links), the server answers empty
+  assert.deepEqual(new URLSearchParams(tk.ticketQuery({ ...tk.EMPTY_FILTER, status: ['New'] })).getAll('status'), ['New']);
+});

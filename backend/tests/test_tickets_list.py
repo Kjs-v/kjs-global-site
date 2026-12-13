@@ -38,7 +38,7 @@ async def test_any_staff_member_raises_a_ticket_without_assignees(client):
     await make_user("e@kjsindia.com")
     await login(client, "e@kjsindia.com")
     t = await raise_(client, sub_project="Network")
-    assert t["label"] == f"KJS-{t['number']}" and t["status"] == "New" and t["assignees"] == []
+    assert t["label"] == f"KJS-{t['number']}" and t["status"] == "Open" and t["assignees"] == []
     assert t["created_by"]["id"] == await uid("e@kjsindia.com")
     assert t["response_due"] and t["resolution_due"]  # Medium: 4 h / 27 h
     async with AsyncSessionLocal() as db:
@@ -100,7 +100,7 @@ async def test_everyone_sees_every_ticket_and_the_tiles(client):
     body = r.json()
     assert body["total"] == 2
     assert body["counts"]["open"] == 2 and body["counts"]["unassigned"] == 1 and body["counts"]["mine"] == 0
-    assert body["counts"]["by_status"] == {"New": 2}
+    assert body["counts"]["by_status"] == {"Open": 2}
 
 
 async def test_filters_search_and_unassigned(client):

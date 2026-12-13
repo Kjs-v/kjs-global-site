@@ -144,7 +144,7 @@ async def test_lead_tasks(client):
     assert f"lead #{lead_id}" in r.json()["description"]
     from tests.test_tickets_list import tickets_of
 
-    assert await tickets_of("a@kjs.in") == [("Send samples", "New")]
+    assert await tickets_of("a@kjs.in") == [("Send samples", "Open")]
 
 
 async def test_lead_tasks_forbidden_on_someone_elses_lead(client):

@@ -59,7 +59,7 @@ async def test_saving_settings_while_tickets_change_never_deadlocks(client):
 
     async def change(i):
         return await client.patch(
-            f"{T}/{t['id']}", json={"reason": f"r{i}", "status": "Open" if i % 2 else "New"}, headers=HDR
+            f"{T}/{t['id']}", json={"reason": f"r{i}", "status": "Open" if i % 2 else "In progress"}, headers=HDR
         )
 
     rs = await asyncio.gather(

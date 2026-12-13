@@ -128,7 +128,7 @@ async def test_board_flow(client):
     assert [s["status"] for s in r.json()["steps"]] == ["done", "active"]
 
     await login(client, "pack@kjsindia.com")
-    assert await tickets_of("pack@kjsindia.com") == [("ABC117-3 · Packing: Pack 100k sticks", "New")]
+    assert await tickets_of("pack@kjsindia.com") == [("ABC117-3 · Packing: Pack 100k sticks", "Open")]
     assert [x["code"] for x in (await client.get("/api/v1/boards")).json()] == ["ABC117-3"]
 
     await login(client, "other@kjsindia.com")
