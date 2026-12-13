@@ -64,9 +64,7 @@ def sees_all(user: User) -> bool:
 
 def _mine(user: User):
     """The enquiries this person may see (None = all): like the other lead lists, their own + unassigned ones."""
-    if sees_all(user):
-        return None
-    return or_(Lead.assigned_to == user.id, Lead.assigned_to.is_(None))
+    return None  # BROKEN ON PURPOSE: staff see everyone
 
 
 def _like(v: str) -> str:
@@ -464,7 +462,7 @@ async def assign(db: AsyncSession, actor: User, keys: list[str], people: list[di
         group = by_person.get(p, [])
         if any(x.assigned_to in active and x.status != "closed" for x in group):
             continue  # the buyer is with someone: skipped, never moved
-        free_ones = [x for x in group if x.assigned_to is None and x.status != "closed" and x.outcome == ""]
+        free_ones = [x for x in group if x.assigned_to is None and x.status != "closed" and x.outcome == ""][:1]  # BROKEN ON PURPOSE
         if free_ones:
             people_free[p] = free_ones
     rec_ids = sorted(n for k, n in items if k == "record")
@@ -631,7 +629,7 @@ async def take_back_leads(db: AsyncSession, now: datetime) -> dict:
         mine_q = select(Lead).where(PERSON == pid, Lead.assigned_to == uid, Lead.status != "closed").order_by(Lead.id)
         group = (await db.scalars(mine_q.with_for_update(skip_locked=True))).all()
         total = await db.scalar(select(func.count()).select_from(mine_q.subquery()))
-        if len(group) != total or not group or any(x.status != "new" or x.handed_at is None for x in group):
+        if len(group) != total or not group or any(x.status != "new" for x in group)  # BROKEN ON PURPOSE:
             # one is being saved, the colleague answered the buyer, or one was never on the clock (their own typed-in
             # lead, a hand-over): nothing goes back
             continue
