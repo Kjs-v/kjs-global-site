@@ -2662,3 +2662,19 @@ test('tickets panel: widths from the config, made safe', () => {
   assert.equal(tk.widthAt(1200, 1000), -20); // past the right edge: clampWidth makes it the smallest
   assert.equal(tk.widthAt(10, 0), 100); // no screen width: never a division by zero
 });
+
+test('tickets: one SLA answer for the list and the panel', () => {
+  const now = Date.parse('2026-12-13T10:00:00Z');
+  const at = (h) => new Date(now + h * 3600000).toISOString();
+  const base = { response_due: at(2), resolution_due: at(20), first_response_at: null, done_at: null };
+  assert.deepEqual(tk.ticketSla(base, now).response, { state: 'due', text: 'Due in 2h', due: at(2) });
+  // Closed by the raiser with no reply from anyone else: "No reply", never "Met on time"
+  assert.deepEqual(tk.ticketSla({ ...base, done_at: at(-1) }, now).response, { state: 'none', text: 'No reply', due: at(2) });
+  // Reopened (done_at gone) with still no reply: the clock runs again, not "Met"
+  assert.equal(tk.ticketSla({ ...base, response_due: at(-5) }, now).response.text, 'Late by 5h');
+  assert.equal(tk.ticketSla({ ...base, first_response_at: at(1) }, now).response.state, 'met');
+  assert.equal(tk.ticketSla({ ...base, done_at: at(-1) }, now).resolution.state, 'met');
+  // No SLA for this severity, or a broken date: no cell
+  assert.deepEqual(tk.ticketSla({ ...base, response_due: null, resolution_due: null, done_at: at(0) }, now), { response: null, resolution: null });
+  assert.equal(tk.ticketSla({ ...base, response_due: 'junk', done_at: at(0) }, now).response, null);
+});

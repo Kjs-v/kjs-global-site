@@ -12,9 +12,10 @@ import { Button, Chip, fmtIST, PageTitle } from '@/shared/ui/ui';
 import Loading from '@/shared/ui/Loading';
 import LoadError from '@/shared/ui/LoadError';
 import NewTicket from './NewTicket';
+import SlaText from './SlaText';
 import TicketPanel from './TicketPanel';
 import {
-  EMPTY_FILTER, initials, isDone, nextSort, slaCell, ticketQuery, word,
+  EMPTY_FILTER, initials, isDone, nextSort, ticketQuery, ticketSla, word,
   type TicketFilter, type TicketPage, type TicketSettings,
 } from './tickets';
 
@@ -30,8 +31,6 @@ const SEARCH = <svg width="18" height="18" viewBox="0 0 24 24" fill="none" strok
 const CROSS = <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18" /></svg>;
 const ARROW = <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" aria-hidden="true"><path d="M9 6l6 6-6 6" /></svg>;
 
-const SLA_TEXT = { met: 'text-emerald-700', breached: 'text-red-700', due: 'text-amber-700' } as const;
-
 function ticketId(raw: string | null): number | null {
   const v = Number(raw);
   return raw && Number.isInteger(v) && v > 0 && v < 2 ** 31 ? v : null;
@@ -41,17 +40,6 @@ function ticketId(raw: string | null): number | null {
 function dayText(iso: string): string {
   const [y, m, d] = iso.split('-').map(Number);
   return new Date(Date.UTC(y, m - 1, d)).toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric', timeZone: 'UTC' });
-}
-
-function SlaCell({ due, end }: { due: string | null; end: string | null }) {
-  const c = slaCell(due, end);
-  if (!c || !due) return <span className="text-slate-400">—</span>;
-  return (
-    <>
-      <div className={`font-semibold ${SLA_TEXT[c.state]}`}>{c.text}</div>
-      <div className="mt-0.5 text-xs text-slate-500">{fmtIST(due)}</div>
-    </>
-  );
 }
 
 export default function TicketList() {
@@ -305,6 +293,7 @@ export default function TicketList() {
                     const done = isDone(settings, t.status);
                     const p1 = settings.severities.find((s) => s.key === t.severity)?.p1;
                     const more = t.assignees.length - SHOWN_PEOPLE;
+                    const sla = ticketSla(t);
                     return (
                       // title: the ticket's title shows when the row is pointed at (no Title column)
                       <tr key={t.id} title={t.title} onClick={() => setOpenId(t.id)} className="group cursor-pointer border-t border-slate-100 transition hover:bg-amber-50/60">
@@ -336,13 +325,8 @@ export default function TicketList() {
                             </div>
                           ) : <span className="text-[13px] font-medium text-amber-700">{w('No one yet')}</span>}
                         </td>
-                        <td className="whitespace-nowrap px-2 py-3.5">
-                          {/* Only a reply from someone other than the raiser meets it (the server's rule), never closing it */}
-                          {!t.first_response_at && t.done_at && t.response_due
-                            ? <><div className="font-semibold text-slate-500">No reply</div><div className="mt-0.5 text-xs text-slate-500">{fmtIST(t.response_due)}</div></>
-                            : <SlaCell due={t.response_due} end={t.first_response_at} />}
-                        </td>
-                        <td className="whitespace-nowrap px-2 py-3.5"><SlaCell due={t.resolution_due} end={t.done_at} /></td>
+                        <td className="whitespace-nowrap px-2 py-3.5"><SlaText cell={sla.response} /></td>
+                        <td className="whitespace-nowrap px-2 py-3.5"><SlaText cell={sla.resolution} /></td>
                         <td className="min-w-[7.5rem] px-2 py-3.5 text-[13px]">
                           <div className="whitespace-nowrap text-slate-700">{fmtIST(t.created_at)}</div>
                           {t.created_by && <div className="text-slate-500">by {t.created_by.name}</div>}

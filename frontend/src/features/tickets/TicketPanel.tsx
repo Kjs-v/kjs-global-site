@@ -16,9 +16,10 @@ import ReasonDialog from './ReasonDialog';
 import Comments from './Comments';
 import Links from './Links';
 import SubTickets from './SubTickets';
+import SlaText from './SlaText';
 import FileList from '@/shared/ui/FileList';
 import {
-  clampWidth, eventText, initials, isDone, panelWidths, widthAt, word,
+  clampWidth, eventText, initials, isDone, panelWidths, ticketSla, widthAt, word,
   type Ticket, type TicketChange, type TicketEvent, type TicketSettings,
 } from './tickets';
 
@@ -274,7 +275,17 @@ export default function TicketPanel({ id, settings, people, onChanged, onClose, 
                       <p className="whitespace-pre-wrap text-[15px] leading-relaxed text-slate-700">{t.description}</p>
                     </>
                   )}
-                  {/* Who raised it and where it came from (the SLA times are in the list) */}
+                  {/* The SLA, as in the list: a ticket opened from a bell or an email may not be on the list's page */}
+                  {(() => {
+                    const sla = ticketSla(t);
+                    return (sla.response || sla.resolution) && (
+                      <div className="grid grid-cols-2 gap-3 rounded-xl border border-slate-200 p-3 text-sm">
+                        <div><div className="mb-0.5 text-xs font-medium text-slate-500">{w('Response SLA')}</div><SlaText cell={sla.response} /></div>
+                        <div><div className="mb-0.5 text-xs font-medium text-slate-500">{w('Resolution SLA')}</div><SlaText cell={sla.resolution} /></div>
+                      </div>
+                    );
+                  })()}
+                  {/* Who raised it and where it came from */}
                   <p className="flex flex-wrap gap-x-3 gap-y-1 border-t border-slate-100 pt-3 text-xs text-slate-500">
                     <span>{w('Raised by')} {t.created_by?.name || '—'} · {fmtIST(t.created_at)}</span>
                     {t.done_at && <span>{w('Done')} {fmtIST(t.done_at)}</span>}
