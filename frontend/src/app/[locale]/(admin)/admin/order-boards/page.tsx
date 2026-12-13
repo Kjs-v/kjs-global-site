@@ -1,9 +1,10 @@
 'use client';
 // Order boards (admin): every board with its state, and the "new board" form with a live plan preview.
-import { useCallback, useEffect, useState } from 'react';
+import { useEffect, useState } from 'react';
 import { BoardList } from '@/features/boards/BoardDetail';
 import { fmtDay, Msg, PageTitle, todayIST } from '@/shared/ui/ui';
 import { api, ApiFailure, type Colleague } from '@/shared/lib/api';
+import { useLoad } from '@/shared/lib/use-load';
 import { type BoardSummary } from '@/features/boards/api';
 import Loading from '@/shared/ui/Loading';
 import LoadError from '@/shared/ui/LoadError';
@@ -12,18 +13,10 @@ type StepDraft = { name: string; size: number; member_ids: number[]; head_ids: n
 const NEW_STEP: StepDraft = { name: '', size: 0, member_ids: [], head_ids: [], tasks: '', checklist: '' };
 
 export default function AdminBoards() {
-  const [boards, setBoards] = useState<BoardSummary[] | null>(null);
   const [showFinished, setShowFinished] = useState(false);
   const [creating, setCreating] = useState(false);
-  const [loadErr, setLoadErr] = useState<unknown>(null);
 
-  const load = useCallback(() => {
-    setLoadErr(null);
-    api<BoardSummary[]>(`/boards?include_finished=${showFinished}`).then(setBoards).catch(setLoadErr);
-  }, [showFinished]);
-  useEffect(() => {
-    load();
-  }, [load]);
+  const { data: boards, error: loadErr, load } = useLoad<BoardSummary[]>(`/boards?include_finished=${showFinished}`);
 
   return (
     <div className="space-y-6">
@@ -40,7 +33,6 @@ export default function AdminBoards() {
 }
 
 function NewBoard({ onDone }: { onDone: () => void }) {
-  const [staff, setStaff] = useState<Colleague[]>([]);
   const [head, setHead] = useState({ code: '', name: '', client: '', priority: 'medium', start: todayIST(), deadline: '', split_mode: 'percent', notes: '' });
   const [steps, setSteps] = useState<StepDraft[]>([
     { ...NEW_STEP, name: 'Sourcing', size: 30 }, { ...NEW_STEP, name: 'Production', size: 50 }, { ...NEW_STEP, name: 'Dispatch', size: 20 },
@@ -48,15 +40,8 @@ function NewBoard({ onDone }: { onDone: () => void }) {
   const [preview, setPreview] = useState<{ steps: { start: string; end: string }[]; plan_late: boolean } | null>(null);
   const [previewErr, setPreviewErr] = useState('');
   const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null);
-  const [staffErr, setStaffErr] = useState<unknown>(null);
 
-  const loadStaff = useCallback(() => {
-    setStaffErr(null);
-    api<Colleague[]>('/employee/colleagues').then(setStaff).catch(setStaffErr);
-  }, []);
-  useEffect(() => {
-    loadStaff();
-  }, [loadStaff]);
+  const { data: staff, error: staffErr, load: loadStaff } = useLoad<Colleague[]>('/employee/colleagues', []);
 
   // Live plan preview whenever dates or sizes change.
   const sizes = steps.map((s) => s.size).join(',');

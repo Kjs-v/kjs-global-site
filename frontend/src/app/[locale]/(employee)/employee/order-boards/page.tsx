@@ -1,23 +1,14 @@
 'use client';
 // Order boards I am a member of.
-import { useCallback, useEffect, useState } from 'react';
 import { BoardList } from '@/features/boards/BoardDetail';
 import { PageTitle } from '@/shared/ui/ui';
-import { api } from '@/shared/lib/api';
+import { useLoad } from '@/shared/lib/use-load';
 import { type BoardSummary } from '@/features/boards/api';
 import Loading from '@/shared/ui/Loading';
 import LoadError from '@/shared/ui/LoadError';
 
 export default function MyBoards() {
-  const [boards, setBoards] = useState<BoardSummary[] | null>(null);
-  const [loadErr, setLoadErr] = useState<unknown>(null);
-  const load = useCallback(() => {
-    setLoadErr(null);
-    api<BoardSummary[]>('/boards').then(setBoards).catch(setLoadErr);
-  }, []);
-  useEffect(() => {
-    load();
-  }, [load]);
+  const { data: boards, error: loadErr, load } = useLoad<BoardSummary[]>('/boards');
   return (
     <div className="space-y-6">
       <PageTitle title="My order boards" sub="Boards you are on. Everyone on a board can see and update it." />
