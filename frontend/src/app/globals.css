@@ -192,12 +192,15 @@ html.portal-dark body:has(.portal-new, .portal-wait) .border-\[\#c7d7fe\] { bord
 html.portal-dark body:has(.portal-new, .portal-wait) :is(.bg-gold-light\/50, .hover\:bg-gold-light\/50:hover) { background-color: #3a2c12; }
 /* Disabled stays dimmer than enabled (pager Previous / Next) */
 html.portal-dark body:has(.portal-new, .portal-wait) .disabled\:text-slate-300:disabled { color: #475569; }
+html.portal-dark body:has(.portal-new, .portal-wait) .text-amber-950 { color: #fcd34d; }
+html.portal-dark body:has(.portal-new, .portal-wait) .text-purple-700 { color: #d8b4fe; }
 /* Field and ghost button lines (a .card already takes --portal-line). Not where the box has its own border-* class:
    that one wins, as in light mode (an active card's border-gold, a field's red error line) */
 html.portal-dark body:has(.portal-new, .portal-wait) :is(.input, .btn-ghost):not([class*="border-"]) { border-color: #2c384d; }
 /* The new look's own colours (newlook:text-portal-ink…) win over the old class beside them, as in light mode:
    the dark map above outweighs them, so they get an id's weight here */
-html.portal-dark body:has(.portal-new, .portal-wait) :is(.newlook\:text-portal-ink, .newlook\:hover\:text-portal-ink:hover):not(#_) { color: rgb(var(--portal-ink)); }
+html.portal-dark body:has(.portal-new, .portal-wait) .newlook\:text-portal-ink:not(#_) { color: rgb(var(--portal-ink)); }
+html.portal-dark body:has(.portal-new, .portal-wait) .newlook\:hover\:text-portal-ink:not(#_):hover { color: rgb(var(--portal-ink)); }
 html.portal-dark body:has(.portal-new, .portal-wait) .newlook\:text-portal-text:not(#_) { color: rgb(var(--portal-text)); }
 html.portal-dark body:has(.portal-new, .portal-wait) .newlook\:text-portal-muted:not(#_) { color: rgb(var(--portal-muted)); }
 html.portal-dark body:has(.portal-new, .portal-wait) .newlook\:text-portal-gold:not(#_) { color: rgb(var(--portal-gold)); }

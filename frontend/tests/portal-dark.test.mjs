@@ -52,7 +52,7 @@ const KEEP = new Set(['text-[#0f172a]', 'text-[#475569]', 'text-[#5b6b82]', 'tex
 
 test('every dark text or line colour in the portal has a light one in dark mode', () => {
   const dark = darkRules();
-  const DARK = /(?<![\w:/\[-])((?:[\w-]+:)*(?:text|border)-(?:forest|ink|portal-navy|(?:slate|stone|gray|zinc|neutral)-(?:600|700|800|900|950)|\[#([0-9a-f]{3,6})\]))(?![\w/-])/gi;
+  const DARK = /(?<![\w:/\[-])((?:[\w-]+:)*(?:text|border)-(?:forest|ink|portal-navy|(?:slate|stone|gray|zinc|neutral)-(?:600|700|800|900|950)|(?:red|rose|pink|amber|orange|yellow|emerald|green|teal|lime|sky|blue|indigo|cyan|violet|purple|fuchsia)-(?:700|800|900|950)|\[#([0-9a-f]{3,6})\]))(?![\w/-])/gi;
   const used = new Set(
     [...portalCode().matchAll(DARK)].filter((m) => !m[2] || lum(m[2]) < 0.2).map((m) => m[1]).filter((c) => !c.startsWith('dark:') && !KEEP.has(c)),
   );
