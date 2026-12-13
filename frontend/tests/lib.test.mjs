@@ -2622,3 +2622,25 @@ test('tickets list: SLA cells (Due in, Met on time, Late by)', () => {
   assert.equal(tk.slaCell('not a date', null, now), null); // never "Due in NaNm"
   assert.equal(tk.slaCell(at(1), 'garbage', now), null);
 });
+
+test('tickets list: breaking cases for the helpers', () => {
+  const now = Date.parse('2026-12-13T10:00:00Z');
+  // Far past and far future: words, not exponent numbers
+  assert.equal(tk.slaCell('1970-01-01T00:00:00Z', null, now).text, 'Late by 20800 days');
+  assert.match(tk.slaCell('2099-01-01T00:00:00Z', null, now).text, /^Due in \d+ days$/);
+  assert.equal(tk.spanText(Number.MAX_SAFE_INTEGER).includes('e+'), false);
+  // A clock stopped before the ticket was due, by milliseconds: still on time
+  assert.equal(tk.slaCell('2026-12-13T10:00:00.001Z', '2026-12-13T10:00:00.000Z', now).state, 'met');
+  // Time zones in the text: the same moment, the same answer
+  assert.deepEqual(tk.slaCell('2026-12-13T15:29:00+05:30', null, now), { state: 'breached', text: 'Late by 1m' });
+  // An empty end is "still running", not "stopped at 1970"
+  assert.equal(tk.slaCell('2026-12-14T10:00:00Z', '', now).text, 'Due in 1 day');
+  // Names: very long, only symbols, tabs and new lines
+  assert.equal(tk.initials('a'.repeat(10000)), 'AA');
+  assert.equal(tk.initials('- -'), '--');
+  assert.equal(tk.initials('\tAsha\nRao\r'), 'AR');
+  // An old Activity line still reads right after New was removed
+  assert.equal(tk.eventText({ kind: 'status', detail: { from: 'New', to: 'Open' } }), 'changed Status from New to Open');
+  // A status list with no New: the query keeps whatever is asked (old links), the server answers empty
+  assert.deepEqual(new URLSearchParams(tk.ticketQuery({ ...tk.EMPTY_FILTER, status: ['New'] })).getAll('status'), ['New']);
+});

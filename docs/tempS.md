@@ -29,3 +29,7 @@ One subheading per task. Moved into the shared docs after the PR merges (see `do
 - Tests: backend/tests/test_ticket_no_new.py (migration, allowed and odd cases); lib.test.mjs (initials, spanText,
   slaCell). About 20 older tests changed "New" to "Open".
 - Not done: a look in a browser.
+- Edge and breaking tests after the 2 PRs: backend/tests/test_edges_theme_tickets.py (30 cases: 20 saves at once,
+  half-bad body, role in the body, no CSRF header, broken JSON, huge value, forced New, odd list filters, SQL-ish
+  search, bad pages and dates) and more lib.test.mjs cases. Checked they bite: breaking the migration and the
+  bad-date guard on purpose made 8 backend and 1 frontend test fail.
