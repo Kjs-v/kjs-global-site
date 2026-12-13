@@ -106,3 +106,4 @@ async def test_staff_see_a_buyer_a_colleague_works_as_with_someone(client):
     assert (await client.get(HUB, params={"state": "unassigned"})).json()["total"] == 0  # never offered as free
     rows = (await client.get(HUB)).json()["rows"]
     assert len(rows) == 1 and rows[0]["person"] == "priya"
+    assert rows[0]["enquiries"] == 1  # only what Ravi may see is counted (Priya's enquiry stays hidden)

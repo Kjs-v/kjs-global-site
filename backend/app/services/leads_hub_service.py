@@ -164,11 +164,12 @@ def _people_q(f: dict, user: User):
     agg = (
         select(
             PERSON.label("pid"),
-            func.count().label("n"),
+            # What the row shows (count, date) only from enquiries this person may see; the state from all of them
+            (func.count().filter(mine) if mine is not None else func.count()).label("n"),
             func.count().filter(open_).label("open_n"),
             func.count().filter(and_(Lead.assigned_to.in_(_ACTIVE), open_)).label("held_n"),
             func.count().filter(and_(*_lead_free())).label("free_n"),
-            func.max(Lead.created_at).label("last_at"),
+            (func.max(Lead.created_at).filter(mine) if mine is not None else func.max(Lead.created_at)).label("last_at"),
         )
         .group_by(PERSON)  # every enquiry of the buyer: staff see the buyer's real state (with Priya), never "unassigned"
         .subquery()
