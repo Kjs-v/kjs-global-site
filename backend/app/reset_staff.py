@@ -27,7 +27,8 @@ from app.core import firebase
 from app.core.database import AsyncSessionLocal
 from app.core.errors import AppError
 from app.models.user import User, UserSession
-from app.services import assign_service, audit_service, lead_service
+from app.services import audit_service, lead_service
+from app.services.assign import work
 
 RETIRED_DOMAIN = "@invalid"
 
@@ -53,7 +54,7 @@ async def retire(
         user = await db.get(User, user_id, with_for_update=True, populate_existing=True)
         by = await db.get(User, by_id) if by_id else None
         await db.execute(delete(UserSession).where(UserSession.user_id == user.id))  # log them out
-        returned = await assign_service.return_open_batch(db, user.id)
+        returned = await work.return_open_batch(db, user.id)
         leads_back = await lead_service.return_open_leads(db, by, user)
         before = {"email": email, "status": user.status}
         user.email = retired_email(user.id)

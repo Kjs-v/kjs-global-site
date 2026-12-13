@@ -8,8 +8,7 @@ from sqlalchemy import select
 from app.core.database import AsyncSessionLocal
 from app.models.batch import Batch, BuyerRecord
 from app.models.notification import Notification
-from app.services import assign_service
-from app.services.assign import pool, reclaim
+from app.services.assign import pool, reclaim, work
 from app.services.attendance_service import local_day, tz
 from tests.conftest import HDR, login
 from tests.test_job_fixes import _setup, take_back_3  # noqa: F401 (fixture)
@@ -173,7 +172,7 @@ async def test_someone_leaving_gives_their_call_backs_back(client):
     )
     async with AsyncSessionLocal() as db:
         assert await db.scalar(select(Batch.status).where(Batch.user_id == uid)) == "done"  # no open batch
-        assert await assign_service.return_open_batch(db, uid) == 1
+        assert await work.return_open_batch(db, uid) == 1
         await db.commit()
         rec = await db.get(BuyerRecord, first["id"])
     assert rec.status == "new" and rec.call_back_on is None and "Earlier note: Ring after Eid" in rec.notes

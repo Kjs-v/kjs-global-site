@@ -6,8 +6,7 @@ from app.core.database import AsyncSessionLocal
 from app.models.batch import Batch
 from app.models.ticket import Ticket, TicketAssignee, TicketSettings
 from app.models.user import User
-from app.services import assign_service
-from app.services.assign import pool, reclaim
+from app.services.assign import pool, reclaim, work
 from tests.conftest import HDR, login
 from tests.test_job_fixes import _at, _setup, take_back_3  # noqa: F401 (fixture)
 
@@ -79,7 +78,7 @@ async def test_someone_leaving_closes_it(client):
     (a,) = await _setup(client, "a@kjsindia.com")
     async with AsyncSessionLocal() as db:
         await pool.run(db)
-        await assign_service.return_open_batch(db, a)
+        await work.return_open_batch(db, a)
         await db.commit()
     assert (await _ticket(a))[1].status == "Resolved"
 

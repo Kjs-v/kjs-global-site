@@ -11,8 +11,7 @@ from app.core.database import AsyncSessionLocal
 from app.models.batch import Batch, BuyerRecord
 from app.models.notification import Notification
 from app.models.user import User
-from app.services import assign_service
-from app.services.assign import pool, reclaim
+from app.services.assign import pool, reclaim, work
 from app.services.attendance_service import local_day
 from app.services.calendar_service import CalendarService, holiday_set
 from tests.conftest import HDR, login, make_user
@@ -141,7 +140,7 @@ async def test_a_returned_batch_does_not_use_up_the_day(client):
     (a,) = await _setup(client, "a@kjsindia.com")
     async with AsyncSessionLocal() as db:
         assert (await pool.run(db))["batches"] == 1
-        await assign_service.return_open_batch(db, a)
+        await work.return_open_batch(db, a)
         await db.commit()
     await client.post(
         "/api/v1/assign/import", files={"file": ("m.csv", MORE.encode(), "text/csv")}, headers=HDR
@@ -205,7 +204,7 @@ async def test_the_previous_holder_gets_it_back_when_nobody_else_can(client):
     (a,) = await _setup(client, "a@kjsindia.com")
     async with AsyncSessionLocal() as db:
         await pool.run(db)
-        await assign_service.return_open_batch(db, a)
+        await work.return_open_batch(db, a)
         await db.commit()
         same_day = await pool.run(db)  # not straight back the moment they were taken
         for r in (await db.scalars(select(BuyerRecord))).all():

@@ -4,8 +4,7 @@ from sqlalchemy import select
 
 from app.core.database import AsyncSessionLocal
 from app.models.batch import BuyerRecord
-from app.services import assign_service
-from app.services.assign import pool
+from app.services.assign import pool, work
 from tests.conftest import HDR, login, make_user
 from tests.test_job_fixes import _at, _setup, take_back_3  # noqa: F401 (fixture)
 
@@ -99,7 +98,7 @@ async def test_a_waste_result_finishes_the_record_and_never_comes_back(client):
     )
     assert r.json()["record"]["status"] == "skipped"  # finished: it never keeps the batch open
     async with AsyncSessionLocal() as db:
-        await assign_service.return_open_batch(db, a)  # e.g. the person leaves
+        await work.return_open_batch(db, a)  # e.g. the person leaves
         await db.commit()
         spam = await db.get(BuyerRecord, first["id"])
         other = await db.get(BuyerRecord, second["id"])
@@ -191,7 +190,7 @@ async def test_a_call_back_that_goes_back_to_the_pool_starts_clean(client):
         headers=HDR,
     )
     async with AsyncSessionLocal() as db:
-        await assign_service.return_open_batch(db, a)
+        await work.return_open_batch(db, a)
         await db.commit()
         rec = await db.get(BuyerRecord, first["id"])
     assert (

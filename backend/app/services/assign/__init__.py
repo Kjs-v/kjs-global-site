@@ -18,7 +18,9 @@ Records are locked with FOR UPDATE SKIP LOCKED, so two runs can never give one r
 - record_import: reading an Excel / CSV file of buyers, saving the new ones
 - pool: who may get a batch, the preview, the run, the `auto_assign` job
 - reclaim: take-back of records with no outcome, call-backs due
-- app.services.assign_service: working a batch, the overview, make a lead (not moved yet)
+- work: my batches / call-backs, saving a record's result, giving back an open batch
+- admin: the overview, a person's categories
+- to_lead: make a lead from a worked record
 """
 
 # Importing this registers the `auto_assign` job (pool): any import of app.services.assign.<x> runs this first.
