@@ -167,6 +167,13 @@ html.portal-dark body:has(.portal-new, .portal-wait) :is(.bg-slate-200, .bg-slat
 html.portal-dark body:has(.portal-new, .portal-wait) :is(.bg-violet-100, .bg-violet-50) { background-color: #2a2145; }
 html.portal-dark body:has(.portal-new, .portal-wait) :is(.hover\:bg-\[\#fafbfd\]:hover, .hover\:bg-portal-bg:hover, .hover\:bg-slate-50:hover, .hover\:bg-slate-50\/50:hover, .hover\:bg-slate-50\/60:hover, .hover\:bg-stone-50:hover, .newlook\:hover\:bg-\[\#fafbfd\]:hover, .newlook\:hover\:bg-portal-bg:hover, .newlook\:hover\:bg-white:hover) { background-color: #1c2535; }
 html.portal-dark body:has(.portal-new, .portal-wait) :is(.hover\:bg-slate-100:hover, .hover\:bg-stone-100:hover) { background-color: #253045; }
+/* Light boxes behind other prefixes (zebra rows in file previews, disabled fields) */
+html.portal-dark body:has(.portal-new, .portal-wait) :is(.odd\:bg-white:nth-child(odd), .even\:bg-slate-50:nth-child(even), .disabled\:bg-slate-50:disabled) { background-color: #18202f; }
+/* Light gradients (the profile card): a gradient is an image, so a background colour alone never shows */
+html.portal-dark body:has(.portal-new, .portal-wait) :is(.from-indigo-50, .from-indigo-50\/60, .via-white, .to-fuchsia-50, .to-fuchsia-50\/40) { background-image: none; background-color: #18202f; }
+/* The new-look forms of the chip text colours (stat tile trends) */
+html.portal-dark body:has(.portal-new, .portal-wait) .newlook\:text-\[\#067647\] { color: #6ee7b7; }
+html.portal-dark body:has(.portal-new, .portal-wait) .newlook\:text-\[\#b42318\] { color: #fca5a5; }
 /* Gold and amber fills stay bright in dark mode, so the words on them stay dark (the light-text rules above would
    make them unreadable). :not(#_) adds the weight of an id, so it beats those rules even their :hover forms. */
 html.portal-dark body:has(.portal-new, .portal-wait) :is(.btn-gold, .bg-gold, .bg-gold-light, .bg-portal-gold, .bg-portal-gold-2, .from-portal-gold-2, .newlook\:from-portal-gold-2, .bg-amber-300, .bg-amber-400, .bg-yellow-400):not(#_),

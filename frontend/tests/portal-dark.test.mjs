@@ -1,8 +1,10 @@
-// Portal dark mode (config/portal.ini theme_toggle): every light background class the portal uses must have a dark
-// rule in src/app/globals.css, or that box stays white under text the dark map has made light (unreadable).
+// Portal dark mode (config/portal.ini theme_toggle): every light background the portal uses must have a dark rule in
+// src/app/globals.css, or that box stays white under text the dark map has made light (unreadable); and every dark
+// custom text colour of the new look must have a light one.
 //   npm test        (from frontend/)
 // The scan covers the portal's code (features, portal shells, shared, admin and employee pages), and every form a
-// class can take: opacity (bg-slate-50/60), a custom value (bg-[#fafbfc]), hover: and newlook: prefixes.
+// class can take: opacity (bg-slate-50/60), a custom value (bg-[#fafbfc]), any prefix (hover:, newlook:, odd:,
+// disabled:…) and gradient stops (from- / via- / to-).
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readdirSync, readFileSync, statSync } from 'node:fs';
@@ -17,20 +19,35 @@ function files(dir) {
     return statSync(p).isDirectory() ? files(p) : /\.(tsx?|jsx?)$/.test(n) ? [p] : [];
   });
 }
-
-// Light backgrounds: white and near-white custom values, the pale greys (50 / 100 / 200) and the pale tints
-const LIGHT = /(?<![\w-])((?:newlook:|hover:|group-hover:)*bg-(?:white|paper|(?:slate|stone|gray|zinc|neutral|red|rose|pink|amber|orange|yellow|emerald|green|teal|lime|sky|blue|indigo|cyan|violet|purple|fuchsia)-(?:50|100|200)|\[#(?:fff|ffffff|f[a-f][0-9a-f]{4}|e[e-f][0-9a-f]{4})\])(?:\/\d+)?)(?![\w/-])/gi;
-
+const portalCode = () => DIRS.flatMap((d) => files(join(SRC, d))).map((f) => readFileSync(f, 'utf8')).join('\n');
+const darkRules = () =>
+  readFileSync(join(SRC, 'app', 'globals.css'), 'utf8').split('\n').filter((l) => l.startsWith('html.portal-dark')).join('\n');
+const lum = (h) => {
+  const n = h.length === 3 ? [...h].map((x) => parseInt(x + x, 16)) : [0, 2, 4].map((i) => parseInt(h.slice(i, i + 2), 16));
+  const [r, g, b] = n.map((v) => { v /= 255; return v <= 0.03928 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4; });
+  return 0.2126 * r + 0.7152 * g + 0.0722 * b;
+};
 const esc = (c) => c.replace(/([:/\[\]#.])/g, '\\$1');
 
+// A whole class (with every prefix) that paints a light background: white, near-white custom values, the pale greys
+// and tints (50 / 100 / 200), as a background or a gradient stop; a custom colour counts when it is near-white
+const LIGHT = /(?<![\w:/\[-])((?:[\w-]+:)*(?:bg|from|via|to)-(?:white|paper|(?:slate|stone|gray|zinc|neutral|red|rose|pink|amber|orange|yellow|emerald|green|teal|lime|sky|blue|indigo|cyan|violet|purple|fuchsia)-(?:50|100|200)|\[#[0-9a-f]{3,6}\])(?:\/\d+)?)(?![\w/-])/gi;
+
 test('every light background in the portal has a dark rule', () => {
-  const css = readFileSync(join(SRC, 'app', 'globals.css'), 'utf8');
-  const dark = css.split('\n').filter((l) => l.startsWith('html.portal-dark')).join('\n');
-  const used = new Set();
-  for (const d of DIRS) for (const f of files(join(SRC, d))) for (const m of readFileSync(f, 'utf8').matchAll(LIGHT)) used.add(m[1]);
-  // See-through white (bg-white/5, /10…) is a light film on the dark sidebar: right as it is
-  const missing = [...used].filter((c) => !/^(?:[\w-]+:)*bg-white\/[1-4]?\d$/.test(c) && !dark.includes(`.${esc(c)}`));
+  const dark = darkRules();
+  const custom = (c) => c.match(/\[#([0-9a-f]{3,6})\]/i)?.[1];
+  const used = new Set([...portalCode().matchAll(LIGHT)].map((m) => m[1]).filter((c) => !custom(c) || lum(custom(c)) > 0.8));
+  // See-through white (bg-white/5, /10…) is a light film on the dark sidebar: right as it is. dark: is the
+  // website's own dark mode, never on in the portal's colours.
+  const missing = [...used].filter((c) => !/^(?:[\w-]+:)*bg-white\/[1-4]?\d$/.test(c) && !c.startsWith('dark:') && !dark.includes(`.${esc(c)}`));
   assert.deepEqual(missing.sort(), [], `No dark rule in globals.css for: ${missing.join(', ')}`);
+});
+
+test('every dark custom text colour of the new look has a light one in dark mode', () => {
+  const dark = darkRules();
+  const used = new Set([...portalCode().matchAll(/(?<![\w:-])((?:[\w-]+:)*newlook:text-\[#([0-9a-f]{3,6})\])/gi)].filter((m) => lum(m[2]) < 0.2).map((m) => m[1]));
+  const missing = [...used].filter((c) => !dark.includes(`.${esc(c)}`));
+  assert.deepEqual(missing.sort(), [], `No light colour in dark mode for: ${missing.join(', ')}`);
 });
 
 test('the dark rules only apply to the portal, with the dark choice', () => {
