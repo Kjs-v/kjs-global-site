@@ -42,14 +42,14 @@ def _filters(
 async def listing(
     f: dict = Depends(_filters),
     offset: int = Query(0, ge=0),
-    user: User = Depends(require_permission("leads.assign")),
+    user: User = Depends(require_permission("leads.view")),  # staff see their own + unassigned buyers only
     db: AsyncSession = Depends(get_db),
 ):
     return await leads_hub_service.listing(db, user, f, offset)
 
 
 @router.get("/countries")
-async def countries(user: User = Depends(require_permission("leads.assign")), db: AsyncSession = Depends(get_db)):
+async def countries(user: User = Depends(require_permission("leads.view")), db: AsyncSession = Depends(get_db)):
     return await leads_hub_service.countries(db, user)
 
 
