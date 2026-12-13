@@ -3,6 +3,7 @@
 // Logging a call or email marks a new lead "contacted".
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { api, ApiFailure, type Colleague } from '@/shared/lib/api';
+import { useLoad } from '@/shared/lib/use-load';
 import { leadPages, type Lead, type LeadNote } from './api';
 import { useOnUpdate } from '@/shared/lib/updates';
 import { useMe } from '@/shared/lib/me';
@@ -25,10 +26,8 @@ function fromAddress(key: string, allowed: readonly string[]): string {
 export default function LeadsTable() {
   const [leads, setLeads] = useState<Lead[] | null>(null);
   const [status, setStatus] = useState(() => fromAddress('status', ['new', 'contacted', 'closed']));
-  const [staff, setStaff] = useState<Colleague[]>([]);
   const [open, setOpen] = useState<number | null>(null);
   const [loadErr, setLoadErr] = useState<unknown>(null);
-  const [staffErr, setStaffErr] = useState<unknown>(null);
   const me = useMe();
   const size = me.limits?.leads_page_employee ?? 200;
   const [pages, setPages] = useState(1); // "Load more" adds a page; a filter change starts again at 1
@@ -57,13 +56,7 @@ export default function LeadsTable() {
   useEffect(() => {
     load();
   }, [load]);
-  const loadStaff = useCallback(() => {
-    setStaffErr(null);
-    api<Colleague[]>('/employee/colleagues').then(setStaff).catch(setStaffErr);
-  }, []);
-  useEffect(() => {
-    loadStaff();
-  }, [loadStaff]);
+  const { data: staff, error: staffErr, load: loadStaff } = useLoad<Colleague[]>('/employee/colleagues', []);
   // New leads: reload as soon as the portal's 30-second check sees the number change
   useOnUpdate(me.id, (u) => u.leads?.changed, load); // a lead changed or arrived: reload
 
@@ -116,18 +109,10 @@ export default function LeadsTable() {
 
 function LeadActions({ lead, staff, onDone }: { lead: Lead; staff: Colleague[]; onDone: () => void }) {
   const outcomes = useOutcomes(); // the one list, from the server (plan C)
-  const [notes, setNotes] = useState<LeadNote[]>([]);
   const [err, setErr] = useState('');
   const [busy, setBusy] = useState(false);
-  const [notesErr, setNotesErr] = useState<unknown>(null);
 
-  const loadNotes = useCallback(() => {
-    setNotesErr(null);
-    api<LeadNote[]>(`/employee/leads/${lead.id}/notes`).then(setNotes).catch(setNotesErr);
-  }, [lead.id]);
-  useEffect(() => {
-    loadNotes();
-  }, [loadNotes]);
+  const { data: notes, error: notesErr, load: loadNotes } = useLoad<LeadNote[]>(`/employee/leads/${lead.id}/notes`, []);
 
   /** Returns true when it worked, so the caller knows whether to clear what was typed. */
   async function run(fn: () => Promise<unknown>): Promise<boolean> {

@@ -1,24 +1,19 @@
 'use client';
 // Admin > Website > Hero: the numbers in the home page's numbers section ("400+ tons per day"). None switched on: the
 // section isn't shown. (The banner slides went at go-live, D10: the new home page has its own hero.)
-import { useCallback, useEffect, useState } from 'react';
+import { useState } from 'react';
 import { Msg, Pill } from '@/shared/ui/ui';
 import { useToast } from '@/shared/ui/Toast';
 import Loading from '@/shared/ui/Loading';
 import LoadError from '@/shared/ui/LoadError';
 import { api, ApiFailure } from '@/shared/lib/api';
+import { useLoad } from '@/shared/lib/use-load';
 import { type AdminHero, type AdminHeroStat } from './api';
 
 const fail = (e: unknown, fallback: string) => (e instanceof ApiFailure ? e.message : fallback);
 
 export default function HeroAdmin() {
-  const [data, setData] = useState<AdminHero | null>(null);
-  const [loadErr, setLoadErr] = useState<unknown>(null);
-  const load = useCallback(() => {
-    setLoadErr(null);
-    api<AdminHero>('/content/hero').then(setData).catch(setLoadErr);
-  }, []);
-  useEffect(load, [load]);
+  const { data: data, error: loadErr, load } = useLoad<AdminHero>('/content/hero');
 
   if (loadErr) return <LoadError error={loadErr} onRetry={load} />;
   if (!data) return <Loading />;

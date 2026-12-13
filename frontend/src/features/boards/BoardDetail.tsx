@@ -3,8 +3,9 @@
 // Everyone on the board sees it and updates it (checklists, files). A step's people (its head
 // included) or the owner mark it done. The owner (or boards.manage) changes people and finishes it.
 import Link from 'next/link';
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { api, ApiFailure, type Colleague } from '@/shared/lib/api';
+import { useLoad } from '@/shared/lib/use-load';
 import { type Board, type BoardStep, type BoardSummary } from './api';
 import BoardHistory from './BoardHistory';
 import FileList from '@/shared/ui/FileList';
@@ -46,20 +47,12 @@ function Avatar({ name, head = false }: { name: string; head?: boolean }) {
 type Tab = 'steps' | 'files' | 'people' | 'history';
 
 export default function BoardDetail({ code, backHref }: { code: string; backHref: string }) {
-  const [b, setB] = useState<Board | null>(null);
   const [err, setErr] = useState('');
   const [tab, setTab] = useState<Tab>('steps');
   const [staff, setStaff] = useState<Colleague[]>([]);
-  const [loadErr, setLoadErr] = useState<unknown>(null);
   const toast = useToast();
 
-  const load = useCallback(() => {
-    setLoadErr(null);
-    api<Board>(`/boards/${code}`).then(setB).catch(setLoadErr);
-  }, [code]);
-  useEffect(() => {
-    load();
-  }, [load]);
+  const { data: b, setData: setB, error: loadErr, load } = useLoad<Board>(`/boards/${code}`);
   const [editingPlan, setEditingPlan] = useState(false);
   // The staff list is only needed by people who can change who is on the board or add steps.
   const needStaff = !!b && b.status === 'active' && (b.can_edit || b.can_edit_plan);
