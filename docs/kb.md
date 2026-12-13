@@ -43,21 +43,23 @@ Sections:
 
    What   One enquiry from a possible buyer: a form, a gated button (price sheet, sample...), a Koko chat
           form, the private-label builder.
-   Why    Every enquiry is saved so no buyer is missed. Each lead has an owner and an SLA timer.
-   Where  `lead_service.py`, table `leads`, pages Admin > Leads and the employee dashboard.
+   Why    Every enquiry is saved so no buyer is missed. Each lead has an owner; deadlines run on its ticket.
+          One buyer (same phone or email) is one row on the Leads page (`leads.person_id`).
+   Where  `lead_service.py`, `lead_person_service.py`, table `leads`, page /employee/leads.
 
 
 ### SLA (service level agreement)
 
-   What   A promised time limit. For us: respond to a new lead in 20 minutes, resolve it in 60 minutes.
+   What   A promised time limit. For us: how fast a ticket must be answered, per severity. Leads had their
+          own timers until 13 Dec (memory decision 91).
    Why    Fast replies win B2B orders.
-   Where  `config/sla.ini`, `lead_service.py`. The clock counts only working minutes (assumption A5).
+   Where  `config/tickets.ini`, `ticket_sla_service.py`, Settings › Ticket settings.
 
 
 ### Escalation
 
-   What   When a lead passes its SLA time, people with `leads.view_all` get an alert.
-   Where  `lead_service.py` (job `sla_check`).
+   What   When a ticket passes its SLA time, it goes up to the next person.
+   Where  `ticket_sla_service.py` (job `ticket_watch`).
 
 
 ### Lead outcome

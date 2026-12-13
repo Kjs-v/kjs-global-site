@@ -265,6 +265,13 @@ The simple version for KJS is `trackEXP.md`. Keep both in step.
          with Nishita (R160).
 
 
+4zg. One Leads page, one row per buyer, no lead timers (Vineet): merged 13 Dec
+
+   i.    #77, #82 (brought #78, #79, #81 to main). Decisions 90-91. Migration 0058: run `alembic upgrade head`
+         after pulling, and on the server. Server `.env`: remove any `KJS__SLA__*` line.
+   ii.   Follow-ups: `backlog.md` section 41 (R165-R167).
+
+
 5. Waiting on
 
    i.    Vineet: review the assumptions in `backlog.md` section 3 (A1–A66). Decide D20.
@@ -396,7 +403,8 @@ The simple version for KJS is `trackEXP.md`. Keep both in step.
     4-10 Dec: Auto Mailing, Employees window, ESLint (4zb); harvester removed, chat for all, staff portal new
     look switched on (4zc). 9 Dec: the repo moved to Kjs-v/kjs-global-site.
     10 Dec: Excel / CSV preview in the browser (4ze). 11 Dec: tickets replace Tasks & Track (4zd).
-    11-13 Dec: jobs back on, outcomes, batch tickets, leads page (4zf).
+    11-13 Dec: jobs back on, outcomes, batch tickets, leads page (4zf). 13 Dec: one Leads page, one row per
+    buyer, no lead timers (4zg).
 
 15. 18 Nov: coffee-only switch: photo upload when adding a product (#93), Show/Hide per category (#97,
     migration 0030, Neon migrated), the site follows the switches (#99). Coffee-only = hide Confectionery,
