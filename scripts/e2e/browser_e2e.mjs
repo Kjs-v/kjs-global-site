@@ -233,7 +233,7 @@ const PORTAL = {
   '/employee/dashboard': 'My leads', '/employee/attendance': 'Total Hours', '/employee/tasks': 'Add task',
   '/employee/batches': 'My batches', '/employee/order-boards': 'My order boards', '/employee/order-boards/E2E117-1': 'Files',
   '/employee/leads': 'Kiran Rao', '/employee/internal-leads': 'Kiran Rao', '/employee/koko-leads': 'Koko',
-  '/employee/me': 'Change password', '/admin/dashboard': 'Live numbers', '/admin/users': 'Gita', '/admin/leads': 'All Enquiries', '/admin/approvals': 'All approvals',
+  '/employee/me': 'Change password', '/admin/dashboard': 'Live numbers', '/admin/users': 'Gita', '/employee/leads': 'Leads', '/admin/approvals': 'All approvals',
   '/admin/team-attendance': 'Roster', '/admin/order-boards': 'New board', '/admin/order-boards/E2E117-1': 'Packing',
   '/admin/auto-assign': 'Import buyer records', '/admin/products': 'Add a product', '/admin/website': 'Text & SEO', '/admin/koko': 'Recent chats',
   '/admin/holidays': 'Diwali', '/admin/analytics': 'New leads per week', '/admin/alerts': 'Alerts sent', '/admin/audit': 'Activity log',
