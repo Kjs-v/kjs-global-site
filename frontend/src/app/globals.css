@@ -180,6 +180,14 @@ html.portal-dark body:has(.portal-new, .portal-wait) .newlook\:text-\[\#b42318\]
 html.portal-dark body:has(.portal-new, .portal-wait) :is(.input:focus, .input:focus-visible) { border-color: rgb(var(--portal-gold)); }
 html.portal-dark body:has(.portal-new, .portal-wait) :is(.btn-ghost:hover, .card .btn-ghost:hover) { background-color: #253045; }
 html.portal-dark body:has(.portal-new, .portal-wait) :is(.card-lift:hover, .hover\:border-gold\/70:hover) { border-color: rgb(var(--portal-gold) / 0.7); }
+/* Dark greens and navy used as text or lines (bell tabs, chips): light shades so they show on the dark cards */
+html.portal-dark body:has(.portal-new, .portal-wait) :is(.text-forest, .group:hover .group-hover\:text-forest) { color: #86efac; }
+html.portal-dark body:has(.portal-new, .portal-wait) :is(.border-forest, .border-ink, .border-portal-navy) { border-color: #94a3b8; }
+html.portal-dark body:has(.portal-new, .portal-wait) .hover\:text-stone-700:hover { color: #e2e8f0; }
+html.portal-dark body:has(.portal-new, .portal-wait) .text-\[\#3538cd\] { color: #a5b4fc; }
+html.portal-dark body:has(.portal-new, .portal-wait) .text-\[\#b54708\] { color: #fcd34d; }
+html.portal-dark body:has(.portal-new, .portal-wait) .border-\[\#fedf89\] { border-color: #6b4f16; }
+html.portal-dark body:has(.portal-new, .portal-wait) .border-\[\#c7d7fe\] { border-color: #2d4a7a; }
 /* Gold and amber fills stay bright in dark mode, so the words on them stay dark (the light-text rules above would
    make them unreadable). :not(#_) adds the weight of an id, so it beats those rules even their :hover forms. */
 html.portal-dark body:has(.portal-new, .portal-wait) :is(.btn-gold, .bg-gold, .bg-gold-light, .bg-portal-gold, .bg-portal-gold-2, .from-portal-gold-2, .newlook\:from-portal-gold-2, .bg-amber-300, .bg-amber-400, .bg-yellow-400):not(#_),

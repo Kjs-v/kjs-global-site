@@ -43,9 +43,16 @@ test('every light background in the portal has a dark rule', () => {
   assert.deepEqual(missing.sort(), [], `No dark rule in globals.css for: ${missing.join(', ')}`);
 });
 
-test('every dark custom text colour of the new look has a light one in dark mode', () => {
+// Right as they are: website-only pages (the portal's dark mode never reaches them), a dark line drawn on a dark
+// box (CategoryPicker) and the red label on the always-dark sidebar (SidebarNav)
+const KEEP = new Set(['text-[#0f172a]', 'text-[#475569]', 'text-[#5b6b82]', 'text-[#92400e]', 'border-[#2a3850]', 'text-[#d93030]']);
+
+test('every dark text or line colour in the portal has a light one in dark mode', () => {
   const dark = darkRules();
-  const used = new Set([...portalCode().matchAll(/(?<![\w:-])((?:[\w-]+:)*newlook:text-\[#([0-9a-f]{3,6})\])/gi)].filter((m) => lum(m[2]) < 0.2).map((m) => m[1]));
+  const DARK = /(?<![\w:/\[-])((?:[\w-]+:)*(?:text|border)-(?:forest|ink|portal-navy|(?:slate|stone|gray|zinc|neutral)-(?:600|700|800|900|950)|\[#([0-9a-f]{3,6})\]))(?![\w/-])/gi;
+  const used = new Set(
+    [...portalCode().matchAll(DARK)].filter((m) => !m[2] || lum(m[2]) < 0.2).map((m) => m[1]).filter((c) => !c.startsWith('dark:') && !KEEP.has(c)),
+  );
   const missing = [...used].filter((c) => !dark.includes(`.${esc(c)}`));
   assert.deepEqual(missing.sort(), [], `No light colour in dark mode for: ${missing.join(', ')}`);
 });
