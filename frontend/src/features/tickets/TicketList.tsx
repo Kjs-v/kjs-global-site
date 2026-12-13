@@ -131,10 +131,12 @@ export default function TicketList() {
   // The cards count open tickets only, so picking one also keeps the list to the open statuses
   const openKeys = settings.statuses.filter((s) => !s.done).map((s) => s.key);
   const same = (a: string[], b: string[]) => a.length === b.length && a.every((x) => b.includes(x));
-  const onlyOpen = same(f.status, openKeys) && !f.assignee.length;
+  // Lit only when the list is exactly what the card counts (open tickets, nothing else narrowing it)
+  const onlyOpen = JSON.stringify({ ...f, sort: '', desc: true, page: 1, size: 0 }) === JSON.stringify({ ...EMPTY_FILTER, sort: '', desc: true, page: 1, size: 0, status: openKeys }) && !search;
   const cards: { label: string; hint: string; n: number | undefined; on: boolean; tone: string; go?: () => void }[] = [
     { label: 'Open', hint: 'Not yet resolved', n: c?.open, on: onlyOpen, tone: 'text-portal-ink',
-      go: () => change({ status: onlyOpen ? [] : openKeys, assignee: [] }) },
+      // Clears search and every other filter, so the list shows what the card counts
+      go: () => { setSearch(''); setF({ ...EMPTY_FILTER, sort: f.sort, desc: f.desc, size: f.size, status: onlyOpen ? [] : openKeys }); } },
     // Counted on the server; the list has no "past SLA" filter yet, so this card only counts
     { label: 'Past SLA', hint: 'Need attention now', n: c?.breached, on: false, tone: c?.breached ? 'text-red-700' : 'text-portal-ink' },
     { label: 'Unassigned', hint: 'No one working on it', n: c?.unassigned, on: same(f.status, openKeys) && f.assignee.length === 1 && f.assignee[0] === 0, tone: 'text-amber-700',
@@ -337,7 +339,12 @@ export default function TicketList() {
                             </div>
                           ) : <span className="text-[13px] font-medium text-amber-700">{w('No one yet')}</span>}
                         </td>
-                        <td className="whitespace-nowrap px-2 py-3.5"><SlaCell due={t.response_due} end={t.first_response_at ?? t.done_at} /></td>
+                        <td className="whitespace-nowrap px-2 py-3.5">
+                          {/* Only a reply from someone other than the raiser meets it (the server's rule), never closing it */}
+                          {!t.first_response_at && t.done_at && t.response_due
+                            ? <><div className="font-semibold text-slate-500">No reply</div><div className="mt-0.5 text-xs text-slate-500">{fmtIST(t.response_due)}</div></>
+                            : <SlaCell due={t.response_due} end={t.first_response_at} />}
+                        </td>
                         <td className="whitespace-nowrap px-2 py-3.5"><SlaCell due={t.resolution_due} end={t.done_at} /></td>
                         <td className="min-w-[7.5rem] px-2 py-3.5 text-[13px]">
                           <div className="whitespace-nowrap text-slate-700">{fmtIST(t.created_at)}</div>

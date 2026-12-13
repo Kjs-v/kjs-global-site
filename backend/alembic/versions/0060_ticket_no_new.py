@@ -6,7 +6,8 @@ Revises: 0059
 - Decided by Nishita (13 Dec 2026, the Tasks & Track redesign): a ticket starts as Open, there is no New.
 - Every ticket with status New becomes Open (its history in ticket_events keeps "New": it was true then).
 - The saved ticket settings (ticket_settings row 1) lose New from their status list. If that list has no Open
-  (a super admin renamed or removed it), Open is put first, so the moved tickets have a status that exists.
+  (a super admin renamed or removed it), Open is put first, so the moved tickets have a status that exists. If New
+  was first (where a new ticket starts), Open moves to the top, so new tickets start Open, never in a done status.
 - Down: New goes back to the top of the saved list; the tickets stay Open (which ones were New is not known).
 """
 
@@ -42,9 +43,16 @@ def upgrade() -> None:
     saved = _statuses(bind)
     if saved is not None:
         data, statuses = saved
-        kept = [s for s in statuses if not (isinstance(s, dict) and s.get("key") == "New")]
-        if not any(isinstance(s, dict) and s.get("key") == "Open" for s in kept):
+        is_key = lambda s, k: isinstance(s, dict) and s.get("key") == k  # noqa: E731
+        new_first = bool(statuses) and is_key(statuses[0], "New")
+        kept = [s for s in statuses if not is_key(s, "New")]
+        opens = [s for s in kept if is_key(s, "Open")]
+        if not opens:
             kept.insert(0, {"key": "Open", "done": False})
+        elif new_first and not is_key(kept[0], "Open"):
+            # New was where a new ticket starts: Open takes its place (not whatever came next, maybe a done one)
+            kept.remove(opens[0])
+            kept.insert(0, opens[0])
         if kept != statuses:
             data["statuses"] = kept
             _save(bind, data)

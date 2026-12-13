@@ -189,3 +189,21 @@ async def test_a_deleted_ticket_that_was_new_moves_too():
     assert (
         await _status_of(tid) == "Open"
     )  # a restored ticket never comes back with a status that doesn't exist
+
+
+async def test_open_moves_to_the_top_when_new_was_first():
+    """New tickets start in the first status: after New goes, that must be Open, not a done status that came next."""
+    await _statuses(
+        [{"key": "New"}, {"key": "Resolved", "done": True}, {"key": "Open"}, {"key": "Closed", "done": True}]
+    )
+    await _run("upgrade")
+    assert [s["key"] for s in await _statuses()] == ["Open", "Resolved", "Closed"]
+    await _statuses([{"key": "New"}, {"key": "In progress"}, {"key": "Open"}])
+    await _run("upgrade")
+    assert [s["key"] for s in await _statuses()] == ["Open", "In progress"]
+
+
+async def test_a_super_admins_order_stays_when_new_was_not_first():
+    await _statuses([{"key": "Triage"}, {"key": "New"}, {"key": "Open"}, {"key": "Done", "done": True}])
+    await _run("upgrade")
+    assert [s["key"] for s in await _statuses()] == ["Triage", "Open", "Done"]
