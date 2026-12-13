@@ -97,7 +97,7 @@ export default function PortalShell({ children, requirePerm }: { children: React
         if (n !== latest.current) return; // an older question, or this frame is gone / logging out
         rememberAccount(m, askedAt);
         // Every answer sets the theme (another device, or the admin turning the switch off, may have changed it),
-        // unless the person flipped the switch here after it was asked: their newer choice stands
+        // unless it overlaps a save of the switch here: the person's newer choice stands
         if (!pickedSince(sentAt)) applyPortalTheme(accountWantsDark(m));
         if (!may(m)) router.replace('/employee/dashboard');
         else setStatus({ state: 'ready', me: m });

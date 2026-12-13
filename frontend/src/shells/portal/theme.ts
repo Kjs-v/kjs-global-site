@@ -32,11 +32,19 @@ export function accountWantsDark(me: { new_look?: boolean; theme_toggle?: boolea
   return Boolean(me.new_look && me.theme_toggle) && me.theme === 'dark';
 }
 
-// When the person last flipped the switch (ThemeSwitch): an /auth/me answer asked before that can't undo it
-let pickedAt = 0;
-export function markThemePicked() {
-  pickedAt = Date.now();
+// The switch's saves (ThemeSwitch): an /auth/me answer that overlaps one may carry the old choice (asked before
+// the click, or answered before the save was stored), so its theme is ignored; the person's click stands.
+let saving = 0;
+let lastTouch = 0; // when a save last started or ended
+export function themeSaveStarted() {
+  saving++;
+  lastTouch = Date.now();
 }
+export function themeSaveEnded() {
+  saving = Math.max(0, saving - 1);
+  lastTouch = Date.now();
+}
+/** True when an answer to a question sent at `time` may be older than the person's last choice */
 export function pickedSince(time: number): boolean {
-  return pickedAt >= time;
+  return saving > 0 || lastTouch >= time;
 }
