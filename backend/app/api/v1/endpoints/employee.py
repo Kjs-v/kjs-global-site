@@ -15,8 +15,8 @@ from app.core.outcomes import OUTCOMES
 from app.core.rate_limit import lead_file_limiter
 from app.models.user import User
 from app.schemas.lead import MAX_EXTRA, ExtraName, InternalLeadFormIn, InternalLeadIn, LeadOut
-from app.services import lead_reader, lead_service, notification_service, updates_service
-from app.services.leads import bulk_import, intake, listing
+from app.services import lead_reader, notification_service, updates_service
+from app.services.leads import bulk_import, intake, listing, work
 
 router = APIRouter()
 
@@ -149,7 +149,7 @@ async def contact(
 async def lead_tasks(
     lead_id: int, user: User = Depends(require_permission("leads.view")), db: AsyncSession = Depends(get_db)
 ):
-    return await lead_service.lead_tasks(db, user, lead_id)
+    return await work.lead_tasks(db, user, lead_id)
 
 
 @router.post("/leads/{lead_id}/tasks", status_code=201)
@@ -159,7 +159,7 @@ async def add_lead_task(
     user: User = Depends(require_permission("leads.view")),
     db: AsyncSession = Depends(get_db),
 ):
-    return await lead_service.add_lead_task(db, user, lead_id, data.title, data.notes, data.due_at)
+    return await work.add_lead_task(db, user, lead_id, data.title, data.notes, data.due_at)
 
 
 @router.patch("/leads/{lead_id}", status_code=204)
@@ -169,14 +169,14 @@ async def update_lead(
     user: User = Depends(require_permission("leads.view")),
     db: AsyncSession = Depends(get_db),
 ):
-    await lead_service.set_status(db, user, lead_id, data.status, data.outcome)
+    await work.set_status(db, user, lead_id, data.status, data.outcome)
 
 
 @router.get("/leads/{lead_id}/notes")
 async def lead_notes(
     lead_id: int, user: User = Depends(require_permission("leads.view")), db: AsyncSession = Depends(get_db)
 ):
-    return await lead_service.list_notes(db, user, lead_id)
+    return await work.list_notes(db, user, lead_id)
 
 
 @router.post("/leads/{lead_id}/notes", status_code=204)
@@ -186,7 +186,7 @@ async def add_lead_note(
     user: User = Depends(require_permission("leads.view")),
     db: AsyncSession = Depends(get_db),
 ):
-    await lead_service.add_note(db, user, lead_id, data.kind, data.text)
+    await work.add_note(db, user, lead_id, data.kind, data.text)
 
 
 @router.post("/leads/{lead_id}/handover", status_code=204)
@@ -196,7 +196,7 @@ async def hand_over(
     user: User = Depends(require_permission("leads.view")),
     db: AsyncSession = Depends(get_db),
 ):
-    await lead_service.assign(db, user, lead_id, data.user_id)
+    await work.assign(db, user, lead_id, data.user_id)
 
 
 @router.get("/colleagues")

@@ -14,12 +14,12 @@ from app.services import (
     attendance_service,
     auth_service,
     complaint_service,
-    lead_service,
     leave_service,
     notification_service,
     task_service,
 )
 from app.services.attendance import regularization
+from app.services.leads import work
 from tests.conftest import HDR, login, make_user
 
 BELL = "/api/v1/employee/notifications"
@@ -240,7 +240,7 @@ async def test_a_lead_given_to_someone_is_copied(team):
         db.add(lead)
         await db.commit()
         lid = lead.id
-    await _do(lead_service.assign, team["a"], lid, team["me"].id)
+    await _do(work.assign, team["a"], lid, team["me"].id)
     copies = await _rows("lead.assigned", copies=True)
     assert (
         [n.user_id for n in copies] == [team["b"].id]

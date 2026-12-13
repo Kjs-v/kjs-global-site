@@ -8,7 +8,8 @@ from app.core.database import AsyncSessionLocal
 from app.core.errors import AppError
 from app.models.lead import Lead
 from app.models.user import User
-from app.services import auth_service, lead_service
+from app.services import auth_service
+from app.services.leads import work
 from tests.conftest import make_user
 from tests.test_disabled_leads import _lead
 
@@ -21,7 +22,7 @@ async def _ids():
 async def _hand_over(manager_id: int, lead_id: int, to: int):
     async with AsyncSessionLocal() as db:
         try:
-            await lead_service.assign(db, await db.get(User, manager_id), lead_id, to)
+            await work.assign(db, await db.get(User, manager_id), lead_id, to)
         except AppError:
             pass  # "Pick an active colleague": the switch-off came first
 
