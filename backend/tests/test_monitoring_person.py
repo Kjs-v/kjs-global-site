@@ -299,7 +299,7 @@ async def test_tasks_need_their_own_permission(mon):
     ] == []
 
 
-async def test_a_long_list_keeps_the_late_leads_and_says_it_was_cut(mon, monkeypatch):
+async def test_a_long_list_keeps_the_longest_untouched_lead_and_says_it_was_cut(mon, monkeypatch):
     admin, me = await _admin(), await _person("me@kjsindia.com")
     monkeypatch.setenv("KJS__MONITORING_LINK__PERSON_LIST_SIZE", "10")
     ini.reload_now()
@@ -322,7 +322,7 @@ async def test_a_long_list_keeps_the_late_leads_and_says_it_was_cut(mon, monkeyp
         db.add(
             Lead(
                 source="internal",
-                name="late",
+                name="untouched",
                 consent=True,
                 consent_at=old,
                 status="new",
@@ -335,7 +335,8 @@ async def test_a_long_list_keeps_the_late_leads_and_says_it_was_cut(mon, monkeyp
     lists = (await _day(admin, me))["lists"]
     assert (
         len(lists["leads"]) == 10
-        and lists["leads"][0]["name"] == "late"
+        and lists["leads"][0]["name"] == "untouched"  # untouched for 90 days: first
+        and "sla" not in lists["leads"][0]
         and lists["more_leads"]
         and not lists["more_tasks"]
     )

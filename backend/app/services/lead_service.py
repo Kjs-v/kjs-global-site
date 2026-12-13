@@ -613,7 +613,7 @@ file_service.register_owner("lead", _files_access, clean=_clean_lead_id)
 # ---------- Working a lead ----------
 async def set_status(db: AsyncSession, user: User, lead_id: int, status: str, outcome: str = "") -> None:
     lead = await _lead_for(db, user, lead_id, lock=True)
-    # Status rules: responded_at and resolved_at (the timeline's "First reply" and "Closed") must match the status.
+    # Status rules: responded_at and resolved_at (the timeline's "First reply", "Closed") match the status.
     if status == lead.status:
         raise AppError(409, "unchanged", f"This lead is already '{status}'.")
     if status == "new" and lead.responded_at is not None:

@@ -26,30 +26,30 @@ def write(path, text):
 
 
 def test_defaults_when_no_files(config_dir):
-    assert ini.cfg().sla.respond_minutes == 20
+    assert ini.cfg().leads.hub_page_size == 100
     assert ini.cfg().features.gated_actions is True
 
 
 def test_ini_value_and_live_reload(config_dir):
-    write(config_dir / "sla.ini", "[sla]\nrespond_minutes = 15\n")
-    assert ini.reload_now().sla.respond_minutes == 15
-    write(config_dir / "sla.ini", "[sla]\nrespond_minutes = 30 ; comment\n")
-    assert ini.reload_now().sla.respond_minutes == 30
+    write(config_dir / "leads.ini", "[leads]\nhub_page_size = 50\n")
+    assert ini.reload_now().leads.hub_page_size == 50
+    write(config_dir / "leads.ini", "[leads]\nhub_page_size = 60 ; comment\n")
+    assert ini.reload_now().leads.hub_page_size == 60
 
 
 def test_env_beats_ini(config_dir, monkeypatch):
-    write(config_dir / "sla.ini", "[sla]\nrespond_minutes = 15\n")
-    monkeypatch.setenv("KJS__SLA__RESPOND_MINUTES", "7")
-    assert ini.reload_now().sla.respond_minutes == 7
+    write(config_dir / "leads.ini", "[leads]\nhub_page_size = 50\n")
+    monkeypatch.setenv("KJS__LEADS__HUB_PAGE_SIZE", "30")
+    assert ini.reload_now().leads.hub_page_size == 30
 
 
 def test_invalid_file_keeps_last_good(config_dir, caplog):
-    write(config_dir / "sla.ini", "[sla]\nrespond_minutes = 15\n")
+    write(config_dir / "leads.ini", "[leads]\nhub_page_size = 50\n")
     ini.reload_now()
-    write(config_dir / "sla.ini", "[sla]\nrespond_minutes = soon\n")
+    write(config_dir / "leads.ini", "[leads]\nhub_page_size = soon\n")
     with caplog.at_level(logging.ERROR, logger="app.config"):
-        assert ini.reload_now().sla.respond_minutes == 15
-    assert any("sla.ini" in getattr(r, "reason", "") for r in caplog.records)
+        assert ini.reload_now().leads.hub_page_size == 50
+    assert any("leads.ini" in getattr(r, "reason", "") for r in caplog.records)
 
 
 def test_lists_and_log_levels(config_dir):
@@ -65,7 +65,7 @@ def test_lists_and_log_levels(config_dir):
 
 def test_real_repo_files_are_valid():
     c = ini.reload_now()
-    assert c.sla.respond_minutes > 0 and c.app.timezone == "Asia/Kolkata"
+    assert c.leads.hub_page_size > 0 and c.app.timezone == "Asia/Kolkata"
 
 
 async def test_public_config_endpoint_has_no_secrets(client):
@@ -102,43 +102,43 @@ async def test_public_config_says_when_insights_are_off(client, monkeypatch):
 def test_one_bad_file_keeps_only_that_file_and_the_others_still_apply(config_dir, caplog):
     # R91: one bad key used to throw away EVERY file (jobs_enabled went back to its default)
     write(config_dir / "app.ini", "[app]\njobs_enabled = false\n")
-    write(config_dir / "sla.ini", "[sla]\nrespond_minutes = soon\n")
+    write(config_dir / "leads.ini", "[leads]\nhub_page_size = soon\n")
     with caplog.at_level(logging.ERROR, logger="app.config"):
         c = ini.reload_now()
     assert c.app.jobs_enabled is False  # the good file applied
-    assert c.sla.respond_minutes == 20  # the bad file: default on the first load
-    assert any("sla.ini" in getattr(r, "reason", "") for r in caplog.records)
+    assert c.leads.hub_page_size == 100  # the bad file: default on the first load
+    assert any("leads.ini" in getattr(r, "reason", "") for r in caplog.records)
 
 
 def test_bad_file_on_reload_keeps_its_last_good_values(config_dir):
-    write(config_dir / "sla.ini", "[sla]\nrespond_minutes = 15\n")
+    write(config_dir / "leads.ini", "[leads]\nhub_page_size = 50\n")
     write(config_dir / "app.ini", "[app]\nlead_rate_per_hour = 9\n")
     ini.reload_now()
-    write(config_dir / "sla.ini", "[sla]\nrespond_minutes = soon\n")
+    write(config_dir / "leads.ini", "[leads]\nhub_page_size = soon\n")
     write(config_dir / "app.ini", "[app]\nlead_rate_per_hour = 7\n")
     c = ini.reload_now()
-    assert c.sla.respond_minutes == 15 and c.app.lead_rate_per_hour == 7
+    assert c.leads.hub_page_size == 50 and c.app.lead_rate_per_hour == 7
 
 
 def test_env_problems_names_misspelt_and_out_of_range_values(config_dir, monkeypatch):
     monkeypatch.setenv("KJS__APP__JOBS_ENABLE", "true")  # misspelt key
     monkeypatch.setenv("KJS__NOPE__X", "1")  # no such file
     monkeypatch.setenv("KJS__STORAGE__MAX_UPLOAD_MB", "500")  # above the max (R91.ii)
-    monkeypatch.setenv("KJS__SLA__RESPOND_MINUTES", "7")  # fine
+    monkeypatch.setenv("KJS__LEADS__HUB_PAGE_SIZE", "30")  # fine
     problems = ini.env_problems()
     assert any("KJS__APP__JOBS_ENABLE:" in p for p in problems)
     assert any("KJS__NOPE__X:" in p for p in problems)
     assert any("storage.ini" in p and "max_upload_mb" in p for p in problems)
-    assert not any("sla" in p.lower() for p in problems)
+    assert not any("hub_page_size" in p.lower() for p in problems)
 
 
 def test_a_file_with_a_syntax_error_keeps_only_that_file(config_dir, caplog):
     write(config_dir / "app.ini", "[app]\njobs_enabled = false\n")
-    write(config_dir / "sla.ini", "[sla]\nrespond_minutes = 15\nrespond_minutes = 16\n")  # duplicate key
+    write(config_dir / "leads.ini", "[leads]\nhub_page_size = 50\nhub_page_size = 70\n")  # duplicate key
     with caplog.at_level(logging.ERROR, logger="app.config"):
         c = ini.reload_now()
-    assert c.app.jobs_enabled is False and c.sla.respond_minutes == 20
-    assert any("sla.ini" in getattr(r, "reason", "") for r in caplog.records)
+    assert c.app.jobs_enabled is False and c.leads.hub_page_size == 100
+    assert any("leads.ini" in getattr(r, "reason", "") for r in caplog.records)
 
 
 def test_a_rule_between_files_broken_by_a_bad_file_still_keeps_the_good_files(config_dir):
@@ -166,26 +166,26 @@ def test_a_good_file_cannot_break_the_rule_while_the_other_rule_file_is_bad(conf
 
 
 def test_strict_validation_fails_on_any_bad_file(config_dir):
-    write(config_dir / "sla.ini", "[sla]\nrespond_minutes = soon\n")
-    with pytest.raises(ValueError, match="sla.ini"):
+    write(config_dir / "leads.ini", "[leads]\nhub_page_size = soon\n")
+    with pytest.raises(ValueError, match="leads.ini"):
         ini._validate(ini._read_raw(), strict=True)
-    write(config_dir / "sla.ini", "[sla]\nx = 1\nx = 2\n")
-    with pytest.raises(ValueError, match="sla.ini"):
+    write(config_dir / "leads.ini", "[leads]\nx = 1\nx = 2\n")
+    with pytest.raises(ValueError, match="leads.ini"):
         ini._validate(ini._read_raw(), strict=True)
 
 
 def test_env_problems_never_raises_on_a_broken_file(config_dir, monkeypatch):
-    write(config_dir / "sla.ini", "[sla]\nx = 1\nx = 2\n")
-    monkeypatch.setenv("KJS__SLA__RESPOND_MINUTES", "7")
+    write(config_dir / "leads.ini", "[leads]\nx = 1\nx = 2\n")
+    monkeypatch.setenv("KJS__LEADS__HUB_PAGE_SIZE", "30")
     ini.env_problems()  # no exception
 
 
 def test_a_percent_sign_keeps_only_that_file(config_dir):
     # ConfigParser checks % only when a value is read: that must not stop every file loading
     write(config_dir / "app.ini", "[app]\njobs_enabled = false\n")
-    write(config_dir / "sla.ini", "[sla]\nrespond_minutes = 15%\n")
+    write(config_dir / "leads.ini", "[leads]\nhub_page_size = 50%\n")
     c = ini.reload_now()
-    assert c.app.jobs_enabled is False and c.sla.respond_minutes == 20
+    assert c.app.jobs_enabled is False and c.leads.hub_page_size == 100
 
 
 def test_a_rule_broken_by_good_files_is_never_waived_and_the_rest_still_applies(config_dir):
@@ -194,7 +194,7 @@ def test_a_rule_broken_by_good_files_is_never_waived_and_the_rest_still_applies(
     write(
         config_dir / "app.ini", "[app]\nlead_rate_per_hour = 7\njob_timeout_seconds = 60\n"
     )  # 60 < 120 + 30
-    write(config_dir / "sla.ini", "[sla]\nrespond_minutes = soon\n")  # bad, but not read by that rule
+    write(config_dir / "leads.ini", "[leads]\nhub_page_size = soon\n")  # bad, but not read by that rule
     c = ini.reload_now()
     # The rule's values go back to their last good ones (300 s); the other new values still apply (re-review
     # of #113: refusing everything meant all defaults on the first load, e.g. jobs back on)
@@ -306,9 +306,9 @@ def test_env_problems_names_an_env_value_that_breaks_the_rule_between_files(conf
 
 
 def test_the_settings_page_says_when_a_file_was_refused(config_dir):
-    write(config_dir / "sla.ini", "[sla]\nrespond_minutes = 15\n")
+    write(config_dir / "leads.ini", "[leads]\nhub_page_size = 50\n")
     ini.reload_now()
-    write(config_dir / "sla.ini", "[sla]\nrespond_minutes = soon\n")
+    write(config_dir / "leads.ini", "[leads]\nhub_page_size = soon\n")
     ini.reload_now()
-    row = next(r for r in ini.effective_with_sources() if r["key"] == "sla.respond_minutes")
-    assert row["value"] == 15 and "sla.ini was refused" in row["note"]
+    row = next(r for r in ini.effective_with_sources() if r["key"] == "leads.hub_page_size")
+    assert row["value"] == 50 and "leads.ini was refused" in row["note"]

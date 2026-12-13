@@ -68,12 +68,12 @@ def test_odd_values_are_refused_and_never_change_it(monkeypatch, bad):
 
 def test_a_bad_value_elsewhere_does_not_switch_the_look_off(monkeypatch):
     # One broken file must not drag the portal look with it: portal.ini stays as it is
-    before = ini.reload_now().sla.respond_minutes
+    before = ini.reload_now().leads.hub_page_size
     monkeypatch.setenv("KJS__PORTAL__NEW_LOOK", "true")
-    monkeypatch.setenv("KJS__SLA__RESPOND_MINUTES", "soon")
+    monkeypatch.setenv("KJS__LEADS__HUB_PAGE_SIZE", "soon")
     c = ini.reload_now()
     assert c.portal.new_look is True
-    assert c.sla.respond_minutes == before and "sla" in ini.REFUSED and "portal" not in ini.REFUSED
+    assert c.leads.hub_page_size == before and "leads" in ini.REFUSED and "portal" not in ini.REFUSED
 
 
 async def test_admin_and_employee_get_the_same_answer(client, monkeypatch):

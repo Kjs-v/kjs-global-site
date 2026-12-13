@@ -193,7 +193,7 @@ async def _leads_and_tasks(
         else []
     )
     rows = [
-        {"id": lead.id, "name": lead.name, "status": lead.status, "updated_at": lead.updated_at} for lead in leads
+        {"id": x.id, "name": x.name, "status": x.status, "updated_at": x.updated_at} for x in leads
     ]
     rows.sort(key=lambda r: r["updated_at"])  # longest untouched first: those need a nudge
     return {

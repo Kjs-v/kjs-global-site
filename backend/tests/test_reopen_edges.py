@@ -1,10 +1,9 @@
-"""Edge cases for CR12 (a reopened lead's resolve timer) and CR19 (long file owner ids)."""
+"""Edge cases for CR12 (reopening a lead) and CR19 (long file owner ids)."""
 
 from app.core.database import AsyncSessionLocal
 from app.models.lead import Lead
-from app.services import lead_service
 from tests.conftest import HDR, login, make_user
-from tests.test_leads_sla import _new_lead, ist, sla_20_60_10  # noqa: F401 (fixture)
+from tests.test_leads_work import _new_lead, ist
 
 
 async def _setup(client):
@@ -15,20 +14,20 @@ async def _setup(client):
     return lead_id, (lambda body: client.patch(f"/api/v1/employee/leads/{lead_id}", json=body, headers=HDR))
 
 
-async def test_a_closed_lead_cannot_go_back_to_new(client, sla_20_60_10):
+async def test_a_closed_lead_cannot_go_back_to_new(client):
     lead_id, to = await _setup(client)
     assert (await to({"status": "closed", "outcome": "quote_sent"})).status_code == 204
     assert (await to({"status": "new"})).status_code == 409  # it was answered when it was closed
 
 
-async def test_answering_a_new_lead_is_not_a_reopen(client, sla_20_60_10):
+async def test_answering_a_new_lead_is_not_a_reopen(client):
     lead_id, to = await _setup(client)
     assert (await to({"status": "contacted"})).status_code == 204
     async with AsyncSessionLocal() as db:
         assert (await db.get(Lead, lead_id)).reopened_at is None
 
 
-async def test_a_second_reopen_starts_the_timer_again(client, sla_20_60_10):
+async def test_a_second_reopen_is_dated_again(client):
     lead_id, to = await _setup(client)
     for _ in range(2):
         assert (await to({"status": "closed", "outcome": "quote_sent"})).status_code == 204
@@ -37,20 +36,18 @@ async def test_a_second_reopen_starts_the_timer_again(client, sla_20_60_10):
         assert (await to({"status": "contacted"})).status_code == 204
     async with AsyncSessionLocal() as db:
         lead = await db.get(Lead, lead_id)
-        assert first is None or lead.reopened_at > first
-        t = lead_service.sla(lead, lead.reopened_at, set())
-        assert t["resolve_due_at"] > lead.reopened_at  # counted from the newest reopen, not from 26 Oct
+        assert first is None or lead.reopened_at > first  # the newest reopen, not the first one
+        assert lead.resolved_at is None
 
 
-async def test_closing_after_a_reopen_shows_done(client, sla_20_60_10):
+async def test_closing_after_a_reopen_is_closed_again(client):
     lead_id, to = await _setup(client)
     assert (await to({"status": "closed", "outcome": "quote_sent"})).status_code == 204
     assert (await to({"status": "contacted"})).status_code == 204
     assert (await to({"status": "closed", "outcome": "quote_sent"})).status_code == 204
     async with AsyncSessionLocal() as db:
         lead = await db.get(Lead, lead_id)
-        assert lead.resolved_at is not None
-        assert lead_service.sla(lead, lead.resolved_at, set())["sla_state"] == "done"
+        assert lead.status == "closed" and lead.resolved_at is not None and lead.resolved_at >= lead.reopened_at
 
 
 async def test_too_long_or_huge_owner_ids_are_a_clear_422(client):

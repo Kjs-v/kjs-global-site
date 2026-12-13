@@ -84,7 +84,6 @@ async def test_me_sends_the_portal_limits(client, monkeypatch):
         "popup_seconds": 8,
         "confirm_seconds": 5,
         "leads_page_employee": 200,
-        "leads_page_admin": 500,
         "ticket_min_title_words": 3,
         "ticket_min_description_words": 5,
         "ticket_body_max": 5000,

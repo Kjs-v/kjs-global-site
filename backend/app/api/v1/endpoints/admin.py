@@ -26,7 +26,6 @@ from app.schemas.auth import (
     UserPatchIn,
 )
 from app.schemas.catalog import AdminCategoryOut, CategoryPatchIn, ProductIn, ProductOut, ProductPatchIn
-from app.schemas.lead import LeadOut
 from app.services import (
     analytics_service,
     attendance_service,
@@ -363,7 +362,7 @@ class HolidayOut(BaseModel):  # not HolidayIn: an old 1-letter holiday must stil
     model_config = {"from_attributes": True}
 
 
-# Holidays: no module switch. Ticket reminders and board deadlines skip them, so they stay editable when attendance is off.
+# Holidays: no module switch. Ticket reminders and board deadlines skip them: editable with attendance off.
 @router.get("/holidays", response_model=list[HolidayOut])
 async def holidays(
     year: int, _: User = Depends(require_permission("calendar.edit")), db: AsyncSession = Depends(get_db)
