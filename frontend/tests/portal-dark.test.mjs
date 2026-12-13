@@ -31,7 +31,7 @@ const esc = (c) => c.replace(/([:/\[\]#.])/g, '\\$1');
 
 // A whole class (with every prefix) that paints a light background: white, near-white custom values, the pale greys
 // and tints (50 / 100 / 200), as a background or a gradient stop; a custom colour counts when it is near-white
-const LIGHT = /(?<![\w:/\[-])((?:[\w-]+:)*(?:bg|from|via|to)-(?:white|paper|(?:slate|stone|gray|zinc|neutral|red|rose|pink|amber|orange|yellow|emerald|green|teal|lime|sky|blue|indigo|cyan|violet|purple|fuchsia)-(?:50|100|200)|\[#[0-9a-f]{3,6}\])(?:\/\d+)?)(?![\w/-])/gi;
+const LIGHT = /(?<![\w:/\[-])((?:[\w-]+:)*(?:bg|from|via|to)-(?:white|paper|gold-light\/\d+|(?:slate|stone|gray|zinc|neutral|red|rose|pink|amber|orange|yellow|emerald|green|teal|lime|sky|blue|indigo|cyan|violet|purple|fuchsia)-(?:50|100|200)|\[#[0-9a-f]{3,6}\])(?:\/\d+)?)(?![\w/-])/gi;
 
 test('every light background in the portal has a dark rule', () => {
   const dark = darkRules();

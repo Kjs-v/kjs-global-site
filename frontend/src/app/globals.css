@@ -188,6 +188,8 @@ html.portal-dark body:has(.portal-new, .portal-wait) .text-\[\#3538cd\] { color:
 html.portal-dark body:has(.portal-new, .portal-wait) .text-\[\#b54708\] { color: #fcd34d; }
 html.portal-dark body:has(.portal-new, .portal-wait) .border-\[\#fedf89\] { border-color: #6b4f16; }
 html.portal-dark body:has(.portal-new, .portal-wait) .border-\[\#c7d7fe\] { border-color: #2d4a7a; }
+/* A pale gold highlight (country list in the phone field): a dark gold tint, so its light text reads */
+html.portal-dark body:has(.portal-new, .portal-wait) :is(.bg-gold-light\/50, .hover\:bg-gold-light\/50:hover) { background-color: #3a2c12; }
 /* Gold and amber fills stay bright in dark mode, so the words on them stay dark (the light-text rules above would
    make them unreadable). :not(#_) adds the weight of an id, so it beats those rules even their :hover forms. */
 html.portal-dark body:has(.portal-new, .portal-wait) :is(.btn-gold, .bg-gold, .bg-gold-light, .bg-portal-gold, .bg-portal-gold-2, .from-portal-gold-2, .newlook\:from-portal-gold-2, .bg-amber-300, .bg-amber-400, .bg-yellow-400):not(#_),

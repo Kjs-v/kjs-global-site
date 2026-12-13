@@ -25,3 +25,18 @@ export function applyPortalTheme(dark: boolean) {
     /* storage blocked (private window): the account still has it, the first paint may just be light */
   }
 }
+
+/** What the account says the page should be: dark only with its choice dark and both switches on (the dark
+ *  colours exist only in the new look). */
+export function accountWantsDark(me: { new_look?: boolean; theme_toggle?: boolean; theme?: string }): boolean {
+  return Boolean(me.new_look && me.theme_toggle) && me.theme === 'dark';
+}
+
+// When the person last flipped the switch (ThemeSwitch): an /auth/me answer asked before that can't undo it
+let pickedAt = 0;
+export function markThemePicked() {
+  pickedAt = Date.now();
+}
+export function pickedSince(time: number): boolean {
+  return pickedAt >= time;
+}

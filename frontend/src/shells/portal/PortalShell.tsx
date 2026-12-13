@@ -19,7 +19,7 @@ import QuickFind from './QuickFind';
 import { mayOpen, pageName } from './nav';
 import CloseFrom from './CloseFrom';
 import ProfileLink from './ProfileLink';
-import { applyPortalTheme } from './theme';
+import { accountWantsDark, applyPortalTheme, pickedSince } from './theme';
 import { ToastProvider } from '@/shared/ui/Toast';
 import Loading from '@/shared/ui/Loading';
 import { Icon } from '@/shared/ui/icons';
@@ -91,10 +91,14 @@ export default function PortalShell({ children, requirePerm }: { children: React
     // already showing stays as it is while its account is re-checked.
     setStatus((s) => (s.state === 'error' ? { state: 'loading' } : s));
     const askedAt = accountEpoch();
+    const sentAt = Date.now();
     api<Me>('/auth/me', { timeoutMs: ME_TIMEOUT_MS })
       .then((m) => {
         if (n !== latest.current) return; // an older question, or this frame is gone / logging out
         rememberAccount(m, askedAt);
+        // Every answer sets the theme (another device, or the admin turning the switch off, may have changed it),
+        // unless the person flipped the switch here after it was asked: their newer choice stands
+        if (!pickedSince(sentAt)) applyPortalTheme(accountWantsDark(m));
         if (!may(m)) router.replace('/employee/dashboard');
         else setStatus({ state: 'ready', me: m });
       })
@@ -102,6 +106,7 @@ export default function PortalShell({ children, requirePerm }: { children: React
         if (n !== latest.current) return;
         if (e instanceof ApiFailure && e.status === 401) {
           forgetAccount();
+          applyPortalTheme(false); // the next person on this browser starts from light
           // With the query string, so /admin/leads?status=new comes back as it was (CR28)
           router.replace(`/employee/login?next=${encodeURIComponent(pathname + window.location.search)}`);
         }
@@ -128,7 +133,7 @@ export default function PortalShell({ children, requirePerm }: { children: React
   // Only when the account's answer CHANGES (the values, not the object), so an answer that was already on its way
   // when the person flipped the switch on their Profile can't flip the page back.
   // The dark colours exist only in the new look (tokens.css, globals.css), so both switches must be on
-  const dark = status.state === 'ready' && Boolean(status.me.new_look && status.me.theme_toggle) && status.me.theme === 'dark';
+  const dark = status.state === 'ready' && accountWantsDark(status.me);
   const known = status.state === 'ready';
   useEffect(() => {
     if (known) applyPortalTheme(dark);
