@@ -10,7 +10,7 @@ from app.core.config import ini, settings
 from app.core.database import AsyncSessionLocal
 from app.models.audit import AuditLog
 from app.services import monitoring_link_service as link
-from tests.conftest import login, make_user
+from tests.conftest import login, signed_in
 from tests.test_monitoring_team import _person
 
 URL = "/api/v1/monitoring/laptops"
@@ -59,8 +59,7 @@ def mon(monkeypatch):
 
 
 async def _admin_in(client) -> int:
-    admin = await make_user("admin@kjsindia.com", role="admin")
-    await login(client, "admin@kjsindia.com")
+    admin = await signed_in(client, "admin@kjsindia.com", role="admin")
     return admin.id
 
 

@@ -5,13 +5,12 @@ from sqlalchemy import select
 from app.core.database import AsyncSessionLocal
 from app.models.batch import BuyerRecord
 from app.services.assign import pool, work
-from tests.conftest import HDR, login, make_user
+from tests.conftest import HDR, login, signed_in
 from tests.test_job_fixes import _at, _setup, take_back_3  # noqa: F401 (fixture)
 
 
 async def test_everyone_logged_in_reads_the_one_list(client):
-    await make_user("e@kjsindia.com")
-    await login(client, "e@kjsindia.com")
+    await signed_in(client, "e@kjsindia.com")
     rows = (await client.get("/api/v1/employee/outcomes")).json()
     keys = {r["key"]: r["kind"] for r in rows}
     assert keys["spam"] == "waste" and keys["wrong_number"] == "waste" and keys["call_back"] == "worked"
@@ -67,8 +66,7 @@ async def test_import_skips_rows_that_are_already_leads(client):
             )
         )
         await db.commit()
-    await make_user("boss@kjsindia.com", permissions=["leads.view", "assign.manage"])
-    await login(client, "boss@kjsindia.com")
+    await signed_in(client, "boss@kjsindia.com", permissions=["leads.view", "assign.manage"])
     csv = (
         "Company,Email,Phone,Category\n"
         "Al Noor,omar@alnoor.ae,,coffee\n"  # same email as a lead (any case)
@@ -122,8 +120,7 @@ async def test_import_knows_a_lead_phone_with_or_without_the_country_code(client
             )
         )
         await db.commit()
-    await make_user("boss@kjsindia.com", permissions=["leads.view", "assign.manage"])
-    await login(client, "boss@kjsindia.com")
+    await signed_in(client, "boss@kjsindia.com", permissions=["leads.view", "assign.manage"])
     csv = "Company,Phone,Category\nAcme,+91 (0) 98765 43210,coffee\n"
     r = await client.post(
         "/api/v1/assign/import", files={"file": ("b.csv", csv.encode(), "text/csv")}, headers=HDR
@@ -168,8 +165,7 @@ async def test_another_country_code_is_another_person(client):
             )
         )
         await db.commit()
-    await make_user("boss@kjsindia.com", permissions=["leads.view", "assign.manage"])
-    await login(client, "boss@kjsindia.com")
+    await signed_in(client, "boss@kjsindia.com", permissions=["leads.view", "assign.manage"])
     csv = "Company,Phone,Category\nNY Beans,+1 98765 43210,coffee\nLocal Co,098765 43210,coffee\n"
     r = await client.post(
         "/api/v1/assign/import", files={"file": ("b.csv", csv.encode(), "text/csv")}, headers=HDR
@@ -238,8 +234,7 @@ async def test_import_knows_a_lead_saved_without_a_country_code(client):
             )
         )
         await db.commit()
-    await make_user("boss@kjsindia.com", permissions=["leads.view", "assign.manage"])
-    await login(client, "boss@kjsindia.com")
+    await signed_in(client, "boss@kjsindia.com", permissions=["leads.view", "assign.manage"])
     csv = "Company,Phone,Category\nAcme,+91 98765 43210,coffee\n"
     r = await client.post(
         "/api/v1/assign/import", files={"file": ("b.csv", csv.encode(), "text/csv")}, headers=HDR
@@ -277,8 +272,7 @@ async def test_a_lead_closed_as_spam_never_blocks_the_real_buyer(client):
             )
         )
         await db.commit()
-    await make_user("boss@kjsindia.com", permissions=["leads.view", "assign.manage"])
-    await login(client, "boss@kjsindia.com")
+    await signed_in(client, "boss@kjsindia.com", permissions=["leads.view", "assign.manage"])
     csv = "Company,Email,Category\nReal Co,buy@real.com,coffee\n"
     r = await client.post(
         "/api/v1/assign/import", files={"file": ("b.csv", csv.encode(), "text/csv")}, headers=HDR
@@ -321,8 +315,7 @@ async def test_import_knows_a_phone_written_with_00(client):
             )
         )
         await db.commit()
-    await make_user("boss@kjsindia.com", permissions=["leads.view", "assign.manage"])
-    await login(client, "boss@kjsindia.com")
+    await signed_in(client, "boss@kjsindia.com", permissions=["leads.view", "assign.manage"])
     csv = "Company,Phone,Category\nAcme,0091 98765 43210,coffee\n"
     r = await client.post(
         "/api/v1/assign/import", files={"file": ("b.csv", csv.encode(), "text/csv")}, headers=HDR
@@ -384,8 +377,7 @@ async def test_another_email_on_the_same_line_is_another_person(client):
             )
         )
         await db.commit()
-    await make_user("boss@kjsindia.com", permissions=["leads.view", "assign.manage"])
-    await login(client, "boss@kjsindia.com")
+    await signed_in(client, "boss@kjsindia.com", permissions=["leads.view", "assign.manage"])
     csv = "Company,Email,Phone,Category\nAcme,buyer2@acme.com,040-1111-1111,coffee\n"
     r = await client.post(
         "/api/v1/assign/import", files={"file": ("b.csv", csv.encode(), "text/csv")}, headers=HDR

@@ -5,7 +5,7 @@ import pytest
 
 from app.core.storage import StorageError, storage
 from app.services import file_service
-from tests.conftest import HDR, login, make_user
+from tests.conftest import HDR, signed_in
 from tests.test_files import PDF, PNG, _upload
 
 
@@ -31,8 +31,7 @@ def like_r2(monkeypatch):
 
 
 async def _product(client, name="Edge Coffee") -> str:
-    await make_user("cat@kjsindia.com", permissions=["leads.view", "catalog.edit"])
-    await login(client, "cat@kjsindia.com")
+    await signed_in(client, "cat@kjsindia.com", permissions=["leads.view", "catalog.edit"])
     return (
         await client.post(
             "/api/v1/admin/products", json={"category_slug": "coffee", "name": name}, headers=HDR

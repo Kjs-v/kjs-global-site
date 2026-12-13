@@ -5,12 +5,7 @@ from datetime import datetime, timedelta, timezone
 
 from PIL import Image
 
-from tests.conftest import HDR, login, make_user
-
-
-async def _editor(client):
-    await make_user("web@kjsindia.com", permissions=["leads.view", "content.edit"])
-    await login(client, "web@kjsindia.com")
+from tests.conftest import HDR, login, signed_in
 
 
 def _png(w: int, h: int) -> bytes:
@@ -39,7 +34,7 @@ async def test_public_lists_are_empty_until_admin_adds(client):
 
 
 async def test_partner_with_logo_is_public_and_logo_is_shrunk(client):
-    await _editor(client)
+    await signed_in(client, "web@kjsindia.com", permissions=["leads.view", "content.edit"])
     up = await _logo(client)
     assert up.status_code == 201, up.text
     fid = up.json()["id"]
@@ -68,7 +63,7 @@ async def test_partner_with_logo_is_public_and_logo_is_shrunk(client):
 
 
 async def test_partner_logo_must_be_a_partners_picture(client):
-    await _editor(client)
+    await signed_in(client, "web@kjsindia.com", permissions=["leads.view", "content.edit"])
     hero_pic = (await _logo(client, folder="hero")).json()["id"]
     r = await client.post(
         "/api/v1/content/showcase/partners", json={"name": "Unilever", "logo_file_id": hero_pic}, headers=HDR
@@ -80,7 +75,7 @@ async def test_partner_logo_must_be_a_partners_picture(client):
 
 
 async def test_removing_a_logo_keeps_the_name(client):
-    await _editor(client)
+    await signed_in(client, "web@kjsindia.com", permissions=["leads.view", "content.edit"])
     fid = (await _logo(client)).json()["id"]
     p = (
         await client.post(
@@ -98,7 +93,7 @@ async def test_activity_lines_recent_true_and_in_order(client, monkeypatch):
 
     monkeypatch.setenv("KJS__SITE_UI__ACTIVITY_MAX_AGE_DAYS", "30")
     ini.reload_now()
-    await _editor(client)
+    await signed_in(client, "web@kjsindia.com", permissions=["leads.view", "content.edit"])
     for text, when, order in [
         ("A brand in Dubai requested a sample", _ago(hours=2), 0),
         ("A distributor in Pune asked for a quote", _ago(days=1), 0),
@@ -121,7 +116,7 @@ async def test_activity_lines_recent_true_and_in_order(client, monkeypatch):
 
 
 async def test_activity_time_cannot_be_in_the_future(client):
-    await _editor(client)
+    await signed_in(client, "web@kjsindia.com", permissions=["leads.view", "content.edit"])
     future = (datetime.now(timezone.utc) + timedelta(days=1)).isoformat()
     r = await client.post(
         "/api/v1/content/showcase/activity",
@@ -143,7 +138,7 @@ async def test_partner_limit_from_site_ui_ini(client, monkeypatch):
 
     monkeypatch.setenv("KJS__SITE_UI__PARTNERS_MAX", "1")
     ini.reload_now()
-    await _editor(client)
+    await signed_in(client, "web@kjsindia.com", permissions=["leads.view", "content.edit"])
     a = (await client.post("/api/v1/content/showcase/partners", json={"name": "Nestlé"}, headers=HDR)).json()
     assert (
         await client.post("/api/v1/content/showcase/partners", json={"name": "Unilever"}, headers=HDR)
@@ -157,8 +152,7 @@ async def test_partner_limit_from_site_ui_ini(client, monkeypatch):
 
 
 async def test_showcase_admin_needs_content_edit(client):
-    await make_user("e@kjsindia.com")
-    await login(client, "e@kjsindia.com")
+    await signed_in(client, "e@kjsindia.com")
     for path in ("/api/v1/content/showcase/partners", "/api/v1/content/showcase/activity"):
         assert (await client.get(path)).status_code == 403
     assert (
@@ -175,7 +169,7 @@ async def test_showcase_admin_needs_content_edit(client):
 
 
 async def test_edit_and_delete_need_content_edit(client):
-    await _editor(client)
+    await signed_in(client, "web@kjsindia.com", permissions=["leads.view", "content.edit"])
     p = (await client.post("/api/v1/content/showcase/partners", json={"name": "Nestlé"}, headers=HDR)).json()
     a = (
         await client.post(
@@ -185,8 +179,7 @@ async def test_edit_and_delete_need_content_edit(client):
         )
     ).json()
     client.cookies.clear()
-    await make_user("e@kjsindia.com")
-    await login(client, "e@kjsindia.com")
+    await signed_in(client, "e@kjsindia.com")
     assert (
         await client.patch(f"/api/v1/content/showcase/partners/{p['id']}", json={"name": "X Y"}, headers=HDR)
     ).status_code == 403

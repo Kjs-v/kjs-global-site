@@ -18,7 +18,7 @@ from app.models.notification import Notification
 from app.models.user import User
 from app.services import monitoring_link_service as link
 from app.services import monitoring_service as svc
-from tests.conftest import HDR, login, make_user
+from tests.conftest import HDR, login, make_user, signed_in
 
 FEED_KEY = "k" * 40
 PUSH = "/api/v1/integrations/monitoring/api/monitoring/push"
@@ -117,8 +117,7 @@ async def test_a_manager_sees_only_their_team(client, mon):
 async def test_an_admin_sees_everyone(client, mon):
     _, mine, other = await _team()
     mon.employees = [_row(mine), _row(other)]
-    await make_user("admin@kjsindia.com", role="admin")
-    await login(client, "admin@kjsindia.com")
+    await signed_in(client, "admin@kjsindia.com", role="admin")
     r = await client.get("/api/v1/monitoring/live")
     assert len(r.json()["employees"]) == 2
 

@@ -8,7 +8,7 @@ from sqlalchemy import select
 from app.core.database import AsyncSessionLocal
 from app.models.notification import Notification
 from app.models.ticket import TicketComment, TicketEvent
-from tests.conftest import HDR, login, make_user
+from tests.conftest import HDR, login, make_user, signed_in
 from tests.test_tickets_foundation import person
 from tests.test_tickets_list import T, raise_, uid
 
@@ -20,8 +20,7 @@ async def patch(client, tid, **body):
 
 
 async def staff(client, email="e@kjsindia.com"):
-    await make_user(email)
-    await login(client, email)
+    await signed_in(client, email)
 
 
 # ---------- Changes ----------

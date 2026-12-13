@@ -15,7 +15,7 @@ from app.jobs import runner
 from app.models.lead import Lead
 from app.models.user import User
 from app.services import attendance_service, auth_service, notification_service
-from tests.conftest import HDR, id_token, login, make_user, real_png
+from tests.conftest import HDR, id_token, login, make_user, real_png, signed_in
 from tests.test_boards import _ids, board_body
 
 
@@ -206,8 +206,7 @@ async def test_import_refuses_more_rows_than_allowed(client, monkeypatch):
 
     monkeypatch.setenv("KJS__ASSIGN__IMPORT_MAX_ROWS", "10")  # config/assign.ini (10 is its lowest value)
     ini.reload_now()
-    await make_user("boss@kjsindia.com", permissions=["leads.view", "assign.manage"])
-    await login(client, "boss@kjsindia.com")
+    await signed_in(client, "boss@kjsindia.com", permissions=["leads.view", "assign.manage"])
     csv = "Company,Category\n" + "".join(f"Firm {i},coffee\n" for i in range(11))
     r = await client.post(
         "/api/v1/assign/import", files={"file": ("big.csv", csv.encode(), "text/csv")}, headers=HDR
@@ -216,8 +215,7 @@ async def test_import_refuses_more_rows_than_allowed(client, monkeypatch):
 
 
 async def test_reimporting_a_list_skips_known_buyers(client):
-    await make_user("boss@kjsindia.com", permissions=["leads.view", "assign.manage"])
-    await login(client, "boss@kjsindia.com")
+    await signed_in(client, "boss@kjsindia.com", permissions=["leads.view", "assign.manage"])
     csv = b"Company,Email,Category\nAl Noor,omar@alnoor.ae,coffee\nLagos Foods,,coffee\n"
     first = (
         await client.post("/api/v1/assign/import", files={"file": ("a.csv", csv, "text/csv")}, headers=HDR)
@@ -233,8 +231,7 @@ async def test_finished_batch_cannot_be_reopened(client):
     from app.services.assign import pool
     from tests.test_assign import _import, _uid
 
-    await make_user("boss@kjsindia.com", permissions=["leads.view", "assign.manage"])
-    await login(client, "boss@kjsindia.com")
+    await signed_in(client, "boss@kjsindia.com", permissions=["leads.view", "assign.manage"])
     await _import(client)
     await make_user("a@kjsindia.com")
     a = await _uid("a@kjsindia.com")
@@ -302,8 +299,7 @@ async def test_board_finishes_once_and_closes_its_tickets(client):
 
 
 async def test_board_dates_and_sizes_are_bounded(client):
-    await make_user("boss@kjsindia.com", permissions=["leads.view", "boards.manage"])
-    await login(client, "boss@kjsindia.com")
+    await signed_in(client, "boss@kjsindia.com", permissions=["leads.view", "boards.manage"])
     for body in (
         {"start": "0001-01-01", "deadline": "9998-12-31", "sizes": [50, 50]},
         {"start": "2026-10-26", "deadline": "2026-11-07", "sizes": [10**9]},
@@ -331,8 +327,7 @@ async def test_board_files_match_the_code_whatever_the_case(client):
 
 # ---------- Files ----------
 async def test_product_files_need_a_real_product(client):
-    await make_user("cat@kjsindia.com", permissions=["leads.view", "catalog.edit"])
-    await login(client, "cat@kjsindia.com")
+    await signed_in(client, "cat@kjsindia.com", permissions=["leads.view", "catalog.edit"])
     r = await client.post(
         "/api/v1/files",
         data={"owner_type": "product", "owner_id": "no-such-product"},
@@ -343,8 +338,7 @@ async def test_product_files_need_a_real_product(client):
 
 
 async def test_public_photos_are_cacheable_staff_files_are_not(client):
-    await make_user("cat@kjsindia.com", permissions=["leads.view", "catalog.edit"])
-    await login(client, "cat@kjsindia.com")
+    await signed_in(client, "cat@kjsindia.com", permissions=["leads.view", "catalog.edit"])
     p = (
         await client.post(
             "/api/v1/admin/products", json={"category_slug": "coffee", "name": "Stick Coffee"}, headers=HDR
@@ -403,8 +397,7 @@ async def test_deleted_files_are_purged_from_storage_later(client, monkeypatch):
 
 # ---------- Tasks ----------
 async def test_task_dates_need_a_time_zone_and_fields_cant_be_nulled(client):
-    await make_user("e@kjsindia.com")
-    await login(client, "e@kjsindia.com")
+    await signed_in(client, "e@kjsindia.com")
     naive = await client.post(
         "/api/v1/tasks", json={"title": "Call Omar", "due_at": "2026-10-27T10:00:00"}, headers=HDR
     )

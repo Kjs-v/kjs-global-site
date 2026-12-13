@@ -12,7 +12,7 @@ from app.models.lead import Lead
 from app.models.notification import Notification
 from app.models.user import User
 from app.services import notification_service
-from tests.conftest import HDR, login, make_user
+from tests.conftest import HDR, login, make_user, signed_in
 
 URL = "/api/v1/employee/updates"
 
@@ -76,8 +76,7 @@ async def test_view_all_sees_every_new_lead_and_approver_sees_waiting_sign_ups(c
 
 async def test_counter_changes_when_something_happens(client):
     """What the page relies on: a new notification moves the number, reading it brings it back."""
-    await make_user("staff@kjs.test")
-    await login(client, "staff@kjs.test")
+    await signed_in(client, "staff@kjs.test")
     assert (await client.get(URL, headers=HDR)).json()["notifications"] == 0
     await _notify("staff@kjs.test", 1)
     assert (await client.get(URL, headers=HDR)).json()["notifications"] == 1
@@ -214,8 +213,7 @@ async def test_the_newest_unread_notification_is_in_the_check(client):
 
 
 async def test_the_portal_gets_the_pop_up_settings(client, monkeypatch):
-    await make_user("e@kjsindia.com")
-    await login(client, "e@kjsindia.com")
+    await signed_in(client, "e@kjsindia.com")
     limits = (await client.get("/api/v1/auth/me", headers=HDR)).json()["limits"]
     assert (limits["popup_max"], limits["popup_seconds"]) == (3, 8)
     monkeypatch.setenv("KJS__NOTIFICATIONS__POPUP_MAX", "0")  # off

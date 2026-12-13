@@ -7,7 +7,7 @@ from sqlalchemy import select
 from app.core.database import AsyncSessionLocal
 from app.models.audit import AuditLog
 from app.models.ticket import Ticket, TicketAssignee, TicketEvent
-from tests.conftest import HDR, login, make_user
+from tests.conftest import HDR, login, make_user, signed_in
 from tests.test_tickets_foundation import person
 from tests.test_tickets_list import T, raise_, uid
 
@@ -51,8 +51,7 @@ async def test_anyone_changes_fields_with_a_reason_and_each_shows_in_activity(cl
 
 
 async def test_reason_is_required_and_nothing_changed_is_refused(client):
-    await make_user("e@kjsindia.com")
-    await login(client, "e@kjsindia.com")
+    await signed_in(client, "e@kjsindia.com")
     t = await raise_(client)
     assert (await patch(client, t["id"], status="Open", reason=" ")).status_code == 422
     r = await patch(client, t["id"], status="Open")
@@ -79,8 +78,7 @@ async def test_assignees_added_and_removed_in_one_change(client):
 
 
 async def test_project_change_clears_the_old_sub_project(client):
-    await make_user("e@kjsindia.com")
-    await login(client, "e@kjsindia.com")
+    await signed_in(client, "e@kjsindia.com")
     t = await raise_(client, sub_project="Network")
     r = await patch(client, t["id"], project="HR_DESK")
     assert r.json()["sub_project"] is None
@@ -112,8 +110,7 @@ async def test_done_sets_done_at_and_reopen_is_for_the_raiser_or_an_admin(client
 
 
 async def test_title_and_description_follow_the_word_limits(client):
-    await make_user("e@kjsindia.com")
-    await login(client, "e@kjsindia.com")
+    await signed_in(client, "e@kjsindia.com")
     t = await raise_(client)
     assert (await patch(client, t["id"], title="Too short")).status_code == 422
     assert (await patch(client, t["id"], description="only three words")).status_code == 422
@@ -122,16 +119,14 @@ async def test_title_and_description_follow_the_word_limits(client):
 
 
 async def test_escalated_flag(client):
-    await make_user("e@kjsindia.com")
-    await login(client, "e@kjsindia.com")
+    await signed_in(client, "e@kjsindia.com")
     t = await raise_(client)
     assert (await patch(client, t["id"], escalated=True)).json()["escalated"] is True
     assert (await client.get(T, params={"escalated": True})).json()["total"] == 1
 
 
 async def test_two_changes_at_once_are_both_applied(client):
-    await make_user("e@kjsindia.com")
-    await login(client, "e@kjsindia.com")
+    await signed_in(client, "e@kjsindia.com")
     t = await raise_(client)
     r1, r2 = await asyncio.gather(patch(client, t["id"], severity="High"), patch(client, t["id"], kind="Bug"))
     assert r1.status_code == r2.status_code == 200
@@ -166,8 +161,7 @@ async def test_only_the_super_admin_deletes_and_the_row_stays(client):
 
 
 async def test_create_and_take_leave_audit_rows(client):
-    await make_user("e@kjsindia.com")
-    await login(client, "e@kjsindia.com")
+    await signed_in(client, "e@kjsindia.com")
     t = await raise_(client)
     await client.post(f"{T}/{t['id']}/take", json={"reason": "mine"}, headers=HDR)
     async with AsyncSessionLocal() as db:
@@ -197,8 +191,7 @@ async def test_a_disabled_person_cannot_be_added(client):
 
 
 async def test_take_and_a_change_adding_the_same_person_at_once_never_fail(client):
-    await make_user("e@kjsindia.com")
-    await login(client, "e@kjsindia.com")
+    await signed_in(client, "e@kjsindia.com")
     me = await uid("e@kjsindia.com")
     for _ in range(3):
         t = await raise_(client)

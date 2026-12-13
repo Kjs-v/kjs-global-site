@@ -10,7 +10,7 @@ from app.core.database import AsyncSessionLocal
 from app.models.ticket import Ticket, TicketAssignee, TicketEvent, TicketSettings
 from app.models.user import User
 from app.services import ticket_settings_service
-from tests.conftest import HDR, login, make_user
+from tests.conftest import HDR, login, make_user, signed_in
 from tests.test_tickets_list import GOOD, T, raise_, uid
 
 
@@ -22,8 +22,7 @@ async def settings_data(data: dict) -> None:
 
 
 async def staff(client, email="e@kjsindia.com"):
-    await make_user(email)
-    await login(client, email)
+    await signed_in(client, email)
 
 
 # ---------- Races ----------
@@ -181,8 +180,7 @@ async def test_a_disabled_assignee_still_shows_and_others_can_take(client):
 
 async def test_a_deleted_raiser_leaves_the_ticket_readable(client):
     await staff(client)
-    await make_user("leaver@kjsindia.com")
-    await login(client, "leaver@kjsindia.com")
+    await signed_in(client, "leaver@kjsindia.com")
     t = await raise_(client)
     async with AsyncSessionLocal() as db:  # what ON DELETE SET NULL leaves (people are disabled, not deleted)
         (await db.get(Ticket, t["id"])).created_by = None

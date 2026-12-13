@@ -1,4 +1,4 @@
-from tests.conftest import HDR, login, make_user
+from tests.conftest import HDR, signed_in
 
 LEAD = {
     "name": "Lucia F",
@@ -31,8 +31,7 @@ async def test_unknown_product_404_has_standard_shape(client):
 async def test_lead_saved_and_visible_to_employee(client):
     r = await client.post("/api/v1/public/leads", json=LEAD)
     assert r.status_code == 201
-    await make_user("e@kjsindia.com")
-    await login(client, "e@kjsindia.com")
+    await signed_in(client, "e@kjsindia.com")
     leads = (await client.get("/api/v1/employee/leads")).json()
     assert leads[0]["company"] == "Iberia Foods" and leads[0]["category_name"] == "Coffee"
 
@@ -47,8 +46,7 @@ async def test_lead_requires_consent_and_contact(client):
 async def test_honeypot_pretends_success_but_saves_nothing(client):
     r = await client.post("/api/v1/public/leads", json={**LEAD, "website": "http://spam"})
     assert r.status_code == 201
-    await make_user("admin@kjsindia.com", role="admin")
-    await login(client, "admin@kjsindia.com")
+    await signed_in(client, "admin@kjsindia.com", role="admin")
     assert (await client.get("/api/v1/admin/stats")).json()["leads_total"] == 0
 
 
@@ -59,8 +57,7 @@ async def test_lead_rate_limit(client):
 
 
 async def test_product_created_by_admin_shows_publicly(client):
-    await make_user("admin@kjsindia.com", role="admin")
-    await login(client, "admin@kjsindia.com")
+    await signed_in(client, "admin@kjsindia.com", role="admin")
     r = await client.post(
         "/api/v1/admin/products",
         headers=HDR,

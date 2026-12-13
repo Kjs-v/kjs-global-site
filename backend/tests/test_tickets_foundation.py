@@ -11,7 +11,7 @@ from app.core.permissions import ADMIN_BASE, PERMISSIONS, effective_permissions
 from app.models.ticket import Ticket, TicketLink, TicketSettings
 from app.models.user import User
 from app.services import role_service, ticket_settings_service
-from tests.conftest import HDR, login, make_user, uid_of
+from tests.conftest import HDR, signed_in, uid_of
 
 
 async def person(email: str, role: str) -> None:
@@ -48,8 +48,7 @@ async def test_must_be_logged_in(client):
 
 
 async def test_any_staff_member_reads_the_starting_settings(client):
-    await make_user("e@kjsindia.com")
-    await login(client, "e@kjsindia.com")
+    await signed_in(client, "e@kjsindia.com")
     r = await client.get("/api/v1/tickets/settings")
     assert r.status_code == 200, r.text
     s = r.json()
@@ -61,8 +60,7 @@ async def test_any_staff_member_reads_the_starting_settings(client):
 
 
 async def test_the_settings_row_is_made_once_and_kept(client):
-    await make_user("e@kjsindia.com")
-    await login(client, "e@kjsindia.com")
+    await signed_in(client, "e@kjsindia.com")
     for _ in range(3):
         assert (await client.get("/api/v1/tickets/settings")).status_code == 200
     async with AsyncSessionLocal() as db:
@@ -88,8 +86,7 @@ async def test_the_starting_values_are_never_changed_by_a_caller():
 
 
 async def test_area_off_hides_tickets(client, monkeypatch):
-    await make_user("e@kjsindia.com")
-    await login(client, "e@kjsindia.com")
+    await signed_in(client, "e@kjsindia.com")
     monkeypatch.setenv("KJS__MODULES__TICKETS", "off")
     ini.reload_now()
     r = await client.get("/api/v1/tickets/settings")
@@ -143,8 +140,7 @@ def test_tickets_ini_values_and_a_bad_value_is_refused(monkeypatch):
 
 
 async def test_staff_see_the_area_in_who_am_i(client):
-    await make_user("e@kjsindia.com")
-    await login(client, "e@kjsindia.com")
+    await signed_in(client, "e@kjsindia.com")
     me = (await client.get("/api/v1/auth/me", headers=HDR)).json()
     assert me["modules"]["tickets"] is True
 

@@ -21,7 +21,7 @@ from app.services import attendance_service as att
 from app.services import monitoring_link_service as svc
 from app.services.attendance import regularization
 from app.services.monitoring_link import feed, shift_math
-from tests.conftest import HDR, login, make_user
+from tests.conftest import HDR, make_user, signed_in
 
 KEY = "k" * 40
 BASE = "/api/v1/integrations/monitoring"
@@ -128,8 +128,7 @@ async def test_key_in_the_address_is_not_enough(client):
 
 
 async def test_a_logged_in_admin_without_the_key_is_refused(client):
-    await make_user("admin@kjsindia.com", role="admin")
-    await login(client, "admin@kjsindia.com")
+    await signed_in(client, "admin@kjsindia.com", role="admin")
     r = await client.get(f"{BASE}/api/employees", headers=HDR)
     assert r.status_code == 401
 

@@ -4,7 +4,7 @@ editing an approved employee's permissions (admin only), job titles, and "Admin 
 from httpx import ASGITransport, AsyncClient
 
 from app.main import app
-from tests.conftest import HDR, id_token, login, make_user
+from tests.conftest import HDR, id_token, login, make_user, signed_in
 
 ADMIN = "admin@kjs.test"
 API = "/api/v1/admin"
@@ -193,8 +193,7 @@ async def test_job_titles_are_listed_unique_and_admin_only(client):
 
 
 async def test_user_form_job_title_must_come_from_the_list(client):
-    await make_user(ADMIN, role="admin")
-    await login(client, ADMIN)
+    await signed_in(client, ADMIN, role="admin")
     body = {
         "name": "Ravi Kumar",
         "email": "ravi@kjs.test",

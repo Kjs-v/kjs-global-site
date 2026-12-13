@@ -2,7 +2,7 @@
 
 import pytest
 
-from tests.conftest import HDR, login, make_user
+from tests.conftest import HDR, login, make_user, signed_in
 
 # (method, path, permission it needs, json body)
 ROUTES = [
@@ -34,22 +34,19 @@ async def test_employee_without_permission_gets_403(client, method, path, perm, 
 
 @pytest.mark.parametrize("method,path,perm,body", ROUTES)
 async def test_employee_with_permission_allowed(client, method, path, perm, body):
-    await make_user("e@kjsindia.com", permissions=[perm])
-    await login(client, "e@kjsindia.com")
+    await signed_in(client, "e@kjsindia.com", permissions=[perm])
     r = await client.request(method, path, json=body, headers=HDR)
     assert r.status_code in (200, 201), r.text
 
 
 @pytest.mark.parametrize("method,path,perm,body", ROUTES)
 async def test_admin_allowed(client, method, path, perm, body):
-    await make_user("admin@kjsindia.com", role="admin")
-    await login(client, "admin@kjsindia.com")
+    await signed_in(client, "admin@kjsindia.com", role="admin")
     r = await client.request(method, path, json=body, headers=HDR)
     assert r.status_code in (200, 201), r.text
 
 
 async def test_post_without_csrf_header_rejected(client):
-    await make_user("admin@kjsindia.com", role="admin")
-    await login(client, "admin@kjsindia.com")
+    await signed_in(client, "admin@kjsindia.com", role="admin")
     r = await client.post("/api/v1/admin/products", json={"category_slug": "coffee", "name": "X Coffee"})
     assert r.status_code == 403 and r.json()["code"] == "csrf"

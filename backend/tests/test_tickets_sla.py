@@ -10,7 +10,7 @@ from app.models.notification import Notification
 from app.models.ticket import Ticket, TicketAssignee, TicketSettings
 from app.models.user import User
 from app.services import ticket_settings_service, ticket_sla_service
-from tests.conftest import HDR, login, make_user
+from tests.conftest import HDR, login, make_user, signed_in
 from tests.test_tickets_list import T, raise_, uid
 
 
@@ -98,8 +98,7 @@ async def test_auto_assign_after_the_minutes_to_the_least_busy(client, monkeypat
 
 async def test_auto_assign_off_or_done_tickets_are_left_alone(client, monkeypatch):
     daytime(monkeypatch)
-    await make_user("e@kjsindia.com")
-    await login(client, "e@kjsindia.com")
+    await signed_in(client, "e@kjsindia.com")
     t = await raise_(client)
     await age(t["id"], 120)
     await settings({"auto_assign": {"enabled": False, "after_minutes": 30}})
@@ -113,8 +112,7 @@ async def test_auto_assign_off_or_done_tickets_are_left_alone(client, monkeypatc
 
 async def test_at_night_only_p1_is_auto_assigned(client, monkeypatch):
     daytime(monkeypatch, day=False)
-    await make_user("e@kjsindia.com")
-    await login(client, "e@kjsindia.com")
+    await signed_in(client, "e@kjsindia.com")
     low = await raise_(client, severity="Low")
     p1 = await raise_(client, severity="Critical")
     await age(low["id"], 60)
@@ -126,8 +124,7 @@ async def test_at_night_only_p1_is_auto_assigned(client, monkeypatch):
 
 async def test_removing_everyone_restarts_the_clock(client, monkeypatch):
     daytime(monkeypatch)
-    await make_user("e@kjsindia.com")
-    await login(client, "e@kjsindia.com")
+    await signed_in(client, "e@kjsindia.com")
     t = await raise_(client, assignee_ids=[await uid("e@kjsindia.com")])
     await age(t["id"], 120)
     await client.patch(
@@ -177,8 +174,7 @@ async def test_late_tickets_escalate_once_to_the_managers(client, monkeypatch):
 
 
 async def test_job_does_nothing_with_the_area_off(client, monkeypatch):
-    await make_user("e@kjsindia.com")
-    await login(client, "e@kjsindia.com")
+    await signed_in(client, "e@kjsindia.com")
     t = await raise_(client, severity="Critical")
     await age(t["id"], 600)
     from app.core.config import ini
@@ -194,8 +190,7 @@ async def test_job_does_nothing_with_the_area_off(client, monkeypatch):
 
 async def test_a_cleared_escalation_stays_cleared(client, monkeypatch):
     daytime(monkeypatch)
-    await make_user("e@kjsindia.com")
-    await login(client, "e@kjsindia.com")
+    await signed_in(client, "e@kjsindia.com")
     t = await raise_(client, severity="Critical", assignee_ids=[await uid("e@kjsindia.com")])
     await age(t["id"], 600)
     assert (await run_job("ticket_watch"))["escalated"] == 1
@@ -268,8 +263,7 @@ async def test_a_holiday_counts_as_an_off_day(client, monkeypatch):
     async with AsyncSessionLocal() as db:
         db.add(Holiday(day=datetime.now(ZoneInfo(cfg().app.timezone)).date(), name="Test day"))
         await db.commit()
-    await make_user("e@kjsindia.com")
-    await login(client, "e@kjsindia.com")
+    await signed_in(client, "e@kjsindia.com")
     low = await raise_(client, severity="Low")
     await age(low["id"], 60)
     assert (await run_job("ticket_watch"))["auto_assigned"] == 0
@@ -302,8 +296,7 @@ async def test_reopening_a_ticket_that_became_p1_while_closed_alerts(client):
 
 async def test_not_given_back_to_the_raiser_unless_nobody_else(client, monkeypatch):
     daytime(monkeypatch)
-    await make_user("alone@kjsindia.com")
-    await login(client, "alone@kjsindia.com")
+    await signed_in(client, "alone@kjsindia.com")
     t = await raise_(client)
     await age(t["id"], 60)
     assert (await run_job("ticket_watch"))["auto_assigned"] == 1  # the only person: they get it
@@ -317,8 +310,7 @@ async def test_not_given_back_to_the_raiser_unless_nobody_else(client, monkeypat
 
 async def test_reopened_or_raised_severity_restarts_the_escalation_clock(client, monkeypatch):
     daytime(monkeypatch)
-    await make_user("e@kjsindia.com")
-    await login(client, "e@kjsindia.com")
+    await signed_in(client, "e@kjsindia.com")
     me = await uid("e@kjsindia.com")
     reopened = await raise_(client, severity="Low", assignee_ids=[me])
     raised = await raise_(client, severity="Medium", assignee_ids=[me])
@@ -354,8 +346,7 @@ async def _backdate_events(tid: int, minutes: int) -> None:
 
 async def test_escalates_again_after_a_reopen_and_lowering_buys_no_time(client, monkeypatch):
     daytime(monkeypatch)
-    await make_user("e@kjsindia.com")
-    await login(client, "e@kjsindia.com")
+    await signed_in(client, "e@kjsindia.com")
     me = await uid("e@kjsindia.com")
     t = await raise_(client, severity="Critical", assignee_ids=[me])
     await age(t["id"], 60 * 24 * 3)
@@ -376,8 +367,7 @@ async def test_escalates_again_after_a_reopen_and_lowering_buys_no_time(client, 
 
 async def test_a_deleted_persons_manual_tick_is_not_the_system_escalation(client, monkeypatch):
     daytime(monkeypatch)
-    await make_user("e@kjsindia.com")
-    await login(client, "e@kjsindia.com")
+    await signed_in(client, "e@kjsindia.com")
     t = await raise_(client, severity="Critical", assignee_ids=[await uid("e@kjsindia.com")])
     await client.patch(f"{T}/{t['id']}", json={"reason": "early", "escalated": True}, headers=HDR)
     from app.models.ticket import TicketEvent
@@ -406,8 +396,7 @@ async def test_p1_alerts_once_per_open_period(client):
 
 async def test_moving_from_a_severity_without_sla_starts_the_clock(client, monkeypatch):
     daytime(monkeypatch)
-    await make_user("e@kjsindia.com")
-    await login(client, "e@kjsindia.com")
+    await signed_in(client, "e@kjsindia.com")
     t = await raise_(client, severity="Low", assignee_ids=[await uid("e@kjsindia.com")])
     async with AsyncSessionLocal() as db:  # 'Low' with no SLA at all
         row = await ticket_settings_service.get_row(db)
@@ -491,8 +480,7 @@ async def test_a_late_escalated_ticket_raised_to_critical_stays_late_without_a_s
     client, monkeypatch
 ):
     daytime(monkeypatch)
-    await make_user("e@kjsindia.com")
-    await login(client, "e@kjsindia.com")
+    await signed_in(client, "e@kjsindia.com")
     t = await raise_(client, severity="High", assignee_ids=[await uid("e@kjsindia.com")])  # 9 h
     await age(t["id"], 60 * 10)
     assert (await run_job("ticket_watch"))["escalated"] == 1
@@ -503,8 +491,7 @@ async def test_a_late_escalated_ticket_raised_to_critical_stays_late_without_a_s
 
 async def test_many_already_escalated_tickets_do_not_block_a_new_late_one(client, monkeypatch):
     daytime(monkeypatch)
-    await make_user("e@kjsindia.com")
-    await login(client, "e@kjsindia.com")
+    await signed_in(client, "e@kjsindia.com")
     me = await uid("e@kjsindia.com")
     old = [await raise_(client, severity="Critical", assignee_ids=[me]) for _ in range(3)]
     for o in old:
@@ -517,8 +504,7 @@ async def test_many_already_escalated_tickets_do_not_block_a_new_late_one(client
 
 async def test_the_list_shows_the_same_deadline_the_job_uses(client, monkeypatch):
     daytime(monkeypatch)
-    await make_user("e@kjsindia.com")
-    await login(client, "e@kjsindia.com")
+    await signed_in(client, "e@kjsindia.com")
     t = await raise_(client, severity="Medium", assignee_ids=[await uid("e@kjsindia.com")])
     await age(t["id"], 60 * 20)
     await client.patch(f"{T}/{t['id']}", json={"reason": "worse", "severity": "Critical"}, headers=HDR)

@@ -18,7 +18,7 @@ from app.models.task import Task
 from app.services import attendance_service as att
 from app.services import monitoring_link_service as link
 from app.services import monitoring_report_service as svc
-from tests.conftest import login, make_user
+from tests.conftest import login, make_user, signed_in
 from tests.test_monitoring_team import NOON, _person
 
 TODAY = att.today_local()
@@ -279,8 +279,7 @@ async def test_an_answer_that_is_not_ours_never_breaks_it(mon, people):
 
 
 async def test_the_range_is_checked(client, mon):
-    await make_user("admin@kjsindia.com", role="admin")
-    await login(client, "admin@kjsindia.com")
+    await signed_in(client, "admin@kjsindia.com", role="admin")
     for back_from, back_to in ((0, 1), (92, 0), (0, -1)):
         q = {
             "from": (TODAY - timedelta(days=back_from)).isoformat(),

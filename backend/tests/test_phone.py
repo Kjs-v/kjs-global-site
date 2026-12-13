@@ -1,7 +1,7 @@
 """Phone numbers (UI step 7, light check): digits, spaces, - ( ) and an optional leading +, 6 to 15 digits.
 The phone is required (Nov 2026): empty or missing is refused. Every form that takes a phone uses the same check."""
 
-from tests.conftest import HDR, id_token, login, make_user
+from tests.conftest import HDR, id_token, signed_in
 from tests.test_content import PARTNER
 from tests.test_public import LEAD
 
@@ -37,8 +37,7 @@ async def test_signup_and_profile_phone_are_checked(client):
     assert (
         await client.post("/api/v1/auth/signup", json=body | {"phone": "+91 98765 43210"}, headers=HDR)
     ).status_code == 201
-    await make_user("me@kjsindia.com", permissions=["leads.view"])
-    await login(client, "me@kjsindia.com")
+    await signed_in(client, "me@kjsindia.com", permissions=["leads.view"])
     assert (
         await client.patch("/api/v1/auth/profile", json={"phone": "not a phone"}, headers=HDR)
     ).status_code == 422
