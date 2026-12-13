@@ -2,7 +2,7 @@
 
 Routes check a *permission*, never a role name. A role (the roles table, Part 3) is a named bundle of
 permissions; a person gets one role plus any extras ticked for them. Before roles (and for an account with no role):
-- admin    -> every permission except roles.manage (ADMIN_BASE)
+- admin    -> every permission except roles.manage, tickets.manage and jobs.manage (ADMIN_BASE)
 - employee -> EMPLOYEE_DEFAULTS, plus any extras the admin ticks for that person
 Adding a new permission = add a line here + use require_permission("...") on the route (and tick it in the roles
 that should have it: Settings > Roles).
@@ -32,13 +32,19 @@ PERMISSIONS: dict[str, str] = {
     "tickets.manage": "Ticket settings (words, lists, SLA, auto-assign, P1) and deleting tickets (the super admin)",
     # Decision 18: without it you give only roles below your own; the Admin role has it (admins still make admins)
     "roles.give_equal": "May give a role equal to their own (not only roles below theirs)",
+    # Plan B: Settings > Background jobs. NOT in ADMIN_BASE: nobody has it until it is given (protected, plan F)
+    "jobs.manage": "Background jobs: switch each one on or off, run it now, see how it last ran",
 }
 
 EMPLOYEE_DEFAULTS: list[str] = ["leads.view"]
 
 # What an admin had before roles (and what the Admin role starts with): everything except the super admin's own
-# keys (managing roles, the ticket settings)
-ADMIN_BASE: frozenset[str] = frozenset(PERMISSIONS) - {"roles.manage", "tickets.manage"}
+# keys (managing roles, the ticket settings). jobs.manage is left out on purpose too: it is given person by person
+# (plan B / F)
+ADMIN_BASE: frozenset[str] = frozenset(PERMISSIONS) - {"roles.manage", "tickets.manage", "jobs.manage"}
+# Given person by person: having one never makes you "above" someone else (role_service.check_can_change), else one
+# admin given jobs.manage could change or disable every other admin (plan F)
+UNRANKED: frozenset[str] = frozenset({"jobs.manage"})
 
 
 def effective_permissions(user_or_role, extra: list[str] | None = None) -> set[str]:

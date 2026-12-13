@@ -27,6 +27,8 @@ export function groupPermissions(rows: PermissionRow[] | null | undefined): { ar
 
 // What every account starts with (leads.view): not counted when comparing access (backend role_service.BASELINE)
 const BASELINE = ['leads.view'];
+// Given person by person: never makes you "senior" (backend permissions.UNRANKED)
+const UNRANKED = ['jobs.manage'];
 
 /** The roles this person may give, by the server's own rules (role_service.check_can_give), so the picker never offers
  *  one the server would refuse: the super admin (roles.manage) gives any; anyone else only roles within their own
@@ -37,12 +39,14 @@ export function givableRoles<R extends { permissions: string[]; is_locked: boole
   const mine = new Set(Array.isArray(me?.permissions) ? me.permissions : []);
   if (!Array.isArray(roles) || mine.size === 0) return [];
   if (mine.has('roles.manage')) return roles;
-  const myLevel = [...mine].filter((p) => !BASELINE.includes(p));
+  const myLevel = [...mine].filter((p) => !BASELINE.includes(p) && !UNRANKED.includes(p));
   return roles.filter((r) => {
     if (r.is_locked) return false;
     const asked = (r.permissions ?? []).filter((p) => !BASELINE.includes(p));
     if (asked.includes('roles.manage') || !asked.every((p) => mine.has(p))) return false;
-    const equal = asked.length === myLevel.length; // all of theirs within mine, and as many: the same level
+    if (asked.some((p) => UNRANKED.includes(p))) return false; // until plan F: the super admin only gives these
+    const askedLevel = asked.filter((p) => !UNRANKED.includes(p));
+    const equal = askedLevel.length === myLevel.length; // all of theirs within mine, and as many: the same level
     return !equal || mine.has('roles.give_equal');
   });
 }

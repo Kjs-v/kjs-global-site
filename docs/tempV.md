@@ -20,3 +20,13 @@ One subheading per task. Moved into the shared docs after the PR merges (see `do
 - Fix (12 Dec, review): undo (done -> to do) restarts the take-back clock. Later (not crucial): batch.size not
   lowered after a partial take-back; taken-back records can go back to the same person when colleagues aren't in yet;
   return_open_batch's returned_from keeps retired test users from being deleted by the clean-up scripts.
+
+## 11 Dec: Background jobs page, step 1 (plan B1), branch feat/jobs-page-1 (on top of fix/job-fixes)
+1. New permission `jobs.manage`, left out of ADMIN_BASE: nobody has it until it is given (the Super admin role gets
+   it by itself). Plan F makes it a protected permission.
+2. `job_settings` (migration 0050): on/off per job + how its last run went (ok / failed / timeout, result or error,
+   Run now or not). No row = on. app.ini `jobs_enabled` stays the master switch.
+3. The runner saves every run in its own session (a failed job's session is rolled back) and skips jobs switched off.
+4. API: GET /admin/jobs, PUT /admin/jobs/{name} {enabled}, POST /admin/jobs/{name}/run (background; refused while
+   the master switch or the job's area is off). Switches and Run now are in the audit log.
+5. Next: B2 job settings from the portal, B3 the page.

@@ -20,7 +20,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.config.ini import cfg
 from app.core.errors import AppError
-from app.core.permissions import ADMIN_BASE, EMPLOYEE_DEFAULTS, PERMISSIONS, effective_permissions
+from app.core.permissions import ADMIN_BASE, EMPLOYEE_DEFAULTS, PERMISSIONS, UNRANKED, effective_permissions
 from app.models.role import Role
 from app.models.user import User
 from app.services import audit_service
@@ -208,8 +208,14 @@ def check_can_change(actor: User, target: User) -> None:
         raise AppError(422, "self_change", "You can't change your own account.")
     if is_super_admin(actor):
         return
+    if effective_permissions(target) & UNRANKED:
+        # Until protected permissions (plan F): someone holding one is changed by the super admin only (else a save
+        # of their other ticks could quietly drop it)
+        raise AppError(403, "super_admin_only", "Only the super admin can change this person's access.")
+    # Below you = all their access within yours, and less of it. A person-by-person permission (jobs.manage) never
+    # makes you senior, but you can't change someone who has one you lack (you could take it away)
     mine, theirs = effective_permissions(actor) - BASELINE, effective_permissions(target) - BASELINE
-    if not theirs < mine:
+    if not (theirs <= mine and theirs - UNRANKED < mine - UNRANKED):
         raise AppError(
             403,
             "not_below_you",
@@ -230,13 +236,17 @@ def check_can_give(actor: User, permissions, extras: bool = False, role: bool = 
         raise AppError(403, "forbidden", "Managing roles comes only with the Super admin role.")
     if TICKETS_MANAGE in asked and extras:
         raise AppError(403, "forbidden", "Ticket settings come only with a role, never as a personal extra.")
+    if asked & UNRANKED and not is_super_admin(actor):
+        # Until protected permissions (plan F) let trusted admins give them: the super admin only
+        raise AppError(403, "forbidden", "Only the super admin gives this permission.", {"needs": sorted(asked & UNRANKED)})
     mine = effective_permissions(actor)
+    rank_mine, rank_asked = mine - BASELINE - UNRANKED, asked - UNRANKED  # jobs.manage doesn't make you senior
     if (
         role
         and not is_super_admin(actor)
         and GIVE_EQUAL not in mine
         and asked <= mine
-        and asked == mine - BASELINE
+        and rank_asked == rank_mine
     ):
         raise AppError(
             403,

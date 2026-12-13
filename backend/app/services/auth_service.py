@@ -391,7 +391,11 @@ async def set_permissions(db: AsyncSession, admin: User, user_id: int, permissio
     check_can_manage(admin, user)
     role_service.check_can_give(admin, permissions, extras=True)
     if user.role == "admin":
-        raise AppError(422, "admin_has_all", "An admin already has every permission.")
+        raise AppError(
+            422,
+            "admin_has_all",
+            "An admin's access comes from their role: give a role that has this permission (Settings > Roles).",
+        )
     if user.status not in ("active", "disabled"):
         raise AppError(409, "not_approved", "Approve the sign-up first; permissions are chosen there.")
     before = sorted(user.permissions or [])
