@@ -36,7 +36,8 @@ def _keys(phone: str | None, email: str | None) -> list[str]:
 
 def upgrade() -> None:
     op.add_column("leads", sa.Column("person_id", sa.Integer(), nullable=True))
-    op.create_index("ix_leads_person_id", "leads", ["person_id"])
+    # Every lookup reads coalesce(person_id, id) (a lead saved without the service is its own person): index that
+    op.create_index("ix_leads_person", "leads", [sa.text("coalesce(person_id, id)")])
     conn = op.get_bind()
     rows = conn.execute(sa.text("SELECT id, phone, email FROM leads ORDER BY id")).all()
     parent: dict[int, int] = {r.id: r.id for r in rows}  # union-find: each lead points towards its group's smallest id
@@ -60,5 +61,5 @@ def upgrade() -> None:
 
 
 def downgrade() -> None:
-    op.drop_index("ix_leads_person_id", table_name="leads")
+    op.drop_index("ix_leads_person", table_name="leads")
     op.drop_column("leads", "person_id")

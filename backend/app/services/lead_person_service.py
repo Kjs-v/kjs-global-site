@@ -9,8 +9,10 @@
   holders only happen in data from before this rule). On leave still counts: they own the buyer.
 
 Locks: `link` takes a transaction lock per phone / email key (sorted), so two enquiries from one new buyer saved at
-the same moment still become one person. `join_holder` locks the holder (shared) BEFORE the buyer's leads (id
-order): the same order as lead_service.assign and switching an account off, so they never deadlock.
+the same moment still become one person. `join_holder` may run while the caller already holds lead rows (a merge,
+the take-back job), so it never WAITS for the holder's account row: it takes it with SKIP LOCKED (being switched
+off right now: nothing is joined, the job tries again later). Waiting there could deadlock with switching an
+account off, which locks the account first and then its leads.
 """
 
 import zlib
@@ -79,8 +81,9 @@ async def link(db: AsyncSession, lead: Lead) -> int:
     return pid
 
 
-async def holder_of(db: AsyncSession, pid: int, *, not_lead: int | None = None) -> User | None:
-    """Who holds this buyer: the colleague with their newest open enquiry, if active and allowed leads.view."""
+async def holder_of(db: AsyncSession, pid: int, *, not_leads: set[int] | None = None) -> User | None:
+    """Who holds this buyer: the colleague with their newest open enquiry, if active and allowed leads.view.
+    not_leads: enquiries to leave out (the ones being saved right now)."""
     q = (
         select(User)
         .join(Lead, Lead.assigned_to == User.id)
@@ -88,8 +91,8 @@ async def holder_of(db: AsyncSession, pid: int, *, not_lead: int | None = None) 
         .order_by(Lead.created_at.desc(), Lead.id.desc())
         .limit(1)
     )
-    if not_lead is not None:
-        q = q.where(Lead.id != not_lead)
+    if not_leads:
+        q = q.where(Lead.id.not_in(list(not_leads)))
     u = await db.scalar(q)
     if u is None or u.status != "active" or "leads.view" not in effective_permissions(u):
         return None
@@ -102,8 +105,11 @@ async def join_holder(db: AsyncSession, pid: int, actor: User | None = None) -> 
     who = await holder_of(db, pid)
     if who is None:
         return None, []
-    # The holder first (shared lock), then the leads in id order; then check nothing changed meanwhile
-    who = await db.get(User, who.id, with_for_update={"read": True}, populate_existing=True)
+    # The holder first (shared lock, never waiting: see the module notes), then the leads in id order; then check
+    # nothing changed meanwhile
+    who = await db.get(User, who.id, with_for_update={"read": True, "skip_locked": True}, populate_existing=True)
+    if who is None:
+        return None, []
     leads = (
         await db.scalars(
             select(Lead).where(PERSON == pid).order_by(Lead.id).with_for_update().execution_options(populate_existing=True)
@@ -176,6 +182,6 @@ async def split_people(db: AsyncSession) -> list[int]:
         .group_by(PERSON)
         .having(held > 0, free > 0)
         .order_by(PERSON)
-        .limit(500)
+        .limit(5000)  # all of them in practice: one that can't be joined (holder off) must not hide the others
     )
     return list(await db.scalars(q))

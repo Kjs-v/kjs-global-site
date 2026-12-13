@@ -278,3 +278,49 @@ async def test_lead_page_lists_the_buyers_enquiries(client):
 async def test_keys_of_ignores_short_numbers_and_blank_email():
     assert lead_person_service.keys_of("12345", "") == []
     assert lead_person_service.keys_of("+91 98765-43210", "A@B.com") == ["p:919876543210", "e:a@b.com"]
+
+
+async def test_a_buyer_twice_in_a_file_goes_whole_to_the_holder(client):
+    await make_user("ravi@kjsindia.com", permissions=["leads.view"])
+    first = await _web("Sara")
+    await _give(first, "ravi@kjsindia.com")
+    await make_user("priya@kjsindia.com", permissions=["leads.view"])
+    await login(client, "priya@kjsindia.com")
+    rows = [{"name": "Sara", "phone": PHONE}, {"name": "Sara K", "phone": PHONE}]
+    r = await client.post("/api/v1/employee/leads/import", json={"leads": rows}, headers=HDR)
+    assert r.status_code == 201, r.text
+    assert r.json()["moved"] == {"ravi": 2}  # never split between Ravi and the importer
+    ravi = await _uid("ravi@kjsindia.com")
+    for lid in r.json()["lead_ids"]:
+        assert (await _lead(lid)).assigned_to == ravi
+
+
+async def test_take_back_never_takes_a_lead_that_was_not_on_the_clock(client, take_back_3):
+    await make_user("priya@kjsindia.com", permissions=["leads.view"])
+    await login(client, "priya@kjsindia.com")
+    own = (await client.post("/api/v1/employee/leads", json={"name": "Sara", "phone": PHONE}, headers=HDR)).json()["id"]
+    web = await _web("Sara again")  # joins Priya, on the clock
+    priya = await _uid("priya@kjsindia.com")
+    assert (await _lead(web)).assigned_to == priya and (await _lead(own)).handed_at is None
+    async with AsyncSessionLocal() as db:
+        out = await leads_hub_service.take_back_leads(db, await _at(3))
+        await db.commit()
+    assert out["leads_back"] == 0
+    assert (await _lead(own)).assigned_to == priya and (await _lead(web)).assigned_to == priya
+
+
+async def test_reopening_or_taking_is_refused_while_the_buyer_is_with_someone_else(client):
+    await make_user("ravi@kjsindia.com", permissions=["leads.view"])
+    await make_user("priya@kjsindia.com", permissions=["leads.view"])
+    old = await _web("Sara")
+    await _give(old, "ravi@kjsindia.com")
+    async with AsyncSessionLocal() as db:
+        x = await db.get(Lead, old)
+        x.status, x.outcome = "closed", "not_interested"
+        await db.commit()
+    new = await _web("Sara again")
+    await _give(new, "priya@kjsindia.com")  # an admin moved the buyer to Priya
+    await login(client, "ravi@kjsindia.com")
+    r = await client.patch(f"/api/v1/employee/leads/{old}", json={"status": "contacted"}, headers=HDR)
+    assert r.status_code == 409 and r.json()["code"] == "buyer_with_colleague"
+    assert (await _lead(old)).status == "closed"

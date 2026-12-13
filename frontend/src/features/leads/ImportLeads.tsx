@@ -66,12 +66,17 @@ export default function ImportLeads({ onDone }: { onDone: () => void }) {
         const f = rows[i].fields;
         return { ...f, email: f.email || null, category_slug: f.category_slug || null, extra: pickExtra(rows[i].extra, decision) };
       });
-      const r = await api<{ created: number }>('/employee/leads/import', {
+      const r = await api<{ created: number; moved?: Record<string, number> }>('/employee/leads/import', {
         method: 'POST', body: { leads, extra_rejected: decision?.rejected ?? [] },
       });
       setRows(null);
       setTicked(new Set());
-      setMsg({ ok: true, text: `${r.created} lead${r.created === 1 ? '' : 's'} imported. They are yours and show in the list below.` });
+      // One buyer, one person: rows whose buyer is already with a colleague went to that colleague
+      const went = Object.entries(r.moved ?? {}).map(([who, n]) => `${n} to ${who}`).join(', ');
+      setMsg({
+        ok: true,
+        text: `${r.created} lead${r.created === 1 ? '' : 's'} imported.${went ? ` Already with a colleague, so given to them: ${went}.` : ''} The rest are yours and show in the list below.`,
+      });
       onDone();
     } catch (x) {
       setMsg({ ok: false, text: x instanceof ApiFailure ? x.message : 'Could not import. Nothing was saved.' });

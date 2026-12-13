@@ -431,7 +431,7 @@ async def create_internal(db: AsyncSession, user: User, data: InternalLeadFormIn
     lead = new_internal_lead(user, data, category_id)
     db.add(lead)
     await db.flush()
-    moved_to = await _to_holder(db, user, lead)
+    moved_to = (await to_holder(db, user, [lead])).get(lead.id)
     audit_service.record(
         db,
         actor=user,
@@ -447,19 +447,32 @@ async def create_internal(db: AsyncSession, user: User, data: InternalLeadFormIn
     return out.model_copy(update={"moved_to": moved_to})
 
 
-async def _to_holder(db: AsyncSession, user: User, lead: Lead) -> str | None:
-    """A lead this user just typed in or imported (theirs): tie it to its buyer. A buyer already with a colleague:
-    the lead goes to that colleague (returns their name). Otherwise it stays with this user, and the buyer's free
-    enquiries join it (one buyer, one person)."""
-    pid = await lead_person_service.link(db, lead)
-    other = await lead_person_service.holder_of(db, pid, not_lead=lead.id)
-    if other is not None and other.id != user.id:
-        lead.assigned_to = None
-        await db.flush()
-        who, _ = await lead_person_service.join_holder(db, pid, user)
-        return who.name if who else None
-    await lead_person_service.join_holder(db, pid, user)
-    return None
+async def to_holder(db: AsyncSession, user: User, leads: list[Lead]) -> dict[int, str]:
+    """Leads this user just typed in, imported or made (theirs, flushed): tie each to its buyer. A buyer already
+    with a colleague: those leads go to that colleague. Otherwise they stay with this user, and the buyer's free
+    enquiries join them (one buyer, one person). Returns {lead id: colleague's name} for the ones that went.
+    Leads of this same save never count as the holder (two rows of one buyer in a file stay together)."""
+    fresh = {x.id for x in leads}
+    pids: dict[int, list[Lead]] = {}
+    for x in leads:
+        pids.setdefault(await lead_person_service.link(db, x), []).append(x)
+    moved: dict[int, str] = {}
+    for pid, mine in pids.items():
+        other = await lead_person_service.holder_of(db, pid, not_leads=fresh)
+        if other is not None and other.id != user.id:
+            for x in mine:
+                x.assigned_to = None
+            await db.flush()
+            await lead_person_service.join_holder(db, pid, user)
+        else:
+            await lead_person_service.join_holder(db, pid, user)
+        for x in mine:
+            if x.assigned_to is None:  # the colleague changed meanwhile: it stays with this user, never lost
+                x.assigned_to = user.id
+            elif x.assigned_to != user.id:
+                moved[x.id] = (await db.get(User, x.assigned_to)).name
+    await db.flush()
+    return moved
 
 
 async def read_lead_file(db: AsyncSession, filename: str, data: bytes) -> dict:
@@ -560,11 +573,11 @@ async def import_leads(
     leads = [new_internal_lead(user, r, cat_ids.get(r.category_slug)) for r in rows]
     db.add_all(leads)
     await db.flush()
+    went = await to_holder(db, user, leads)  # a buyer twice in the file is one person with two enquiries
     moved: dict[str, int] = {}  # colleague -> how many rows went to them (their buyer)
-    for lead in leads:  # in file order: a buyer twice in the file is one person with two enquiries
-        to = await _to_holder(db, user, lead)
-        if to:
-            moved[to] = moved.get(to, 0) + 1
+    for name in went.values():
+        moved[name] = moved.get(name, 0) + 1
+    for lead in leads:
         audit_service.record(
             db,
             actor=user,
@@ -685,7 +698,10 @@ async def _files_access(db: AsyncSession, user: User, owner_id: str, action: str
     try:
         lead = await _lead_for(db, user, lead_id)
     except AppError:
-        return False
+        # Typed in by this user, then sent to the buyer's colleague (one buyer, one person): they may still add
+        # the visiting card they picked in the same form, and see it
+        lead = await db.get(Lead, lead_id)
+        return lead is not None and lead.created_by == user.id and action in ("read", "add")
     return action == "read" or lead.assigned_to == user.id or _can_see_all(user)
 
 
@@ -706,6 +722,15 @@ async def set_status(db: AsyncSession, user: User, lead_id: int, status: str, ou
     if status == "closed" and not outcome:
         # The screen always asks; a script or an old tab must not close a lead the outcome reports can't count
         raise AppError(422, "outcome_required", "Choose an outcome to close this lead.")
+    if status != "closed":
+        # One buyer, one colleague: taking a free enquiry or reopening one is refused while the buyer is with
+        # someone else (they, or an admin with Move, decide)
+        other = await lead_person_service.holder_of(db, lead.person_id or lead.id, not_leads={lead.id})
+        if other is not None and other.id != (lead.assigned_to or user.id):
+            raise AppError(
+                409, "buyer_with_colleague", f"This buyer is with {other.name}. Ask them, or an admin can use Move.",
+                {"user_id": other.id},
+            )
     before = {"status": lead.status, "assigned_to": lead.assigned_to}
     now = datetime.now(timezone.utc)
     lead.status = status
@@ -739,6 +764,8 @@ async def set_status(db: AsyncSession, user: User, lead_id: int, status: str, ou
     from app.services import leads_hub_service  # here: it imports this module
 
     await db.flush()
+    if status != "closed":
+        await lead_person_service.join_holder(db, lead.person_id or lead.id, user)  # the buyer's free ones come along
     await leads_hub_service.close_finished(db, user, await leads_hub_service.tickets_of(db, lead_id=lead.id))
     await db.commit()
 
