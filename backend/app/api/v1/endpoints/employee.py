@@ -16,6 +16,7 @@ from app.core.rate_limit import lead_file_limiter
 from app.models.user import User
 from app.schemas.lead import MAX_EXTRA, ExtraName, InternalLeadFormIn, InternalLeadIn, LeadOut
 from app.services import lead_reader, lead_service, notification_service, updates_service
+from app.services.leads import bulk_import, intake, listing
 
 router = APIRouter()
 
@@ -54,7 +55,7 @@ async def my_leads(
     user: User = Depends(require_permission("leads.view")),
     db: AsyncSession = Depends(get_db),
 ):
-    return await lead_service.list_for(
+    return await listing.list_for(
         db, user, status, source=source, limit=cfg().leads.employee_page_size, offset=offset
     )
 
@@ -66,7 +67,7 @@ async def add_internal_lead(
     db: AsyncSession = Depends(get_db),
 ):
     """Internal lead: typed in by staff (a call, a fair, a walk-in)."""
-    return await lead_service.create_internal(db, user, data)
+    return await intake.create_internal(db, user, data)
 
 
 async def _read_upload(file: UploadFile) -> bytes:
@@ -87,7 +88,7 @@ async def read_lead_file(
     """Read an Excel / CSV file to fill the New internal lead form. Nothing is saved."""
     lead_file_limiter.check(f"user:{user.id}", "Too many files read in an hour. Please try again later.")
     data = await _read_upload(file)
-    return await lead_service.read_lead_file(db, file.filename or "", data)
+    return await intake.read_lead_file(db, file.filename or "", data)
 
 
 class ImportIn(BaseModel):
@@ -114,7 +115,7 @@ async def import_preview(
     """Bulk import, step 1: read every row of an Excel / CSV file and check it. Nothing is saved."""
     lead_file_limiter.check(f"user:{user.id}", "Too many files read in an hour. Please try again later.")
     data = await _read_upload(file)
-    return await lead_service.import_preview(db, user, file.filename or "", data)
+    return await bulk_import.import_preview(db, user, file.filename or "", data)
 
 
 @router.post("/leads/import", status_code=201)
@@ -122,7 +123,7 @@ async def import_leads(
     data: ImportIn, user: User = Depends(require_permission("leads.view")), db: AsyncSession = Depends(get_db)
 ):
     """Bulk import, step 2: the rows the person kept become internal leads (all or none)."""
-    return await lead_service.import_leads(db, user, data.leads, data.extra_rejected)
+    return await bulk_import.import_leads(db, user, data.leads, data.extra_rejected)
 
 
 @router.get("/leads/same-person")
@@ -133,7 +134,7 @@ async def same_person(
     db: AsyncSession = Depends(get_db),
 ):
     """Before saving a lead: how many leads this person already has (that I can see), and the newest one."""
-    return await lead_service.same_person(db, user, phone, email)
+    return await listing.same_person(db, user, phone, email)
 
 
 @router.get("/contacts/{lead_id}")
@@ -141,7 +142,7 @@ async def contact(
     lead_id: int, user: User = Depends(require_permission("leads.view")), db: AsyncSession = Depends(get_db)
 ):
     """One lead, plus the same person's other enquiries."""
-    return await lead_service.contact_detail(db, user, lead_id)
+    return await listing.contact_detail(db, user, lead_id)
 
 
 @router.get("/leads/{lead_id}/tasks")

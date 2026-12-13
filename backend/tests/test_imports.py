@@ -17,6 +17,7 @@ MODULES = [
     "app.services.file_service",
     "app.services.board",
     "app.services.lead_service",
+    "app.services.leads",
     "app.services.assign_service",
     "app.services.notification_service",
 ]

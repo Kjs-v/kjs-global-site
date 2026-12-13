@@ -45,8 +45,9 @@ from app.models.lead import Lead
 from app.models.leave import LeaveRequest
 from app.models.user import User
 from app.schemas.lead import InternalLeadIn
-from app.services import audit_service, lead_service, notification_service, ticket_service
+from app.services import audit_service, notification_service, ticket_service
 from app.services.calendar_service import CalendarService, holiday_set
+from app.services.leads import intake
 
 log = logging.getLogger(__name__)
 MAX_COLS = 30  # most rows: config/assign.ini import_max_rows
@@ -1271,12 +1272,10 @@ async def make_lead(db: AsyncSession, user: User, record_id: int) -> dict:
     category_id = (
         await db.scalar(select(Category.id).where(Category.slug == r.category)) if r.category else None
     )
-    lead = lead_service.new_internal_lead(user, data, category_id)
+    lead = intake.new_internal_lead(user, data, category_id)
     db.add(lead)
     await db.flush()
-    await lead_service.to_holder(
-        db, user, [lead]
-    )  # tie it to the buyer's closed enquiries (one buyer, one person)
+    await intake.to_holder(db, user, [lead])  # tie it to the buyer's closed enquiries (one buyer, one person)
     # It is a lead now: finished here, out of the call-back and take-back flows, never handed to anyone else
     r.lead_id, r.status = lead.id, "done"
     r.call_back_on = r.call_back_rang_on = r.call_back_warned_on = None

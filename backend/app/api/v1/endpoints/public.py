@@ -14,7 +14,8 @@ from app.core.errors import AppError
 from app.schemas.catalog import CategoryOut, ProductOut
 from app.schemas.common import Email, OneLine, RequiredPhone
 from app.schemas.lead import LeadIn
-from app.services import catalog_service, content_service, file_service, lead_service
+from app.services import catalog_service, content_service, file_service
+from app.services.leads import intake
 
 router = APIRouter()
 
@@ -47,7 +48,7 @@ async def product(slug: str, db: AsyncSession = Depends(get_db)):
 
 @router.post("/leads", status_code=201)
 async def create_lead(data: LeadIn, request: Request, db: AsyncSession = Depends(get_db)):
-    await lead_service.create(db, data, *visitor_keys(request))
+    await intake.create(db, data, *visitor_keys(request))
     return {"status": "received", "message": "Thank you! Our sales team will contact you soon."}
 
 

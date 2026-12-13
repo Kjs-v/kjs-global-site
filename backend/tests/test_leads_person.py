@@ -12,7 +12,8 @@ from app.models.lead import Lead, LeadNote
 from app.models.ticket import Ticket
 from app.models.user import User
 from app.schemas.lead import LeadIn
-from app.services import lead_person_service, lead_service, leads_hub_service
+from app.services import lead_person_service, leads_hub_service
+from app.services.leads import intake
 from tests.conftest import HDR, login, make_user
 from tests.test_job_fixes import _at, _setup, take_back_3  # noqa: F401 (fixture)
 
@@ -30,9 +31,7 @@ async def _web(name="Sara", phone=PHONE, email=None, source="enquiry_form") -> i
     """A website enquiry, saved the way the site saves it (so it is tied to its buyer)."""
     async with AsyncSessionLocal() as db:
         data = LeadIn(name=name, phone=phone, email=email, consent=True, source=source)
-        lead = await lead_service.create(
-            db, data, ip_hash=None, rate_key=f"t-{datetime.now().timestamp()}-{name}"
-        )
+        lead = await intake.create(db, data, ip_hash=None, rate_key=f"t-{datetime.now().timestamp()}-{name}")
         return lead.id
 
 
