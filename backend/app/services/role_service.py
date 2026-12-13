@@ -20,6 +20,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.config.ini import cfg
 from app.core.errors import AppError
+from app.core.lookup import get_or_404
 from app.core.permissions import (
     ADMIN_BASE,
     EMPLOYEE_DEFAULTS,
@@ -432,9 +433,9 @@ async def update_role(db: AsyncSession, actor: User, role_id: int, version: int,
     """Rename, change the permissions, or make it the default. `version` is what the editor loaded: a role saved by
     someone else since is refused (409 stale), never silently overwritten."""
     await _lock_roles(db)
-    role = await db.get(Role, role_id, with_for_update=True, populate_existing=True)
-    if role is None:
-        raise AppError(404, "not_found", "Role not found.")
+    role = await get_or_404(
+        db, Role, role_id, "Role not found.", with_for_update=True, populate_existing=True
+    )
     if role.is_locked:
         raise AppError(422, "locked", "The Super admin role can't be changed.")
     if role.version != version:
@@ -491,9 +492,7 @@ async def delete_role(db: AsyncSession, actor: User, role_id: int, move_to: int 
     """Rule 6: a role in use is deleted only with `move_to`, the role its people get instead (in the same
     transaction). The Super admin role and the default role can't be deleted."""
     await _lock_roles(db)
-    role = await db.get(Role, role_id, with_for_update=True)
-    if role is None:
-        raise AppError(404, "not_found", "Role not found.")
+    role = await get_or_404(db, Role, role_id, "Role not found.", with_for_update=True)
     if role.is_locked:
         raise AppError(422, "locked", "The Super admin role can't be deleted.")
     if role.is_default:
@@ -538,12 +537,10 @@ async def assign_role(db: AsyncSession, actor: User, user_id: int, role_id: int)
     """Rules 2-5 and 7: give someone a role."""
     await lock(db)  # the roles lock, then the protected list as saved now (plan F)
     await _lock_roles(db)  # before the person's row (see lock())
-    target = await db.get(User, user_id, with_for_update=True, populate_existing=True)
-    if target is None:
-        raise AppError(404, "not_found", "User not found.")
-    role = await db.get(Role, role_id)
-    if role is None:
-        raise AppError(404, "not_found", "Role not found.")
+    target = await get_or_404(
+        db, User, user_id, "User not found.", with_for_update=True, populate_existing=True
+    )
+    role = await get_or_404(db, Role, role_id, "Role not found.")
     check_can_change(actor, target)
     if target.status != "pending" and actor.role != "admin":
         # Changing an existing account is an admin's job on every route (auth_service: "Only an admin can change an

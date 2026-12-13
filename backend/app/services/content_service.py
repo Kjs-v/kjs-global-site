@@ -14,6 +14,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.config.ini import cfg
 from app.core.errors import AppError
+from app.core.lookup import get_or_404
 from app.core.rate_limit import lead_limiter
 from app.models.content import KokoChat, PartnerApplication, SiteText
 from app.models.user import User
@@ -181,9 +182,7 @@ async def list_partners(db: AsyncSession) -> list[dict]:
 
 
 async def set_partner_status(db: AsyncSession, user: User, partner_id: int, status: str) -> None:
-    p = await db.get(PartnerApplication, partner_id)
-    if p is None:
-        raise AppError(404, "not_found", "Application not found.")
+    p = await get_or_404(db, PartnerApplication, partner_id, "Application not found.")
     before = p.status
     p.status = status
     audit_service.record(

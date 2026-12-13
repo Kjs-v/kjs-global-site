@@ -12,6 +12,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.config.ini import cfg
 from app.core.errors import AppError
+from app.core.lookup import get_or_404
 from app.models.file import StoredFile
 from app.models.showcase import ActivityLine, BrandPartner
 from app.models.user import User
@@ -136,9 +137,7 @@ async def save_partner(db: AsyncSession, user: User, partner_id: int | None, dat
 
 
 async def delete_partner(db: AsyncSession, user: User, partner_id: int) -> None:
-    p = await db.get(BrandPartner, partner_id)
-    if p is None:
-        raise AppError(404, "not_found", "Partner not found.")
+    p = await get_or_404(db, BrandPartner, partner_id, "Partner not found.")
     audit_service.record(
         db,
         actor=user,
@@ -232,9 +231,7 @@ async def save_line(db: AsyncSession, user: User, line_id: int | None, data: dic
 
 
 async def delete_line(db: AsyncSession, user: User, line_id: int) -> None:
-    a = await db.get(ActivityLine, line_id)
-    if a is None:
-        raise AppError(404, "not_found", "Line not found.")
+    a = await get_or_404(db, ActivityLine, line_id, "Line not found.")
     audit_service.record(
         db,
         actor=user,

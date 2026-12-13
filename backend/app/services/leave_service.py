@@ -6,6 +6,7 @@ from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.errors import AppError
+from app.core.lookup import get_or_404
 from app.models.attendance import Attendance
 from app.models.leave import LeaveRequest
 from app.models.user import User
@@ -172,9 +173,9 @@ async def decide_leave(
     approve: bool,
     rejection_reason: str | None = None,
 ) -> dict:
-    req = await db.get(LeaveRequest, leave_id, with_for_update=True, populate_existing=True)
-    if req is None:
-        raise AppError(404, "not_found", "Leave request not found.")
+    req = await get_or_404(
+        db, LeaveRequest, leave_id, "Leave request not found.", with_for_update=True, populate_existing=True
+    )
     if req.status != "pending":
         raise AppError(409, "already_decided", f"This leave request was already {req.status}.")
     if req.user_id == approver.id and approver.role != "admin":

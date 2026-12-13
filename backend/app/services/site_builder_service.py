@@ -16,6 +16,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.config.ini import cfg
 from app.core.errors import AppError
+from app.core.lookup import get_or_404
 from app.models.catalog import Category
 from app.models.file import StoredFile
 from app.models.site_builder import ClientPack, SiteSection
@@ -304,9 +305,7 @@ async def save_pack(db: AsyncSession, user: User, pack_id: int | None, data: dic
 
 
 async def delete_pack(db: AsyncSession, user: User, pack_id: int) -> None:
-    p = await db.get(ClientPack, pack_id, with_for_update=True)
-    if p is None:
-        raise AppError(404, "not_found", "Pack not found.")
+    p = await get_or_404(db, ClientPack, pack_id, "Pack not found.", with_for_update=True)
     audit_service.record(
         db,
         actor=user,

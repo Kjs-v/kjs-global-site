@@ -20,6 +20,7 @@ from app.core import firebase
 from app.core.config import settings
 from app.core.config.ini import cfg
 from app.core.errors import AppError
+from app.core.lookup import get_or_404
 from app.core.permissions import EMPLOYEE_DEFAULTS, PERMISSIONS, effective_permissions
 from app.core.rate_limit import login_ip_limiter, signup_limiter
 from app.core.security import hash_token, new_session_token
@@ -304,9 +305,9 @@ def check_can_manage(actor: User, target: User) -> None:
 
 async def approve(db: AsyncSession, admin: User, user_id: int, permissions: list[str]) -> User:
     await role_service.lock(db)  # the roles lock, then the protected list as saved now (plan F)
-    user = await db.get(User, user_id, with_for_update=True, populate_existing=True)
-    if user is None:
-        raise AppError(404, "not_found", "User not found.")
+    user = await get_or_404(
+        db, User, user_id, "User not found.", with_for_update=True, populate_existing=True
+    )
     unknown = [p for p in permissions if p not in PERMISSIONS]
     if unknown:
         raise AppError(422, "unknown_permission", "Unknown permission.", {"unknown": unknown})
@@ -355,9 +356,7 @@ async def reject(db: AsyncSession, approver: User, user_id: int, reason: str) ->
     the person can't log in. An admin can still approve them later (approve() accepts a rejected account
     from an admin only)."""
     await role_service.lock(db)  # the roles lock, then the protected list as saved now (plan F)
-    user = await db.get(User, user_id, with_for_update=True)
-    if user is None:
-        raise AppError(404, "not_found", "User not found.")
+    user = await get_or_404(db, User, user_id, "User not found.", with_for_update=True)
     check_can_manage(approver, user)
     if user.status != "pending":
         raise AppError(409, "not_pending", "Only a sign-up waiting for approval can be rejected.")
@@ -388,9 +387,7 @@ async def set_permissions(db: AsyncSession, admin: User, user_id: int, permissio
     unknown = sorted(p for p in permissions if p not in PERMISSIONS)
     if unknown:
         raise AppError(422, "unknown_permission", "Unknown permission.", {"unknown": unknown})
-    user = await db.get(User, user_id, with_for_update=True)
-    if user is None:
-        raise AppError(404, "not_found", "User not found.")
+    user = await get_or_404(db, User, user_id, "User not found.", with_for_update=True)
     check_can_manage(admin, user)
     role_service.check_can_give(admin, permissions, extras=True, before=user.permissions)
     if user.role == "admin":
@@ -425,9 +422,9 @@ async def set_permissions(db: AsyncSession, admin: User, user_id: int, permissio
 async def set_status(db: AsyncSession, admin: User, user_id: int, status: str) -> User:
     # Locked: a lead handed to this person right now waits, then sees them switched off (R98, lead_service.assign)
     await role_service.lock(db)  # the roles lock, then the protected list as saved now (plan F)
-    user = await db.get(User, user_id, with_for_update=True, populate_existing=True)
-    if user is None:
-        raise AppError(404, "not_found", "User not found.")
+    user = await get_or_404(
+        db, User, user_id, "User not found.", with_for_update=True, populate_existing=True
+    )
     check_can_manage(admin, user)
     if user.status in ("pending", "rejected"):
         # A sign-up is decided with Approve (which sets permissions) or Reject, never switched on directly
@@ -647,9 +644,7 @@ async def create_user(db: AsyncSession, admin: User, data) -> tuple[User, str]:
 async def update_user(db: AsyncSession, admin: User, user_id: int, changes: dict) -> User:
     """Only the fields in `changes` change; the account as a whole is then checked (UserUpdateIn)."""
     await role_service.lock(db)  # the roles lock, then the protected list as saved now (plan F)
-    user = await db.get(User, user_id, with_for_update=True)
-    if user is None:
-        raise AppError(404, "not_found", "User not found.")
+    user = await get_or_404(db, User, user_id, "User not found.", with_for_update=True)
     check_can_manage(admin, user)
     if admin.role != "admin":  # same rule as approve(): existing accounts are the admin's to change
         raise AppError(403, "forbidden", "Only an admin can change an existing account.")
