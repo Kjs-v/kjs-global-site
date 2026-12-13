@@ -59,6 +59,10 @@ export default function TicketPanel({ id, settings, people, onChanged, onClose, 
   const [events, setEvents] = useState<TicketEvent[] | null>(null);
   const menuRef = useRef<HTMLDivElement>(null);
   const closing = useRef(false);
+  const closeTimer = useRef<number | undefined>(undefined);
+  const stopDrag = useRef<(() => void) | null>(null);
+  // Gone (another ticket took its place): no late close, no drag left listening
+  useEffect(() => () => { window.clearTimeout(closeTimer.current); stopDrag.current?.(); }, []);
 
   const load = useCallback(() => {
     setErr(null);
@@ -78,7 +82,7 @@ export default function TicketPanel({ id, settings, people, onChanged, onClose, 
     if (closing.current) return;
     closing.current = true;
     setShown(false);
-    window.setTimeout(onClose, lessMotion() ? 0 : SLIDE_MS);
+    closeTimer.current = window.setTimeout(onClose, lessMotion() ? 0 : SLIDE_MS);
   }, [onClose]);
 
   useEffect(() => {
@@ -110,16 +114,22 @@ export default function TicketPanel({ id, settings, people, onChanged, onClose, 
     e.preventDefault();
     const edge = e.currentTarget;
     edge.setPointerCapture(e.pointerId);
-    const move = (m: PointerEvent) => setWidth(clampWidth(widthAt(m.clientX, window.innerWidth), sizes));
-    const up = (u: PointerEvent) => {
+    let last = width; // where the drag has got to
+    const move = (m: PointerEvent) => { last = clampWidth(widthAt(m.clientX, window.innerWidth), sizes); setWidth(last); };
+    const stop = () => {
       edge.removeEventListener('pointermove', move);
       edge.removeEventListener('pointerup', up);
-      edge.removeEventListener('pointercancel', up);
-      keepWidth(widthAt(u.clientX, window.innerWidth));
+      edge.removeEventListener('pointercancel', cancel);
+      stopDrag.current = null;
     };
+    const up = (u: PointerEvent) => { stop(); keepWidth(widthAt(u.clientX, window.innerWidth)); };
+    // A cancelled drag (a system gesture, alt-tab) says nothing useful about where the pointer is (often 0): keep
+    // where the drag had got to
+    const cancel = () => { stop(); keepWidth(last); };
     edge.addEventListener('pointermove', move);
     edge.addEventListener('pointerup', up);
-    edge.addEventListener('pointercancel', up);
+    edge.addEventListener('pointercancel', cancel);
+    stopDrag.current = stop;
   }
 
   /** Ask why, then send the change; on success reload this ticket and the list. */
