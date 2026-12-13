@@ -384,4 +384,4 @@ async def test_moving_to_the_person_who_has_it_adds_nothing_twice(client):
 
 async def test_placeholder_numbers_never_make_strangers_one_buyer():
     assert lead_person_service.keys_of("0000000000", "") == []
-    assert lead_person_service.keys_of("+91 1234567890", "") == []
+    assert lead_person_service.keys_of("123-456-7890", "") == []
