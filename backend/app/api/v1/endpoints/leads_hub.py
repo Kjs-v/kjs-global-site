@@ -52,6 +52,11 @@ async def countries(user: User = Depends(require_permission("leads.assign")), db
     return await leads_hub_service.countries(db, user)
 
 
+@router.get("/people")
+async def people(_: User = Depends(require_permission("leads.assign")), db: AsyncSession = Depends(get_db)):
+    return await leads_hub_service.people(db)
+
+
 class Share(BaseModel):
     user_id: int = Field(ge=1, le=2**31 - 1)
     count: int | None = Field(default=None, ge=0, le=100000)  # None for everyone = split evenly

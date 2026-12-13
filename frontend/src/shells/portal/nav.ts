@@ -38,6 +38,7 @@ export const PAGES: { path: string; perm: Perm }[] = [
   { path: '/admin/people', perm: ['people.view', 'people.manage'] },
   { path: '/admin/holidays', perm: 'calendar.edit' },
   { path: '/admin/leads', perm: 'leads.view_all' },
+  { path: '/admin/leads-hub', perm: 'leads.assign' },
   { path: '/admin/order-boards', perm: 'boards.manage' },
   { path: '/admin/auto-assign', perm: 'assign.manage' },
   { path: '/admin/products', perm: 'catalog.edit' },
@@ -68,6 +69,7 @@ const page = (path: string): Perm => {
 export const LEAD_TABS: Tab[] = [
   { href: '/employee/contacts', label: 'Leads', perm: 'leads.view', badge: 'leads' },
   { href: '/admin/leads', label: 'All Enquiries', perm: page('/admin/leads') },
+  { href: '/admin/leads-hub', label: 'All leads', perm: page('/admin/leads-hub') },
   { href: '/employee/koko-leads', label: 'Koko', perm: 'leads.view', badge: 'koko' },
   { href: '/employee/internal-leads', label: 'Internal', perm: 'leads.view', badge: 'internal' },
 ];

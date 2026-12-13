@@ -553,6 +553,7 @@ const BEFORE = {
   '/admin/settings/jobs': ['jobs.manage'], // new 11 Dec (plan B3): Settings › Background jobs
   '/admin/settings/protected': ['roles.manage'], // new 11 Dec (plan F): Settings › Protected permissions
   '/admin/ticket-settings': ['tickets.manage'], // new 11 Dec: Settings › Ticket settings (super admin)
+  '/admin/leads-hub': ['leads.assign'], // new 12 Dec (plan E): Leads › All leads
 };
 const EVERY_PERM = [...new Set(Object.values(BEFORE).flat())];
 
@@ -680,10 +681,12 @@ test('Lead & Task: Leads holds the four lead lists as tabs; Tasks & Track stays;
   assert.deepEqual(group.items.map((i) => i.label), ['Leads', 'Tasks & Track']);
   const links = nav.NAV.flatMap((g) => g.items).map((i) => i.href);
   for (const p of ['/admin/leads', '/employee/koko-leads', '/employee/internal-leads']) assert.ok(!links.includes(p), `${p} still its own link`);
-  assert.deepEqual(nav.LEAD_TABS.map((t) => t.label), ['Leads', 'All Enquiries', 'Koko', 'Internal']);
+  assert.deepEqual(nav.LEAD_TABS.map((t) => t.label), ['Leads', 'All Enquiries', 'All leads', 'Koko', 'Internal']);
   const labels = (perms) => nav.tabsFor(nav.LEAD_TABS, { permissions: perms, modules: {} }).map((t) => t.label);
   assert.deepEqual(labels(['leads.view']), ['Leads', 'Koko', 'Internal']); // All Enquiries needs leads.view_all
   assert.deepEqual(labels(['leads.view', 'leads.view_all']), ['Leads', 'All Enquiries', 'Koko', 'Internal']);
+  // All leads (plan E) needs Assign leads (protected)
+  assert.deepEqual(labels(['leads.view', 'leads.assign']), ['Leads', 'All leads', 'Koko', 'Internal']);
   assert.deepEqual(labels(['leads.view_all']), ['All Enquiries']);
   assert.deepEqual(labels([]), []);
   const leadsLink = (perms) => nav.navFor({ permissions: perms, modules: {} }).flatMap((g) => g.items)
@@ -693,17 +696,17 @@ test('Lead & Task: Leads holds the four lead lists as tabs; Tasks & Track stays;
   assert.equal(leadsLink(['leads.view_all']).label, 'All Enquiries'); // named after its one page
   assert.equal(leadsLink(['leads.view']).label, 'Leads');
   assert.equal(leadsLink([]), undefined);
-  assert.deepEqual([...nav.NAV.flatMap((g) => g.items).find((i) => i.tabs === nav.LEAD_TABS).perm].sort(), ['leads.view', 'leads.view_all']);
+  assert.deepEqual([...nav.NAV.flatMap((g) => g.items).find((i) => i.tabs === nav.LEAD_TABS).perm].sort(), ['leads.assign', 'leads.view', 'leads.view_all']);
   assert.equal(leadsLink(['monitoring.view']), undefined);
   // The link stands for all four pages (it stays lit on each); each tab opens for whoever sees it
   // It stands for the person's OWN tabs only (lit on those pages, never on one they have no tab for)
   assert.deepEqual(nav.pagesOf(leadsLink(['leads.view'])).sort(), ['/employee/contacts', '/employee/internal-leads', '/employee/koko-leads']);
-  assert.deepEqual(nav.pagesOf(leadsLink(['leads.view', 'leads.view_all'])).sort(), nav.LEAD_TABS.map((t) => t.href).sort());
+  assert.deepEqual(nav.pagesOf(leadsLink(['leads.view', 'leads.view_all', 'leads.assign'])).sort(), nav.LEAD_TABS.map((t) => t.href).sort());
   assert.deepEqual(nav.pagesOf(leadsLink(['leads.view_all'])), ['/admin/leads']);
-  for (const perms of [['leads.view'], ['leads.view_all'], ['leads.view', 'leads.view_all']])
+  for (const perms of [['leads.view'], ['leads.view_all'], ['leads.view', 'leads.view_all'], ['leads.view', 'leads.assign']])
     for (const t of nav.tabsFor(nav.LEAD_TABS, { permissions: perms, modules: {} })) assert.ok(nav.mayOpen(t.href, perms), `${t.href} ${perms}`);
   // Counts: Leads = all new, Koko and Internal their own, All Enquiries none
-  assert.deepEqual(nav.LEAD_TABS.map((t) => t.badge ?? null), ['leads', null, 'koko', 'internal']);
+  assert.deepEqual(nav.LEAD_TABS.map((t) => t.badge ?? null), ['leads', null, null, 'koko', 'internal']);
 });
 
 test('renamed groups keep their saved place and open / closed state', async () => {

@@ -156,3 +156,19 @@ ini") for the keys below only. Reset in the portal goes back to the file's value
 - Migration 0057 (assignment_items, leads.handed_at, leads.handed_warned_on).
 - Data: list/export read only; assign/take-back change only who holds a row (audit + ticket for each).
 - Fix (12 Dec, review): the leads page Excel is streamed too (write-only), like the records one.
+- Later (review of #71, not crucial): an assignment ticket closes at the next leads_take_back sweep (job hours),
+  not at once, when its lead is handed over by hand / made a lead / its record taken back / its person disabled.
+  If that job is switched off, those tickets stay open (no data lost).
+
+## E2: leads page screen (feat/leads-hub-2)
+- Leads › All leads tab (/admin/leads-hub, leads.assign). State chips, filters (kind, result, category, country,
+  person, order, dates, search), table with ticks, pager. Panel: Latest / Oldest N unassigned of the filters, or
+  ticked rows; people with a number each (empty = even); on-leave people greyed. Download button with
+  leads.download (no PIN yet). GET /admin/leads-hub/people for the picker.
+- Later (review of #72, not crucial): Previous steps by the last page's size; Added shows the UTC day; "How many"
+  max 500 is fixed (server: leads.ini assign_max); a pill can say unassigned for a lead with an outcome; the
+  download has no time limit; the "With" filter lists only active people with leads.view.
+- Later (review 3 of #72): Ticked preview split counts rows the server will skip; a nonsense date (year 99999)
+  shows the error page until a reload (backend _dates should refuse years out of range with 422); download
+  button shows when total > download_max_rows.
+- Fix (12 Dec, review): the leads page asks before giving ("Give up to N leads (Ravi 25, Priya 25)?").

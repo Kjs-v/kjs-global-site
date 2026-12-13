@@ -206,6 +206,25 @@ async def countries(db: AsyncSession, user: User) -> list[str]:
     return list(rows)
 
 
+async def people(db: AsyncSession) -> list[dict]:
+    """Who leads can be given to: active, can work on leads; whether they can also take imported records (My
+    batches) and whether they are on leave today (the page greys them out; assign() refuses them anyway)."""
+    today = local_day(datetime.now(timezone.utc))
+    away = set(
+        await db.scalars(
+            select(LeaveRequest.user_id).where(
+                LeaveRequest.status == "approved", LeaveRequest.start_date <= today, LeaveRequest.end_date >= today
+            )
+        )
+    )
+    users = (await db.scalars(select(User).where(User.status == "active").order_by(User.name))).all()
+    return [
+        {"id": u.id, "name": u.name, "records": visible(u, "batches"), "on_leave": u.id in away}
+        for u in users
+        if "leads.view" in effective_permissions(u)
+    ]
+
+
 # ---------- Giving out ----------
 def _parse_keys(keys: list[str]) -> list[tuple[str, int]]:
     out, seen = [], set()
