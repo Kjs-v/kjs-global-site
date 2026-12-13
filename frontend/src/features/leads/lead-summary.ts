@@ -1,5 +1,5 @@
 // Leads list (LeadsTable on My day): the numbers above the list. Leads have no timers: tickets carry the deadlines.
-// Plain function (no React), so it is unit-tested (tests/lib.test.mjs).
+// Plain function (no React), so it is unit-tested (tests/tickets-leads.test.mjs).
 import type { Lead } from './api';
 
 export type LeadSummary = { open: number; fresh: number; closed: number };

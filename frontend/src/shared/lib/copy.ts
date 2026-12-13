@@ -1,6 +1,6 @@
 // Copy text to the clipboard (the contact footer's "Copy address" / "Copy phone"). Where the browser blocks the
 // clipboard (an old browser, a page not on https), it selects a hidden copy and asks the browser to copy that;
-// keyboard focus goes back to where it was. Returns whether it worked. Pure enough to test (tests/lib.test.mjs).
+// keyboard focus goes back to where it was. Returns whether it worked. Pure enough to test (tests/site.test.mjs).
 // Browsers allow the old way only during the click itself, so without a clipboard API it runs at once (no await
 // first). When the clipboard API refuses, the old way is still tried (it may then be refused too: the button then
 // shows the text to copy by hand).

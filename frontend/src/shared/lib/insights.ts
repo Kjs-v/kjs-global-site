@@ -29,7 +29,7 @@ let visitId = '';
 let searchTimer: ReturnType<typeof setTimeout> | undefined;
 let lastSearch = '';
 
-// ---------- Small rules (tested in tests/lib.test.mjs) ----------
+// ---------- Small rules (tested in tests/site.test.mjs) ----------
 /** The button a website enquiry form counts as, from its lead source (EnquiryButton). */
 export function buttonForSource(source: string | undefined): string | null {
   const map: Record<string, string> = { price_sheet: 'price_sheet', spec_pdf: 'spec_sheet', sample: 'sample_quote', quote: 'sample_quote' };

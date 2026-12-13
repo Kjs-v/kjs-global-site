@@ -1,4 +1,4 @@
-// The Employees window's helpers (no React): trees, counts, search, birthdays. Tested in tests/lib.test.mjs.
+// The Employees window's helpers (no React): trees, counts, search, birthdays. Tested in tests/admin.test.mjs.
 import type { DayState, PersonRow } from './api';
 
 export const AWAY: DayState[] = ['leave', 'half_day', 'absent'];

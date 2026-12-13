@@ -111,7 +111,7 @@ export function offerLabel(percent: number | null | undefined): string | null {
 /** The products page's featured ring (FeaturedRing): where card `i` of `n` stands when the ring has turned `angle`
  *  (radians). The front card is nearest, brightest and on top; the back ones sit higher, further away and dimmer.
  *  Returned as CSS in container units (the ring's box), so the server can write the first places and the page
- *  arrives spread out, before or without scripts. Pure, so tests/lib.test.mjs checks it. */
+ *  arrives spread out, before or without scripts. Pure, so tests/site-pages.test.mjs checks it. */
 export function cardPlace(i: number, angle: number, n: number) {
   const p = i * ((Math.PI * 2) / Math.max(1, n)) + angle;
   const d = Math.cos(p); // 1 = front, -1 = back
@@ -125,7 +125,7 @@ export function cardPlace(i: number, angle: number, n: number) {
 }
 
 /** A list as words: ["20 kg", "50 kg", "250 kg"] → "20 kg, 50 kg and 250 kg" (the catalogue design's facts). Empty
- *  entries are skipped; nothing (or not a list) → "". Pure, so tests/lib.test.mjs checks it. */
+ *  entries are skipped; nothing (or not a list) → "". Pure, so tests/site-pages.test.mjs checks it. */
 export function listText(list: unknown): string {
   const l = Array.isArray(list) ? list.filter((x): x is string => typeof x === 'string' && !!x.trim()).map((x) => x.trim()) : [];
   return l.length < 2 ? (l[0] ?? '') : `${l.slice(0, -1).join(', ')} and ${l[l.length - 1]}`;

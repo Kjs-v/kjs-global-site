@@ -1,5 +1,5 @@
 // Small helpers for the in-page file preview (shared/ui/FilePreview.tsx), kept here so the
-// unit tests (tests/lib.test.mjs) can check them.
+// unit tests (tests/forms.test.mjs) can check them.
 
 export type PreviewKind = 'pdf' | 'image' | 'text' | 'sheet' | 'word' | 'none';
 

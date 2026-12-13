@@ -1,4 +1,4 @@
-// The new website look: when the floating WhatsApp button shows (pure, so tests/lib.test.mjs checks it).
+// The new website look: when the floating WhatsApp button shows (pure, so tests/site-pages.test.mjs checks it).
 // site_ui.ini whatsapp_after_px: after the visitor scrolls that far; 0 = always. An odd value (not a number,
 // negative) counts as 0: the button is never lost because of a bad setting.
 // maxScroll: how far this page can scroll at most. A page too short to reach afterPx shows it at once, or it

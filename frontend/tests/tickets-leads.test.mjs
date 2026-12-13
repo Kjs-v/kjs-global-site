@@ -1,0 +1,230 @@
+// Tickets (words, the list's query, SLA, the panel) and leads (My day summary, the Leads page's filters).
+// Run with the others: npm test (from frontend/). The harness (compile, load) is in _load.mjs.
+
+import assert from 'node:assert/strict';
+import { test } from 'node:test';
+import { load } from './_load.mjs';
+
+// ---------- Leads list on My day: summary numbers (Phase 4b; the timer rings went with the lead timers) ----------
+const { leadSummary } = await load('lead-summary');
+
+test('leadSummary counts open, new and closed', () => {
+  assert.deepEqual(leadSummary([{ status: 'new' }, { status: 'new' }, { status: 'contacted' }, { status: 'closed' }, { status: 'contacted' }]),
+    { open: 4, fresh: 2, closed: 1 });
+  assert.deepEqual(leadSummary([]), { open: 0, fresh: 0, closed: 0 });
+});
+
+// ---------- tickets: words, the list's query, sorting, SLA ----------
+const tk = await load('features/tickets/tickets');
+
+test('word: the super admin renamed it, or the word itself (blank or odd values ignored)', () => {
+  assert.equal(tk.word({ terms: { 'New ticket': 'Raise request' } }, 'New ticket'), 'Raise request');
+  assert.equal(tk.word({ terms: { 'New ticket': '   ' } }, 'New ticket'), 'New ticket');
+  assert.equal(tk.word({ terms: { 'New ticket': 5 } }, 'New ticket'), 'New ticket');
+  assert.equal(tk.word(null, 'Open'), 'Open');
+  assert.equal(tk.word({ terms: {} }, 'constructor'), 'constructor'); // not the object's own property names
+});
+
+test('ticketQuery: lists repeat their key, empty values are left out, search is trimmed and encoded', () => {
+  const q = new URLSearchParams(tk.ticketQuery({ ...tk.EMPTY_FILTER, q: '  a&b=c ', status: ['New', 'On hold'], assignee: [0, 7] }));
+  assert.deepEqual(q.getAll('status'), ['New', 'On hold']);
+  assert.deepEqual(q.getAll('assignee'), ['0', '7']);
+  assert.equal(q.get('q'), 'a&b=c');
+  assert.equal(q.get('severity'), null);
+  assert.equal(q.get('date_from'), null);
+  assert.equal(q.get('page'), '1');
+});
+
+test('nextSort: same column flips, another column sorts by it, and both go back to page 1', () => {
+  const f = { ...tk.EMPTY_FILTER, page: 4 };
+  assert.deepEqual([tk.nextSort(f, 'created').desc, tk.nextSort(f, 'created').page], [false, 1]);
+  assert.deepEqual([tk.nextSort(f, 'title').sort, tk.nextSort(f, 'title').desc], ['title', true]);
+});
+
+test('slaState: met, breached (open or done late), due, or none', () => {
+  const due = '2026-12-11T10:00:00Z', at = Date.parse(due);
+  assert.equal(tk.slaState(null, null), null);
+  assert.equal(tk.slaState(due, null, at - 1), 'due');
+  assert.equal(tk.slaState(due, null, at + 1), 'breached');
+  assert.equal(tk.slaState(due, '2026-12-11T09:59:00Z'), 'met');
+  assert.equal(tk.slaState(due, '2026-12-11T10:01:00Z'), 'breached');
+});
+
+test('countWords and isDone', () => {
+  assert.equal(tk.countWords('  printer   is\njammed '), 3);
+  assert.equal(tk.countWords(''), 0);
+  const s = { statuses: [{ key: 'New' }, { key: 'Closed', done: true }] };
+  assert.equal(tk.isDone(s, 'Closed'), true);
+  assert.equal(tk.isDone(s, 'Gone'), false);
+});
+
+test('eventText: each Activity line in words, renamed words used, odd details never crash', () => {
+  const w = (x) => ({ Status: 'Stage', Open: 'Live' })[x] ?? x;
+  assert.equal(tk.eventText({ kind: 'status', detail: { from: 'New', to: 'Open' } }, w), 'changed Stage from New to Live');
+  assert.equal(tk.eventText({ kind: 'sub_project', detail: { from: null, to: 'Network' } }), 'changed Sub project from — to Network');
+  assert.equal(tk.eventText({ kind: 'p1_alert', detail: { system: true } }), 'sent the P1 alert');
+  assert.equal(tk.eventText({ kind: 'escalated', detail: { from: false, to: true, system: true } }), 'escalated it (past its resolution time)');
+  assert.equal(tk.eventText({ kind: 'escalated', detail: { from: false, to: true } }), 'changed Escalated from no to yes');
+  assert.equal(tk.eventText({ kind: 'assignees', detail: { added: [2], removed: [3] }, names: { 2: 'Asha', 3: '' } }), 'Assignees: added Asha; removed #3');
+  assert.equal(tk.eventText({ kind: 'assignees', detail: {} }), 'Assignees: no change');
+  assert.equal(tk.eventText({ kind: 'created', detail: null }), 'raised the ticket');
+  assert.equal(tk.eventText({ kind: 'title', detail: { from: 'a', to: 'b' } }), 'changed the title');
+  assert.equal(tk.eventText({ kind: 'something_new', detail: {} }), 'something_new');
+});
+
+test('mentionAt: finds the @name being typed at the cursor, not emails or finished words', () => {
+  assert.deepEqual(tk.mentionAt('hi @As', 6), { start: 3, query: 'As' });
+  assert.deepEqual(tk.mentionAt('@', 1), { start: 0, query: '' });
+  assert.equal(tk.mentionAt('mail me at a@b.com', 18), null); // an email address
+  assert.equal(tk.mentionAt('hi @Asha done', 13), null); // cursor after a space
+  assert.deepEqual(tk.mentionAt('hi @Asha done', 8), { start: 3, query: 'Asha' });
+});
+
+test('keptMentions: only people whose @Name is still in the text, each once', () => {
+  const p = [{ id: 1, name: 'Asha Rao' }, { id: 2, name: 'Ravi' }, { id: 1, name: 'Asha Rao' }];
+  assert.deepEqual(tk.keptMentions('thanks @Asha Rao and @Ravi', p), [1, 2]);
+  assert.deepEqual(tk.keptMentions('thanks @Asha', p), []);
+});
+
+test('keptMentions: a longer name never keeps a shorter one, and odd characters in names are safe', () => {
+  const asha = { id: 1, name: 'Asha' }, ashaRao = { id: 2, name: 'Asha Rao' }, odd = { id: 3, name: 'R. (QA)+' };
+  assert.deepEqual(tk.keptMentions('ping @Asha Rao', [asha, ashaRao]), [2]);
+  assert.deepEqual(tk.keptMentions('@Asha and @Asha Rao.', [asha, ashaRao]).sort(), [1, 2]);
+  assert.deepEqual(tk.keptMentions('hi @Ashalata', [asha]), []);
+  assert.deepEqual(tk.keptMentions('cc @R. (QA)+, thanks', [odd]), [3]);
+});
+
+test('ringPoints: evenly round the middle, the first on top; none for no links', () => {
+  assert.deepEqual(tk.ringPoints(0, 100, 100, 50), []);
+  assert.deepEqual(tk.ringPoints(1, 100, 100, 50), [{ x: 100, y: 50 }]);
+  assert.deepEqual(tk.ringPoints(2, 100, 100, 50), [{ x: 100, y: 50 }, { x: 100, y: 150 }]);
+  assert.equal(tk.ringPoints(7, 0, 0, 10).length, 7);
+});
+
+test('eventText: links and sub-tickets, with the prefix; odd details stay readable', () => {
+  assert.equal(tk.eventText({ kind: 'link', detail: { number: 12, kind: 'blocks' } }, undefined, 'KJS-'), 'linked: blocks KJS-12');
+  assert.equal(tk.eventText({ kind: 'unlink', detail: { number: 3, kind: 'blocked_by' } }, undefined, 'KJS-'), 'unlinked: blocked by KJS-3');
+  assert.equal(tk.eventText({ kind: 'link', detail: { kind: 'weird' } }), 'linked: relates to a ticket');
+  assert.equal(tk.eventText({ kind: 'sub_ticket', detail: { number: 9 } }, undefined, 'T-'), 'added sub-ticket T-9');
+});
+
+test('ticket settings helpers: move, sub projects from text, in-use lines', () => {
+  assert.deepEqual(tk.moveItem([1, 2, 3], 1, -1), [2, 1, 3]);
+  assert.deepEqual(tk.moveItem([1, 2, 3], 2, 1), [1, 2, 3]);
+  assert.deepEqual(tk.moveItem([1, 2, 3], 0, -1), [1, 2, 3]);
+  assert.deepEqual(tk.moveItem([1], 5, 1), [1]);
+  assert.deepEqual(tk.subsFromText(' Leads, Chat ,, leads,  Big   room '), ['Leads', 'Chat', 'Big room']);
+  assert.deepEqual(tk.subsFromText(''), []);
+  assert.deepEqual(tk.inUseLines({ severities: ['Low'], sub_projects: ['IT / Net'], odd: 'x' }), ['Severities: Low', 'Sub projects: IT / Net']);
+  assert.deepEqual(tk.inUseLines(null), []);
+  assert.deepEqual(tk.inUseLines('x'), []);
+});
+
+// ---------- The one Leads page: the filters live in the address (features/leadsHub/api.ts) ----------
+test('Leads filters: the address round-trips, bad values fall back to "no filter", no filter = a plain address', async () => {
+  const hub = await load('features/leadsHub/api');
+  assert.equal(hub.filtersQuery(hub.NO_FILTERS), '');
+  const f = { ...hub.NO_FILTERS, source: 'koko', state: 'unassigned', result: '', order: 'old' };
+  const q = hub.filtersQuery(f);
+  assert.deepEqual(hub.filtersFrom(new URLSearchParams(q.slice(1))), f); // "no result yet" ('') survives the trip
+  const bad = hub.filtersFrom(new URLSearchParams('source=fax&order=sideways&date_from=13/12/2026&q=' + 'x'.repeat(300)));
+  assert.equal(bad.source, '');
+  assert.equal(bad.order, 'new');
+  assert.equal(bad.date_from, '');
+  assert.equal(bad.q.length, 100);
+  assert.equal(hub.moreInUse({ ...hub.NO_FILTERS, country: 'UAE', order: 'old', q: 'abc', source: 'koko' }), 2); // search and source are on screen
+});
+
+test('tickets list: two-letter circles', () => {
+  assert.equal(tk.initials('Asha Rao'), 'AR');
+  assert.equal(tk.initials('  vineet   kumar  singh '), 'VS'); // first and last word, any spaces
+  assert.equal(tk.initials('Nishita'), 'NI');
+  assert.equal(tk.initials('X'), 'X');
+  assert.equal(tk.initials(''), '?');
+  assert.equal(tk.initials('   '), '?');
+  assert.equal(tk.initials('ಅನಿಲ್ ಕುಮಾರ್'), 'ಅಕ'); // other scripts: whole letters, not half of one
+  assert.equal(tk.initials('😀 Smile'), '😀S'); // an emoji is one letter, not two broken halves
+});
+
+test('tickets list: time in short words', () => {
+  const M = 60000, H = 60 * M;
+  assert.equal(tk.spanText(0), '1m'); // never "0m"
+  assert.equal(tk.spanText(29 * 1000), '1m');
+  assert.equal(tk.spanText(40 * M), '40m');
+  assert.equal(tk.spanText(60 * M), '1h');
+  assert.equal(tk.spanText(3 * H + 40 * M), '3h 40m');
+  assert.equal(tk.spanText(18 * H), '18h');
+  assert.equal(tk.spanText(24 * H), '1 day');
+  assert.equal(tk.spanText(47 * H), '1 day');
+  assert.equal(tk.spanText(4 * 24 * H), '4 days');
+  assert.equal(tk.spanText(-90 * M), '1h 30m'); // a negative length reads the same
+});
+
+test('tickets list: SLA cells (Due in, Met on time, Late by)', () => {
+  const now = Date.parse('2026-12-13T10:00:00Z');
+  const at = (h) => new Date(now + h * 3600000).toISOString();
+  assert.deepEqual(tk.slaCell(at(3 + 40 / 60), null, now), { state: 'due', text: 'Due in 3h 40m' });
+  assert.deepEqual(tk.slaCell(at(-18), null, now), { state: 'breached', text: 'Late by 18h' }); // still open, late
+  assert.deepEqual(tk.slaCell(at(-2), at(-1), now), { state: 'breached', text: 'Late by 1h' }); // stopped late: by how much it was late
+  assert.deepEqual(tk.slaCell(at(5), at(1), now), { state: 'met', text: 'Met on time' });
+  assert.deepEqual(tk.slaCell(at(0), at(0), now), { state: 'met', text: 'Met on time' }); // on the minute is on time
+  assert.equal(tk.slaCell(null, null, now), null); // no SLA for this severity
+  assert.equal(tk.slaCell('not a date', null, now), null); // never "Due in NaNm"
+  assert.equal(tk.slaCell(at(1), 'garbage', now), null);
+});
+
+test('tickets list: breaking cases for the helpers', () => {
+  const now = Date.parse('2026-12-13T10:00:00Z');
+  // Far past and far future: words, not exponent numbers
+  assert.equal(tk.slaCell('1970-01-01T00:00:00Z', null, now).text, 'Late by 20800 days');
+  assert.match(tk.slaCell('2099-01-01T00:00:00Z', null, now).text, /^Due in \d+ days$/);
+  assert.equal(tk.spanText(Number.MAX_SAFE_INTEGER).includes('e+'), false);
+  // A clock stopped before the ticket was due, by milliseconds: still on time
+  assert.equal(tk.slaCell('2026-12-13T10:00:00.001Z', '2026-12-13T10:00:00.000Z', now).state, 'met');
+  // Time zones in the text: the same moment, the same answer
+  assert.deepEqual(tk.slaCell('2026-12-13T15:29:00+05:30', null, now), { state: 'breached', text: 'Late by 1m' });
+  // An empty end is "still running", not "stopped at 1970"
+  assert.equal(tk.slaCell('2026-12-14T10:00:00Z', '', now).text, 'Due in 1 day');
+  // Names: very long, only symbols, tabs and new lines
+  assert.equal(tk.initials('a'.repeat(10000)), 'AA');
+  assert.equal(tk.initials('- -'), '--');
+  assert.equal(tk.initials('\tAsha\nRao\r'), 'AR');
+  // An old Activity line still reads right after New was removed
+  assert.equal(tk.eventText({ kind: 'status', detail: { from: 'New', to: 'Open' } }), 'changed Status from New to Open');
+  // A status list with no New: the query keeps whatever is asked (old links), the server answers empty
+  assert.deepEqual(new URLSearchParams(tk.ticketQuery({ ...tk.EMPTY_FILTER, status: ['New'] })).getAll('status'), ['New']);
+});
+
+test('tickets panel: widths from the config, made safe', () => {
+  assert.deepEqual(tk.panelWidths({ ticket_panel_width: 70, ticket_panel_width_min: 40, ticket_panel_width_max: 95 }), { min: 40, max: 95, start: 70 });
+  assert.deepEqual(tk.panelWidths(undefined), { min: 40, max: 95, start: 70 }); // an older server: the defaults
+  assert.deepEqual(tk.panelWidths({ ticket_panel_width: 10, ticket_panel_width_min: -5, ticket_panel_width_max: 500 }), { min: 30, max: 100, start: 30 });
+  assert.deepEqual(tk.panelWidths({ ticket_panel_width: 70, ticket_panel_width_min: 90, ticket_panel_width_max: 50 }), { min: 90, max: 90, start: 90 }); // out of order: never min > max
+  assert.deepEqual(tk.panelWidths({ ticket_panel_width: NaN, ticket_panel_width_min: Infinity }), { min: 40, max: 95, start: 70 });
+  const w = { min: 40, max: 95, start: 70 };
+  assert.equal(tk.clampWidth(55.6, w), 56);
+  assert.equal(tk.clampWidth(10, w), 40);
+  assert.equal(tk.clampWidth(120, w), 95);
+  assert.equal(tk.clampWidth('62', w), 62); // a width kept in the browser (text)
+  for (const bad of [null, undefined, '', 'wide', NaN, {}, [], '  ']) assert.equal(tk.clampWidth(bad, w), 70);
+  assert.equal(tk.widthAt(300, 1000), 70);
+  assert.equal(tk.widthAt(0, 1000), 100);
+  assert.equal(tk.widthAt(1200, 1000), -20); // past the right edge: clampWidth makes it the smallest
+  assert.equal(tk.widthAt(10, 0), 100); // no screen width: never a division by zero
+});
+
+test('tickets: one SLA answer for the list and the panel', () => {
+  const now = Date.parse('2026-12-13T10:00:00Z');
+  const at = (h) => new Date(now + h * 3600000).toISOString();
+  const base = { response_due: at(2), resolution_due: at(20), first_response_at: null, done_at: null };
+  assert.deepEqual(tk.ticketSla(base, now).response, { state: 'due', text: 'Due in 2h', due: at(2) });
+  // Closed by the raiser with no reply from anyone else: "No reply", never "Met on time"
+  assert.deepEqual(tk.ticketSla({ ...base, done_at: at(-1) }, now).response, { state: 'none', text: 'No reply', due: at(2) });
+  // Reopened (done_at gone) with still no reply: the clock runs again, not "Met"
+  assert.equal(tk.ticketSla({ ...base, response_due: at(-5) }, now).response.text, 'Late by 5h');
+  assert.equal(tk.ticketSla({ ...base, first_response_at: at(1) }, now).response.state, 'met');
+  assert.equal(tk.ticketSla({ ...base, done_at: at(-1) }, now).resolution.state, 'met');
+  // No SLA for this severity, or a broken date: no cell
+  assert.deepEqual(tk.ticketSla({ ...base, response_due: null, resolution_due: null, done_at: at(0) }, now), { response: null, resolution: null });
+  assert.equal(tk.ticketSla({ ...base, response_due: 'junk', done_at: at(0) }, now).response, null);
+});
