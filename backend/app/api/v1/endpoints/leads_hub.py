@@ -30,9 +30,10 @@ def _filters(
     date_from: date | None = Query(None),
     date_to: date | None = Query(None),
     order: str = Query("new", pattern="^(new|old)$"),
+    source: str | None = Query(None, max_length=10),  # website | koko | internal (no imported records then)
 ) -> dict:
     return {
-        "kind": kind, "state": state, "result": result, "category": category, "country": country,
+        "source": source, "kind": kind, "state": state, "result": result, "category": category, "country": country,
         "person": person, "q": q, "date_from": date_from, "date_to": date_to, "order": order,
     }
 

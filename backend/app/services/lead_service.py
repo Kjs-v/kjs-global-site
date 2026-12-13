@@ -30,6 +30,7 @@ from app.services import (
     content_service,
     file_service,
     koko_service,
+    lead_person_service,
     lead_reader,
     notification_service,
     task_service,
@@ -192,6 +193,8 @@ async def create(
     )
     db.add(lead)
     await db.flush()
+    # One buyer = one person: tie it to their other enquiries; a buyer already with someone goes to them
+    await lead_person_service.join_holder(db, await lead_person_service.link(db, lead))
     audit_service.record(
         db,
         actor=None,
@@ -231,6 +234,7 @@ async def list_for(
     offset: int = 0,
     source: str | None = None,
     lead_ids: list[int] | None = None,
+    any_owner: bool = False,
 ) -> list[LeadOut]:
     owner_user = User.__table__.alias("owner")
     creator = User.__table__.alias("creator")
@@ -246,8 +250,8 @@ async def list_for(
         .limit(limit)
         .offset(offset)  # older pages: ?offset=500
     )
-    if not (all_leads and _can_see_all(user)):
-        # My leads + unassigned ones anyone may pick up.
+    if not any_owner and not (all_leads and _can_see_all(user)):
+        # My leads + unassigned ones anyone may pick up. (any_owner: only for a lead this user just saved.)
         q = q.where((Lead.assigned_to == user.id) | (Lead.assigned_to.is_(None)))
     if status:
         q = q.where(Lead.status == status)
@@ -307,13 +311,7 @@ async def list_for(
 def _match_keys(lead: Lead) -> list[str]:
     """What ties a lead to a person: its full phone number (every digit, country code included, so
     "+91 98765 43210" and "+1 98765 43210" stay two people) and its email."""
-    keys = []
-    digits = "".join(ch for ch in lead.phone if ch in "0123456789")
-    if len(digits) >= 6:
-        keys.append(f"p:{digits}")
-    if lead.email:
-        keys.append(f"e:{lead.email.lower()}")
-    return keys
+    return lead_person_service.keys_of(lead.phone, lead.email)
 
 
 def group_contacts(leads: list[Lead]) -> list[list[Lead]]:
@@ -372,10 +370,9 @@ async def contacts(db: AsyncSession, user: User) -> list[dict]:
 async def contact_detail(db: AsyncSession, user: User, lead_id: int) -> dict:
     """One lead, with every other enquiry of the same person (for the contact page)."""
     lead = await _lead_for(db, user, lead_id)
-    # Same grouping as the contacts list, so both always agree on who belongs to whom
-    q = _visible(select(Lead).order_by(Lead.created_at.desc(), Lead.id.desc()), user).limit(5000)
-    groups = group_contacts(list((await db.scalars(q)).all()))
-    same = next(([x.id for x in g] for g in groups if any(x.id == lead.id for x in g)), [])
+    # The same person as the Leads list (person_id), so both always agree on who belongs to whom
+    pid = lead.person_id or lead.id
+    same = list(await db.scalars(_visible(select(Lead.id).where(lead_person_service.PERSON == pid), user)))
     rows = await list_for(db, user, all_leads=True, limit=200, lead_ids=same or [lead.id])
     this = next((r for r in rows if r.id == lead.id), None)
     if this is None:  # can see it (checked above) but the list didn't bring it: never expected
@@ -434,18 +431,35 @@ async def create_internal(db: AsyncSession, user: User, data: InternalLeadFormIn
     lead = new_internal_lead(user, data, category_id)
     db.add(lead)
     await db.flush()
+    moved_to = await _to_holder(db, user, lead)
     audit_service.record(
         db,
         actor=user,
         action="lead.created",
         entity_type="lead",
         entity_id=lead.id,
-        after={"source": "internal", "assigned_to": user.id},
+        after={"source": "internal", "assigned_to": lead.assigned_to},
     )
     _audit_extra(db, user, list(data.extra), data.extra_rejected, [lead.id])
     await db.commit()
     log.info("lead.created", extra={"lead_id": lead.id, "source": "internal"})
-    return (await list_for(db, user, all_leads=True, limit=1, lead_ids=[lead.id]))[0]
+    out = (await list_for(db, user, all_leads=True, limit=1, lead_ids=[lead.id], any_owner=True))[0]
+    return out.model_copy(update={"moved_to": moved_to})
+
+
+async def _to_holder(db: AsyncSession, user: User, lead: Lead) -> str | None:
+    """A lead this user just typed in or imported (theirs): tie it to its buyer. A buyer already with a colleague:
+    the lead goes to that colleague (returns their name). Otherwise it stays with this user, and the buyer's free
+    enquiries join it (one buyer, one person)."""
+    pid = await lead_person_service.link(db, lead)
+    other = await lead_person_service.holder_of(db, pid, not_lead=lead.id)
+    if other is not None and other.id != user.id:
+        lead.assigned_to = None
+        await db.flush()
+        who, _ = await lead_person_service.join_holder(db, pid, user)
+        return who.name if who else None
+    await lead_person_service.join_holder(db, pid, user)
+    return None
 
 
 async def read_lead_file(db: AsyncSession, filename: str, data: bytes) -> dict:
@@ -546,14 +560,18 @@ async def import_leads(
     leads = [new_internal_lead(user, r, cat_ids.get(r.category_slug)) for r in rows]
     db.add_all(leads)
     await db.flush()
-    for lead in leads:
+    moved: dict[str, int] = {}  # colleague -> how many rows went to them (their buyer)
+    for lead in leads:  # in file order: a buyer twice in the file is one person with two enquiries
+        to = await _to_holder(db, user, lead)
+        if to:
+            moved[to] = moved.get(to, 0) + 1
         audit_service.record(
             db,
             actor=user,
             action="lead.created",
             entity_type="lead",
             entity_id=lead.id,
-            after={"source": "internal", "assigned_to": user.id, "imported": True},
+            after={"source": "internal", "assigned_to": lead.assigned_to, "imported": True},
         )
     audit_service.record(
         db,
@@ -566,7 +584,7 @@ async def import_leads(
     _audit_extra(db, user, added, extra_rejected or [], [x.id for x in leads])
     await db.commit()
     log.info("lead.imported", extra={"count": len(leads)})
-    return {"created": len(leads), "lead_ids": [x.id for x in leads]}
+    return {"created": len(leads), "lead_ids": [x.id for x in leads], "moved": moved}
 
 
 async def same_person(db: AsyncSession, user: User, phone: str, email: str) -> dict:
@@ -781,47 +799,72 @@ async def return_open_leads(db: AsyncSession, by: User, owner: User) -> int:
 
 
 async def assign(db: AsyncSession, user: User, lead_id: int, to_user_id: int) -> None:
-    """Hand over (owner) or reassign (leads.view_all) a lead to a colleague."""
-    # The colleague first (shared lock), then the lead: switching that colleague off (auth_service.set_status)
-    # waits for this handover, or this waits for it, so a lead never lands on a just-disabled account (R98).
-    # Same order as set_status (person, then leads): no deadlock.
+    """Hand over (owner) or move (leads.view_all) a lead to a colleague. One buyer = one person: the buyer's other
+    open enquiries go with it, those this user may move (leads.view_all: all of them; others: their own and free
+    ones). The colleague gets one ticket for them; the old holder's assignment ticket closes by itself once
+    nothing in it is open with them (close_finished)."""
+    # The colleague first (shared lock), then the leads (id order): switching that colleague off
+    # (auth_service.set_status) waits for this handover, or this waits for it, so a lead never lands on a
+    # just-disabled account (R98). Same order as set_status (person, then leads): no deadlock.
     target = await db.get(User, to_user_id, with_for_update={"read": True}, populate_existing=True)
-    lead = await _lead_for(db, user, lead_id, lock=True)
+    first = await _lead_for(db, user, lead_id)  # can this user touch it at all (404 if not)
+    pid = first.person_id or first.id
+    q = select(Lead).where(lead_person_service.PERSON == pid).order_by(Lead.id).with_for_update()
+    every = (await db.scalars(q.execution_options(populate_existing=True))).all()
+    lead = next((x for x in every if x.id == lead_id), None)
+    if lead is None or not (_can_see_all(user) or lead.assigned_to in (None, user.id)):
+        raise AppError(404, "not_found", "Lead not found.")  # taken by someone else while we waited
     if target is None or target.status != "active":
         raise AppError(422, "bad_user", "Pick an active colleague.")
     if "leads.view" not in effective_permissions(target):
         raise AppError(422, "bad_user", f"{target.name} can't work on leads.")
-    before = lead.assigned_to
-    lead.assigned_to = target.id
-    lead.handed_at = lead.handed_warned_on = None  # handed over by hand: the leads page's take-back clock stops
-    db.add(LeadNote(lead_id=lead.id, user_id=user.id, kind="handover", text=f"Assigned to {target.name}"))
-    audit_service.record(
-        db,
-        actor=user,
-        action="lead.assigned",
-        entity_type="lead",
-        entity_id=lead.id,
-        before={"assigned_to": before},
-        after={"assigned_to": target.id},
-    )
+    may = _can_see_all(user)
+    moving = [lead] + [
+        x for x in every
+        if x.id != lead.id and x.status != "closed" and x.assigned_to != target.id
+        and (may or x.assigned_to in (None, user.id))
+    ]
+    for x in moving:
+        before = x.assigned_to
+        x.assigned_to = target.id
+        x.handed_at = x.handed_warned_on = None  # handed over by hand: the leads page's take-back clock stops
+        db.add(LeadNote(lead_id=x.id, user_id=user.id, kind="handover", text=f"Assigned to {target.name}"))
+        audit_service.record(
+            db,
+            actor=user,
+            action="lead.assigned",
+            entity_type="lead",
+            entity_id=x.id,
+            before={"assigned_to": before},
+            after={"assigned_to": target.id, "with_lead": lead.id} if x is not lead else {"assigned_to": target.id},
+        )
     if target.id != user.id:
+        still_open = [x for x in moving if x.status != "closed"]
+        if still_open:  # the new holder's ticket: deadlines and reminders follow the buyer
+            await lead_person_service.add_to_ticket(db, user, target, pid, still_open)
+        more = f" and {len(moving) - 1} more enquiries from this buyer" if len(moving) > 1 else ""
         notification_service.notify(
             db,
             [target.id],
             "lead.assigned",
             f"Lead assigned to you: {lead.name}",
-            f"From {user.name}.",
+            f"From {user.name}{more}.",
             "/employee/dashboard",
         )
         await notification_service.copy_to_admins(
             db,
             "lead.assigned",
             f"Lead given to {target.name}: {lead.name}",
-            f"From {user.name}.",
+            f"From {user.name}{more}.",
             "/admin/leads",
             actor=user.id,
             told=[target.id],
         )
+    await db.flush()
+    from app.services import leads_hub_service  # here: it imports this module
+
+    tickets = {t for x in moving for t in await leads_hub_service.tickets_of(db, lead_id=x.id)}
+    await leads_hub_service.close_finished(db, user, sorted(tickets))  # the old holder's ticket, now empty, closes
     await db.commit()
 
 

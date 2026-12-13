@@ -130,6 +130,8 @@ class LeadOut(BaseModel):
     updated_at: datetime | None = None
     created_by_name: str | None = None  # internal leads: who typed it in
     extra: dict[str, str] = Field(default_factory=dict)  # "Extra Info" (see InternalLeadIn)
+    # Saved, but this buyer is with a colleague, so the new enquiry went to them (lead_person_service): their name
+    moved_to: str | None = None
 
 
 ExtraName = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=100)]

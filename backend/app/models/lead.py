@@ -47,6 +47,9 @@ class Lead(Base, TimestampMixin):
     # Given from the leads page (plan E): still "new" take_back_days working days later -> unassigned again
     handed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     handed_warned_on: Mapped[date | None] = mapped_column(Date)  # the "taken back tomorrow" bell
+    # One buyer = one person: the smallest lead id among their enquiries (same phone or email; migration 0058,
+    # lead_person_service). NULL only for a lead saved without the service (old tests): it is then its own person.
+    person_id: Mapped[int | None] = mapped_column(Integer, index=True)
     escalation_level: Mapped[int] = mapped_column(
         Integer, default=0
     )  # 1 = respond late reported, 2 = resolve late reported
