@@ -26,7 +26,7 @@ export type PersonDay = {
   timeline: TimelineItem[];
   timeline_page_size: number; // lines per page of the timeline (config/monitoring_link.ini)
 };
-export type Segment = { from: number; to: number; kind: Kind };
+type Segment = { from: number; to: number; kind: Kind };
 
 const IST_MS = 5.5 * 3600_000; // India has one time zone and no summer time
 const DAY_MIN = 1440;

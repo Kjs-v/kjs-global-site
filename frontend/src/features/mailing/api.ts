@@ -2,7 +2,7 @@
 // to the mail backend's /api/*: this app's next.config.ts does it here, the portal's next.config does it
 // once Mailing is inside the portal (docs/PORTAL_INTEGRATION.md). So the screens never call the portal's /api.
 
-export const API_BASE = "/api/mail";
+const API_BASE = "/api/mail";
 export const SIGNED_OUT_EVENT = "kjs-mail-signed-out";
 export const LOCKED_EVENT = "kjs-mail-locked"; // PIN needed again, or Mailing was turned off
 let lastLocked = 0;

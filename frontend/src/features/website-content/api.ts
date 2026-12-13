@@ -3,7 +3,7 @@
 import { serverGet } from '@/shared/lib/api';
 
 // ---------- The home page's numbers (Admin > Website > Hero) ----------
-export type PublicHero = { stats: { number: string; label: string }[] };
+type PublicHero = { stats: { number: string; label: string }[] };
 
 /** The admin's numbers. None (or API down): the home page leaves its numbers section out. */
 export async function publicHero(): Promise<PublicHero> {

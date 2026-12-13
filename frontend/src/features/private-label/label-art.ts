@@ -77,7 +77,7 @@ export function brandText(input: unknown): string {
 export const colorOf = (name: unknown) => LABEL_COLORS.find((c) => c.name === name) ?? LABEL_COLORS[0];
 
 /** How light a colour is, 0 (black) to 1 (white). */
-export function lightness(hex: string): number {
+function lightness(hex: string): number {
   const n = parseInt(hex.slice(1), 16);
   return (0.299 * (n >> 16) + 0.587 * ((n >> 8) & 255) + 0.114 * (n & 255)) / 255;
 }
@@ -138,7 +138,7 @@ function dash(g: Ctx, x: number, y: number, w: number, h: number) {
 
 /** A label that wraps round a jar or tin (W × H): the front in the middle, the back details at both ends (they meet
  *  behind). step 0 = clear (plain pack), 1 = label space, 2 = the brand. */
-export function drawWrap(g: Ctx, step: number, a: LabelArt) {
+function drawWrap(g: Ctx, step: number, a: LabelArt) {
   const { width: W, height: H } = g.canvas, m = W / 2;
   g.clearRect(0, 0, W, H);
   if (!step) return;
@@ -158,7 +158,7 @@ export function drawWrap(g: Ctx, step: number, a: LabelArt) {
 }
 
 /** A stick pack's film (two faces side by side: front left, back right; 1024 × 1984). The plain film is light grey. */
-export function drawStick(g: Ctx, step: number, a: LabelArt) {
+function drawStick(g: Ctx, step: number, a: LabelArt) {
   const { width: W, height: H } = g.canvas, w = W / 2;
   g.fillStyle = '#eff1f4'; g.fillRect(0, 0, W, H);
   if (!step) return;

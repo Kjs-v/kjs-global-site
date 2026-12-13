@@ -17,7 +17,7 @@ export type Ticket = {
   first_response_at: string | null; done_at: string | null; response_due: string | null; resolution_due: string | null;
   can_decide_files?: boolean; // only on GET /tickets/{id}: may approve this ticket's file delete requests
 };
-export type TicketCounts = { open: number; breached: number; unassigned: number; mine: number; by_status: Record<string, number> };
+type TicketCounts = { open: number; breached: number; unassigned: number; mine: number; by_status: Record<string, number> };
 export type TicketPage = { items: Ticket[]; total: number; page: number; size: number; counts: TicketCounts };
 
 export type TicketFilter = {

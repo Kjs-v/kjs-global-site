@@ -1,7 +1,7 @@
 // Small helpers for the in-page file preview (shared/ui/FilePreview.tsx), kept here so the
 // unit tests (tests/forms.test.mjs) can check them.
 
-export type PreviewKind = 'pdf' | 'image' | 'text' | 'sheet' | 'word' | 'none';
+type PreviewKind = 'pdf' | 'image' | 'text' | 'sheet' | 'word' | 'none';
 
 /** How a file is shown in the page. By the extension checked at upload; 'none' = Download only. */
 export function previewKind(f: { name: string; content_type: string }): PreviewKind {

@@ -2,7 +2,7 @@
 // Plain function (no React), so it is unit-tested (tests/tickets-leads.test.mjs).
 import type { Lead } from './api';
 
-export type LeadSummary = { open: number; fresh: number; closed: number };
+type LeadSummary = { open: number; fresh: number; closed: number };
 
 /** How many leads in this list are open (not closed), new and closed. */
 export function leadSummary(leads: readonly Pick<Lead, 'status'>[]): LeadSummary {

@@ -5,7 +5,7 @@ import { useEffect, useRef, useState } from 'react';
 import { api } from '@/shared/lib/api';
 import { pokeUpdates } from '@/shared/lib/updates';
 
-export type ChatKind = 'channel' | 'group' | 'dm';
+type ChatKind = 'channel' | 'group' | 'dm';
 export type ChatPerson = { id: number; name: string; role: 'owner' | 'member' };
 export type ChatChannel = {
   id: number; kind: ChatKind; title: string; name: string; description: string; is_private: boolean;
@@ -58,7 +58,7 @@ export function mentionIds(body: string, people: { id: number; name: string }[])
  *  2. Local dev (`next dev`): straight to the API on port 8000. Next's /api forwarding doesn't carry
  *     WebSockets reliably (plan, 10 Nov). The login cookie is for "localhost", so port 8000 gets it too.
  *  3. Otherwise the same site (production: nginx passes /api/v1/chat/ws on to the API). */
-export function chatSocketUrl(): string {
+function chatSocketUrl(): string {
   const set = process.env.NEXT_PUBLIC_CHAT_WS_URL;
   if (set) return set;
   const { protocol, hostname, host } = window.location;
@@ -68,7 +68,7 @@ export function chatSocketUrl(): string {
 
 const LOGGED_OUT = 4401; // the API's "log in again" close code: don't reconnect
 
-export type SocketState = 'connecting' | 'live' | 'offline' | 'logged_out';
+type SocketState = 'connecting' | 'live' | 'offline' | 'logged_out';
 
 /** One live connection while the chat page is open.
  *  onEvent: every event from the server. onConnect: called EVERY time the connection opens, the first time

@@ -8,7 +8,7 @@ import { Icon, type IconName } from './icons';
 
 /** Counts from 0 up to `target` in about `ms` (eases out, so it slows down at the end). Shows the final
  * number at once for people who ask their system for less motion. */
-export function useCountUp(target: number, ms = 800) {
+function useCountUp(target: number, ms = 800) {
   const [n, setN] = useState(0);
   useEffect(() => {
     if (window.matchMedia('(prefers-reduced-motion: reduce)').matches || target === 0) {
@@ -54,7 +54,7 @@ function Trend({ now, before }: { now: number; before: number }) {
 }
 
 /** A small line of the last few values. Read out as words ("Last 7 days: 3, 5, 4…"): it is not decoration. */
-export function Sparkline({ values, label, className = '' }: { values: number[]; label: string; className?: string }) {
+function Sparkline({ values, label, className = '' }: { values: number[]; label: string; className?: string }) {
   if (values.length < 2) return null;
   const w = 96, h = 36, top = Math.max(...values), low = Math.min(...values);
   const span = top - low || 1;

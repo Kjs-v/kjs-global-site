@@ -4,7 +4,7 @@
 export type SectionRow = { section: string; is_active: boolean };
 
 /** The names people see. A section the code adds later shows its code name until it gets a label here. */
-export const SECTION_LABELS: Record<string, string> = {
+const SECTION_LABELS: Record<string, string> = {
   home_hero: 'Hero: title, client logos, pack carousel',
   stats: 'Numbers (tons per day, packaging stations, year)',
   offer_line: '"Planning a bulk order?" line',
@@ -23,7 +23,7 @@ export const SECTION_LABELS: Record<string, string> = {
   label_route: 'From enquiry to dispatch (4 steps)',
 };
 
-export const PAGE_LABELS: Record<string, string> = {
+const PAGE_LABELS: Record<string, string> = {
   home: 'Home',
   products: 'Products',
   category: 'A category page',

@@ -23,7 +23,7 @@ export type NavGroup = { group: string; items: NavItem[] };
 export const allowed = (perm: Perm, mine: readonly string[]) =>
   perm === null || (Array.isArray(perm) ? perm.some((p) => mine.includes(p)) : mine.includes(perm));
 
-export const APPROVE_PERMS = ['staff.approve', 'attendance.manage', 'files.approve'];
+const APPROVE_PERMS = ['staff.approve', 'attendance.manage', 'files.approve'];
 const MONITORING_PERMS = ['monitoring.view', 'monitoring.approve'];
 /** Who reads the Leads page: works leads, sees them all, or gives them out (leads.assign may come alone). */
 const LEAD_PERMS = ['leads.view', 'leads.view_all', 'leads.assign'];

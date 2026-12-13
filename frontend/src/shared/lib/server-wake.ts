@@ -5,7 +5,7 @@
 //
 // /api/health is our cheapest route (no database): JSON {"status":"ok"} only when OUR app answers.
 
-export const WAKE_LIMIT_MS = 120_000; // the longest we wait for the server to wake
+const WAKE_LIMIT_MS = 120_000; // the longest we wait for the server to wake
 const STEP_MS = 3_000; // ask again this often while it wakes
 const ASK_TIMEOUT_MS = 8_000; // one question may take this long (a waking server can hold the request)
 

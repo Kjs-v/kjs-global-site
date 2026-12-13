@@ -7,7 +7,7 @@ import { api, type StoredFile } from '@/shared/lib/api';
 import { uploadOne } from '@/shared/ui/FileList';
 import { Icon } from '@/shared/ui/icons';
 
-export type CardValues = {
+type CardValues = {
   name: string; email: string; phone: string; employee_code: string; branch: string; job_title: string; role: string; reporting_to: string;
 };
 

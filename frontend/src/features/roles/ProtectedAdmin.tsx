@@ -9,7 +9,7 @@ import LoadError, { errorText } from '@/shared/ui/LoadError';
 import { Card, Chip, Switch } from '@/shared/ui/ui';
 import { useToast } from '@/shared/ui/Toast';
 
-export type ProtectedRow = { key: string; label: string; protected: boolean; fixed: boolean };
+type ProtectedRow = { key: string; label: string; protected: boolean; fixed: boolean };
 
 export default function ProtectedAdmin() {
   const [rows, setRows] = useState<ProtectedRow[] | null>(null);

@@ -10,7 +10,7 @@ import { api, ApiFailure } from '@/shared/lib/api';
 import { track } from '@/shared/lib/insights';
 import Spinner from '@/shared/ui/Spinner';
 
-export type LeadSource = 'enquiry_form' | 'price_sheet' | 'spec_pdf' | 'sample' | 'quote';
+type LeadSource = 'enquiry_form' | 'price_sheet' | 'spec_pdf' | 'sample' | 'quote';
 type Visitor = { name: string; company: string; email: string; phone: string; country: string; buyer_type: string };
 const KEY = 'kjs_visitor';
 
