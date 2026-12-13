@@ -4,7 +4,7 @@ The project's long-term memory: short facts, rules and decisions.
 
 Anyone joining (person or AI) reads this first.
 
-Last updated: 10 Dec 2026.
+Last updated: 13 Dec 2026.
 
 Don't know a word in here? Search for it in `kb.md` (Ctrl + F).
 
@@ -646,7 +646,7 @@ Don't know a word in here? Search for it in `kb.md` (Ctrl + F).
           max_batches_per_day.
     ii.   Taken-back records wait behind fresh ones and never go back to the person they came from
           (`returned_at`, `returned_from`).
-    iii.  Approving leave no longer switches "receiving tasks" off. sla_check and board_alerts don't bell disabled
+    iii.  Approving leave no longer switches "receiving tasks" off. sla_check (gone, decision 91) and board_alerts don't bell disabled
           people. purge_deleted_files tries the oldest first; monitoring_events_purge does 5,000 a run.
     iv.   The ini lock is re-entrant (`RLock`): a log line written while the config loads made the app hang
           (it hung CI on #45 and #64).
@@ -654,7 +654,7 @@ Don't know a word in here? Search for it in `kb.md` (Ctrl + F).
 85. 11 Dec. Settings › Background jobs (Vineet, #51, #55, #58; migrations 0050, 0051). Permission `jobs.manage`
     (protected, decision 86). Per job: on/off (`job_settings`, no row = on), Run now, how the last run went.
     i.    Job settings can be changed in BOTH the ini files and the portal (Vineet, 11 Dec). Order: default < ini
-          file < portal (`config_overrides`) < `KJS__` env. This changes decision 56 for these keys only: sla x3,
+          file < portal (`config_overrides`) < `KJS__` env. This changes decision 56 for these keys only: sla x3 (gone, decision 91),
           assign batch_size / max_batches_per_day / work_start / work_end / take_back_days, notifications
           email_attempts / stuck_retry_minutes / admin_copy_days, breaks x2, monitoring_link auto-out x3 /
           keep_events_days / alerts_catchup_hours, site_insights keep_days / cleanup_every_hours. Same checks as
@@ -692,7 +692,8 @@ Don't know a word in here? Search for it in `kb.md` (Ctrl + F).
     user None for the job (created_by NULL). Low stays as is (Vineet, 12 Dec): SLA is per severity, not per
     ticket. Work tickets still escalate at 45 h (R160).
 
-89. 12 Dec. Leads › All leads (Vineet, #71-#73; migration 0057). Page /admin/leads-hub (`leads.assign`).
+89. 12 Dec. Leads › All leads (Vineet, #71-#73; migration 0057). Page /admin/leads-hub (`leads.assign`). Since 13 Dec:
+    /employee/leads, one row per buyer (decision 90).
     i.    One list of leads and imported records (records only if you can see Auto-assign), with filters.
     ii.   Give: ticked rows or Latest / Oldest N, to people with a number each (or turn by turn). Only unused rows
           are given; rows someone already holds are skipped and counted (Vineet: option 1). Refused: inactive, on
@@ -704,6 +705,38 @@ Don't know a word in here? Search for it in `kb.md` (Ctrl + F).
           row. No PIN yet (Vineet, 12 Dec: later).
     v.    Auto-assign Preview can change THIS run only (untick, add someone, categories, size); nothing is saved;
           the audit row says one_run.
+
+90. 13 Dec. One Leads page, one row per buyer (Vineet, #77-#79, #82; migration 0058). Changes decision 89.
+    i.    The menu's Leads link opens /employee/leads. Website / Koko / Internal are a filter (chips); the All
+          Enquiries tab and the lead tabs are gone. Old pages (/employee/contacts, koko-leads, internal-leads,
+          /admin/leads, /admin/leads-hub) redirect there.
+    ii.   Same buyer = same phone (6+ digits, not a placeholder like 0000000000 or 1234567890) OR same email, also
+          through a third enquiry (the old Contacts rule). `leads.person_id` = the buyer's smallest lead id;
+          `lead_person_service` links them (advisory lock per phone / email key).
+    iii.  Giving a buyer gives all their open enquiries to one person (one ticket). A buyer already with someone:
+          their new enquiries (website, Koko, typed-in, imported) go straight to that person, with a bell and
+          on their ticket. A closed enquiry stays as history. Imported records that match an enquiry are not
+          listed again (the Excel keeps them).
+    iv.   Move moves the whole buyer. Take-back works per buyer, never while one enquiry is answered; the
+          take-back job also joins buyers split between a colleague and the free list.
+    v.    Staff read the list with leads.view: their own and unassigned buyers, no records. leads.assign or
+          leads.view_all see every buyer and the records. Give, people and Excel stay leads.assign
+          (+ leads.download).
+    vi.   Choices made without asking (can be changed): a holder on leave is still the holder; a switched-off
+          holder is no holder; with two holders (old data) the newest open enquiry counts; an owner's handover
+          moves only what they hold, an admin's Move moves all open enquiries. The creator of a typed-in lead may
+          add its files for `leads.ini creator_file_minutes` (30).
+    vii.  The lead page shows its tickets (Ticket card, Tickets tab), "Move to…", no timer pill, no Proposals.
+
+91. 13 Dec. No lead response timers (Vineet, #81 in #82). Deadlines run on tickets (Ticket SLA, unchanged).
+    i.    Gone: job `sla_check`, `config/sla.ini`, GET /admin/sla, the timer fields on a lead, overdue / late
+          leads on the overview, Team today, One employee, Alerts and the Business report, the timer ring and SLA
+          filter on My day, GET /admin/leads, GET /employee/contacts (list), leads.ini admin_page_size and
+          due_soon_minutes.
+    ii.   Stays: responded_at / resolved_at (timeline), open lead counts, the contact page, the assign route,
+          old `lead.sla_breach` bells (history). No migration (`escalation_level` stays, unused).
+    iii.  Old data is safe: an old sla_check job row, old `sla.*` portal overrides, leftover leads.ini lines and
+          an old ?sla= link are ignored. Server: remove any `KJS__SLA__*` line from `.env`.
 
 
 ---------------------------------------------------------------------------------------------------
@@ -719,7 +752,7 @@ Don't know a word in here? Search for it in `kb.md` (Ctrl + F).
    v.    `api/v1/endpoints/`: thin routes. Read the request, call a service, return the result.
    vi.   `jobs/`: the background loop.
    vii.  `knowledge/kjs_facts.md`: Koko's facts (now also editable in Admin > Koko).
-   viii. `alembic/versions/`: migrations 0001 to 0057 on `main` (13 Dec; 0048a follows 0048, 0049 follows 0048a). Check open PRs before taking a number.
+   viii. `alembic/versions/`: migrations 0001 to 0058 on `main` (13 Dec; 0048a follows 0048, 0049 follows 0048a). Check open PRs before taking a number.
    ix.   `backend/CLAUDE.md` and `frontend/CLAUDE.md`: how to run, test and typecheck each part.
 
 
@@ -767,7 +800,7 @@ Don't know a word in here? Search for it in `kb.md` (Ctrl + F).
 
 7. Deleting a file needs approval (decision 34). Order board rules: decisions 33 and 37.
 
-8. Lead SLA: respond in 20 minutes, resolve in 60 minutes (working minutes, changeable in `config/sla.ini`).
+8. Leads have no response timers (13 Dec, decision 91). Deadlines run on tickets (Ticket SLA, `config/tickets.ini`).
 
 9. Koko answers only from KJS content. It never gives prices.
 
@@ -802,6 +835,15 @@ Don't know a word in here? Search for it in `kb.md` (Ctrl + F).
 ---------------------------------------------------------------------------------------------------
 
 ## 9. Session log (newest first)
+
+1. 13 Dec 2026 (one Leads page, one row per buyer, no lead timers; Vineet)
+
+   i.    PRs #77 (buyer = person), #78 (staff read the list), #79 (the page and the look), #81 (no lead timers).
+         #78, #79 and #81 were stacked and merged into their base branches, so #82 brought them to `main`.
+         Lesson: point stacked PRs at `main` before merging. Decisions 90-91; backlog section 41.
+   ii.   After pulling: `alembic upgrade head` (0058). Server: remove any `KJS__SLA__*` line from `.env`.
+   iii.  Each PR had up to two review rounds (crucial fixes only); a throwaway PR (#80, closed) broke three
+         fixes on purpose and five tests caught them.
 
 1. 11-13 Dec 2026 (jobs on, job fixes, jobs page, protected permissions, outcomes, batch tickets, leads page;
    Vineet)

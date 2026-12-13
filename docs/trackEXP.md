@@ -265,3 +265,10 @@ Add changes here, newest at the bottom, like this:
 
    The staff portal has a new, cleaner look, with a quick search (Ctrl + K). Batches and order boards are
    built but switched off for now.
+
+17. 13 Dec
+
+   One Leads page. Website, Koko and staff-typed enquiries are one list with a filter, and each buyer is one row,
+   even when they wrote several times. Giving a buyer to a colleague gives all their enquiries, and new ones from
+   the same buyer go straight to that colleague. Leads no longer have their own response timers: deadlines run on
+   tickets.
