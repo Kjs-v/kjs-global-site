@@ -65,10 +65,10 @@ async def test_same_phone_or_email_is_one_row(client):
 
 
 async def test_a_third_enquiry_joins_two_buyers_into_one(client):
-    a = await _web("A", phone="+91 90000 33333")
-    b = await _web("B", phone="+91 90000 88888", email="b@x.ae")
+    a = await _web("Buyer A", phone="+91 90000 33333")
+    b = await _web("Buyer B", phone="+91 90000 88888", email="b@x.ae")
     assert (await _lead(b)).person_id == b
-    c = await _web("C", phone="+91 90000 33333", email="b@x.ae")  # ties A and B together
+    c = await _web("Buyer C", phone="+91 90000 33333", email="b@x.ae")  # ties A and B together
     assert {(await _lead(x)).person_id for x in (a, b, c)} == {a}
 
 
