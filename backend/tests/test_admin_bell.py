@@ -26,25 +26,14 @@ from tests.conftest import HDR, login, make_user
 BELL = "/api/v1/employee/notifications"
 
 
-async def _user(email: str, **fields) -> User:
-    await make_user(email, **{k: v for k, v in fields.items() if k in ("role", "permissions")})
-    async with AsyncSessionLocal() as db:
-        u = await db.scalar(select(User).where(User.email == email))
-        for k, v in fields.items():
-            setattr(u, k, v)
-        await db.commit()
-        await db.refresh(u)
-        return u
-
-
 @pytest.fixture
 async def team(client):
     """Two admins, one manager who may decide attendance, one employee."""
     return {
-        "a": await _user("a@kjsindia.com", role="admin"),
-        "b": await _user("b@kjsindia.com", role="admin"),
-        "boss": await _user("manager@kjsindia.com", permissions=["leads.view", "attendance.manage"]),
-        "me": await _user("me@kjsindia.com", permissions=["leads.view"]),
+        "a": await make_user("a@kjsindia.com", role="admin"),
+        "b": await make_user("b@kjsindia.com", role="admin"),
+        "boss": await make_user("manager@kjsindia.com", permissions=["leads.view", "attendance.manage"]),
+        "me": await make_user("me@kjsindia.com", permissions=["leads.view"]),
     }
 
 

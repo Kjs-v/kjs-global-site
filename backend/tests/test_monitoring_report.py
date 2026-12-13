@@ -19,7 +19,7 @@ from app.services import attendance_service as att
 from app.services import monitoring_link_service as link
 from app.services import monitoring_report_service as svc
 from tests.conftest import login, make_user
-from tests.test_monitoring_team import NOON, _admin, _person
+from tests.test_monitoring_team import NOON, _person
 
 TODAY = att.today_local()
 URL = "/api/v1/monitoring/reports/team"
@@ -76,7 +76,7 @@ async def _report(user, start, end):
 
 
 async def test_adds_up_a_range(mon):
-    admin, me = await _admin(), await _person("me@kjsindia.com")
+    admin, me = await make_user("admin@kjsindia.com", role="admin"), await _person("me@kjsindia.com")
     mon.people = [_lap(me)]
     old = att.to_utc(TODAY - timedelta(days=40), "12:00")
     async with AsyncSessionLocal() as db:
@@ -141,7 +141,10 @@ async def test_adds_up_a_range(mon):
 
 
 async def test_leave_and_absence_are_counted_once_each(mon):
-    admin, me = await _admin(), await _person("me@kjsindia.com", joined_on=TODAY - timedelta(days=100))
+    admin, me = (
+        await make_user("admin@kjsindia.com", role="admin"),
+        await _person("me@kjsindia.com", joined_on=TODAY - timedelta(days=100)),
+    )
     start = TODAY - timedelta(days=14)
     monday = start + timedelta(days=(7 - start.weekday()) % 7)
     async with AsyncSessionLocal() as db:
@@ -154,7 +157,7 @@ async def test_leave_and_absence_are_counted_once_each(mon):
 
 
 async def test_someone_still_checked_in_counts_until_now(mon):
-    admin, me = await _admin(), await _person("me@kjsindia.com")
+    admin, me = await make_user("admin@kjsindia.com", role="admin"), await _person("me@kjsindia.com")
     async with AsyncSessionLocal() as db:
         await att.check_in(db, await db.merge(me), now=NOON - timedelta(hours=2))
     n = (await _report(admin, TODAY, TODAY))["by"]["me"]["attendance"]
@@ -163,7 +166,10 @@ async def test_someone_still_checked_in_counts_until_now(mon):
 
 @pytest.mark.parametrize("came, expect", [(True, (0.5, 0.5, 0)), (False, (0, 0.5, 0.5))])
 async def test_half_a_day_of_leave_is_half_a_day(mon, came, expect):
-    admin, me = await _admin(), await _person("me@kjsindia.com", joined_on=TODAY - timedelta(days=100))
+    admin, me = (
+        await make_user("admin@kjsindia.com", role="admin"),
+        await _person("me@kjsindia.com", joined_on=TODAY - timedelta(days=100)),
+    )
     day = TODAY - timedelta(days=3)
     async with AsyncSessionLocal() as db:
         db.add(
@@ -182,7 +188,10 @@ async def test_half_a_day_of_leave_is_half_a_day(mon, came, expect):
 
 
 async def test_half_a_day_of_leave_counts_also_after_checking_in(mon):
-    admin, me = await _admin(), await _person("me@kjsindia.com", joined_on=TODAY - timedelta(days=100))
+    admin, me = (
+        await make_user("admin@kjsindia.com", role="admin"),
+        await _person("me@kjsindia.com", joined_on=TODAY - timedelta(days=100)),
+    )
     day = TODAY - timedelta(days=3)
     async with AsyncSessionLocal() as db:
         db.add(
@@ -206,7 +215,7 @@ async def test_half_a_day_of_leave_counts_also_after_checking_in(mon):
 
 
 async def test_a_forgotten_check_out_stops_at_the_next_check_in(mon):
-    admin, me = await _admin(), await _person("me@kjsindia.com")
+    admin, me = await make_user("admin@kjsindia.com", role="admin"), await _person("me@kjsindia.com")
     async with AsyncSessionLocal() as db:
         y = TODAY - timedelta(days=1)
         db.add(
@@ -255,7 +264,7 @@ async def test_a_manager_sees_only_their_people_and_allowed_parts(mon):
 
 @pytest.mark.parametrize("status", [0, 500, 404])
 async def test_without_the_monitoring_server_ours_still_shows(mon, status):
-    admin = await _admin()
+    admin = await make_user("admin@kjsindia.com", role="admin")
     await _person("me@kjsindia.com")  # needed in the report, but not read here
     mon.status = status
     r = await _report(admin, TODAY, TODAY)
@@ -264,7 +273,7 @@ async def test_without_the_monitoring_server_ours_still_shows(mon, status):
 
 @pytest.mark.parametrize("people", [[{"employee_id": "1"}], None, "x"])
 async def test_an_answer_that_is_not_ours_never_breaks_it(mon, people):
-    admin = await _admin()
+    admin = await make_user("admin@kjsindia.com", role="admin")
     mon.people = people
     assert (await _report(admin, TODAY, TODAY))["link"] == "down"
 

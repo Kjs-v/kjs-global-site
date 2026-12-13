@@ -11,7 +11,8 @@ from app.core.database import AsyncSessionLocal
 from app.models.breaks import Break
 from app.services import attendance_service as att
 from app.services import break_service as br
-from tests.test_breaks_monitoring import DAY, _do, _events, _kinds, _laptop, _user, _valid, ist
+from tests.conftest import make_user
+from tests.test_breaks_monitoring import DAY, _do, _events, _kinds, _laptop, _valid, ist
 
 
 @pytest.fixture(autouse=True)
@@ -29,7 +30,7 @@ async def _run(apply=True, at="15:00"):
 
 
 async def _after_a_break(email="e@kjsindia.com"):
-    u = await _user(email)
+    u = await make_user(email)
     await _do(u, att.check_in, DAY, "09:30")
     await _do(u, br.start, DAY, "13:00")
     await _do(u, br.end, DAY, "13:45")
@@ -61,7 +62,7 @@ async def test_twice_sends_once():
 
 
 async def test_someone_on_a_break_refuses_everything():
-    u, other = await _after_a_break(), await _user("other@kjsindia.com")
+    u, other = await _after_a_break(), await make_user("other@kjsindia.com")
     await _do(other, att.check_in, DAY, "09:30")
     await _do(other, br.start, DAY, "14:50")
     out = await _run()
@@ -80,7 +81,7 @@ async def test_refused_while_breaks_can_still_be_started(monkeypatch):
 
 async def test_nobody_checked_in_and_people_without_breaks_are_left_alone():
     assert await _run() == {"refused": "", "on_break": [], "resent": 0, "closed": 0, "crm_only": 0}
-    plain, done = await _user(), await _user("done@kjsindia.com")
+    plain, done = await make_user("e@kjsindia.com"), await make_user("done@kjsindia.com")
     await _do(plain, att.check_in, DAY, "09:30")
     await _do(done, att.check_in, DAY, "09:30")
     await _do(done, br.start, DAY, "13:00")
@@ -99,7 +100,7 @@ async def test_review_someone_who_left_is_closed_at_the_auto_check_out_time_not_
 
 
 async def test_review_a_break_forgotten_days_ago_never_blocks_the_rollback():
-    u = await _user()
+    u = await make_user("e@kjsindia.com")
     await _do(u, att.check_in, DAY, "09:30")
     await _do(u, br.start, DAY, "13:00")
     async with AsyncSessionLocal() as db:
@@ -125,7 +126,7 @@ async def test_review_a_refusal_does_not_claim_nobody_is_on_a_break(monkeypatch,
 
 
 async def test_review_a_break_open_only_in_the_crm_is_reported():
-    u = await _user()
+    u = await make_user("e@kjsindia.com")
     await _do(u, att.check_in, DAY, "09:30")
     async with AsyncSessionLocal() as db:
         await rollback_breaks.svc.auto_out(db, now=ist(DAY, "19:31"))
@@ -161,7 +162,7 @@ async def _laptop_auto_out(u):
 
 
 async def test_review2_a_disabled_person_on_a_break_never_blocks_it():
-    u = await _user()
+    u = await make_user("e@kjsindia.com")
     await _do(u, att.check_in, DAY, "09:30")
     await _do(u, br.start, DAY, "13:00")
     async with AsyncSessionLocal() as db:
@@ -173,7 +174,7 @@ async def test_review2_a_disabled_person_on_a_break_never_blocks_it():
 
 
 async def test_review2_close_breaks_closes_people_who_cannot_be_reached():
-    u = await _user()
+    u = await make_user("e@kjsindia.com")
     await _do(u, att.check_in, DAY, "09:30")
     await _do(u, br.start, DAY, "14:00")
     async with AsyncSessionLocal() as db:

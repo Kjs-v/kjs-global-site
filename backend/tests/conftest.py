@@ -213,26 +213,32 @@ async def make_user(
     linked: bool = True,
 ):
     """A staff account. linked=False: an account from before Firebase (no firebase_uid yet).
-    `password` is only for the old password hash of such accounts; Firebase keeps real passwords."""
+    `password` is only for the old password hash of such accounts; Firebase keeps real passwords.
+    Returns the User, read back in a fresh session that is then closed (detached: `.id`, `.email` etc. are loaded)."""
+    from sqlalchemy import select
+
     from app.core.security import hash_password
     from app.models.user import User
 
     async with AsyncSessionLocal() as db:
         if role == "admin":
             await auth_service.ensure_admin(db, email, password)
-            return
-        db.add(
-            User(
-                name=email.split("@")[0],
-                email=email,
-                password_hash=None if linked else hash_password(password),
-                firebase_uid=uid_of(email) if linked else None,
-                role=role,
-                status=status,
-                permissions=permissions or ["leads.view"],
+            email = email.lower()  # ensure_admin stores it lower-cased
+        else:
+            db.add(
+                User(
+                    name=email.split("@")[0],
+                    email=email,
+                    password_hash=None if linked else hash_password(password),
+                    firebase_uid=uid_of(email) if linked else None,
+                    role=role,
+                    status=status,
+                    permissions=permissions or ["leads.view"],
+                )
             )
-        )
-        await db.commit()
+            await db.commit()
+    async with AsyncSessionLocal() as db:
+        return await db.scalar(select(User).where(User.email == email))
 
 
 async def login(client: AsyncClient, email: str, password: str = "password1234"):

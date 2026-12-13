@@ -59,9 +59,8 @@ async def _person(email, **fields) -> User:
 
 
 async def _admin() -> User:
-    await make_user("admin@kjsindia.com", role="admin")
-    async with AsyncSessionLocal() as db:
-        return await db.scalar(select(User).where(User.email == "admin@kjsindia.com"))
+    """Kept only for an assert that calls it inline (asserts stay word-for-word)."""
+    return await make_user("admin@kjsindia.com", role="admin")
 
 
 async def _team(user: User, day=None, now=NOON) -> dict:
@@ -89,7 +88,7 @@ def _laptop(u: User, status="WORKING", using=None, **day):
 
 
 async def test_an_admin_sees_everyone_active_from_a_to_z(mon):
-    admin = await _admin()
+    admin = await make_user("admin@kjsindia.com", role="admin")
     await _person("zed@kjsindia.com")
     await _person("amy@kjsindia.com")
     await _person("gone@kjsindia.com", status="disabled")
@@ -126,7 +125,7 @@ async def test_a_manager_with_the_permissions_sees_those_parts(mon):
 
 
 async def test_attendance_breaks_and_the_state_now(mon):
-    admin = await _admin()
+    admin = await make_user("admin@kjsindia.com", role="admin")
     working, paused, left, away = [
         await _person(f"{n}@kjsindia.com") for n in ("working", "paused", "left", "away")
     ]
@@ -144,7 +143,7 @@ async def test_attendance_breaks_and_the_state_now(mon):
 
 
 async def test_the_laptop_says_more_than_attendance(mon):
-    admin = await _admin()
+    admin = await make_user("admin@kjsindia.com", role="admin")
     a, b, c = [await _person(f"{n}@kjsindia.com") for n in ("a", "b", "c")]
     for u in (a, b, c):
         await _in(u)
@@ -160,7 +159,7 @@ async def test_the_laptop_says_more_than_attendance(mon):
 
 
 async def test_work_counts_are_this_persons_and_this_days(mon):
-    admin = await _admin()
+    admin = await make_user("admin@kjsindia.com", role="admin")
     me, other = await _person("me@kjsindia.com"), await _person("other@kjsindia.com")
     async with AsyncSessionLocal() as db:
         lead = Lead(
@@ -192,7 +191,7 @@ async def test_work_counts_are_this_persons_and_this_days(mon):
 
 
 async def test_open_leads_are_the_not_closed_ones_today_only(mon):
-    admin = await _admin()
+    admin = await make_user("admin@kjsindia.com", role="admin")
     me = await _person("me@kjsindia.com")
     now = datetime.now(timezone.utc)
     async with AsyncSessionLocal() as db:
@@ -219,7 +218,7 @@ async def test_open_leads_are_the_not_closed_ones_today_only(mon):
 
 @pytest.mark.parametrize("status, link_", [(0, "down"), (500, "down"), (404, "down")])
 async def test_without_the_monitoring_server_our_own_data_still_shows(mon, status, link_):
-    admin = await _admin()
+    admin = await make_user("admin@kjsindia.com", role="admin")
     u = await _person("me@kjsindia.com")
     await _in(u)
     mon.status = status
@@ -233,7 +232,7 @@ async def test_not_set_up_is_said(mon, monkeypatch):
 
 
 async def test_someone_without_a_laptop_has_none(mon):
-    admin = await _admin()
+    admin = await make_user("admin@kjsindia.com", role="admin")
     u = await _person("me@kjsindia.com")
     mon.people = [
         {
@@ -266,7 +265,7 @@ async def test_over_http(client, mon, monkeypatch):
 
 
 async def test_no_database_connection_is_held_while_monitoring_answers(mon, monkeypatch):
-    admin = await _admin()
+    admin = await make_user("admin@kjsindia.com", role="admin")
     held = []
     async with AsyncSessionLocal() as db:
 
@@ -280,7 +279,7 @@ async def test_no_database_connection_is_held_while_monitoring_answers(mon, monk
 
 
 async def test_worked_time_of_someone_back_after_a_check_out(mon):
-    admin = await _admin()
+    admin = await make_user("admin@kjsindia.com", role="admin")
     u = await _person("me@kjsindia.com")
     await _in(u, 4, out_ago=3)  # one hour
     await _in(u, 0.5)  # and half an hour so far
@@ -290,7 +289,7 @@ async def test_worked_time_of_someone_back_after_a_check_out(mon):
 
 # ---------- Review of #167 ----------
 async def test_a_night_shift_is_still_in_after_midnight(mon):
-    admin = await _admin()
+    admin = await make_user("admin@kjsindia.com", role="admin")
     u, old = await _person("night@kjsindia.com"), await _person("forgot@kjsindia.com")
     midnight = att.to_utc(att.today_local(), "00:00")
     async with AsyncSessionLocal() as db:
@@ -308,7 +307,7 @@ async def test_a_night_shift_is_still_in_after_midnight(mon):
     [b"<html>maintenance</html>", b'{"people": null}', b'{"people": ["x"]}', b"[]", b'{"people": [{}]}'],
 )
 async def test_an_answer_that_is_not_ours_never_breaks_the_page(mon, monkeypatch, body):
-    admin = await _admin()
+    admin = await make_user("admin@kjsindia.com", role="admin")
     u = await _person("me@kjsindia.com")
     await _in(u)
     monkeypatch.setattr(
@@ -324,7 +323,7 @@ async def test_an_answer_that_is_not_ours_never_breaks_the_page(mon, monkeypatch
 
 
 async def test_our_check_out_and_break_beat_an_older_laptop_state(mon):
-    admin = await _admin()
+    admin = await make_user("admin@kjsindia.com", role="admin")
     left, paused = await _person("left@kjsindia.com"), await _person("paused@kjsindia.com")
     await _in(left, 3, out_ago=1)
     await _in(paused, 3)
@@ -336,7 +335,7 @@ async def test_our_check_out_and_break_beat_an_older_laptop_state(mon):
 
 
 async def test_an_offline_laptop_says_nothing_but_a_lock(mon):
-    admin = await _admin()
+    admin = await make_user("admin@kjsindia.com", role="admin")
     a, b = await _person("a@kjsindia.com"), await _person("b@kjsindia.com")
     for u in (a, b):
         await _in(u)
