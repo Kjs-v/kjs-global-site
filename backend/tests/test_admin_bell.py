@@ -19,6 +19,7 @@ from app.services import (
     notification_service,
     task_service,
 )
+from app.services.attendance import regularization
 from tests.conftest import HDR, login, make_user
 
 BELL = "/api/v1/employee/notifications"
@@ -119,7 +120,7 @@ async def test_a_decided_leave_clears_every_bell_and_tells_the_employee(team, ap
 
 async def test_a_missed_punch_request_and_its_answer(team):
     reg = await _do(
-        attendance_service.request_regularization,
+        regularization.request_regularization,
         team["me"],
         attendance_service.today_local() - timedelta(days=1),
         "09:30",
@@ -128,7 +129,7 @@ async def test_a_missed_punch_request_and_its_answer(team):
     )
     assert await _ids("attendance.request") == _in(team["a"], team["b"], team["boss"])
     async with AsyncSessionLocal() as db:
-        await attendance_service.decide(db, await db.merge(team["b"]), reg.id, False)
+        await regularization.decide(db, await db.merge(team["b"]), reg.id, False)
     assert await _rows("attendance.request", unread=True) == []
     assert await _ids("attendance.decided", copies=False) == [team["me"].id]
     assert await _ids("attendance.decided", copies=True) == [team["a"].id]
@@ -136,7 +137,7 @@ async def test_a_missed_punch_request_and_its_answer(team):
 
 async def test_an_admin_deciding_their_own_request_is_not_told(team):
     reg = await _do(
-        attendance_service.request_regularization,
+        regularization.request_regularization,
         team["a"],
         attendance_service.today_local() - timedelta(days=1),
         "09:30",
@@ -144,7 +145,7 @@ async def test_an_admin_deciding_their_own_request_is_not_told(team):
         "x",
     )
     async with AsyncSessionLocal() as db:
-        await attendance_service.decide(db, await db.merge(team["a"]), reg.id, False)
+        await regularization.decide(db, await db.merge(team["a"]), reg.id, False)
     assert await _ids("attendance.decided", copies=False) == []
 
 

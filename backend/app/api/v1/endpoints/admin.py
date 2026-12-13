@@ -28,7 +28,6 @@ from app.schemas.auth import (
 from app.schemas.catalog import AdminCategoryOut, CategoryPatchIn, ProductIn, ProductOut, ProductPatchIn
 from app.services import (
     analytics_service,
-    attendance_service,
     audit_service,
     auth_service,
     calendar_service,
@@ -39,6 +38,7 @@ from app.services import (
     protected_service,
     role_service,
 )
+from app.services.attendance import regularization
 
 router = APIRouter()
 
@@ -266,7 +266,7 @@ async def approvals(user: User = Depends(current_user), db: AsyncSession = Depen
         "signups": [UserOut.model_validate(u).model_dump() for u in signups] if signups is not None else None,
         "approved": await auth_service.decided(db, "approved") if staff else None,
         "rejected": await auth_service.decided(db, "rejected") if staff else None,
-        "regularizations": await attendance_service.list_regularizations(db, status="pending")
+        "regularizations": await regularization.list_regularizations(db, status="pending")
         if "attendance.manage" in perms and visible(user, "attendance")
         else None,
         "file_deletes": await file_service.delete_requests(db, user) if "files.approve" in perms else None,
