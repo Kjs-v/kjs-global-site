@@ -1186,6 +1186,8 @@ async def board_alerts(db: AsyncSession, today: date | None = None) -> dict:
             continue
         step.alerted_pct = crossed
         who = (await _member_ids(db, board.id, step.id) | set(managers) | {board.created_by}) - {None}
+        # Only active people: a disabled member or creator is never told (managers are active already)
+        who = set((await db.scalars(select(User.id).where(User.id.in_(who), User.status == "active"))).all())
         word = "is out of time" if crossed >= 100 else f"has used {crossed}% of its time"
         notification_service.notify(
             db,

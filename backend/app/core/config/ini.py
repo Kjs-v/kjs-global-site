@@ -105,6 +105,7 @@ class AssignIni(BaseModel):
     import_max_rows: int = Field(5000, ge=10, le=50000)
     work_start: str = Field("09:30", pattern=HHMM)
     work_end: str = Field("18:30", pattern=HHMM)
+    take_back_days: int = Field(3, ge=1, le=30)  # working days a record may sit with no outcome, then back to pool
 
     @model_validator(mode="after")
     def work_order(self):

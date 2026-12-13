@@ -6,6 +6,9 @@ Rules (config/assign.ini):
 - One open batch per person at a time; at most max_batches_per_day per day.
 - A batch is up to batch_size records from the person's categories, oldest first.
 - Fair: people with fewer batches today go first.
+- Fresh records (never given out) go first; records taken back come after, and never to the person they came from.
+- Take-back: a record with no outcome after take_back_days working days goes back to the pool. Its person gets a
+  bell the working day before. A batch with nothing left to work becomes "returned", so its person can get a new one.
 - The `auto_assign` job runs between work_start and work_end; "Run now" works any time.
 Records are locked with FOR UPDATE SKIP LOCKED, so two runs can never give one record twice.
 """
@@ -17,10 +20,10 @@ import logging
 import re
 import zipfile
 import zlib
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 
 from openpyxl import load_workbook
-from sqlalchemy import func, select, text, update
+from sqlalchemy import and_, func, or_, select, text, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core import modules
@@ -30,9 +33,11 @@ from app.jobs.runner import job
 from app.models.attendance import Attendance
 from app.models.batch import Batch, BuyerRecord, RecordList
 from app.models.catalog import Category
+from app.models.leave import LeaveRequest
 from app.models.user import User
 from app.services import audit_service, notification_service
-from app.services.attendance_service import local_day, tz
+from app.services.attendance_service import local_day, to_utc, tz
+from app.services.calendar_service import CalendarService, holiday_set
 
 log = logging.getLogger(__name__)
 MAX_COLS = 30  # most rows: config/assign.ini import_max_rows
@@ -240,6 +245,10 @@ async def _eligible(db: AsyncSession, now: datetime) -> list[tuple[User, int]]:
         Attendance.day == today, Attendance.check_in_at.is_not(None), Attendance.check_out_at.is_(None)
     )
     has_open = select(Batch.user_id).where(Batch.status == "open")
+    # Leave approved for today (also half a day, or approved after they checked in): no batch
+    on_leave = select(LeaveRequest.user_id).where(
+        LeaveRequest.status == "approved", LeaveRequest.start_date <= today, LeaveRequest.end_date >= today
+    )
     users = (
         await db.scalars(
             select(User)
@@ -248,6 +257,7 @@ async def _eligible(db: AsyncSession, now: datetime) -> list[tuple[User, int]]:
                 User.is_available.is_(True),
                 User.id.in_(checked_in),
                 User.id.not_in(has_open),
+                User.id.not_in(on_leave),
             )
             .order_by(User.id)
         )
@@ -255,7 +265,9 @@ async def _eligible(db: AsyncSession, now: datetime) -> list[tuple[User, int]]:
     counts = dict(
         (
             await db.execute(
-                select(Batch.user_id, func.count()).where(Batch.day == today).group_by(Batch.user_id)
+                select(Batch.user_id, func.count())
+                .where(Batch.day == today, Batch.status != "returned")  # given back: not a batch worked today
+                .group_by(Batch.user_id)
             )
         ).all()
     )
@@ -307,13 +319,33 @@ async def run(db: AsyncSession, actor: User | None = None, now: datetime | None 
     # Same lock as the auto_assign job: "Run now" waits for a running job (and a double click
     # waits for the first click), so nobody gets two open batches.
     await db.execute(text("SELECT pg_advisory_xact_lock(:k)"), {"k": zlib.crc32(b"auto_assign")})
+    taken = await take_back(db, now)
     size, given = cfg().assign.batch_size, []
-    for user, _ in await _eligible(db, now):
+    people = await _eligible(db, now)
+    day_start = to_utc(local_day(now), "00:00")
+    for user, _ in people:
+        # A taken-back record goes back to the person it came from only as a last resort: nobody else in this run
+        # works its category, and it came back before today (not the same moment it was taken from them).
+        others = {c for u, _ in people if u.id != user.id for c in u.categories}
+        solo = [c for c in user.categories if c not in others]
         records = (
             await db.scalars(
                 select(BuyerRecord)
-                .where(BuyerRecord.status == "new", BuyerRecord.category.in_(user.categories))
-                .order_by(BuyerRecord.id)
+                .where(
+                    BuyerRecord.status == "new",
+                    BuyerRecord.category.in_(user.categories),
+                    or_(
+                        BuyerRecord.returned_from.is_(None),
+                        BuyerRecord.returned_from != user.id,
+                        and_(BuyerRecord.category.in_(solo), BuyerRecord.returned_at < day_start),
+                    ),
+                )
+                # Fresh first, then taken-back ones (the person's own last)
+                .order_by(
+                    func.coalesce(BuyerRecord.returned_from == user.id, False),
+                    BuyerRecord.returned_at.asc().nulls_first(),
+                    BuyerRecord.id,
+                )
                 .limit(size)
                 .with_for_update(skip_locked=True)
             )
@@ -324,7 +356,7 @@ async def run(db: AsyncSession, actor: User | None = None, now: datetime | None 
         db.add(batch)
         await db.flush()
         for r in records:
-            r.status, r.batch_id = "assigned", batch.id
+            r.status, r.batch_id, r.assigned_at = "assigned", batch.id, now
         notification_service.notify(
             db,
             [user.id],
@@ -352,7 +384,108 @@ async def run(db: AsyncSession, actor: User | None = None, now: datetime | None 
             after={"given": given, "by": "run_now" if actor else "job"},
         )
     await db.commit()
-    return {"batches": len(given), "given": given}
+    return {"batches": len(given), "given": given, **taken}
+
+
+async def take_back(db: AsyncSession, now: datetime) -> dict:
+    """Records with no outcome after take_back_days working days go back to the pool (for someone else); the
+    working day before, their person gets one bell a day. Runs inside run() (same advisory lock as auto-assign).
+    Each batch is locked first, like update_record does: a "done" click and a take-back can't cross. The caller
+    commits."""
+    today = local_day(now)
+    days = cfg().assign.take_back_days
+    holidays = await holiday_set(db, today.year - 1, today.year + 1)
+    batch_ids = (await db.scalars(select(Batch.id).where(Batch.status == "open"))).all()
+    back = warned = 0
+    for batch_id in batch_ids:
+        batch = await db.scalar(
+            select(Batch)
+            .where(Batch.id == batch_id, Batch.status == "open")
+            .with_for_update(skip_locked=True)  # being worked right now: checked again next run
+            .execution_options(populate_existing=True)
+        )
+        if batch is None:
+            continue
+        recs = (
+            await db.scalars(
+                select(BuyerRecord).where(BuyerRecord.batch_id == batch.id, BuyerRecord.status == "assigned")
+            )
+        ).all()
+        # Every record still "assigned" can come back, also one with only a note ("call back Friday"): else a batch
+        # whose last records have notes never ends and its person never gets a new one. A note restarts the clock
+        # (the record's last save), and the note goes with it into the notes for the next person.
+        open_recs = list(recs)
+        # The person's approved leave doesn't count: the clock stops while they are away
+        away = set(holidays)
+        for lv in (
+            await db.scalars(
+                select(LeaveRequest).where(
+                    LeaveRequest.user_id == batch.user_id,
+                    LeaveRequest.status == "approved",
+                    LeaveRequest.end_date >= batch.day,
+                )
+            )
+        ).all():
+            d = lv.start_date
+            while d <= lv.end_date:
+                away.add(d)
+                d += timedelta(days=1)
+        tomorrow = CalendarService.add_working_days(today, 1, away)  # their next working day
+        due_now, due_tomorrow = [], 0
+        for r in open_recs:
+            given = local_day(r.assigned_at or batch.created_at)
+            if (r.outcome or "").strip() and r.updated_at:
+                given = max(given, local_day(r.updated_at))  # noted: counted from the last save
+            due = CalendarService.add_working_days(given, days, away)
+            if today >= due:
+                due_now.append(r)
+            elif tomorrow >= due:
+                due_tomorrow += 1
+        for r in due_now:
+            if (r.outcome or "").strip():  # kept for the next person, never lost; they start clean
+                r.notes = (r.notes + "\n" if r.notes else "") + f"Earlier note: {r.outcome.strip()}"
+                r.outcome = ""
+            r.status, r.batch_id, r.assigned_at = "new", None, None
+            r.returned_at, r.returned_from = now, batch.user_id
+        if due_now:
+            back += len(due_now)
+            if len(due_now) == len(recs):
+                # Nothing left to work: the person can get a new batch. "done" if they finished some of it,
+                # "returned" if none of it was worked (so the history reads right)
+                worked = await db.scalar(
+                    select(func.count())
+                    .select_from(BuyerRecord)
+                    .where(BuyerRecord.batch_id == batch.id, BuyerRecord.status.in_(("done", "skipped")))
+                )
+                batch.status = "done" if worked else "returned"
+            notification_service.notify(
+                db,
+                [batch.user_id],
+                "batch.taken_back",
+                f"{len(due_now)} records taken back",
+                f"They had no outcome after {days} working days, so they go to someone else.",
+                "/employee/batches",
+            )
+            audit_service.record(
+                db,
+                actor=None,
+                action="batch.taken_back",
+                entity_type="batch",
+                entity_id=batch.id,
+                after={"records": [r.id for r in due_now], "user_id": batch.user_id, "days": days},
+            )
+        if due_tomorrow and batch.warned_on != today and today not in away:  # not while on leave
+            batch.warned_on = today
+            warned += 1
+            notification_service.notify(
+                db,
+                [batch.user_id],
+                "batch.take_back_soon",
+                f"{due_tomorrow} records will be taken back tomorrow",
+                "Add an outcome to each one today, or they go to someone else.",
+                "/employee/batches",
+            )
+    return {"taken_back": back, "warned": warned}
 
 
 def in_assign_hours(now: datetime) -> bool:
@@ -428,7 +561,13 @@ async def return_open_batch(db: AsyncSession, user_id: int) -> int:
         await db.execute(
             update(BuyerRecord)
             .where(BuyerRecord.batch_id == batch.id, BuyerRecord.status == "assigned")
-            .values(status="new", batch_id=None)
+            .values(
+                status="new",
+                batch_id=None,
+                assigned_at=None,
+                returned_at=datetime.now(timezone.utc),
+                returned_from=user_id,
+            )
         )
     ).rowcount
     batch.status = "returned"
@@ -441,10 +580,21 @@ async def update_record(db: AsyncSession, user: User, record_id: int, status: st
     batch = await db.get(Batch, r.batch_id, with_for_update=True) if r and r.batch_id else None
     if r is None or batch is None or batch.user_id != user.id:
         raise AppError(404, "not_found", "Record not found.")
+    # Read it again under the batch lock: a take-back may have just moved it to the pool (or to someone else)
+    r = await db.scalar(
+        select(BuyerRecord)
+        .where(BuyerRecord.id == record_id)
+        .with_for_update()
+        .execution_options(populate_existing=True)
+    )
+    if r.batch_id != batch.id:
+        raise AppError(409, "taken_back", "This record was taken back (no outcome in time) and is no longer yours.")
     if batch.status != "open":
         # A finished batch stays finished; reopening it would also block this person from new batches.
         raise AppError(409, "batch_closed", "This batch is already finished.")
     before = {"status": r.status, "outcome": r.outcome}
+    if status == "assigned" and r.status != "assigned":
+        r.assigned_at = datetime.now(timezone.utc)  # back to "to do" (undo): a fresh take-back clock, never an old one
     r.status, r.outcome = status, outcome.strip()
     r.done_at = datetime.now(timezone.utc) if status in ("done", "skipped") else None
     await db.flush()
