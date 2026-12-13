@@ -39,13 +39,13 @@ async def test_anyone_changes_fields_with_a_reason_and_each_shows_in_activity(cl
     assert (r.json()["status"], r.json()["severity"]) == ("In progress", "High")
     assert await kinds(t["id"]) == ["created", "status", "severity"]
     ev = (await client.get(f"{T}/{t['id']}/events")).json()
-    assert ev[1]["detail"] == {"from": "New", "to": "In progress"} and ev[1]["reason"] == "Started on it"
+    assert ev[1]["detail"] == {"from": "Open", "to": "In progress"} and ev[1]["reason"] == "Started on it"
     assert ev[1]["actor"]["id"] == await uid("f@kjsindia.com")
     async with AsyncSessionLocal() as db:
         audit = (await db.scalars(select(AuditLog).where(AuditLog.action == "ticket.update"))).all()
         assert (
             len(audit) == 1
-            and audit[0].before["status"] == "New"
+            and audit[0].before["status"] == "Open"
             and audit[0].after["status"] == "In progress"
         )
 
@@ -55,7 +55,7 @@ async def test_reason_is_required_and_nothing_changed_is_refused(client):
     await login(client, "e@kjsindia.com")
     t = await raise_(client)
     assert (await patch(client, t["id"], status="Open", reason=" ")).status_code == 422
-    r = await patch(client, t["id"], status="New")
+    r = await patch(client, t["id"], status="Open")
     assert r.status_code == 422 and r.json()["code"] == "nothing_changed"
     assert (await patch(client, t["id"], status="Nope")).status_code == 422
     assert await kinds(t["id"]) == ["created"]
@@ -108,7 +108,7 @@ async def test_done_sets_done_at_and_reopen_is_for_the_raiser_or_an_admin(client
     assert r.status_code == 200 and r.json()["done_at"] is None
     await patch(client, t["id"], status="Closed")
     await login(client, "admin@kjsindia.com")
-    assert (await patch(client, t["id"], status="New")).status_code == 200
+    assert (await patch(client, t["id"], status="In progress")).status_code == 200
 
 
 async def test_title_and_description_follow_the_word_limits(client):

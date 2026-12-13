@@ -34,7 +34,6 @@ STARTING: dict = {
     # The first status is the one a new ticket gets. done = the ticket is finished (resolved / closed): its SLA
     # clock stops and it leaves the open counts.
     "statuses": [
-        {"key": "New", "done": False},
         {"key": "Open", "done": False},
         {"key": "In progress", "done": False},
         {"key": "On hold", "done": False},

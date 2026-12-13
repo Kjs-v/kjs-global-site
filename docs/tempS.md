@@ -17,3 +17,15 @@ One subheading per task. Moved into the shared docs after the PR merges (see `do
   session, the database check, audit row, switch live).
 - Every light background class in the portal has a dark rule (scanned; `frontend/tests/portal-dark.test.mjs` fails if a
   new one is added without a dark rule). Still to do: a look at the pages in a browser once deployed.
+
+## Tickets list redesign (13 Dec 2026, branch feat/tickets-list, on top of feat/portal-theme)
+- Built from the agreed prototype (v2 artifact). List: quick-filter cards, status tabs with All, search, From / To
+  as calendar buttons, one Filters button, active filters as chips, no Title column (title on row hover and in the
+  open button's name), Response SLA and Resolution SLA columns, assignees as two-letter circles, open arrow per row.
+- "New" status removed (decided 13 Dec): migration 0060 moves New tickets to Open and takes New out of the saved
+  settings (adds Open if a super admin had removed it). History rows keep "New". New tickets now start Open.
+- Kept for now: the row's "Take it" button (Step 3 adds "Assign to me" in the panel). The Past SLA card only
+  counts: the list API has no "past SLA" filter (not in this step's plan).
+- Tests: backend/tests/test_ticket_no_new.py (migration, allowed and odd cases); lib.test.mjs (initials, spanText,
+  slaCell). About 20 older tests changed "New" to "Open".
+- Not done: a look in a browser.

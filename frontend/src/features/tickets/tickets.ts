@@ -186,3 +186,35 @@ export function inUseLines(details: unknown): string[] {
     .filter(([, v]) => Array.isArray(v) && v.length)
     .map(([k, v]) => `${names[k] ?? k}: ${(v as unknown[]).map(String).join(', ')}`);
 }
+
+// ---------- List (Tasks & Track redesign, 13 Dec 2026) ----------
+
+/** Two letters for a person's circle: first and last word ("Asha Rao" -> "AR"), or the first two of one word. */
+export function initials(name: string): string {
+  const w = name.split(/\s+/).filter(Boolean);
+  if (!w.length) return '?';
+  const pick = w.length > 1 ? [...w[0]][0] + [...w[w.length - 1]][0] : [...w[0]].slice(0, 2).join('');
+  return pick.toUpperCase();
+}
+
+/** A length of time in short words: "40m", "3h 40m", "18h", "1 day", "4 days" (never below 1m). */
+export function spanText(ms: number): string {
+  const m = Math.max(1, Math.round(Math.abs(ms) / 60000));
+  if (m < 60) return `${m}m`;
+  const h = Math.floor(m / 60);
+  if (h < 24) return m % 60 ? `${h}h ${m % 60}m` : `${h}h`;
+  const d = Math.floor(h / 24);
+  return d === 1 ? '1 day' : `${d} days`;
+}
+
+/** One SLA cell of the list: the state (for its colour) and the words. `end` is when the clock stopped (the first
+ *  response, or the ticket being done); null while it still runs. No due time: no SLA (null). */
+export function slaCell(due: string | null, end: string | null, now = Date.now()): { state: 'met' | 'breached' | 'due'; text: string } | null {
+  if (!due || Number.isNaN(Date.parse(due)) || (end && Number.isNaN(Date.parse(end)))) return null; // a bad date: no cell, never "NaN"
+  const state = slaState(due, end, now);
+  if (!state) return null;
+  const late = (end ? Date.parse(end) : now) - Date.parse(due);
+  if (state === 'met') return { state, text: 'Met on time' };
+  if (state === 'breached') return { state, text: `Late by ${spanText(late)}` };
+  return { state, text: `Due in ${spanText(-late)}` };
+}

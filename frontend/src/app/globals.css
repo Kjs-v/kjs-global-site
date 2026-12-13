@@ -194,6 +194,7 @@ html.portal-dark body:has(.portal-new, .portal-wait) :is(.bg-gold-light\/50, .ho
 html.portal-dark body:has(.portal-new, .portal-wait) .disabled\:text-slate-300:disabled { color: #475569; }
 html.portal-dark body:has(.portal-new, .portal-wait) .text-amber-950 { color: #fcd34d; }
 html.portal-dark body:has(.portal-new, .portal-wait) .text-purple-700 { color: #d8b4fe; }
+html.portal-dark body:has(.portal-new, .portal-wait) .group:hover .group-hover\:text-amber-700 { color: #fcd34d; }
 /* Field and ghost button lines (a .card already takes --portal-line). Not where the box has its own border-* class:
    that one wins, as in light mode (an active card's border-gold, a field's red error line) */
 html.portal-dark body:has(.portal-new, .portal-wait) :is(.input, .btn-ghost):not([class*="border-"]):not(:focus) { border-color: #2c384d; }

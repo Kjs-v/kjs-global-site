@@ -31,7 +31,7 @@ def _ticket(**change) -> Ticket:
         **{
             "title": "Printer on floor two is jammed",
             "description": "It stops after every page.",
-            "status": "New",
+            "status": "Open",
             "severity": "Medium",
             "kind": "Incident",
             "project": "FACTORY_IT",
@@ -54,7 +54,7 @@ async def test_any_staff_member_reads_the_starting_settings(client):
     assert r.status_code == 200, r.text
     s = r.json()
     assert s["prefix"] == "KJS-" and s["version"] == 1 and s["terms"] == {}
-    assert s["statuses"][0]["key"] == "New"  # a new ticket starts here
+    assert s["statuses"][0]["key"] == "Open"  # a new ticket starts here (no New: 0060)
     assert {x["key"] for x in s["statuses"] if x["done"]} == {"Resolved", "Closed"}
     assert [x["key"] for x in s["severities"] if x["p1"]] == ["Critical"]
     assert s["auto_assign"] == {"enabled": True, "after_minutes": 30}
@@ -84,7 +84,7 @@ async def test_the_starting_values_are_never_changed_by_a_caller():
         s = await ticket_settings_service.get_settings(db)
         s["statuses"].clear()
         s2 = await ticket_settings_service.get_settings(db)
-    assert len(s2["statuses"]) == 7 and ticket_settings_service.STARTING["statuses"]
+    assert len(s2["statuses"]) == 6 and ticket_settings_service.STARTING["statuses"]
 
 
 async def test_area_off_hides_tickets(client, monkeypatch):

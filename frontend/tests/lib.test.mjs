@@ -2584,3 +2584,41 @@ test('Leads filters: the address round-trips, bad values fall back to "no filter
   assert.equal(bad.q.length, 100);
   assert.equal(hub.moreInUse({ ...hub.NO_FILTERS, country: 'UAE', order: 'old', q: 'abc', source: 'koko' }), 2); // search and source are on screen
 });
+
+test('tickets list: two-letter circles', () => {
+  assert.equal(tk.initials('Asha Rao'), 'AR');
+  assert.equal(tk.initials('  vineet   kumar  singh '), 'VS'); // first and last word, any spaces
+  assert.equal(tk.initials('Nishita'), 'NI');
+  assert.equal(tk.initials('X'), 'X');
+  assert.equal(tk.initials(''), '?');
+  assert.equal(tk.initials('   '), '?');
+  assert.equal(tk.initials('ಅನಿಲ್ ಕುಮಾರ್'), 'ಅಕ'); // other scripts: whole letters, not half of one
+  assert.equal(tk.initials('😀 Smile'), '😀S'); // an emoji is one letter, not two broken halves
+});
+
+test('tickets list: time in short words', () => {
+  const M = 60000, H = 60 * M;
+  assert.equal(tk.spanText(0), '1m'); // never "0m"
+  assert.equal(tk.spanText(29 * 1000), '1m');
+  assert.equal(tk.spanText(40 * M), '40m');
+  assert.equal(tk.spanText(60 * M), '1h');
+  assert.equal(tk.spanText(3 * H + 40 * M), '3h 40m');
+  assert.equal(tk.spanText(18 * H), '18h');
+  assert.equal(tk.spanText(24 * H), '1 day');
+  assert.equal(tk.spanText(47 * H), '1 day');
+  assert.equal(tk.spanText(4 * 24 * H), '4 days');
+  assert.equal(tk.spanText(-90 * M), '1h 30m'); // a negative length reads the same
+});
+
+test('tickets list: SLA cells (Due in, Met on time, Late by)', () => {
+  const now = Date.parse('2026-12-13T10:00:00Z');
+  const at = (h) => new Date(now + h * 3600000).toISOString();
+  assert.deepEqual(tk.slaCell(at(3 + 40 / 60), null, now), { state: 'due', text: 'Due in 3h 40m' });
+  assert.deepEqual(tk.slaCell(at(-18), null, now), { state: 'breached', text: 'Late by 18h' }); // still open, late
+  assert.deepEqual(tk.slaCell(at(-2), at(-1), now), { state: 'breached', text: 'Late by 1h' }); // stopped late: by how much it was late
+  assert.deepEqual(tk.slaCell(at(5), at(1), now), { state: 'met', text: 'Met on time' });
+  assert.deepEqual(tk.slaCell(at(0), at(0), now), { state: 'met', text: 'Met on time' }); // on the minute is on time
+  assert.equal(tk.slaCell(null, null, now), null); // no SLA for this severity
+  assert.equal(tk.slaCell('not a date', null, now), null); // never "Due in NaNm"
+  assert.equal(tk.slaCell(at(1), 'garbage', now), null);
+});

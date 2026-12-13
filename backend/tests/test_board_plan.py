@@ -159,7 +159,7 @@ async def test_a_new_plan_keeps_the_running_steps_tickets(client):
     )
     new_end = r.json()["steps"][0]["planned_end"]
     assert new_end > blending["planned_end"]
-    assert [s for _, s in await tickets_of(source="board")] == ["New"]  # a ticket has no due date to move
+    assert [s for _, s in await tickets_of(source="board")] == ["Open"]  # a ticket has no due date to move
 
 
 async def test_a_step_added_after_the_last_one_starts_at_once(client):
@@ -186,7 +186,7 @@ async def test_a_step_added_after_the_last_one_starts_at_once(client):
         headers=HDR,
     )
     assert [s["status"] for s in r.json()["steps"]] == ["done", "done", "active"]
-    assert await tickets_of("extra@kjsindia.com") == [("ABC117-3 · Re-pack: Re-pack damaged cases", "New")]
+    assert await tickets_of("extra@kjsindia.com") == [("ABC117-3 · Re-pack: Re-pack damaged cases", "Open")]
 
 
 async def test_bad_plans_are_refused_and_change_nothing(client):

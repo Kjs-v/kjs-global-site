@@ -25,7 +25,7 @@ async def test_the_job_raises_a_ticket_for_the_person(client):
         await assign_service.run(db)  # the job: nobody behind it
     batch, t, people = await _ticket(a)
     assert t is not None and people == [a] and t.created_by is None and t.source == "batch"
-    assert t.severity == "Low" and t.status == "New" and "2 buyer records" in t.description
+    assert t.severity == "Low" and t.status == "Open" and "2 buyer records" in t.description
     assert "omar@alnoor.ae" not in t.description  # no customer details: everyone can read tickets
 
 
@@ -46,7 +46,7 @@ async def test_the_ticket_closes_when_every_record_has_a_result(client):
     await login(client, "a@kjsindia.com")
     first, second = (await client.get("/api/v1/assign/my-batches")).json()[0]["records"]
     await client.patch(f"/api/v1/assign/records/{first['id']}", json={"status": "done", "outcome": "", "result": "quote_sent"}, headers=HDR)
-    assert (await _ticket(a))[1].status == "New"  # one left
+    assert (await _ticket(a))[1].status == "Open"  # one left
     await client.patch(f"/api/v1/assign/records/{second['id']}", json={"status": "done", "outcome": "", "result": "spam"}, headers=HDR)
     _, t, _ = await _ticket(a)
     assert t.status == "Resolved" and t.done_at is not None

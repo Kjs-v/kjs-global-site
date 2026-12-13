@@ -270,7 +270,7 @@ async def test_a_lowered_list_limit_only_stops_growth(client, monkeypatch):
 
     monkeypatch.setenv("KJS__TICKETS__LIST_ITEMS_MAX", "5")
     ini.reload_now()
-    assert len(cur["types"]) == 5 and len(cur["statuses"]) == 7  # statuses already over the new limit
+    assert len(cur["types"]) == 5 and len(cur["statuses"]) == 6  # statuses already over the new limit
     assert (await save(client, body(cur, prefix="Q-"))).status_code == 200
     cur = (await client.get(S)).json()
     assert (

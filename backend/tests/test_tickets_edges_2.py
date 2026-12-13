@@ -91,7 +91,7 @@ async def test_reopen_race_raiser_and_stranger(client):
     t = await raise_(client)
     await patch(client, t["id"], status="Closed")
     await login(client, "x@kjsindia.com")
-    assert (await patch(client, t["id"], status="New")).status_code == 403
+    assert (await patch(client, t["id"], status="Open")).status_code == 403
     assert (await patch(client, t["id"], status="Resolved")).status_code == 200  # done to done is fine
     assert (await client.post(f"{T}/{t['id']}/take", json={"reason": "x"}, headers=HDR)).status_code == 409
 
