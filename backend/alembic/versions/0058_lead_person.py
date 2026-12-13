@@ -27,7 +27,8 @@ def _keys(phone: str | None, email: str | None) -> list[str]:
     # The same keys as lead_person_service.keys_of (copied: a migration never imports app code, which changes later)
     out = []
     digits = "".join(ch for ch in (phone or "") if ch in "0123456789")
-    if len(digits) >= 6:
+    # A placeholder ("0000000000", "1234567890") is nobody's number: it would make strangers one buyer
+    if len(digits) >= 6 and len(set(digits)) > 1 and digits not in "01234567890123456789" and digits not in "98765432109876543210":
         out.append(f"p:{digits}")
     if email:
         out.append(f"e:{email.lower()}")

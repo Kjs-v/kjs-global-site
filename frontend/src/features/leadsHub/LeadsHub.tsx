@@ -173,7 +173,8 @@ function AssignPanel({ f, people, picked, onDone, onError }: {
 
   /** The keys to send: ticked rows, or the first N unassigned rows of the current filters (newest or oldest). */
   async function keys(): Promise<string[]> {
-    if (mode === 'picked') return [...picked].filter((k) => !leadsOnly || k.startsWith('lead:'));
+    // A buyer's row is person:<id> (all their enquiries); lead:<id> from an old tab
+    if (mode === 'picked') return [...picked].filter((k) => !leadsOnly || k.startsWith('person:') || k.startsWith('lead:'));
     const out: string[] = [];
     let offset = 0;
     while (out.length < n) {

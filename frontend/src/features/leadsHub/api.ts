@@ -1,7 +1,9 @@
 // The leads page (plan E): what /admin/leads-hub sends and takes.
 
 export type HubRow = {
-  key: string; // "lead:12" or "record:7"
+  key: string; // "person:12" (a buyer: all their enquiries) or "record:7"
+  enquiries: number; // how many enquiries this buyer sent (1 for a record)
+  source: string; // the newest enquiry's source ('' for a record)
   kind: 'lead' | 'record';
   id: number;
   name: string;

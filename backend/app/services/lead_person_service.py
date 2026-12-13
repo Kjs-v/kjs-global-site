@@ -5,8 +5,10 @@
   (migration 0058 filled it for old leads; `link` sets it for each new one).
 - One person stays with one colleague: once someone holds one of a buyer's open enquiries, the buyer's other open
   enquiries go to them too (`join_holder`), with a note, a bell and their ticket.
-- The holder: the colleague with the buyer's newest open enquiry, if still active and allowed leads.view (two
-  holders only happen in data from before this rule). On leave still counts: they own the buyer.
+- The holder: the colleague with the buyer's newest open enquiry, if still active and allowed leads.view. On leave
+  still counts: they own the buyer. Two holders can happen (data from before this rule, or a new enquiry that ties
+  two held buyers together): each keeps working their own enquiries; Move puts the buyer with one (backlog: tell
+  an admin when a merge joins two holders).
 
 Locks: `link` takes a transaction lock per phone / email key (sorted), so two enquiries from one new buyer saved at
 the same moment still become one person. `join_holder` may run while the caller already holds lead rows (a merge,
@@ -34,7 +36,8 @@ def keys_of(phone: str | None, email: str | None) -> list[str]:
     "+91 98765 43210" and "+1 98765 43210" stay two people) and its email."""
     keys = []
     digits = "".join(ch for ch in (phone or "") if ch in "0123456789")
-    if len(digits) >= 6:
+    # A placeholder ("0000000000", "1234567890") is nobody's number: it would make strangers one buyer
+    if len(digits) >= 6 and len(set(digits)) > 1 and digits not in "01234567890123456789" and digits not in "98765432109876543210":
         keys.append(f"p:{digits}")
     if email:
         keys.append(f"e:{email.lower()}")
@@ -110,11 +113,10 @@ async def join_holder(db: AsyncSession, pid: int, actor: User | None = None) -> 
     who = await db.get(User, who.id, with_for_update={"read": True, "skip_locked": True}, populate_existing=True)
     if who is None:
         return None, []
-    leads = (
-        await db.scalars(
-            select(Lead).where(PERSON == pid).order_by(Lead.id).with_for_update().execution_options(populate_existing=True)
-        )
-    ).all()
+    every = select(Lead).where(PERSON == pid).order_by(Lead.id)
+    leads = (await db.scalars(every.with_for_update(skip_locked=True).execution_options(populate_existing=True))).all()
+    if len(leads) != await db.scalar(select(func.count()).select_from(every.subquery())):
+        return who, []  # one is being saved right now: never wait here (deadlock), the next run joins it
     again = await holder_of(db, pid)
     if who is None or again is None or again.id != who.id:
         return again, []  # someone moved the buyer meanwhile: the next run sorts it out
@@ -151,6 +153,11 @@ async def add_to_ticket(db: AsyncSession, actor: User | None, who: User, pid: in
         .limit(1)
     )
     tid = open_ticket
+    if tid is not None:  # never the same enquiry twice on one ticket (a Move to the person who has it already)
+        on_it = set(await db.scalars(select(AssignmentItem.lead_id).where(AssignmentItem.ticket_id == tid)))
+        leads = [x for x in leads if x.id not in on_it]
+        if not leads:
+            return tid
     if tid is None:
         first = leads[0]
         t = await ticket_service.work_ticket(
