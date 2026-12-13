@@ -20,51 +20,37 @@ No waiting: the moment a transaction that wrote events (or changed a person) com
 starts a push to the monitoring server (POST /api/crm/attendance/push, /api/crm/employees/push). The push
 sends each person's recent events in order, read after the commit, so two pushes arriving in either order
 give the same result (monitoring applies each id once). The 30 s poll stays only as a safety net.
+
+The shift maths (when an open check-in is closed) is in app/services/monitoring_link/shift_math.py, the feed the
+monitoring server reads (changes, events, employees) in app/services/monitoring_link/feed.py.
 """
 
 import asyncio
 import logging
-import re
-from datetime import date, datetime, time, timedelta, timezone
+from datetime import date, datetime, timedelta, timezone
 
 import httpx
-from sqlalchemy import and_, delete, event, func, inspect, or_, select, text, true
+from sqlalchemy import delete, event, inspect, or_, select, text
 from sqlalchemy.ext.asyncio import AsyncSession
-from sqlalchemy.orm import Session, aliased
+from sqlalchemy.orm import Session
 
 from app.core.clock import tz as _tz
 from app.core.config import settings
 from app.core.config.ini import cfg, portal_ready
 from app.core.database import AsyncSessionLocal
-from app.core.errors import AppError
 from app.core.modules import running, visible
 from app.jobs.runner import job
 from app.models.monitoring_link import AttendanceEvent
-from app.models.shift import Shift
 from app.models.user import User
 from app.services import notification_service
+from app.services.monitoring_link.feed import IN, LISTED, OUT, _db_now, _employee_out, _open_sessions, _out
+from app.services.monitoring_link.shift_math import ONE_SECOND, _shift_of, _window, auto_out_at, shift_day
 
 log = logging.getLogger(__name__)
 
-IN, OUT = "punch_in", "punch_out"
 BREAK_START, BREAK_END = "break_start", "break_end"
 LOCK_SPACE = 7337  # pg_advisory_xact_lock(LOCK_SPACE, user_id): one writer per person at a time
 PURGE_CHUNK = 5_000  # attendance events deleted per run (the job runs every minute; it catches up)
-ONE_SECOND = timedelta(seconds=1)
-# Security limits (in code on purpose, not in an ini): how much one feed request may read
-MAX_EVENTS_RANGE = timedelta(
-    days=31
-)  # longer asks are shortened to their last 31 days (only the end matters)
-# Dates outside this range are moved to its edge: near year 1 or 9999 the date maths overflows (a 500)
-EARLIEST, LATEST = datetime(2000, 1, 1, tzinfo=timezone.utc), datetime(2200, 1, 1, tzinfo=timezone.utc)
-
-
-def _clamp(at: datetime) -> datetime:
-    return min(max(at, EARLIEST), LATEST)
-
-
-def _iso(at: datetime) -> str:
-    return at.astimezone(timezone.utc).isoformat()  # always with an offset: monitoring refuses naive times
 
 
 # ---------- Writing (one rule: in, breaks, out; see the top) ----------
@@ -189,102 +175,6 @@ async def on_regularization(
 
 
 # ---------- Forgotten check-outs ----------
-def _is_night(shift: Shift | None) -> bool:
-    return shift is not None and (shift.is_night_shift or shift.end_time <= shift.start_time)
-
-
-def shift_day(at: datetime, shift: Shift | None) -> date:
-    """The day the shift started: a night-shift check-in at 00:30 (before the shift's end time) belongs to the
-    shift that began the evening before (the same day the CRM gives a regularization of that shift)."""
-    local = at.astimezone(_tz())
-    if _is_night(shift) and local.time() < shift.end_time:
-        return local.date() - timedelta(days=1)
-    return local.date()
-
-
-async def _shift_of(db: AsyncSession, user_id: int) -> Shift | None:
-    shift_id = await db.scalar(select(User.shift_id).where(User.id == user_id))
-    return await db.get(Shift, shift_id) if shift_id else None
-
-
-def _shift_end(day: date, shift: Shift | None) -> datetime:
-    """When the shift that started on `day` ends (a night shift ends the next day)."""
-    if shift is not None:
-        end_day = day + timedelta(days=1) if _is_night(shift) else day
-        return datetime.combine(end_day, shift.end_time, _tz()).astimezone(timezone.utc)
-    h, m = (int(x) for x in cfg().app.shift_end.split(":"))
-    return datetime.combine(day, time(h, m), _tz()).astimezone(timezone.utc)
-
-
-def _shift_start(day: date, shift: Shift | None) -> datetime:
-    """When the shift of `day` starts."""
-    if shift is not None:
-        start = shift.start_time
-    else:
-        h, m = (int(x) for x in cfg().app.shift_start.split(":"))
-        start = time(h, m)
-    return datetime.combine(day, start, _tz()).astimezone(timezone.utc)
-
-
-def auto_out_at(last_in: datetime, shift: Shift | None) -> datetime:
-    """When an open check-in is closed for monitoring: shift end + grace. Off-shift work gets check-in +
-    overtime_auto_out_hours instead: a check-in after the shift ended, or so long before it that those hours
-    are over before it starts (10:00 for a 21:00 shift). Never later than max_shift_hours after the check-in."""
-    c = cfg().monitoring_link
-    day = shift_day(last_in, shift)
-    end = _shift_end(day, shift)
-    overtime = last_in + timedelta(hours=c.overtime_auto_out_hours)
-    if last_in >= end or overtime < _shift_start(day, shift):
-        planned = overtime
-    else:
-        planned = end + timedelta(minutes=c.auto_out_grace_minutes)
-    return max(
-        last_in + ONE_SECOND, min(planned, last_in + timedelta(hours=cfg().attendance.max_shift_hours))
-    )
-
-
-def _window() -> timedelta:
-    """Someone really at work checked in less than this long ago. An older open check-in is a forgotten one
-    that auto-out hasn't closed yet (jobs were off)."""
-    return timedelta(hours=cfg().attendance.max_shift_hours + 1)
-
-
-async def _db_now(db: AsyncSession) -> datetime:
-    """The database's clock: the same clock that stamps created_at (the feed cursor), so the app's own clock
-    running ahead or behind can never make the feed skip rows."""
-    return await db.scalar(text("SELECT clock_timestamp()"))
-
-
-async def _open_sessions(db: AsyncSession, since: datetime | None = None) -> list[tuple[int, int, datetime]]:
-    """(last event's id, user id, check-in time) of each person whose last event is not a check-out. `since`: only
-    check-ins after it (a later event would also be after it, so nothing is mistaken for open); None = however old.
-    Plain values: auto_out commits per person, and a committed ORM row would reload itself (not allowed in
-    async code)."""
-    latest = (
-        select(AttendanceEvent)
-        .where(AttendanceEvent.at > since if since is not None else true())
-        .distinct(AttendanceEvent.user_id)
-        .order_by(AttendanceEvent.user_id, AttendanceEvent.at.desc(), AttendanceEvent.id.desc())
-        .subquery()
-    )
-    ids = [r[0] for r in await db.execute(select(latest.c.id).where(latest.c.event != OUT))]
-    if not ids:
-        return []
-    last = aliased(AttendanceEvent)
-    found = await db.execute(
-        select(last.id, last.user_id, func.max(AttendanceEvent.at).label("in_at"))
-        .join(AttendanceEvent, AttendanceEvent.user_id == last.user_id)
-        .where(
-            last.id.in_(ids),
-            AttendanceEvent.event == IN,
-            AttendanceEvent.at <= last.at,
-            AttendanceEvent.at > since if since is not None else true(),
-        )
-        .group_by(last.id, last.user_id)
-    )
-    return [(r.id, r.user_id, r.in_at) for r in found]
-
-
 async def planned_out(db: AsyncSession, last: AttendanceEvent) -> datetime:
     """When the open session that `last` belongs to is closed if nobody checks out."""
     return auto_out_at(await _session_in(db, last), await _shift_of(db, last.user_id))
@@ -356,126 +246,6 @@ async def purge_events(db: AsyncSession, now: datetime | None = None) -> dict:
     purged = (await db.execute(delete(AttendanceEvent).where(AttendanceEvent.id.in_(old)))).rowcount
     await db.commit()
     return {"purged": purged or 0}
-
-
-# ---------- Reading (the feed) ----------
-def _out(ev: AttendanceEvent) -> dict:
-    return {
-        "id": str(ev.id),
-        "employee_id": str(ev.user_id),
-        "event": ev.event,
-        "at": _iso(ev.at),
-        "break_type": None,
-    }
-
-
-async def changes(db: AsyncSession, since: datetime, now: datetime | None = None) -> dict:
-    """Events written since `since` (read back feed_overlap_seconds: repeats are fine, the monitoring server
-    applies each id once). `server_time` is the next `since`."""
-    if since.tzinfo is None:
-        raise AppError(422, "naive_time", "`since` needs a time zone offset.")
-    since = _clamp(since)
-    now = now or await _db_now(db)
-    c = cfg().monitoring_link
-    rows = list(
-        (
-            await db.scalars(
-                select(AttendanceEvent)
-                .where(AttendanceEvent.created_at >= since - timedelta(seconds=c.feed_overlap_seconds))
-                .order_by(AttendanceEvent.created_at, AttendanceEvent.id)
-                .limit(c.feed_max_rows + 1)
-            )
-        ).all()
-    )
-    server_time = now
-    if len(rows) > c.feed_max_rows:
-        # More than one page: catching up. Cut the page after a whole created_at group (rows written in one
-        # transaction share it). The next poll starts at the EARLIER of:
-        # - just after that group: old rows move strictly forward (a group bigger than a page can't come back
-        #   on every poll for ever);
-        # - now - overlap: recent rows keep the full overlap (a slow transaction may still be committing).
-        overlap = timedelta(seconds=c.feed_overlap_seconds)
-        last_ct = rows[c.feed_max_rows - 1].created_at
-        rows = [e for e in rows if e.created_at < last_ct] + list(
-            (
-                await db.scalars(
-                    select(AttendanceEvent)
-                    .where(AttendanceEvent.created_at == last_ct)
-                    .order_by(AttendanceEvent.id)
-                )
-            ).all()
-        )
-        server_time = (
-            min(last_ct + timedelta(microseconds=1), now - overlap) + overlap
-        )  # we take it off again
-    # Also every session still open (its check-in and its breaks), by their own ids: a no-op for the monitoring
-    # server when it has them already, but a server that starts (or is switched on) later still learns who is at
-    # work, or on a break, right now.
-    seen = {e.id for e in rows}
-    open_now = [
-        and_(AttendanceEvent.user_id == uid, AttendanceEvent.at >= in_at)
-        for _, uid, in_at in await _open_sessions(db, now - _window())
-    ]
-    if open_now:
-        rows += [
-            e
-            for e in (
-                await db.scalars(
-                    select(AttendanceEvent)
-                    .where(or_(*open_now))
-                    .order_by(AttendanceEvent.at, AttendanceEvent.id)
-                )
-            ).all()
-            if e.id not in seen
-        ]
-    return {"server_time": _iso(server_time), "changes": [_out(e) for e in rows]}
-
-
-async def events_for(db: AsyncSession, employee_id: str, start: datetime, end: datetime) -> dict:
-    if start.tzinfo is None or end.tzinfo is None:
-        raise AppError(422, "naive_time", "`from` and `to` need a time zone offset.")
-    if end < start:
-        raise AppError(422, "bad_range", "`to` must be after `from`.")
-    start, end = _clamp(start), _clamp(end)
-    # A laptop closed through a long leave asks for more than 31 days: answer its last 31 days (the lock
-    # decision only needs the recent end). Refusing it would look like "CRM down" to the monitoring server.
-    start = max(start, end - MAX_EVENTS_RANGE)
-    if not re.fullmatch(r"[0-9]{1,9}", employee_id):  # ASCII digits that fit users.id (isdigit takes "²")
-        raise AppError(422, "bad_employee_id", "Unknown employee id.")
-    rows = (
-        await db.scalars(
-            select(AttendanceEvent)
-            .where(
-                AttendanceEvent.user_id == int(employee_id),
-                AttendanceEvent.at >= start,
-                AttendanceEvent.at <= end,
-            )
-            .order_by(AttendanceEvent.at, AttendanceEvent.id)
-        )
-    ).all()
-    return {"changes": [_out(e) for e in rows]}
-
-
-LISTED = ("active", "disabled")  # pending and rejected sign-ups never worked here: not listed
-
-
-def _employee_out(u: User) -> dict:
-    # "disabled" is sent as it is: the monitoring server revokes laptops only for "exited" (someone who left),
-    # so a suspension that is switched back on keeps its laptop. A disabled person can't punch in anyway.
-    return {
-        "employee_id": str(u.id),
-        "name": u.name,
-        "email": u.email,
-        "department": u.branch or None,
-        "manager_id": str(u.reporting_to) if u.reporting_to else None,
-        "backup_approver_id": None,
-        "status": u.status,
-    }
-
-
-async def employees(db: AsyncSession) -> dict:
-    rows = (await db.scalars(select(User).where(User.status.in_(LISTED)).order_by(User.id))).all()
-    return {"employees": [_employee_out(u) for u in rows]}
 
 
 # ---------- Push: tell the monitoring server the moment something is saved ----------

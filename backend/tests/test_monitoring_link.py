@@ -20,6 +20,7 @@ from app.models.user import User
 from app.services import attendance_service as att
 from app.services import monitoring_link_service as svc
 from app.services.attendance import regularization
+from app.services.monitoring_link import feed, shift_math
 from tests.conftest import HDR, login, make_user
 
 KEY = "k" * 40
@@ -321,7 +322,7 @@ def test_auto_out_never_after_max_shift_hours(monkeypatch):
     ini.reload_now()
     last_in = ist("2026-10-26", "09:00")
     # 18:30 + 8 h = 02:30 next day, but the 16-hour cap after a 09:00 check-in is 01:00
-    assert svc.auto_out_at(last_in, None) == ist("2026-10-27", "01:00")
+    assert shift_math.auto_out_at(last_in, None) == ist("2026-10-27", "01:00")
 
 
 # ---------- Regularizations ----------
@@ -745,12 +746,16 @@ async def test_a_check_in_long_before_the_shift_gets_the_overtime_hours():
 )
 def test_early_check_ins_around_a_night_shift(check_in, closes):
     s = Shift(name="Night", code="N", start_time=time(21, 0), end_time=time(6, 0), is_night_shift=True)
-    assert svc.auto_out_at(ist(*check_in), s) == ist(*closes)
+    assert shift_math.auto_out_at(ist(*check_in), s) == ist(*closes)
 
 
 def test_early_check_ins_with_the_default_hours():
-    assert svc.auto_out_at(ist("2026-10-26", "07:00"), None) == ist("2026-10-26", "19:30")  # early bird
-    assert svc.auto_out_at(ist("2026-10-26", "00:30"), None) == ist("2026-10-26", "04:30")  # late-night work
+    assert shift_math.auto_out_at(ist("2026-10-26", "07:00"), None) == ist(
+        "2026-10-26", "19:30"
+    )  # early bird
+    assert shift_math.auto_out_at(ist("2026-10-26", "00:30"), None) == ist(
+        "2026-10-26", "04:30"
+    )  # late-night work
 
 
 @pytest.mark.parametrize(
@@ -821,7 +826,7 @@ async def test_a_burst_bigger_than_a_page_is_delivered_in_full(client, monkeypat
         want = {str(e.id) for e in await _events(u.id)}
         seen, since = set(), t - timedelta(minutes=5)
         for k in range(1, 6):
-            body = await svc.changes(db, since, now=t + timedelta(seconds=30 * k))
+            body = await feed.changes(db, since, now=t + timedelta(seconds=30 * k))
             seen |= {c["id"] for c in body["changes"]}
             since = datetime.fromisoformat(body["server_time"])
     assert seen == want

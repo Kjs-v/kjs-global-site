@@ -19,6 +19,7 @@ from app.services import attendance_service as att
 from app.services import break_service as br
 from app.services import monitoring_link_service as svc
 from app.services.attendance import regularization
+from app.services.monitoring_link import feed
 from tests.conftest import make_user
 
 KEY = "k" * 40
@@ -339,7 +340,7 @@ async def test_the_feed_never_lists_earlier_sessions_or_other_peoples_closed_one
             (att.check_out, 35, other),
         ):
             await fn(db, await db.merge(who), now=now - timedelta(minutes=mins))
-        out = await svc.changes(db, now + timedelta(hours=1))
+        out = await feed.changes(db, now + timedelta(hours=1))
     assert [(c["employee_id"], c["event"]) for c in out["changes"]] == [
         (str(u.id), "punch_in"),
         (str(u.id), "break_start"),

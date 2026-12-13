@@ -20,6 +20,7 @@ from app.models.breaks import Break
 from app.models.shift import Shift
 from app.models.user import User
 from app.services import audit_service, monitoring_link_service, notification_service
+from app.services.monitoring_link import shift_math
 
 
 async def open_break(db: AsyncSession, user_id: int, lock: bool = False) -> Break | None:
@@ -83,7 +84,7 @@ async def _forgotten_end(db: AsyncSession, b: Break, now: datetime) -> datetime:
     )
     shift_id = await db.scalar(select(User.shift_id).where(User.id == b.user_id))
     shift = await db.get(Shift, shift_id) if shift_id else None
-    return max(b.started_at, min(now, left, monitoring_link_service.auto_out_at(came, shift)))
+    return max(b.started_at, min(now, left, shift_math.auto_out_at(came, shift)))
 
 
 async def current(db: AsyncSession, user_id: int, now: datetime) -> Break | None:

@@ -31,6 +31,7 @@ from app.models.breaks import Break
 from app.models.user import User
 from app.services import break_service
 from app.services import monitoring_link_service as svc
+from app.services.monitoring_link import feed, shift_math
 
 
 async def run(
@@ -47,12 +48,12 @@ async def run(
     todo: list[
         tuple[int, datetime, datetime, bool]
     ] = []  # decided first, written after, so the commit comes at once
-    for _, user_id, _ in sorted(await svc._open_sessions(db), key=lambda s: s[1]):
+    for _, user_id, _ in sorted(await feed._open_sessions(db), key=lambda s: s[1]):
         if apply:
             await break_service.lock_open_break(db, user_id)  # lock order; a look takes no locks
             await svc._lock(db, user_id)
         last = await svc.last_event(db, user_id)
-        if last is None or last.event in (svc.IN, svc.OUT):
+        if last is None or last.event in (feed.IN, feed.OUT):
             continue
         planned = await svc.planned_out(db, last)
         user = await db.get(User, user_id)
@@ -79,13 +80,13 @@ async def run(
     if apply:
         for user_id, planned, last_at, gone in todo:
             # A pair right after the last event: the auto check-out time and later fixes work as if it was never there
-            at = max(planned, last_at + svc.ONE_SECOND) if gone else last_at + svc.ONE_SECOND
-            svc._add(db, user_id, svc.OUT, at, "auto", "rollback")
+            at = max(planned, last_at + shift_math.ONE_SECOND) if gone else last_at + shift_math.ONE_SECOND
+            svc._add(db, user_id, feed.OUT, at, "auto", "rollback")
             b = await break_service.open_break(db, user_id) if gone else None
             if b is not None and b.started_at < planned:
                 break_service.close(db, b, at, "auto", None)
             if not gone:
-                svc._add(db, user_id, svc.IN, at + timedelta(seconds=2), "auto", "rollback")
+                svc._add(db, user_id, feed.IN, at + timedelta(seconds=2), "auto", "rollback")
         await db.commit()
     else:
         await db.rollback()

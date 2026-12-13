@@ -13,8 +13,8 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.core.database import get_db
 from app.core.errors import AppError
 from app.core.service_key import require_monitoring_key
-from app.services import monitoring_link_service as svc
 from app.services import monitoring_service
+from app.services.monitoring_link import feed
 
 PUSH_MAX_ITEMS = 500  # a security limit: one monitoring save sends a handful
 router = APIRouter(dependencies=[Depends(require_monitoring_key())])
@@ -22,12 +22,12 @@ router = APIRouter(dependencies=[Depends(require_monitoring_key())])
 
 @router.get("/api/employees")
 async def employees(db: AsyncSession = Depends(get_db)):
-    return await svc.employees(db)
+    return await feed.employees(db)
 
 
 @router.get("/api/attendance/changes")
 async def attendance_changes(since: datetime, db: AsyncSession = Depends(get_db)):
-    return await svc.changes(db, since)
+    return await feed.changes(db, since)
 
 
 @router.get("/api/attendance/events")
@@ -37,7 +37,7 @@ async def attendance_events(
     to: datetime = Query(),
     db: AsyncSession = Depends(get_db),
 ):
-    return await svc.events_for(db, employee_id, from_, to)
+    return await feed.events_for(db, employee_id, from_, to)
 
 
 @router.post("/api/monitoring/push")
