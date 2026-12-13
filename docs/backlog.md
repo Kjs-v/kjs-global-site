@@ -2251,7 +2251,8 @@ R98. A disabled employee's open leads stay assigned to them  ✅ 27 Nov (PR #122
    i.    Decided 18 Nov: on disable, their new / contacted leads go back to unassigned, with a note on each
          lead and one audit row; closed leads keep their owner.
    ii.   Place: `auth_service.set_status`, next to `return_open_batch`. Auto-assign stays as it is.
-   iii.  Until then an admin reassigns by hand ("Any owner" filter in All Enquiries).
+   iii.  Until then an admin reassigns by hand ("Any owner" filter in All Enquiries; since 13 Dec the Leads
+         page's "With" filter).
 
 
 R99. No leads export  ✅ 18 Nov (decided: launch without one)
@@ -2886,7 +2887,7 @@ R161. Assignment tickets close at the next sweep  🟢
          open.
 
 
-R162. Leads page screen leftovers  🟢
+R162. Leads page screen leftovers  🟢 (the page was rebuilt 13 Dec, section 41: check which still apply)
 
    i.    Previous steps by the last page's size; Added shows the UTC day; "How many" max 500 is fixed in the
          screen (server: leads.ini assign_max); a pill can say unassigned for a lead with an outcome; the download
@@ -2905,4 +2906,28 @@ R164. Dependency updates closed 13 Dec  🟢
 
    i.    pytest 9, the Python minor-and-patch group (backend CI failed), TypeScript 7 and Tailwind 4 (frontend CI
          failed) were closed. Dependabot raises newer versions again; each needs its own small PR.
+
+
+
+## 41. Vineet's follow-ups (13 Dec: one Leads page, one row per buyer, no lead timers; PRs #77-#82)
+
+None of these loses data.
+
+
+R165. Buyer matching speed  🟢
+
+   i.    A new enquiry finds its buyer by comparing phone digits on the fly. With many leads, store the digits
+         in a column with an index.
+
+
+R166. A new enquiry ties two held buyers together  🟢
+
+   i.    When one enquiry has the phone of a buyer held by Ravi and the email of a buyer held by Sita, the two
+         become one buyer and the newest open enquiry's holder counts. Tell an admin when this happens.
+
+
+R167. Leftovers from the lead timers  🟢
+
+   i.    `leads.escalation_level` is unused (drop it in a later migration). Old bells link to /admin/leads,
+         which redirects to the Leads page.
 
