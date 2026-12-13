@@ -51,6 +51,7 @@ export const PAGES: { path: string; perm: Perm }[] = [
   { path: '/admin/settings', perm: 'staff.approve' },
   { path: '/admin/settings/roles', perm: 'roles.manage' },
   { path: '/admin/settings/jobs', perm: 'jobs.manage' },
+  { path: '/admin/settings/protected', perm: 'roles.manage' },
   { path: '/admin/ticket-settings', perm: 'tickets.manage' },
 ];
 
@@ -155,6 +156,7 @@ export const NAV: NavGroup[] = [
       { href: '/admin/settings', label: 'Manage settings', icon: 'settings', perm: page('/admin/settings') },
       { href: '/admin/settings/roles', label: 'Roles', icon: 'users', perm: page('/admin/settings/roles') },
       { href: '/admin/settings/jobs', label: 'Background jobs', icon: 'settings', perm: page('/admin/settings/jobs') },
+      { href: '/admin/settings/protected', label: 'Protected permissions', icon: 'users', perm: page('/admin/settings/protected') },
       { href: '/admin/ticket-settings', label: 'Ticket settings', icon: 'tasks', perm: page('/admin/ticket-settings') },
     ],
   },

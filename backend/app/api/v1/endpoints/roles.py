@@ -37,8 +37,8 @@ class AssignIn(BaseModel):
 
 
 @router.get("/roles")
-async def roles(_: User = Depends(people), db: AsyncSession = Depends(get_db)):
-    return await role_service.list_roles(db)
+async def roles(user: User = Depends(people), db: AsyncSession = Depends(get_db)):
+    return await role_service.list_roles(db, user)  # can_give per role for the picker
 
 
 @router.post("/roles", status_code=201)

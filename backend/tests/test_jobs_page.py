@@ -233,7 +233,7 @@ def test_a_person_with_jobs_manage_is_changed_by_the_super_admin_only():
     emp.role_id, emp.role_permissions = 3, ["leads.view", "jobs.manage"]
     with pytest.raises(AppError) as e:
         role_service.check_can_change(holder, emp)  # a save of other ticks could quietly drop jobs.manage
-    assert e.value.code == "super_admin_only"
+    assert e.value.code == "protected_holder"
 
 
 async def test_a_second_run_now_while_the_first_is_going_is_refused(client, jobs_on, monkeypatch):

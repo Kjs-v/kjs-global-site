@@ -551,6 +551,7 @@ const BEFORE = {
   '/admin/settings/roles': ['roles.manage'],
   '/admin/people': ['people.view', 'people.manage'], // new 7 Dec (step 6): Employees › Team
   '/admin/settings/jobs': ['jobs.manage'], // new 11 Dec (plan B3): Settings › Background jobs
+  '/admin/settings/protected': ['roles.manage'], // new 11 Dec (plan F): Settings › Protected permissions
   '/admin/ticket-settings': ['tickets.manage'], // new 11 Dec: Settings › Ticket settings (super admin)
 };
 const EVERY_PERM = [...new Set(Object.values(BEFORE).flat())];
@@ -2149,6 +2150,9 @@ test('givableRoles: only roles the server would let this person give', async () 
   const withJobs = { permissions: ['staff.approve', 'calendar.edit', 'jobs.manage'] };
   assert.deepEqual(givableRoles([role(8, ['staff.approve', 'calendar.edit'])], withJobs).map((r) => r.id), [], 'jobs.manage does not lift you above an equal role');
   assert.deepEqual(givableRoles([role(9, ['calendar.edit', 'jobs.manage'])], withJobs).map((r) => r.id), [], 'a role with jobs.manage: the super admin only gives it');
+  // The server's own answer wins when it sends one (it knows the protected list; the browser doesn't)
+  const said = [{ ...role(10, ['jobs.manage']), can_give: true }, { ...role(11, ['calendar.edit']), can_give: false }];
+  assert.deepEqual(givableRoles(said, withJobs).map((r) => r.id), [10]);
   const sup = { permissions: ['roles.manage'] };
   assert.deepEqual(givableRoles(roles, sup).map((r) => r.id), [1, 2, 3, 4, 5], 'the super admin gives any role');
   for (const junk of [null, undefined]) assert.deepEqual(givableRoles(junk, hr), []);

@@ -56,10 +56,12 @@ export default function PermissionsBox({ user, onSaved }: { user: StaffUser; onS
               <input
                 type="checkbox"
                 checked={chosen.includes(p.key)}
-                disabled={p.key === 'leads.view' || busy}
+                disabled={p.key === 'leads.view' || busy || p.can_give === false}
+                title={p.can_give === false ? 'Only the super admin or a trusted admin can change this one' : undefined}
                 onChange={(e) => setChosen((c) => (e.target.checked ? [...c, p.key] : c.filter((k) => k !== p.key)))}
               />
               {p.label}
+              {p.can_give === false && <span aria-hidden className="text-xs text-slate-400">🔒</span>}
             </label>
           ))}
         </div>

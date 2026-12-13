@@ -103,7 +103,7 @@ def person_out(u: User, placed: set[int]) -> dict:
 
 async def _target(db: AsyncSession, actor: User, user_id: int, status: str = "active") -> User:
     """The person to change, row locked (roles lock first, as everywhere), after the who-may-change-whom rules."""
-    await role_service.lock(db)
+    await role_service.lock(db)  # the roles lock, then the protected list as saved now (plan F)
     u = await db.get(User, user_id, with_for_update=True, populate_existing=True)
     if u is None or u.status not in ("active", "disabled"):  # sign-ups are decided in Approvals
         raise AppError(404, "not_found", "Employee not found.")
@@ -159,6 +159,7 @@ async def place(db: AsyncSession, actor: User, user_id: int, dept=UNSET, manager
 
 async def set_access(db: AsyncSession, actor: User, user_id: int, allowed: bool) -> dict:
     """The "Can open Employees" tick: people.view as the person's own extra. Their role may give it already."""
+    await role_service.lock(db)  # the roles lock, then the protected list as saved now (plan F)
     u = await _target(db, actor, user_id)
     if VIEW in _from_role(u):  # an own tick would change nothing now, and outlive a later change of role
         raise AppError(
@@ -192,6 +193,7 @@ async def set_access(db: AsyncSession, actor: User, user_id: int, allowed: bool)
 async def remove(db: AsyncSession, actor: User, user_id: int) -> dict:
     """Remove someone: the people under them move up to their manager, then their account is switched off
     (auth_service.set_status: logged out, open leads and batch handed back). One transaction: all or nothing."""
+    await role_service.lock(db)  # the roles lock, then the protected list as saved now (plan F)
     u = await _target(db, actor, user_id)
     reports = list(
         await db.scalars(

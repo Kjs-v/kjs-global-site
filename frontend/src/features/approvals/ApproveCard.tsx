@@ -13,7 +13,8 @@ export type StaffUser = {
   created_at: string; employee_code?: string; branch?: string; job_title?: string; reporting_to?: number | null;
   approved_by?: number | null; approved_at?: string | null; rejection_reason?: string | null; decided_by_name?: string;
 };
-export type Perm = { key: string; label: string };
+// can_give: may the person looking tick or untick it (protected permissions, plan F; the server checks it too)
+export type Perm = { key: string; label: string; can_give?: boolean };
 
 export default function ApproveCard({ user, perms, onDone }: { user: StaffUser; perms: Perm[]; onDone: () => void }) {
   const [chosen, setChosen] = useState<string[]>(['leads.view']);
@@ -55,7 +56,8 @@ export default function ApproveCard({ user, perms, onDone }: { user: StaffUser; 
               <input
                 type="checkbox"
                 checked={chosen.includes(p.key)}
-                disabled={p.key === 'leads.view'}
+                disabled={p.key === 'leads.view' || p.can_give === false}
+                title={p.can_give === false ? 'Only the super admin or a trusted admin can change this one' : undefined}
                 onChange={(e) => setChosen((c) => (e.target.checked ? [...c, p.key] : c.filter((k) => k !== p.key)))}
               />
               {p.label}
