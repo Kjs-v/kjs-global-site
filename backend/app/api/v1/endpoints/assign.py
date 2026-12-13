@@ -1,5 +1,6 @@
 """Auto-assign. Settings, import, preview, run now: `assign.manage`. Own batches: any staff."""
 
+from datetime import date
 from typing import Literal
 
 from fastapi import APIRouter, Depends, File, Form, UploadFile
@@ -73,10 +74,18 @@ class RecordIn(BaseModel):
     status: Literal["assigned", "done", "skipped"]
     outcome: str = Field(default="", max_length=300)  # the note
     result: str | None = Field(default=None, max_length=40)  # from the outcome list (None = leave as it is)
+    call_back_on: date | None = None  # needed with result "call_back": the day to call again
 
 
 @router.patch("/records/{record_id}")
 async def update_record(
     record_id: int, data: RecordIn, user: User = Depends(current_user), db: AsyncSession = Depends(get_db)
 ):
-    return await assign_service.update_record(db, user, record_id, data.status, data.outcome, data.result)
+    return await assign_service.update_record(
+        db, user, record_id, data.status, data.outcome, data.result, data.call_back_on
+    )
+
+
+@router.get("/my-call-backs")
+async def my_call_backs(user: User = Depends(current_user), db: AsyncSession = Depends(get_db)):
+    return await assign_service.my_call_backs(db, user)
