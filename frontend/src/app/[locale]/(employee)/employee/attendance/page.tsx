@@ -1,15 +1,16 @@
 'use client';
 // Complete Zoho People Attendance Screen:
 // List View (Timeline Graphic Bar), Tabular View, Calendar View, Overtime View, Regularization, Reports, Shifts.
-import { useEffect, useMemo, useState } from 'react';
+import { useMemo, useState } from 'react';
 import { addDays, fmtDay, Msg, Pill, todayIST } from '@/shared/ui/ui';
-import { elapsedToday, format12h, formatHoursHM, round2, shiftMonth, weekRangeLabel } from '@/features/attendance/time';
+import { elapsedToday, format12h, formatHoursHM, round2, weekRangeLabel } from '@/features/attendance/time';
 import TimelineBar from '@/features/attendance/TimelineBar';
 import LeaveModal from '@/features/attendance/LeaveModal';
 import MissedPunchModal from '@/features/attendance/MissedPunchModal';
 import { useAttendance } from '@/features/attendance/useAttendance';
-import { canStartBreak } from '@/features/breaks/breaks';
-import { BreakTimer } from '@/features/breaks/BreakTimer';
+import { useLiveClock } from '@/features/attendance/useLiveClock';
+import AttendanceTopBar, { type ActiveNav } from '@/features/attendance/AttendanceTopBar';
+import PunchStrip from '@/features/attendance/PunchStrip';
 import PageTabs from '@/shells/portal/PageTabs';
 import { ATTENDANCE_TABS } from '@/shells/portal/nav';
 import PeopleWindow from '@/features/people/PeopleWindow';
@@ -18,14 +19,6 @@ import { canSee } from '@/shared/lib/modules';
 import Loading from '@/shared/ui/Loading';
 import LoadError from '@/shared/ui/LoadError';
 
-type ActiveNav = 'list' | 'tabular' | 'calendar' | 'overtime' | 'leaves' | 'regularization' | 'reports' | 'shifts';
-// The four views: picked from the ••• menu at the top right
-const VIEWS: { id: ActiveNav; label: string }[] = [
-  { id: 'list', label: 'List View' },
-  { id: 'tabular', label: 'Tabular View' },
-  { id: 'calendar', label: 'Calendar View' },
-  { id: 'overtime', label: 'Overtime View' },
-];
 // The four sections: shown in the bar at the bottom of the page
 const SECTIONS: { id: ActiveNav; label: string }[] = [
   { id: 'leaves', label: 'Leave Applications' },
@@ -37,32 +30,13 @@ const SECTIONS: { id: ActiveNav; label: string }[] = [
 export default function AttendancePage() {
   const me = useMe();
   const [activeNav, setActiveNav] = useState<ActiveNav>('list');
-  const [liveClock, setLiveClock] = useState('');
-  const [showViewsMenu, setShowViewsMenu] = useState(false); // the ••• menu with the four views
 
   // Modals
   const [showPeople, setShowPeople] = useState(false); // the Employees window (people.view or people.manage, area people)
   const [showLeaveModal, setShowLeaveModal] = useState(false);
   const [showRegModal, setShowRegModal] = useState(false);
 
-  // Live second-by-second clock in IST
-  useEffect(() => {
-    const updateClock = () => {
-      const now = new Date();
-      setLiveClock(
-        now.toLocaleTimeString('en-US', {
-          timeZone: 'Asia/Kolkata',
-          hour: '2-digit',
-          minute: '2-digit',
-          second: '2-digit',
-          hour12: true,
-        }).toLowerCase()
-      );
-    };
-    updateClock();
-    const t = setInterval(updateClock, 1000);
-    return () => clearInterval(t);
-  }, []);
+  const liveClock = useLiveClock(); // ticks every second: the punch button, and the List view's live hours and bars
 
   const {
     todayData, notes, setNotes, weekStart, setWeekStart, setCurMonth, weekData, monthData, leaves, regs, shifts,
@@ -85,181 +59,29 @@ export default function AttendancePage() {
       {/* 2. Main Workspace - Edge to Edge */}
       <main className="flex-1 flex flex-col h-full bg-white overflow-hidden">
         {/* Top Bar with Centered Date Range Navigator & View Quick Icons */}
-        <div className="flex items-center justify-between border-b border-slate-200 px-6 py-2.5 bg-white shrink-0">
-          {/* Mine · Team (attendance.manage): the team's attendance is a tab of Attendance (7 Dec) */}
-          {/* Left and right take equal room, so the date control stays in the middle with or without the switch */}
-          <div className="flex flex-1 basis-0 items-center"><PageTabs tabs={ATTENDANCE_TABS} label="Attendance" compact /></div>
-
-          {/* Centered Date Range Navigator matching reference */}
-          <div className="flex items-center rounded border border-slate-300 bg-white text-xs font-semibold text-slate-700 shadow-2xs">
-            <button
-              onClick={() => (activeNav === 'calendar' ? setCurMonth((c) => shiftMonth(c, -1)) : shiftWeek(-7))}
-              className="px-3 py-1.5 hover:bg-slate-50 text-slate-600 transition-colors"
-              title="Previous"
-            >
-              ❮
-            </button>
-            <div className="px-5 py-1.5 min-w-[14rem] text-center border-x border-slate-200 font-medium text-slate-800">
-              {activeNav === 'calendar'
-                ? monthData ? `${monthData.month_name} ${monthData.year}` : '…'
-                : weekRangeStr}
-            </div>
-            <button
-              onClick={() => (activeNav === 'calendar' ? setCurMonth((c) => shiftMonth(c, 1)) : shiftWeek(7))}
-              className="px-3 py-1.5 hover:bg-slate-50 text-slate-600 transition-colors"
-              title="Next"
-            >
-              ❯
-            </button>
-          </div>
-
-          {/* Right View Quick Icons matching reference */}
-          <div className="flex flex-1 basis-0 items-center justify-end gap-1 text-slate-500">
-            <div className="flex items-center rounded border border-slate-300 overflow-hidden shadow-2xs">
-              <button
-                onClick={() => setActiveNav('list')}
-                className={`px-2.5 py-1.5 text-xs transition-colors ${activeNav === 'list' ? 'bg-slate-200 text-slate-900 font-bold' : 'bg-white text-slate-600 hover:bg-slate-50'}`}
-                title="List View"
-              >
-                ▦
-              </button>
-              <button
-                onClick={() => setActiveNav('calendar')}
-                className={`px-2.5 py-1.5 text-xs border-l border-slate-300 transition-colors ${activeNav === 'calendar' ? 'bg-slate-200 text-slate-900 font-bold' : 'bg-white text-slate-600 hover:bg-slate-50'}`}
-                title="Calendar View"
-              >
-                📅
-              </button>
-            </div>
-            {/* ••• opens the list of views (they used to be in the page's own left sidebar) */}
-            <div className="relative">
-              <button
-                onClick={() => setShowViewsMenu(!showViewsMenu)}
-                aria-haspopup="menu"
-                aria-expanded={showViewsMenu}
-                className={`px-2.5 py-1.5 rounded border border-slate-300 text-xs shadow-2xs font-bold transition-colors ${showViewsMenu ? 'bg-slate-200 text-slate-900' : 'bg-white text-slate-600 hover:bg-slate-50'}`}
-                title="Views"
-              >
-                •••
-              </button>
-              {showViewsMenu && (
-                <>
-                  {/* Click anywhere else to close */}
-                  <div className="fixed inset-0 z-20" onClick={() => setShowViewsMenu(false)} />
-                  <div role="menu" className="absolute right-0 mt-1 w-44 rounded border border-slate-200 bg-white py-1 shadow-lg z-30 text-xs">
-                    <p className="px-3 py-1 text-[11px] font-semibold uppercase tracking-wide text-slate-400">Views</p>
-                    {VIEWS.map((v) => (
-                      <button
-                        key={v.id}
-                        role="menuitem"
-                        onClick={() => {
-                          setActiveNav(v.id);
-                          setShowViewsMenu(false);
-                        }}
-                        className={`w-full text-left px-3 py-1.5 transition-colors ${activeNav === v.id ? 'bg-blue-50 text-[#4E89F8] font-semibold' : 'text-slate-700 hover:bg-slate-100'}`}
-                      >
-                        {v.label}
-                      </button>
-                    ))}
-                  </div>
-                </>
-              )}
-            </div>
-          </div>
-        </div>
+        <AttendanceTopBar
+          tabs={<PageTabs tabs={ATTENDANCE_TABS} label="Attendance" compact />}
+          activeNav={activeNav}
+          setActiveNav={setActiveNav}
+          monthData={monthData}
+          weekRangeStr={weekRangeStr}
+          setCurMonth={setCurMonth}
+          shiftWeek={shiftWeek}
+        />
 
         {/* Action Strip (Notes, Shift Badge, Break note, Big Punch Button with Live Clock) */}
-        <div className="flex items-center gap-3.5 border-b border-slate-200 px-6 py-2.5 bg-white shrink-0">
-          {/* Notes Input */}
-          <div className="flex-1 max-w-sm">
-            <input
-              type="text"
-              value={notes}
-              onChange={(e) => setNotes(e.target.value)}
-              placeholder="Add notes for check-out"
-              disabled={!isCheckedIn}
-              className="w-full rounded border border-slate-200 bg-white px-3.5 py-2 text-xs text-slate-700 placeholder:text-slate-400 focus:border-slate-300 focus:outline-none"
-            />
-          </div>
-
-          {/* Shift Box with Coral Border matching reference */}
-          <div className="rounded border border-[#E06D53] bg-white px-5 py-1 text-center shadow-2xs min-w-[7.5rem]">
-            <p className="text-xs font-semibold text-slate-800 leading-tight">
-              {todayData?.shift_name?.replace(' Shift', '') || 'General'}
-            </p>
-            <p className="text-[10px] text-slate-500 font-mono leading-tight mt-0.5">
-              [ {todayData?.shift ? todayData.shift.replace('–', ' - ') : '09:30 - 18:30'} ]
-            </p>
-          </div>
-
-          {todayData?.on_break_since ? (
-            <button
-              type="button"
-              onClick={() => handleBreak('end')}
-              disabled={busy}
-              className="rounded border border-amber-300 bg-amber-50 px-3.5 py-1.5 text-xs font-semibold text-amber-800 shadow-2xs hover:bg-amber-100 disabled:opacity-60"
-            >
-              End break (<BreakTimer since={todayData.on_break_since} />)
-            </button>
-          ) : isCheckedIn && canStartBreak(me) ? (
-            <button
-              type="button"
-              onClick={() => handleBreak('start')}
-              disabled={busy}
-              title="Press before you close your laptop"
-              className="rounded border border-slate-300 bg-white px-3.5 py-1.5 text-xs font-medium text-slate-700 shadow-2xs hover:bg-slate-50 disabled:opacity-60"
-            >
-              ⏱ Break
-            </button>
-          ) : isCheckedIn ? (
-            // The Break button is off for this person: laptop monitoring runs until check-out
-            <p className="max-w-[12rem] text-[11px] leading-tight text-amber-800">
-              Going on a break? Check out before closing your laptop, and check in when you return.
-            </p>
-          ) : todayData?.check_in && !isOnLeave && !canStartBreak(me) ? (
-            <p className="max-w-[12rem] text-[11px] leading-tight text-amber-800">
-              Back from a break? Check in again, or this time is not counted.
-            </p>
-          ) : null}
-
-          {/* Prominent Punch Button with Live Clock matching reference */}
-          {isOnLeave ? (
-            <div
-              className="min-w-[10.5rem] flex items-center justify-center gap-2.5 rounded px-4 py-2 bg-sky-50 border border-sky-300 text-sky-800 shadow-2xs select-none"
-              title="You are on approved leave today"
-            >
-              <span className="flex h-7 w-7 items-center justify-center rounded-full bg-sky-100 border border-sky-300 text-sm">
-                🏖️
-              </span>
-              <div className="text-left">
-                <p className="text-xs font-bold leading-none">On Leave</p>
-                <p className="text-[10px] text-sky-600 leading-tight mt-0.5">Approved</p>
-              </div>
-            </div>
-          ) : (
-            <button
-              onClick={handlePunch}
-              disabled={busy}
-              className={`min-w-[10.5rem] flex items-center justify-center gap-2.5 rounded px-4 py-1.5 text-white shadow-2xs transition-all ${
-                isCheckedIn
-                  ? 'bg-[#E05A47] hover:bg-[#D4473E]' // Coral / Red for Check-out
-                  : 'bg-[#27A862] hover:bg-[#218838]' // Emerald Green for Check-in
-              }`}
-            >
-              <span className="flex h-7 w-7 items-center justify-center rounded-full border-2 border-white/80 text-sm">
-                ⏱
-              </span>
-              <div className="text-left">
-                <p className="text-xs font-bold leading-none">
-                  {isCheckedIn ? 'Check-out' : todayData?.check_in ? 'Check-in again' : 'Check-in'}
-                </p>
-                <p className="text-[10px] font-mono opacity-90 leading-tight mt-0.5">
-                  {liveClock || '12:00:00 pm'}
-                </p>
-              </div>
-            </button>
-          )}
-        </div>
+        <PunchStrip
+          me={me}
+          todayData={todayData}
+          notes={notes}
+          setNotes={setNotes}
+          isCheckedIn={isCheckedIn}
+          isOnLeave={isOnLeave}
+          busy={busy}
+          liveClock={liveClock}
+          handlePunch={handlePunch}
+          handleBreak={handleBreak}
+        />
 
         {loadErr != null && <div className="px-6 pt-2 shrink-0"><LoadError error={loadErr} onRetry={loadWorkspace} /></div>}
         {msg && <div className="px-6 pt-2 shrink-0 empty:hidden"><Msg msg={msg} /></div>}

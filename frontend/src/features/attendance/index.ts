@@ -9,3 +9,6 @@ export { default as MissedPunchModal } from './MissedPunchModal';
 export * from './api';
 export * from './time';
 export { useAttendance } from './useAttendance';
+export { useLiveClock } from './useLiveClock';
+export { default as AttendanceTopBar, type ActiveNav } from './AttendanceTopBar';
+export { default as PunchStrip } from './PunchStrip';
