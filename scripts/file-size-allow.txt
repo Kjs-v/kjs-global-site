@@ -1,0 +1,24 @@
+# Code files that were over 400 lines when the size check came in (13 Dec 2026), with their line count that day.
+# They may shrink but never grow. Remove a line when its file gets to 400 or under (the check says when).
+# Format: <path> <lines>. Do not add new files here: split them instead.
+backend/app/services/assign_service.py 1294
+backend/app/services/board_service.py 1202
+backend/app/core/config/ini.py 1152
+frontend/src/app/[locale]/(employee)/employee/attendance/page.tsx 1125
+backend/app/services/attendance_service.py 914
+backend/app/services/leads_hub_service.py 900
+backend/app/services/ticket_service.py 885
+backend/app/services/lead_service.py 854
+backend/app/seed_catalogue.py 784
+backend/app/services/auth_service.py 782
+backend/app/services/chat_service.py 585
+backend/app/services/monitoring_link_service.py 581
+backend/app/services/role_service.py 572
+backend/app/services/file_service.py 514
+frontend/src/features/mailing/WriteTab.tsx 485
+backend/app/services/monitoring_person_service.py 481
+backend/app/services/ticket_sla_service.py 463
+frontend/src/app/[locale]/(employee)/employee/contacts/[id]/page.tsx 459
+backend/app/services/monitoring_service.py 452
+frontend/src/features/boards/BoardDetail.tsx 441
+backend/app/api/v1/endpoints/tickets.py 439
