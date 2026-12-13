@@ -77,3 +77,23 @@ ini") for the keys below only. Reset in the portal goes back to the file's value
 7. Screens (same PR): the staff permission ticks and the approval form grey out (🔒) the ones the person looking
    can't give or remove; Settings › Protected permissions (/admin/settings/protected, the super admin only) switches
    each permission on or off the list (two always on; "See and work on leads" not shown: everyone has it).
+
+## 11 Dec: outcomes (plan C, step 1), branch feat/outcomes (on top of feat/protected-perms)
+1. One outcome list on the server (app/core/outcomes.py: worked / waste), GET /employee/outcomes. The two copies
+   in the frontend are gone (LeadsTable, the lead page): both read it (features/leads/outcomes.ts).
+2. Leads still accept any text when closed (old values kept; nothing that works today is refused); the screens
+   offer the list.
+3. Imported records: new `result` (from the list; migration 0053; "call back" refused until step 2 adds dates). The free-text outcome stays as the note. A
+   record with a result is never taken back.
+4. Import: a row whose email (any case) or phone (same digits, or written without a code and the same last 10) is
+   already a lead is skipped ("already in the system": the importer may not see that lead); a lead closed as spam or wrong number does not count. "No reply"
+   sends a record back for someone else, up to assign.ini no_reply_tries, then it is closed as no reply.
+5. Next: step 2 = call_back with a date (status + date, bell on the day: tasks are gone), "Make a lead", export.
+   Known limits (agreed: not crucial): a foreign number written with "(0)" (e.g. +44 (0) 20...) and a cell with
+   two numbers are not matched to a lead; "no reply" avoids only the last person, not everyone who tried.
+   Also a known limit: phones are compared as 10-digit national numbers (India-like). Countries with other lengths
+   (UAE 9, Singapore 8) can miss a match or, rarely, match wrongly; a country-code table would be needed.
+   Accepted (Vineet's rule: fix crucial only): an importer (assign.manage) can tell a row matched something already
+   in the system (leads included); the reason is neutral ("already in the system"), not "a lead of X".
+   Phone matching stops here (agreed limits above): numbers shorter than 10 digits and national lengths other
+   than 10 are best-effort; the import never deletes anything, a missed match only means one extra call.

@@ -11,12 +11,19 @@ from app.core.config.ini import cfg
 from app.core.database import get_db
 from app.core.deps import current_user, require_permission
 from app.core.errors import AppError
+from app.core.outcomes import OUTCOMES
 from app.core.rate_limit import lead_file_limiter
 from app.models.user import User
 from app.schemas.lead import MAX_EXTRA, Contact, ExtraName, InternalLeadFormIn, InternalLeadIn, LeadOut
 from app.services import lead_reader, lead_service, notification_service, updates_service
 
 router = APIRouter()
+
+
+@router.get("/outcomes")
+async def outcomes(_: User = Depends(current_user)):
+    """The one outcome list (plan C) for leads and imported records: the screens read it from here."""
+    return OUTCOMES
 
 
 class LeadStatusIn(BaseModel):
