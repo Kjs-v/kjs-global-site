@@ -48,7 +48,8 @@ def _valid(x) -> bool:
 
 
 def _is(x, key: str) -> bool:
-    return _valid(x) and x["key"] == key
+    """The same name whatever the capitals ("open" is Open), as the settings page compares names (casefold)."""
+    return _valid(x) and x["key"].casefold() == key.casefold()
 
 
 def _open_target(statuses: list) -> tuple[list, str | None]:
@@ -58,10 +59,12 @@ def _open_target(statuses: list) -> tuple[list, str | None]:
       admin marked done is kept as it is, and the tickets go to the first unfinished status instead.
     - No New in the list: the list stays; the tickets go to an unfinished Open, else the first unfinished status.
     - New marked done by a super admin: its tickets go to the first done status (finished tickets stay finished).
+    - Names match whatever the capitals (a saved "open" is Open, no second Open is added); the tickets move to the
+      name exactly as saved, and tickets on New in any capitals move.
     - When New was the first status the app uses (where a new ticket starts), the target takes that place, so new
       tickets never start in whatever came next (maybe a done one)."""
     first = next((x for x in statuses if _valid(x)), None)
-    new_first = first is not None and first["key"] == "New"
+    new_first = first is not None and _is(first, "New")
     new_at = next((i for i, x in enumerate(statuses) if _is(x, "New")), None)
     kept = [x for x in statuses if not _is(x, "New")]
     unfinished = lambda x: _valid(x) and x.get("done") is not True  # noqa: E731
@@ -104,7 +107,8 @@ def upgrade() -> None:
         if kept != statuses:
             data["statuses"] = kept
             _save(bind, data)
-    bind.execute(sa.text("UPDATE tickets SET status = :t WHERE status = 'New'"), {"t": target})
+    # Any capitals ("new", "NEW"): the same name to the settings page; "New " and "Newer" are other names
+    bind.execute(sa.text("UPDATE tickets SET status = :t WHERE lower(status) = 'new'"), {"t": target})
 
 
 def downgrade() -> None:
