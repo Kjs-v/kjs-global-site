@@ -15,7 +15,7 @@ from app.models.leave import LeaveRequest
 from app.models.notification import Notification
 from app.models.ticket import Ticket
 from app.models.user import User
-from app.services import leads_hub_service
+from app.services.leads_hub import take_back
 from tests.conftest import HDR, login, make_user
 from tests.test_job_fixes import _at, _setup, take_back_3  # noqa: F401 (fixture)
 
@@ -208,9 +208,9 @@ async def test_an_unanswered_enquiry_goes_back_after_the_working_days(client, ta
         f"{URL}/assign", json={"keys": [f"person:{ids[0]}"], "people": [{"user_id": ravi}]}, headers=HDR
     )
     async with AsyncSessionLocal() as db:
-        warn = await leads_hub_service.take_back_leads(db, await _at(2))
+        warn = await take_back.take_back_leads(db, await _at(2))
         await db.commit()
-        back = await leads_hub_service.take_back_leads(db, await _at(3))
+        back = await take_back.take_back_leads(db, await _at(3))
         await db.commit()
         lead = await db.get(Lead, ids[0])
         kinds = (await db.scalars(select(Notification.kind).where(Notification.user_id == ravi))).all()

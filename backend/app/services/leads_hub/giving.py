@@ -1,35 +1,26 @@
-"""The leads page, the part not moved yet: giving many at once, closing assignment tickets, the take-back job.
-
-The rest is in app.services.leads_hub (filters, page, download); these move there next.
-"""
+"""Giving many rows at once to one or more people: one ticket each."""
 
 import zlib
-from datetime import date, datetime, timedelta, timezone
+from datetime import datetime, timezone
 
 from sqlalchemy import (
-    func,
-    or_,
     select,
     text,
 )
 from sqlalchemy.ext.asyncio import AsyncSession
-from sqlalchemy.orm import aliased
 
 from app.core.clock import local_day
 from app.core.config.ini import cfg
 from app.core.errors import AppError
 from app.core.modules import visible
 from app.core.permissions import effective_permissions
-from app.jobs.runner import job
 from app.models.assignment import AssignmentItem
 from app.models.batch import Batch, BuyerRecord
 from app.models.lead import Lead, LeadNote
 from app.models.leave import LeaveRequest
-from app.models.ticket import Ticket
 from app.models.user import User
-from app.services import audit_service, lead_person_service, notification_service, ticket_service
+from app.services import audit_service, notification_service, ticket_service
 from app.services.assign._common import _giveable
-from app.services.calendar_service import CalendarService, holiday_set
 from app.services.leads_hub._common import KEYS, MAX_ID, PERSON
 
 
@@ -276,160 +267,3 @@ async def assign(db: AsyncSession, actor: User, keys: list[str], people: list[di
     )
     await db.commit()
     return {"given": given, "skipped": len(items) - len(free), "not_given": len(free) - pos}
-
-
-# ---------- Closing assignment tickets ----------
-async def close_finished(db: AsyncSession, actor: User | None, ticket_ids: list[int] | None = None) -> int:
-    """Assignment tickets with nothing still open with their person get closed. An enquiry is open while it is
-    with them and not closed; a record while it is with them and not worked. ticket_ids=None: every open one."""
-    # Per ticket: is any of its items still open with its person? (an alias: the outer query reads the same table)
-    it = aliased(AssignmentItem)
-    open_lead = select(Lead.id).where(
-        Lead.id == it.lead_id, Lead.assigned_to == it.user_id, Lead.status != "closed"
-    )
-    open_rec = (
-        select(BuyerRecord.id)
-        .join(Batch, Batch.id == BuyerRecord.batch_id)
-        .where(BuyerRecord.id == it.record_id, BuyerRecord.status == "assigned", Batch.user_id == it.user_id)
-    )
-    still = select(it.ticket_id).where(or_(open_lead.exists(), open_rec.exists())).correlate_except(it)
-    q = (
-        select(AssignmentItem.ticket_id)
-        .join(Ticket, Ticket.id == AssignmentItem.ticket_id)
-        .where(Ticket.done_at.is_(None), Ticket.deleted_at.is_(None), AssignmentItem.ticket_id.not_in(still))
-        .distinct()
-    )
-    if ticket_ids is not None:
-        if not ticket_ids:
-            return 0
-        q = q.where(AssignmentItem.ticket_id.in_(ticket_ids))
-    n = 0
-    for tid in sorted(await db.scalars(q)):
-        n += await ticket_service.close_work(db, actor, tid, "None of its leads is still open.")
-    return n
-
-
-async def tickets_of(
-    db: AsyncSession, *, lead_id: int | None = None, record_id: int | None = None
-) -> list[int]:
-    col, v = (AssignmentItem.lead_id, lead_id) if lead_id else (AssignmentItem.record_id, record_id)
-    return list(await db.scalars(select(AssignmentItem.ticket_id).where(col == v)))
-
-
-# ---------- Take-back of enquiries given from here ----------
-@job("leads_take_back")
-async def leads_take_back(db: AsyncSession) -> dict:
-    """Enquiries given from the leads page with no reply in time go back to the list; their tickets close."""
-    return await take_back_leads(db, datetime.now(timezone.utc))
-
-
-async def take_back_leads(db: AsyncSession, now: datetime) -> dict:
-    """Enquiries given from the leads page and still "new" after take_back_days working days go back to unassigned
-    (visible to everyone with leads.view again); the working day before, one bell a day. The caller commits.
-    By buyer (one buyer = one person): a buyer's open enquiries with that colleague go back together, and only when
-    every one of them is still "new" (one answered = the colleague is working the buyer: nothing goes back). The
-    clock is the latest give. Then buyers split between a colleague and the free list are joined (old data)."""
-    today, days = local_day(now), cfg().assign.take_back_days
-    holidays = await holiday_set(db, today.year - 1, today.year + 1)
-    given = (
-        await db.execute(
-            select(PERSON, Lead.assigned_to, func.max(Lead.handed_at))
-            .where(Lead.handed_at.is_not(None), Lead.status == "new", Lead.assigned_to.is_not(None))
-            .group_by(PERSON, Lead.assigned_to)
-            .order_by(PERSON)
-        )
-    ).all()
-    back: dict[int, list[int]] = {}
-    warn: dict[int, int] = {}
-    away_of: dict[int, set] = {}
-    for pid, uid, handed in given:
-        # Every open enquiry of this buyer with this colleague, locked (being saved right now: checked next run)
-        mine_q = (
-            select(Lead)
-            .where(PERSON == pid, Lead.assigned_to == uid, Lead.status != "closed")
-            .order_by(Lead.id)
-        )
-        group = (await db.scalars(mine_q.with_for_update(skip_locked=True))).all()
-        total = await db.scalar(select(func.count()).select_from(mine_q.subquery()))
-        if len(group) != total or not group or any(x.status != "new" or x.handed_at is None for x in group):
-            # one is being saved, the colleague answered the buyer, or one was never on the clock (their own typed-in
-            # lead, a hand-over): nothing goes back
-            continue
-        if uid not in away_of:
-            away_of[uid] = await _away(db, uid, today, holidays)
-        due = CalendarService.add_working_days(local_day(handed), days, away_of[uid])
-        if today >= due:
-            for x in group:
-                db.add(
-                    LeadNote(
-                        lead_id=x.id,
-                        user_id=uid,
-                        kind="handover",
-                        text=f"Taken back: no reply in {days} working days",
-                    )
-                )
-                x.assigned_to, x.handed_at, x.handed_warned_on = None, None, None
-                back.setdefault(uid, []).append(x.id)
-        elif (
-            today not in away_of[uid]
-            and CalendarService.add_working_days(today, 1, away_of[uid]) >= due
-            and any(x.handed_warned_on != today for x in group)
-        ):
-            for x in group:
-                x.handed_warned_on = today
-            warn[uid] = warn.get(uid, 0) + len(group)
-    for uid, n in warn.items():
-        notification_service.notify(
-            db,
-            [uid],
-            "lead.take_back_soon",
-            f"{n} leads will be taken back tomorrow",
-            "Reply to each one today, or they go back to the list for others.",
-            "/employee/dashboard",
-        )
-    for uid, ids in back.items():
-        notification_service.notify(
-            db,
-            [uid],
-            "lead.taken_back",
-            f"{len(ids)} leads taken back",
-            f"No reply after {days} working days, so they are open to others again.",
-            "/employee/dashboard",
-        )
-        audit_service.record(
-            db,
-            actor=None,
-            action="leads.taken_back",
-            entity_type="lead",
-            after={"leads": ids, "user_id": uid, "days": days},
-        )
-    await db.flush()
-    joined = 0
-    for pid in await lead_person_service.split_people(db):
-        _, moved = await lead_person_service.join_holder(db, pid)
-        joined += len(moved)
-    closed = await close_finished(db, None)
-    return {
-        "leads_back": sum(len(v) for v in back.values()),
-        "leads_warned": sum(warn.values()),
-        "leads_joined": joined,
-        "tickets_closed": closed,
-    }
-
-
-async def _away(db: AsyncSession, user_id: int, today: date, holidays: set) -> set:
-    away = set(holidays)
-    for lv in (
-        await db.scalars(
-            select(LeaveRequest).where(
-                LeaveRequest.user_id == user_id,
-                LeaveRequest.status == "approved",
-                LeaveRequest.end_date >= today - timedelta(days=60),
-            )
-        )
-    ).all():
-        d = lv.start_date
-        while d <= lv.end_date:
-            away.add(d)
-            d += timedelta(days=1)
-    return away

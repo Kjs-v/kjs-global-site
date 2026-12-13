@@ -110,14 +110,14 @@ async def set_status(db: AsyncSession, user: User, lead_id: int, status: str, ou
         db.add(LeadNote(lead_id=lead.id, user_id=user.id, kind="outcome", text=outcome))
     if status != "new":
         lead.handed_warned_on = None  # answered: the leads page's take-back is over for it
-    from app.services import leads_hub_service  # here: it imports this module
+    from app.services.leads_hub import closing  # here: it imports this module
 
     await db.flush()
     if status != "closed":
         await lead_person_service.join_holder(
             db, lead.person_id or lead.id, user
         )  # the buyer's free ones come along
-    await leads_hub_service.close_finished(db, user, await leads_hub_service.tickets_of(db, lead_id=lead.id))
+    await closing.close_finished(db, user, await closing.tickets_of(db, lead_id=lead.id))
     await db.commit()
 
 
@@ -224,10 +224,8 @@ async def assign(db: AsyncSession, user: User, lead_id: int, to_user_id: int) ->
             told=[target.id],
         )
     await db.flush()
-    from app.services import leads_hub_service  # here: it imports this module
+    from app.services.leads_hub import closing  # here: it imports this module
 
-    tickets = {t for x in moving for t in await leads_hub_service.tickets_of(db, lead_id=x.id)}
-    await leads_hub_service.close_finished(
-        db, user, sorted(tickets)
-    )  # the old holder's ticket, now empty, closes
+    tickets = {t for x in moving for t in await closing.tickets_of(db, lead_id=x.id)}
+    await closing.close_finished(db, user, sorted(tickets))  # the old holder's ticket, now empty, closes
     await db.commit()

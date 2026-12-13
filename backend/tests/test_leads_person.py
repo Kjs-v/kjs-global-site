@@ -12,8 +12,9 @@ from app.models.lead import Lead, LeadNote
 from app.models.ticket import Ticket
 from app.models.user import User
 from app.schemas.lead import LeadIn
-from app.services import lead_person_service, leads_hub_service
+from app.services import lead_person_service
 from app.services.leads import intake
+from app.services.leads_hub import take_back
 from tests.conftest import HDR, login, make_user
 from tests.test_job_fixes import _at, _setup, take_back_3  # noqa: F401 (fixture)
 
@@ -192,7 +193,7 @@ async def test_the_job_joins_a_split_buyer_to_the_holder(client):
         await db.commit()
         free_id = x.id
     async with AsyncSessionLocal() as db:
-        out = await leads_hub_service.take_back_leads(db, datetime.now(timezone.utc))
+        out = await take_back.take_back_leads(db, datetime.now(timezone.utc))
         await db.commit()
     assert out["leads_joined"] == 1
     assert (await _lead(free_id)).assigned_to == await _uid("ravi@kjsindia.com")
@@ -253,14 +254,14 @@ async def test_take_back_is_by_buyer_and_never_while_one_is_answered(client, tak
         (await db.get(Lead, b)).status = "contacted"  # Ravi answered one: he is working the buyer
         await db.commit()
     async with AsyncSessionLocal() as db:
-        out = await leads_hub_service.take_back_leads(db, await _at(3))
+        out = await take_back.take_back_leads(db, await _at(3))
         await db.commit()
     assert out["leads_back"] == 0 and (await _lead(a)).assigned_to == ravi
     async with AsyncSessionLocal() as db:
         (await db.get(Lead, b)).status = "new"
         await db.commit()
     async with AsyncSessionLocal() as db:
-        out = await leads_hub_service.take_back_leads(db, await _at(3))
+        out = await take_back.take_back_leads(db, await _at(3))
         await db.commit()
     assert out["leads_back"] == 2  # both together, never one of two
     assert (await _lead(a)).assigned_to is None and (await _lead(b)).assigned_to is None
@@ -325,7 +326,7 @@ async def test_take_back_never_takes_a_lead_that_was_not_on_the_clock(client, ta
     priya = await _uid("priya@kjsindia.com")
     assert (await _lead(web)).assigned_to == priya and (await _lead(own)).handed_at is None
     async with AsyncSessionLocal() as db:
-        out = await leads_hub_service.take_back_leads(db, await _at(3))
+        out = await take_back.take_back_leads(db, await _at(3))
         await db.commit()
     assert out["leads_back"] == 0
     assert (await _lead(own)).assigned_to == priya and (await _lead(web)).assigned_to == priya

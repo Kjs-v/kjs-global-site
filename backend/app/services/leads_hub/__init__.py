@@ -19,6 +19,12 @@ Reading the list and the download change nothing. Giving out changes only who ho
 
 - filters: the list's queries and filters (one row per buyer, imported records)
 - page: the list, the country values, who leads can be given to
+- giving: give many rows at once (one ticket per person)
+- closing: close assignment tickets with nothing still open
+- take_back: the `leads_take_back` job (enquiries with no reply in time go back)
 - download: the Excel
-- app.services.leads_hub_service: giving, closing assignment tickets, the take-back job (not moved yet)
 """
+
+# Importing this registers the `leads_take_back` job (take_back): any import of app.services.leads_hub.<x> runs
+# this first.
+from app.services.leads_hub import take_back  # noqa: F401

@@ -14,8 +14,8 @@ from app.core.deps import current_user, require_permission
 from app.core.errors import AppError
 from app.core.permissions import effective_permissions
 from app.models.user import User
-from app.services import audit_service, leads_hub_service
-from app.services.leads_hub import download, page
+from app.services import audit_service
+from app.services.leads_hub import download, giving, page
 
 router = APIRouter()
 
@@ -93,7 +93,7 @@ async def assign(
     user: User = Depends(require_permission("leads.assign")),
     db: AsyncSession = Depends(get_db),
 ):
-    return await leads_hub_service.assign(db, user, data.keys, [p.model_dump() for p in data.people])
+    return await giving.assign(db, user, data.keys, [p.model_dump() for p in data.people])
 
 
 @router.get("/export")
