@@ -10,6 +10,21 @@ A word you don't know? Look it up in `../kb.md` (Ctrl + F).
 
 ---------------------------------------------------------------------------------------------------
 
+## 11-13 Dec 2026 (jobs, outcomes, leads page)
+
+1. (V) A lock taken twice by the same thread hangs for ever: a log line written while the config loaded asked
+   the config again. A re-entrant lock (`RLock`) lets the same thread in twice.
+
+2. (V) A rule with an escape hatch is no rule: "a note keeps the record" meant a record could be kept for good.
+   Count the clock from the last save instead.
+
+3. (V) Breaking each fix on purpose in a throwaway PR shows whether the tests really guard it.
+
+4. (V) Fix only what loses data or blocks people; the rest goes on a list. Fixing every review finding took
+   10-22 rounds per PR.
+
+---------------------------------------------------------------------------------------------------
+
 ## 10-11 Dec 2026 (Excel / CSV preview, tickets)
 
 1. (T) Race tests found two deadlocks in tickets (take vs change; linking a pair). Fix: always lock rows in the

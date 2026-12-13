@@ -2786,7 +2786,7 @@ R147. Automatic tasks nobody sees  🟢
          jobs still make automatic tasks. Make them raise tickets, or stop them.
 
 
-R148. Migration numbers clash with the open job PRs  🟠
+R148. Migration numbers clash with the open job PRs  ✅ 13 Dec (0049 follows 0048a, merged with #49)
 
    i.    Open PRs #49 → #51 → #55 have 0049 → 0050 → 0051, with 0049 after 0047. `main` now has 0048 and 0048a
          after 0047. Before merging #49, point its first migration's `down_revision` at 0048a (one head only).
@@ -2818,4 +2818,91 @@ R152. Ctrl K to the open page keeps the search  🟢
 
    i.    On Manage employees, Ctrl K "Find a page" opening the same page keeps the search (memory decision 83).
          Rare; noted in the code.
+
+
+
+---------------------------------------------------------------------------------------------------
+
+## 40. Vineet's follow-ups (11-13 Dec: jobs, outcomes, batch tickets, leads page; PRs #45-#73)
+
+None of these loses data. Picked from the code reviews: only crucial findings were fixed (memory session log).
+
+
+R153. Take-back leftovers  🟢
+
+   i.    batch.size is not lowered after a partial take-back.
+   ii.   Taken-back records can go back to the same person when colleagues aren't checked in yet.
+   iii.  return_open_batch's `returned_from` keeps retired test users from being deleted by the clean-up scripts.
+
+
+R154. Take-back counts the giving day as day 0  🟢
+
+   i.    A batch given late in the day gets about take_back_days - 1 full days. Same for `others` in the "last
+         resort" rule: it counts only this run's people.
+
+
+R155. Command-line scripts don't see portal settings  🟢
+
+   i.    `python -m app.rollback_breaks` and the others read only the ini files (memory decision 85).
+
+
+R156. Call-back bells  🟢
+
+   i.    take_back_days = 1 skips the warning bell for call-backs. Run now on a Sunday can ring call-back bells
+         (Sunday is not in `away`).
+
+
+R157. Phone matching limits  🟢
+
+   i.    Phones are compared as 10-digit national numbers. Other lengths (UAE 9, Singapore 8), "+44 (0) 20..."
+         and a cell with two numbers can miss a match; a country-code table would fix it. "No reply" avoids only
+         the last person, not everyone who tried. An importer can tell a row matched something in the system.
+
+
+R158. Make a lead leftovers  🟢
+
+   i.    On screen it only reaches the newest 10 batches (older ones: New lead form, or a paged "worked, not a
+         lead" list on the leads page). The button shows to batches-only staff without leads.view (the click is
+         refused).
+
+
+R159. Batch tickets  🟢
+
+   i.    They run on the Low SLA clock, so "late" alerts come before the 3-day take-back (a "Leads" severity in
+         Ticket settings would fix it). A new batch sends two bells (batch + ticket). If every severity were P1,
+         each batch would raise a P1 alert.
+
+
+R160. Work tickets escalate after 45 hours  🟠
+
+   i.    Tickets from batches, assignments, leads, tasks and boards go through the 45-hour escalation in
+         `ticket_sla_service`. Take them out (Vineet with Nishita: her code).
+
+
+R161. Assignment tickets close at the next sweep  🟢
+
+   i.    When a lead is handed over by hand, made a lead, its record taken back or its person disabled, the
+         assignment ticket closes at the next `leads_take_back` run, not at once. If that job is off, they stay
+         open.
+
+
+R162. Leads page screen leftovers  🟢
+
+   i.    Previous steps by the last page's size; Added shows the UTC day; "How many" max 500 is fixed in the
+         screen (server: leads.ini assign_max); a pill can say unassigned for a lead with an outcome; the download
+         has no time limit; the "With" filter lists only active people with leads.view.
+   ii.   The Ticked preview split counts rows the server will skip; a date like year 99999 shows the error page
+         until a reload (the server should refuse it with 422); the download button shows when the total is over
+         download_max_rows.
+
+
+R163. PIN for downloads  🟢
+
+   i.    Downloads need `leads.download` only. A PIN comes later (Vineet, 12 Dec).
+
+
+R164. Dependency updates closed 13 Dec  🟢
+
+   i.    pytest 9, the Python minor-and-patch group (backend CI failed), TypeScript 7 and Tailwind 4 (frontend CI
+         failed) were closed. Dependabot raises newer versions again; each needs its own small PR.
 
