@@ -22,13 +22,13 @@ from app.models.lead import Lead, LeadNote
 from app.models.task import Task
 from app.models.user import User
 from app.services import attendance_service as att
-from app.services import break_service, lead_service
+from app.services import break_service
 from app.services import monitoring_service as svc
 
 log = logging.getLogger(__name__)
 
 NOTE_KEYS = {"call": "calls", "email": "emails"}  # every other note kind counts as a note
-NO_WORK = {"calls": 0, "emails": 0, "notes": 0, "tasks_done": 0, "open_leads": 0, "late_leads": 0}
+NO_WORK = {"calls": 0, "emails": 0, "notes": 0, "tasks_done": 0, "open_leads": 0}
 
 
 async def _work(db: AsyncSession, ids: list[int], day: date, today: bool, now: datetime) -> dict[int, dict]:
@@ -55,14 +55,15 @@ async def _work(db: AsyncSession, ids: list[int], day: date, today: bool, now: d
         )
     ).all():
         out[uid]["tasks_done"] = n
-    if today:  # open and late leads are "now": they mean nothing for a past day
-        holidays = await att.holiday_set(db, now.year - 1, now.year + 1)
-        for lead in (
-            await db.scalars(select(Lead).where(Lead.assigned_to.in_(ids), Lead.status != "closed"))
+    if today:  # open leads are "now": they mean nothing for a past day
+        for uid, n in (
+            await db.execute(
+                select(Lead.assigned_to, func.count())
+                .where(Lead.assigned_to.in_(ids), Lead.status != "closed")
+                .group_by(Lead.assigned_to)
+            )
         ).all():
-            row = out[lead.assigned_to]
-            row["open_leads"] += 1
-            row["late_leads"] += lead_service.sla(lead, now, holidays)["sla_state"] == "overdue"
+            out[uid]["open_leads"] = n
     return out
 
 

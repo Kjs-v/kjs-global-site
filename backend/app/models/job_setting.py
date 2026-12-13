@@ -13,7 +13,7 @@ class JobSetting(Base):
 
     __tablename__ = "job_settings"
 
-    name: Mapped[str] = mapped_column(String(60), primary_key=True)  # the @job name, e.g. sla_check
+    name: Mapped[str] = mapped_column(String(60), primary_key=True)  # the @job name, e.g. auto_assign
     enabled: Mapped[bool] = mapped_column(Boolean, default=True, server_default="true")
     last_started_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     last_finished_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))

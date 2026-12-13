@@ -1,14 +1,11 @@
-"""Leads: capture from the website/Koko, SLA timers, notes, hand-over, escalation.
+"""Leads: capture from the website/Koko, reading, notes, status, hand-over.
 
-SLA (config/sla.ini): respond (first "contacted") within respond_minutes, close within
-resolve_minutes. The clock only runs in working hours (shift_start–shift_end in
-config/app.ini, Mon–Sat minus holidays), so a lead that arrives on Saturday night is
-due on Monday morning, not "overdue" at midnight.
+Leads have no response timers: deadlines live on tickets (ticket_sla_service).
 """
 
 import asyncio
 import logging
-from datetime import date, datetime, timedelta, timezone
+from datetime import datetime, timedelta, timezone
 from types import SimpleNamespace
 
 from pydantic import ValidationError
@@ -19,7 +16,6 @@ from app.core.config.ini import cfg
 from app.core.errors import AppError
 from app.core.permissions import effective_permissions
 from app.core.rate_limit import lead_limiter
-from app.jobs.runner import job
 from app.models.assignment import AssignmentItem
 from app.models.catalog import Category, Product
 from app.models.lead import Lead, LeadNote
@@ -39,95 +35,8 @@ from app.services import (
     task_service,
     ticket_service,
 )
-from app.services.attendance_service import local_day, to_utc
-from app.services.calendar_service import CalendarService, holiday_set
 
 log = logging.getLogger(__name__)
-
-
-# ---------- SLA maths (pure functions, unit tested) ----------
-def _work_window(day: date) -> tuple[datetime, datetime]:
-    c = cfg().app
-    return to_utc(day, c.shift_start), to_utc(day, c.shift_end)
-
-
-def add_work_minutes(start: datetime, minutes: int, holidays: set[date]) -> datetime:
-    """`start` + `minutes` of working time (skips nights, Sundays and holidays)."""
-    day, left, cursor = local_day(start), timedelta(minutes=minutes), start
-    for _ in range(400):  # safety: never loop forever on a bad config
-        if CalendarService.is_working_day(day, holidays):
-            open_, close = _work_window(day)
-            cursor = max(cursor, open_)
-            if cursor < close:
-                if cursor + left <= close:
-                    return cursor + left
-                left -= close - cursor
-        day += timedelta(days=1)
-        cursor = _work_window(day)[0]
-    return cursor
-
-
-def work_minutes_between(start: datetime, end: datetime, holidays: set[date]) -> int:
-    """Working minutes from `start` to `end` (nights, Sundays and holidays don't count): the opposite of
-    add_work_minutes. 0 when `end` is not after `start`."""
-    if end <= start:
-        return 0
-    total, day = timedelta(0), local_day(start)
-    for _ in range(400):  # safety, as in add_work_minutes
-        if day > local_day(end):
-            break
-        if CalendarService.is_working_day(day, holidays):
-            open_, close = _work_window(day)
-            lo, hi = max(start, open_), min(end, close)
-            if hi > lo:
-                total += hi - lo
-        day += timedelta(days=1)
-    return int(total.total_seconds() // 60)
-
-
-def sla(lead: Lead, now: datetime, holidays: set[date]) -> dict:
-    s = cfg().sla
-    respond_due = add_work_minutes(lead.created_at, s.respond_minutes, holidays)
-    resolve_due = add_work_minutes(lead.reopened_at or lead.created_at, s.resolve_minutes, holidays)
-    if lead.status == "closed":
-        return {
-            "sla_state": "done",
-            "sla_label": "Closed",
-            "respond_due_at": respond_due,
-            "resolve_due_at": resolve_due,
-            "timer_used": None,
-        }
-    stage, due = ("Respond", respond_due) if lead.status == "new" else ("Resolve", resolve_due)
-    mins = int((due - now).total_seconds() // 60)
-    if mins < 0:
-        state, label = "overdue", f"{stage} overdue by {_human(-mins)}"
-    elif mins <= cfg().leads.due_soon_minutes:
-        state, label = "due_soon", f"{stage} in {_human(mins)}"
-    else:
-        state, label = "ok", f"{stage} in {_human(mins)}"
-    # How much of the current timer is used, 0 to 1, in working minutes like the deadline itself (a night
-    # or a Sunday uses none of it). The leads list draws it as a ring. Overdue = a full ring.
-    if state == "overdue":
-        used = 1.0
-    else:
-        start = lead.created_at if lead.status == "new" else (lead.reopened_at or lead.created_at)
-        total = s.respond_minutes if lead.status == "new" else s.resolve_minutes
-        used = min(1.0, work_minutes_between(start, now, holidays) / total) if total > 0 else 1.0
-    return {
-        "sla_state": state,
-        "sla_label": label,
-        "respond_due_at": respond_due,
-        "resolve_due_at": resolve_due,
-        "timer_used": round(used, 3),
-    }
-
-
-def _human(mins: int) -> str:
-    if mins < 60:
-        return f"{mins} min"
-    if mins < 60 * 24:
-        return f"{mins // 60} h {mins % 60} min"
-    return f"{mins // (60 * 24)} d"
 
 
 # ---------- Capture ----------
@@ -231,7 +140,6 @@ async def list_for(
     user: User,
     status: str | None = None,
     owner: int | None = None,
-    sla_state: str | None = None,
     all_leads: bool = False,
     limit: int = 200,
     offset: int = 0,
@@ -258,25 +166,16 @@ async def list_for(
         q = q.where((Lead.assigned_to == user.id) | (Lead.assigned_to.is_(None)))
     if status:
         q = q.where(Lead.status == status)
-    if sla_state and sla_state != "done":
-        # Only open leads can be overdue / due soon. Filter them in SQL and look past the newest
-        # `limit` rows, otherwise an old overdue lead would vanish from the "overdue" list.
-        q = q.where(Lead.status != "closed").limit(2000)
     if owner:
         q = q.where(Lead.assigned_to == owner)
     if source:
         q = q.where(Lead.source == source)
     if lead_ids is not None:
         q = q.where(Lead.id.in_(lead_ids))
-    now = datetime.now(timezone.utc)
-    holidays = await holiday_set(db, now.year - 1, now.year + 1)
     out = []
     for lead, product_name, category_name, owner_name, note_count, creator_name in (
         await db.execute(q)
     ).all():
-        timers = sla(lead, now, holidays)
-        if sla_state and timers["sla_state"] != sla_state:
-            continue
         out.append(
             LeadOut(
                 id=lead.id,
@@ -304,7 +203,6 @@ async def list_for(
                 updated_at=lead.updated_at,
                 created_by_name=creator_name,
                 extra=lead.extra or {},
-                **timers,
             )
         )
     return out
@@ -344,30 +242,6 @@ def _visible(q, user: User):
     if _can_see_all(user):
         return q
     return q.where((Lead.assigned_to == user.id) | (Lead.assigned_to.is_(None)))
-
-
-async def contacts(db: AsyncSession, user: User) -> list[dict]:
-    """One row per person, newest first. Grouped in Python (group_contacts): a few thousand leads is
-    nothing, and "same phone or same email" is easier to read here than in SQL."""
-    q = _visible(select(Lead).order_by(Lead.created_at.desc(), Lead.id.desc()), user).limit(5000)
-    out = []
-    for g in group_contacts(list((await db.scalars(q)).all())):
-        newest = g[0]  # its name / phone are the ones shown
-        inactive = sum(x.status == "closed" for x in g)
-        out.append(
-            {
-                "lead_id": newest.id,
-                "name": newest.name,
-                "phone": newest.phone,
-                # an older enquiry may carry the email the newest one left out
-                "email": next((x.email for x in g if x.email), newest.email),
-                "active": len(g) - inactive,
-                "inactive": inactive,
-                "total": len(g),
-                "last_at": newest.created_at,
-            }
-        )
-    return out
 
 
 async def contact_detail(db: AsyncSession, user: User, lead_id: int) -> dict:
@@ -739,7 +613,7 @@ file_service.register_owner("lead", _files_access, clean=_clean_lead_id)
 # ---------- Working a lead ----------
 async def set_status(db: AsyncSession, user: User, lead_id: int, status: str, outcome: str = "") -> None:
     lead = await _lead_for(db, user, lead_id, lock=True)
-    # Status rules: the timers (responded_at, resolved_at) must always match the status.
+    # Status rules: responded_at and resolved_at (the timeline's "First reply" and "Closed") must match the status.
     if status == lead.status:
         raise AppError(409, "unchanged", f"This lead is already '{status}'.")
     if status == "new" and lead.responded_at is not None:
@@ -763,17 +637,14 @@ async def set_status(db: AsyncSession, user: User, lead_id: int, status: str, ou
     now = datetime.now(timezone.utc)
     lead.status = status
     if status in ("contacted", "closed") and lead.responded_at is None:
-        lead.responded_at = now  # stops the "respond" timer
+        lead.responded_at = now  # the first reply
     if status == "closed":
-        lead.resolved_at = now  # stops the "resolve" timer
+        lead.resolved_at = now
         lead.outcome = outcome or lead.outcome
     else:
         if before["status"] == "closed":
-            # Re-opened (CR12, R4): a new resolve timer from now, and it may be reported again if that runs out
-            # (level 2 = "not closed" already reported would otherwise keep it quiet for ever)
-            lead.reopened_at = now
-            lead.escalation_level = min(lead.escalation_level, 1)
-        lead.resolved_at = None  # the "resolve" timer runs again
+            lead.reopened_at = now  # re-opened (CR12, R4): kept for the lead's history
+        lead.resolved_at = None  # open again: not closed any more
     if lead.assigned_to is None:
         lead.assigned_to = user.id  # whoever acts on an unassigned lead takes it
     audit_service.record(
@@ -936,23 +807,9 @@ async def counts(db: AsyncSession) -> dict[str, int]:
     return {s: n for s, n in rows.all()}
 
 
-async def overdue_count(db: AsyncSession, now: datetime | None = None) -> int:
-    """Open leads past their SLA deadline right now (the overview's "Needs you"). Every open lead, not a page:
-    only the few columns sla() reads, so it stays light."""
-    now = now or datetime.now(timezone.utc)
-    holidays = await holiday_set(db, now.year - 1, now.year + 1)
-    rows = await db.execute(
-        select(Lead.status, Lead.created_at, Lead.reopened_at).where(Lead.status != "closed")
-    )
-    return sum(
-        sla(SimpleNamespace(status=s, created_at=c, reopened_at=r), now, holidays)["sla_state"] == "overdue"  # type: ignore[arg-type]
-        for s, c, r in rows.all()
-    )
-
-
 async def people_count(db: AsyncSession) -> int:
     """How many people sent the leads (group_contacts: same phone or email = one person), the number the Leads
-    page lists. The same 5000 newest as contacts(), so the two always agree."""
+    page lists. The 5000 newest leads."""
     # Only the phone and email (all group_contacts reads), not the whole rows with their messages
     q = select(Lead.phone, Lead.email).order_by(Lead.created_at.desc(), Lead.id.desc()).limit(5000)
     return len(group_contacts([SimpleNamespace(phone=p, email=e) for p, e in (await db.execute(q)).all()]))  # type: ignore[misc]
@@ -970,61 +827,3 @@ async def weekly_counts(db: AsyncSession, now: datetime | None = None) -> tuple[
 
     return await between(week_ago, now), await between(two_weeks_ago, week_ago)
 
-
-# ---------- Escalation job ----------
-@job("sla_check")
-async def sla_check(db: AsyncSession, now: datetime | None = None) -> dict:
-    """Tell the owner and admins once per breach (respond late, then resolve late). Safe to re-run:
-    escalation_level remembers what was already reported."""
-    now = now or datetime.now(timezone.utc)
-    grace = timedelta(minutes=cfg().sla.escalate_after_minutes)
-    holidays = await holiday_set(db, now.year - 1, now.year + 1)
-    leads = (await db.scalars(select(Lead).where(Lead.status != "closed", Lead.escalation_level < 2))).all()
-    managers = await notification_service.users_with(db, "leads.view_all")
-    reported = 0
-    for lead in leads:
-        t = sla(lead, now, holidays)
-        level, what = 0, ""
-        if lead.status == "new" and lead.escalation_level < 1 and now > t["respond_due_at"] + grace:
-            level, what = 1, "not answered"
-        elif now > t["resolve_due_at"] + grace:
-            level, what = 2, "not closed"
-        if not level:
-            continue
-        # Late on the first (unlocked) read. Lock just this lead and look again before telling anyone: someone
-        # may have logged a call or closed it this very moment (CR15). A lead being saved right now is skipped
-        # and checked fresh next minute.
-        fresh = await db.scalar(
-            select(Lead)
-            .where(Lead.id == lead.id)
-            .with_for_update(skip_locked=True)
-            .execution_options(populate_existing=True)
-        )
-        if fresh is None or fresh.status == "closed":
-            continue
-        # The same rules again, on the fresh row (a call logged meanwhile can turn "not answered" into "not closed")
-        t = sla(fresh, now, holidays)
-        level, what = 0, ""
-        if fresh.status == "new" and fresh.escalation_level < 1 and now > t["respond_due_at"] + grace:
-            level, what = 1, "not answered"
-        elif fresh.escalation_level < 2 and now > t["resolve_due_at"] + grace:
-            level, what = 2, "not closed"
-        if not level:
-            continue
-        lead = fresh
-        lead.escalation_level = level
-        owner = await db.get(User, lead.assigned_to) if lead.assigned_to else None
-        who = owner.name if owner else "nobody yet"
-        if owner and owner.status != "active":
-            owner = None  # disabled or removed: named in the bell, but not told (managers are active already)
-        title, body = f"Lead {what} in time: {lead.name}", f"{t['sla_label']}. Owner: {who}."
-        notification_service.notify(db, set(managers), "lead.sla_breach", title, body, "/admin/leads")
-        if (
-            owner and owner.id not in managers
-        ):  # the owner can't open All Enquiries: their own lead page instead
-            notification_service.notify(
-                db, {owner.id}, "lead.sla_breach", title, body, f"/employee/contacts/{lead.id}"
-            )
-        log.warning("lead.sla_breach", extra={"lead_id": lead.id, "level": level})
-        reported += 1
-    return {"open_leads": len(leads), "escalated": reported}

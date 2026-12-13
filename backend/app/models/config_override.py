@@ -12,8 +12,8 @@ class ConfigOverride(Base):
 
     __tablename__ = "config_overrides"
 
-    section: Mapped[str] = mapped_column(String(40), primary_key=True)  # the ini file, e.g. sla
-    key: Mapped[str] = mapped_column(String(60), primary_key=True)  # e.g. respond_minutes
+    section: Mapped[str] = mapped_column(String(40), primary_key=True)  # the ini file, e.g. assign
+    key: Mapped[str] = mapped_column(String(60), primary_key=True)  # e.g. batch_size
     value: Mapped[str] = mapped_column(String(200))  # as it would be written in the ini file
     updated_by: Mapped[int | None] = mapped_column(ForeignKey("users.id", ondelete="SET NULL"))
     updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())

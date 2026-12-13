@@ -59,7 +59,6 @@ async def stats(
         # The same enquiries as people (same phone or email = one person, as the Leads page groups them):
         # "14 enquiries from 5 people", so the two pages' numbers explain each other
         "leads_people": await lead_service.people_count(db) if see_leads else None,
-        "leads_overdue": await lead_service.overdue_count(db) if see_leads else None,  # Needs you
         "leads_new": leads.get("new", 0) if see_leads else None,
         "leads_this_week": this_week,
         "leads_last_week": last_week,
@@ -243,29 +242,6 @@ async def update_product(
     return await catalog_service.update_product(db, user, product_id, data.model_dump(exclude_unset=True))
 
 
-@router.get("/leads", response_model=list[LeadOut])
-async def all_leads(
-    status: str | None = None,
-    owner: int | None = None,
-    sla: str | None = None,
-    source: str | None = Query(None, max_length=30),  # e.g. "koko", "internal"
-    offset: int = Query(0, ge=0),  # next page: offset = leads already shown (page size: config/leads.ini)
-    user: User = Depends(require_permission("leads.view_all")),
-    db: AsyncSession = Depends(get_db),
-):
-    return await lead_service.list_for(
-        db,
-        user,
-        status,
-        owner,
-        sla,
-        all_leads=True,
-        limit=cfg().leads.admin_page_size,
-        offset=offset,
-        source=source,
-    )
-
-
 class AssignIn(BaseModel):
     user_id: int
 
@@ -278,12 +254,6 @@ async def assign_lead(
     db: AsyncSession = Depends(get_db),
 ):
     await lead_service.assign(db, user, lead_id, data.user_id)
-
-
-@router.get("/sla")
-async def sla_settings(_: User = Depends(require_permission("leads.view_all"))):
-    """Current SLA targets (edit config/sla.ini; applies within seconds)."""
-    return cfg().sla.model_dump() | {"work_hours": f"{cfg().app.shift_start}-{cfg().app.shift_end}"}
 
 
 @router.get("/approvals")
@@ -328,7 +298,6 @@ async def alerts(
         "rules": {
             "board_thresholds": c.alerts.thresholds,
             "channels": c.alerts.channels,
-            "sla": c.sla.model_dump(),
         },
         "log": [
             a
@@ -394,7 +363,7 @@ class HolidayOut(BaseModel):  # not HolidayIn: an old 1-letter holiday must stil
     model_config = {"from_attributes": True}
 
 
-# Holidays: no module switch. Lead SLA deadlines skip them, so they stay editable when attendance is off.
+# Holidays: no module switch. Ticket reminders and board deadlines skip them, so they stay editable when attendance is off.
 @router.get("/holidays", response_model=list[HolidayOut])
 async def holidays(
     year: int, _: User = Depends(require_permission("calendar.edit")), db: AsyncSession = Depends(get_db)

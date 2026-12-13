@@ -122,11 +122,6 @@ class LeadOut(BaseModel):
     resolved_at: datetime | None = None
     outcome: str = ""
     note_count: int = 0
-    sla_state: str = "ok"  # ok | due_soon | overdue | done
-    sla_label: str = ""
-    respond_due_at: datetime | None = None
-    resolve_due_at: datetime | None = None
-    timer_used: float | None = None  # 0..1 of the current timer used, in working minutes (None: closed)
     updated_at: datetime | None = None
     created_by_name: str | None = None  # internal leads: who typed it in
     extra: dict[str, str] = Field(default_factory=dict)  # "Extra Info" (see InternalLeadIn)
@@ -159,19 +154,6 @@ class InternalLeadFormIn(InternalLeadIn):
     """The New internal lead form: also says which file columns were rejected (names only, for the audit log)."""
 
     extra_rejected: list[ExtraName] = Field(default_factory=list, max_length=MAX_EXTRA)
-
-
-class Contact(BaseModel):
-    """One person who sent us enquiries (leads with the same phone number, or email, are one contact)."""
-
-    lead_id: int  # their newest enquiry: the contact page opens on it
-    name: str
-    email: str
-    phone: str
-    active: int  # open enquiries (new or contacted)
-    inactive: int  # closed ones
-    total: int
-    last_at: datetime
 
 
 class KokoIn(BaseModel):
