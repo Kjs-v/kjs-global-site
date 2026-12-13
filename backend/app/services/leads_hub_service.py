@@ -48,6 +48,7 @@ from sqlalchemy import (
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import aliased
 
+from app.core.clock import local_day, to_utc, tz
 from app.core.config.ini import cfg
 from app.core.errors import AppError
 from app.core.modules import visible
@@ -62,7 +63,6 @@ from app.models.ticket import Ticket
 from app.models.user import User
 from app.services import audit_service, lead_person_service, notification_service, ticket_service
 from app.services.assign_service import _giveable
-from app.services.attendance_service import local_day, to_utc, tz
 from app.services.calendar_service import CalendarService, holiday_set
 
 STATES = ("unassigned", "assigned", "closed")

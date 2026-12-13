@@ -26,13 +26,13 @@ import asyncio
 import logging
 import re
 from datetime import date, datetime, time, timedelta, timezone
-from zoneinfo import ZoneInfo
 
 import httpx
 from sqlalchemy import and_, delete, event, func, inspect, or_, select, text, true
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import Session, aliased
 
+from app.core.clock import tz as _tz
 from app.core.config import settings
 from app.core.config.ini import cfg, portal_ready
 from app.core.database import AsyncSessionLocal
@@ -57,10 +57,6 @@ MAX_EVENTS_RANGE = timedelta(
 )  # longer asks are shortened to their last 31 days (only the end matters)
 # Dates outside this range are moved to its edge: near year 1 or 9999 the date maths overflows (a 500)
 EARLIEST, LATEST = datetime(2000, 1, 1, tzinfo=timezone.utc), datetime(2200, 1, 1, tzinfo=timezone.utc)
-
-
-def _tz() -> ZoneInfo:
-    return ZoneInfo(cfg().app.timezone)
 
 
 def _clamp(at: datetime) -> datetime:
