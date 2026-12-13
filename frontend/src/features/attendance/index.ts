@@ -3,7 +3,6 @@
 // public file (frontend/CLAUDE.md item 6). Browser files ('use client') only expose their component, types and
 // the names used outside the feature.
 export { default as TodayCard } from './TodayCard';
-export { default as TimelineBar } from './TimelineBar';
 export { default as LeaveModal } from './LeaveModal';
 export { default as MissedPunchModal } from './MissedPunchModal';
 export * from './api';
@@ -12,3 +11,5 @@ export { useAttendance } from './useAttendance';
 export { useLiveClock } from './useLiveClock';
 export { default as AttendanceTopBar, type ActiveNav } from './AttendanceTopBar';
 export { default as PunchStrip } from './PunchStrip';
+export { default as ListView } from './views/ListView';
+export { default as TabularView } from './views/TabularView';
