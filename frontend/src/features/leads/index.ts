@@ -10,4 +10,5 @@ export { default as ImportLeads } from './ImportLeads';
 export { DEFAULT_OUTCOMES, useOutcomes } from './outcomes';
 export type { Outcome } from './outcomes';
 export { default as LeadsTable } from './LeadsTable';
+export { default as ContactPage } from './contact/ContactPage';
 export * from './api';
