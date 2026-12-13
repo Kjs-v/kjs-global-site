@@ -56,23 +56,33 @@ def _open_target(statuses: list) -> tuple[list, str | None]:
     - New leaves the list.
     - The tickets go to Open when it exists unfinished; a missing Open is added where New was; an Open the super
       admin marked done is kept as it is, and the tickets go to the first unfinished status instead.
+    - No New in the list: the list stays; the tickets go to an unfinished Open, else the first unfinished status.
+    - New marked done by a super admin: its tickets go to the first done status (finished tickets stay finished).
     - When New was the first status the app uses (where a new ticket starts), the target takes that place, so new
       tickets never start in whatever came next (maybe a done one)."""
     first = next((x for x in statuses if _valid(x)), None)
     new_first = first is not None and first["key"] == "New"
     new_at = next((i for i, x in enumerate(statuses) if _is(x, "New")), None)
     kept = [x for x in statuses if not _is(x, "New")]
+    unfinished = lambda x: _valid(x) and x.get("done") is not True  # noqa: E731
+    if new_at is None:  # no New in the list: the list stays as the super admin made it
+        opens = [x for x in kept if _is(x, "Open") and unfinished(x)]
+        target = opens[0] if opens else next((x for x in kept if unfinished(x)), None)
+        return statuses, target["key"] if target else None
+    if statuses[new_at].get("done") is True:  # New was a finished status: its tickets stay finished
+        target = next((x for x in kept if _valid(x) and x.get("done") is True), None)
+        return (kept, target["key"]) if target else (statuses, None)
     opens = [x for x in kept if _is(x, "Open")]
     if not opens:
         target_entry = {"key": "Open", "done": False}
         kept.insert(
-            0 if new_first or new_at is None else sum(1 for x in statuses[:new_at] if not _is(x, "New")),
+            0 if new_first else sum(1 for x in statuses[:new_at] if not _is(x, "New")),
             target_entry,
         )
     elif opens[0].get("done") is not True:
         target_entry = opens[0]
     else:  # Open is a finished status here: the first unfinished one instead
-        target_entry = next((x for x in kept if _valid(x) and x.get("done") is not True), None)
+        target_entry = next((x for x in kept if unfinished(x)), None)
         if target_entry is None:
             return statuses, None
     if new_first:

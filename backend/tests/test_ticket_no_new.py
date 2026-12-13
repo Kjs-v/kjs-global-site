@@ -251,3 +251,20 @@ async def test_first_means_the_first_entry_the_app_uses():
     await _statuses([None, {"key": "  "}, {"key": "New"}, {"key": "Resolved", "done": True}, {"key": "Open"}])
     await _run("upgrade")
     assert await _statuses() == [None, {"key": "  "}, {"key": "Open"}, {"key": "Resolved", "done": True}]
+
+
+async def test_a_list_without_new_is_left_as_it_is():
+    tid = await _add("New")  # a ticket left on New although the list no longer has it
+    mine = [{"key": "Triage"}, {"key": "Doing"}, {"key": "Done", "done": True}]
+    await _statuses(mine)
+    await _run("upgrade")
+    assert await _statuses() == mine  # no Open added, Triage still starts
+    assert await _status_of(tid) == "Triage"  # the first unfinished status
+
+
+async def test_a_new_marked_done_keeps_its_tickets_finished():
+    tid = await _add("New")
+    await _statuses([{"key": "Open"}, {"key": "New", "done": True}, {"key": "Closed", "done": True}])
+    await _run("upgrade")
+    assert await _status_of(tid) == "Closed"  # never reopened by the migration
+    assert await _statuses() == [{"key": "Open"}, {"key": "Closed", "done": True}]
