@@ -1,13 +1,13 @@
 """Tunable settings from config/*.ini, applied live (no restart).
 
 Secrets and per-environment values stay in .env (see __init__.py). Everything a person
-may want to tune (SLA minutes, batch sizes, rate limits, log levels, feature on/off)
+may want to tune (batch sizes, rate limits, log levels, feature on/off)
 lives in the repo-root config/ folder, one file per feature (chat.ini, leads.ini, ...).
 A new feature gets its own file and class here; no tunable numbers as constants in the code.
 Security limits (zip-bomb sizes, sign-in windows, redirect caps) stay in code on purpose:
 a typo in an ini must never weaken a security check.
 
-How to read a value:  cfg().sla.respond_minutes
+How to read a value:  cfg().assign.batch_size
 Always call cfg() at the moment you need the value. Never copy it into a module-level
 constant, or a changed file won't apply.
 
@@ -56,7 +56,7 @@ class AppIni(BaseModel):
     # a verified email (that would let anyone take over e.g. the first admin).
     require_verified_email: bool = True
     # Off unless a file or KJS__APP__JOBS_ENABLED says on: a bad or missing app.ini falls back to the
-    # defaults, and that must never switch the background jobs (SLA alerts, emails) on by itself (R91)
+    # defaults, and that must never switch the background jobs (ticket reminders, emails) on by itself (R91)
     jobs_enabled: bool = False
     jobs_interval_seconds: int = Field(60, ge=5)  # how often background checks run
     jobs_hours: str = Field("08:00-21:00", pattern=r"^\d{2}:\d{2}-\d{2}:\d{2}$")  # IST, Mon-Sat
@@ -90,12 +90,6 @@ class FeaturesIni(BaseModel):
     partners: bool = True
     gated_actions: bool = True
     whatsapp_button: bool = True
-
-
-class SlaIni(BaseModel):
-    respond_minutes: int = Field(20, ge=1)
-    resolve_minutes: int = Field(60, ge=1)
-    escalate_after_minutes: int = Field(10, ge=0)
 
 
 class AssignIni(BaseModel):
@@ -218,14 +212,12 @@ class ChatIni(BaseModel):
 
 
 class LeadsIni(BaseModel):
-    """Lead limits other than the SLA minutes (those are in sla.ini)."""
+    """Lead limits (leads.ini)."""
 
-    due_soon_minutes: int = Field(5, ge=0, le=120)  # a lead shows "due soon" this close to its target
     file_max_mb: int = Field(10, ge=1, le=25)  # one Excel / CSV file read or imported; nginx caps at 26 MB
     file_preview_rows: int = Field(50, ge=1, le=500)  # rows shown to pick one lead from a file
     import_max_rows: int = Field(500, ge=1, le=5000)  # bulk import: each row becomes a lead
-    employee_page_size: int = Field(200, ge=50, le=1000)  # leads per page for an employee (own + unassigned)
-    admin_page_size: int = Field(500, ge=50, le=2000)  # leads per page in All Enquiries (leads.view_all)
+    employee_page_size: int = Field(200, ge=50, le=1000)  # leads per page on My day (own + unassigned)
     hub_page_size: int = Field(100, ge=20, le=500)  # rows per page on the leads page (plan E)
     assign_max: int = Field(500, ge=10, le=2000)  # most leads given in one go from the leads page
     download_max_rows: int = Field(20000, ge=100, le=100000)  # most rows in one Excel download
@@ -608,7 +600,6 @@ class PortalIni(BaseModel):
 class Config(BaseModel):
     app: AppIni = AppIni()
     features: FeaturesIni = FeaturesIni()
-    sla: SlaIni = SlaIni()
     assign: AssignIni = AssignIni()
     alerts: AlertsIni = AlertsIni()
     koko: KokoIni = KokoIni()
@@ -766,7 +757,7 @@ def _read_raw() -> dict:
                 values = {}
         raw[section] = values
 
-    # KJS__SLA__RESPOND_MINUTES=15 overrides [sla] respond_minutes
+    # KJS__ASSIGN__BATCH_SIZE=30 overrides [assign] batch_size
     file_only = {
         s: dict(v) for s, v in raw.items()
     }  # each file's own values, before env (for _validate's fallback)
@@ -796,7 +787,7 @@ def _read_raw() -> dict:
 
 
 def _reason(e: ValidationError, section: str | None = None) -> str:
-    """'config/sla.ini: 'respond_minutes' Input should be a valid integer' from the first error."""
+    """'config/assign.ini: 'batch_size' Input should be a valid integer' from the first error."""
     first = e.errors()[0]
     loc = list(first["loc"])
     if section is None and not loc:  # a rule between files (Config-level): name the files it reads

@@ -14,7 +14,7 @@ from app.core.errors import AppError
 from app.core.outcomes import OUTCOMES
 from app.core.rate_limit import lead_file_limiter
 from app.models.user import User
-from app.schemas.lead import MAX_EXTRA, Contact, ExtraName, InternalLeadFormIn, InternalLeadIn, LeadOut
+from app.schemas.lead import MAX_EXTRA, ExtraName, InternalLeadFormIn, InternalLeadIn, LeadOut
 from app.services import lead_reader, lead_service, notification_service, updates_service
 
 router = APIRouter()
@@ -134,14 +134,6 @@ async def same_person(
 ):
     """Before saving a lead: how many leads this person already has (that I can see), and the newest one."""
     return await lead_service.same_person(db, user, phone, email)
-
-
-@router.get("/contacts", response_model=list[Contact])
-async def contacts(
-    user: User = Depends(require_permission("leads.view")), db: AsyncSession = Depends(get_db)
-):
-    """One row per person who sent enquiries. leads.view_all sees everyone, others their own + unassigned."""
-    return await lead_service.contacts(db, user)
 
 
 @router.get("/contacts/{lead_id}")

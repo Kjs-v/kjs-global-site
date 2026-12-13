@@ -44,7 +44,7 @@ export default function SettingsPage() {
 
   if (loadErr) return <LoadError error={loadErr} onRetry={load} />;
   if (!rows) return <Loading />;
-  // Search matches the code name and the plain words ("respond minutes" finds sla.respond_minutes)
+  // Search matches the code name and the plain words ("batch size" finds assign.batch_size)
   const q = filter.trim().toLowerCase();
   const shown = rows.filter((r) => r.key.includes(q) || words(r.key.replace(/\./g, ' ')).includes(q));
   const groups = Array.from(new Set(shown.map((r) => r.key.split('.')[0])));

@@ -14,7 +14,7 @@ from app.models.notification import Notification
 from app.models.order_board import BoardStep, OrderBoard
 from app.models.task import Task
 from app.models.user import User
-from app.services import board_service, lead_service
+from app.services import board_service
 from app.services.attendance_service import local_day
 from app.services.calendar_service import holiday_set
 
@@ -43,15 +43,6 @@ async def summary(db: AsyncSession) -> dict:
             )
         ).all()
     )
-
-    # SLA: of leads answered in the last 8 weeks, how many on time
-    answered = [x for x in leads if x.responded_at]
-    on_time = sum(
-        1 for x in answered if x.responded_at <= lead_service.sla(x, now, holidays)["respond_due_at"]
-    )
-    # Leads that went over a time limit (counting notifications instead would multiply each breach by
-    # the number of people told about it).
-    breaches = sum(1 for x in leads if x.escalation_level > 0)
 
     a_cfg = cfg().analytics  # config/analytics.ini
     # Attendance: last attendance_days days, present vs late
@@ -119,7 +110,6 @@ async def summary(db: AsyncSession) -> dict:
         "leads_by_source": by_source,
         "leads_by_status": by_status,
         "leads_by_outcome": by_outcome,
-        "sla": {"answered": len(answered), "on_time": on_time, "breaches": breaches or 0},
         "attendance": attendance,
         "tasks_done": tasks_done,
         "attendance_days": a_cfg.attendance_days,

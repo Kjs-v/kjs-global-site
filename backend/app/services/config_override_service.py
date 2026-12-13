@@ -28,7 +28,6 @@ log = logging.getLogger(__name__)
 REFRESH_SECONDS = 10  # other API processes pick up a portal change within this
 
 JOB_KEYS: dict[str, list[tuple[str, str]]] = {
-    "sla_check": [("sla", "respond_minutes"), ("sla", "resolve_minutes"), ("sla", "escalate_after_minutes")],
     "auto_assign": [
         ("assign", "batch_size"),
         ("assign", "max_batches_per_day"),

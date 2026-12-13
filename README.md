@@ -12,7 +12,7 @@ The website and staff portal of **KJS India** in one repo:
    - Staff login with Firebase (email verification, password reset).
    - Check-in/out on server time (Mon-Sat calendar, missed-punch requests), breaks, availability switch.
      Laptop monitoring while checked in.
-   - Leads with SLA timers, internal leads with files and Excel import, Koko leads, contacts, tasks.
+   - Leads (deadlines on their tickets), internal leads with files and Excel import, Koko leads, contacts, tasks.
    - Team chat (for everyone), Auto Mailing, notifications. The staff portal has a new look (`config/portal.ini`).
    - Auto-assigned batches and order boards exist in the code but are switched off for now.
 3. **Admin console**
@@ -140,7 +140,7 @@ The code lives at `Kjs-v/kjs-global-site` on GitHub since 9 Dec 2026 (public for
    - `portal.ini`: the staff portal look (`new_look`).
    - `site_ui.ini`, `site_insights.ini`: website look and motion, website visit reports.
    - `website_builder.ini`, `catalogue.ini`: Website builder limits, categories shown inside another one.
-   - `leads.ini`, `sla.ini`, `assign.ini`: leads, SLA timers, auto-assign.
+   - `leads.ini`, `assign.ini`: leads, auto-assign. (Deadlines are on tickets: `tickets.ini` and Ticket settings.)
    - `attendance.ini`, `breaks.ini`, `people.ini`, `monitoring_link.ini`: attendance, breaks, the Employees
      window, the link to the laptop-monitoring server.
    - `boards.ini`, `chat.ini`, `complaints.ini`, `roles.ini`: the matching portal areas.

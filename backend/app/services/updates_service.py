@@ -88,7 +88,7 @@ async def counters(db: AsyncSession, user: User) -> dict:
         out["leads"] = {"all": sum(by_source.values())} | {
             k: by_source.get(s, 0) for k, s in LEAD_SOURCES.items()
         }
-        # `changed` = when any lead last changed (status, owner, SLA) or got a note. The lists reload on it,
+        # `changed` = when any lead last changed (status, owner) or got a note. The lists reload on it,
         # the badges use the counts: one lead leaving "new" while another arrives keeps every count equal
         # (CodeRabbit on #76). Over ALL leads, so a lead handed away from you still refreshes your list; it
         # is only a time, nothing about the lead.

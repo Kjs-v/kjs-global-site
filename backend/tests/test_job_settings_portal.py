@@ -10,7 +10,7 @@ from app.models.audit import AuditLog
 from app.services import config_override_service
 from tests.conftest import HDR, login, make_user
 
-URL = "/api/v1/admin/jobs/sla_check/settings"
+URL = "/api/v1/admin/jobs/auto_assign/settings"
 
 
 async def _manager(client):
@@ -28,43 +28,45 @@ async def test_without_jobs_manage_everything_is_refused(client):
     for who in ("admin@kjsindia.com", "e@kjsindia.com"):
         await login(client, who)
         assert (await client.get(URL)).status_code == 403
-        r = await client.put(f"{URL}/sla.respond_minutes", json={"value": "15"}, headers=HDR)
+        r = await client.put(f"{URL}/assign.batch_size", json={"value": "15"}, headers=HDR)
         assert r.status_code == 403
-        assert (await client.delete(f"{URL}/sla.respond_minutes", headers=HDR)).status_code == 403
-    assert ini.cfg().sla.respond_minutes != 15 or ini.portal_values() == {}
+        assert (await client.delete(f"{URL}/assign.batch_size", headers=HDR)).status_code == 403
+    assert ini.cfg().assign.batch_size != 15 or ini.portal_values() == {}
 
 
 async def test_lists_the_jobs_settings_with_where_each_comes_from(client):
     await _manager(client)
     rows = (await client.get(URL)).json()
     assert [r["setting"] for r in rows] == [
-        "sla.respond_minutes",
-        "sla.resolve_minutes",
-        "sla.escalate_after_minutes",
+        "assign.batch_size",
+        "assign.max_batches_per_day",
+        "assign.work_start",
+        "assign.work_end",
+        "assign.take_back_days",
     ]
     assert all(r["source"] in ("ini", "default", "env") for r in rows)
-    assert _row(rows, "sla.respond_minutes")["ge"] == 1
+    assert _row(rows, "assign.batch_size")["ge"] == 1
 
 
 async def test_a_portal_value_applies_now_and_is_logged(client):
     await _manager(client)
-    r = await client.put(f"{URL}/sla.respond_minutes", json={"value": "17"}, headers=HDR)
+    r = await client.put(f"{URL}/assign.batch_size", json={"value": "17"}, headers=HDR)
     assert r.status_code == 200, r.text
-    row = _row(r.json(), "sla.respond_minutes")
+    row = _row(r.json(), "assign.batch_size")
     assert row["source"] == "portal" and row["value"] == 17
-    assert ini.cfg().sla.respond_minutes == 17
+    assert ini.cfg().assign.batch_size == 17
     async with AsyncSessionLocal() as db:
         log = (await db.scalars(select(AuditLog).where(AuditLog.action == "config.portal_set"))).one()
-    assert log.entity_id == "sla.respond_minutes" and log.after == {"portal_value": "17"}
+    assert log.entity_id == "assign.batch_size" and log.after == {"portal_value": "17"}
 
 
 @pytest.mark.parametrize("bad", ["0", "abc", "-5", "1.5", "  "])
 async def test_bad_values_are_refused_like_in_the_ini_file(client, bad):
     await _manager(client)
-    before = ini.cfg().sla.respond_minutes
-    r = await client.put(f"{URL}/sla.respond_minutes", json={"value": bad}, headers=HDR)
+    before = ini.cfg().assign.batch_size
+    r = await client.put(f"{URL}/assign.batch_size", json={"value": bad}, headers=HDR)
     assert r.status_code == 422
-    assert ini.cfg().sla.respond_minutes == before and ini.portal_values() == {}
+    assert ini.cfg().assign.batch_size == before and ini.portal_values() == {}
 
 
 async def test_a_rule_between_two_keys_is_checked(client):
@@ -77,20 +79,20 @@ async def test_a_rule_between_two_keys_is_checked(client):
 
 async def test_only_the_jobs_own_settings(client):
     await _manager(client)
-    for url in (f"{URL}/assign.batch_size", f"{URL}/app.jobs_enabled", "/api/v1/admin/jobs/purge_deleted_files/settings/sla.respond_minutes"):
+    for url in (f"{URL}/notifications.email_attempts", f"{URL}/app.jobs_enabled", "/api/v1/admin/jobs/purge_deleted_files/settings/assign.batch_size"):
         assert (await client.put(url, json={"value": "5"}, headers=HDR)).status_code == 404
     assert (await client.get("/api/v1/admin/jobs/nope/settings")).status_code == 404
-    assert (await client.put(f"{URL}/sla", json={"value": "5"}, headers=HDR)).status_code == 422  # no key
+    assert (await client.put(f"{URL}/assign", json={"value": "5"}, headers=HDR)).status_code == 422  # no key
 
 
 async def test_env_beats_the_portal_and_cant_be_changed_here(client, monkeypatch):
     await _manager(client)
-    monkeypatch.setenv("KJS__SLA__RESPOND_MINUTES", "40")
+    monkeypatch.setenv("KJS__ASSIGN__BATCH_SIZE", "40")
     ini.reload_now()
     try:
-        r = await client.put(f"{URL}/sla.respond_minutes", json={"value": "17"}, headers=HDR)
+        r = await client.put(f"{URL}/assign.batch_size", json={"value": "17"}, headers=HDR)
         assert r.status_code == 409 and r.json()["code"] == "set_by_env"
-        assert _row((await client.get(URL)).json(), "sla.respond_minutes")["locked_by_env"] is True
+        assert _row((await client.get(URL)).json(), "assign.batch_size")["locked_by_env"] is True
     finally:
         monkeypatch.undo()
         ini.reload_now()
@@ -98,12 +100,12 @@ async def test_env_beats_the_portal_and_cant_be_changed_here(client, monkeypatch
 
 async def test_reset_brings_back_the_file_value(client):
     await _manager(client)
-    file_value = ini.cfg().sla.resolve_minutes
-    await client.put(f"{URL}/sla.resolve_minutes", json={"value": str(file_value + 7)}, headers=HDR)
-    assert ini.cfg().sla.resolve_minutes == file_value + 7
-    r = await client.delete(f"{URL}/sla.resolve_minutes", headers=HDR)
-    assert r.status_code == 200 and _row(r.json(), "sla.resolve_minutes")["source"] != "portal"
-    assert ini.cfg().sla.resolve_minutes == file_value
+    file_value = ini.cfg().assign.max_batches_per_day
+    await client.put(f"{URL}/assign.max_batches_per_day", json={"value": str(file_value + 7)}, headers=HDR)
+    assert ini.cfg().assign.max_batches_per_day == file_value + 7
+    r = await client.delete(f"{URL}/assign.max_batches_per_day", headers=HDR)
+    assert r.status_code == 200 and _row(r.json(), "assign.max_batches_per_day")["source"] != "portal"
+    assert ini.cfg().assign.max_batches_per_day == file_value
     async with AsyncSessionLocal() as db:
         actions = (await db.scalars(select(AuditLog.action).where(AuditLog.entity_type == "config"))).all()
     assert sorted(actions) == ["config.portal_reset", "config.portal_set"]
@@ -141,8 +143,8 @@ def test_env_always_beats_a_portal_value_even_when_they_clash(monkeypatch):
 
 
 def test_an_env_value_in_lower_case_is_seen(monkeypatch):
-    monkeypatch.setenv("KJS__sla__respond_minutes", "40")
-    assert ini.env_sets("sla", "respond_minutes")
+    monkeypatch.setenv("KJS__assign__batch_size", "40")
+    assert ini.env_sets("assign", "batch_size")
 
 
 async def test_keep_days_deletes_wait_until_the_portal_values_were_read(monkeypatch):
@@ -165,23 +167,23 @@ async def test_keep_days_deletes_wait_until_the_portal_values_were_read(monkeypa
 
 
 def test_changes_wait_while_the_file_itself_is_refused(monkeypatch):
-    """sla.ini has a mistake and is not in use: a change or Reset would not do what the page says."""
+    """assign.ini has a mistake and is not in use: a change or Reset would not do what the page says."""
     from app.core.errors import AppError
 
     real = ini._read_raw
 
     def broken_file():
         raw = real()
-        raw[ini.FILE_ONLY]["sla"] = {**raw[ini.FILE_ONLY].get("sla", {}), "resolve_minutes": "abc"}
+        raw[ini.FILE_ONLY]["assign"] = {**raw[ini.FILE_ONLY].get("assign", {}), "batch_size": "abc"}
         return raw
 
     monkeypatch.setattr(ini, "_read_raw", broken_file)
-    monkeypatch.setitem(ini.REFUSED, "sla", "its last good values")
+    monkeypatch.setitem(ini.REFUSED, "assign", "its last good values")
     with pytest.raises(AppError) as e:
-        config_override_service._file_ok("sla")
+        config_override_service._file_ok("assign")
     assert e.value.code == "file_refused"
-    monkeypatch.delitem(ini.REFUSED, "sla")  # the file alone is bad, but with the portal values it is in use
-    config_override_service._file_ok("sla")
+    monkeypatch.delitem(ini.REFUSED, "assign")  # the file alone is bad, but with the portal values it is in use
+    config_override_service._file_ok("assign")
 
 
 async def test_reset_works_when_only_a_portal_value_clashes(client, monkeypatch):
@@ -201,9 +203,9 @@ async def test_reset_works_when_only_a_portal_value_clashes(client, monkeypatch)
 
 async def test_a_value_is_saved_in_its_clean_form(client):
     await _manager(client)
-    r = await client.put(f"{URL}/sla.respond_minutes", json={"value": "017"}, headers=HDR)
-    assert r.status_code == 200 and ini.portal_values() == {"sla": {"respond_minutes": "17"}}
-    assert _row(r.json(), "sla.respond_minutes")["source"] == "portal"
+    r = await client.put(f"{URL}/assign.batch_size", json={"value": "017"}, headers=HDR)
+    assert r.status_code == 200 and ini.portal_values() == {"assign": {"batch_size": "17"}}
+    assert _row(r.json(), "assign.batch_size")["source"] == "portal"
 
 
 async def test_reset_refused_when_it_would_quietly_drop_another_portal_value(client):

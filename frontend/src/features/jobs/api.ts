@@ -27,7 +27,7 @@ export type JobsPage = {
 };
 
 export type JobSetting = {
-  setting: string; // e.g. sla.respond_minutes
+  setting: string; // e.g. assign.batch_size
   value: unknown;
   default: unknown;
   source: 'env' | 'portal' | 'ini' | 'default';

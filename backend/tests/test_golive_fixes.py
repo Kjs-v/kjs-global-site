@@ -131,7 +131,7 @@ async def test_assign_categories_needs_assign_manage(client):
     assert r.status_code == 403 and r.json()["details"]["needs"] == "assign.manage"
 
 
-# ---------- Lead lists: pages (config/leads.ini employee_page_size / admin_page_size) ----------
+# ---------- Lead lists: pages (config/leads.ini employee_page_size) ----------
 async def _many_leads(n: int) -> None:
     from datetime import datetime, timedelta, timezone
 
@@ -170,14 +170,13 @@ async def test_employee_reaches_older_unassigned_leads_on_the_next_page(client, 
     assert not {r["id"] for r in first} & {r["id"] for r in second}  # no lead twice
 
 
-async def test_admin_page_size_comes_from_config(client, monkeypatch):
-    _page_size(monkeypatch, "admin_page_size", 50)
+async def test_employee_page_size_comes_from_config(client, monkeypatch):
+    _page_size(monkeypatch, "employee_page_size", 50)
     await _many_leads(55)
     await make_user("admin@kjsindia.com", role="admin")
     me = (await login(client, "admin@kjsindia.com")).json()
-    assert me["limits"]["leads_page_admin"] == 50  # the portal knows when a page is full
-    assert len((await client.get("/api/v1/admin/leads")).json()) == 50
-    assert len((await client.get("/api/v1/admin/leads?offset=50")).json()) == 5
+    assert me["limits"]["leads_page_employee"] == 50  # the portal knows when a page is full
+    assert "leads_page_admin" not in me["limits"]  # the old All Enquiries list is gone
 
 
 def test_page_size_out_of_bounds_is_refused(monkeypatch):

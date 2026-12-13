@@ -7,7 +7,7 @@ export type Colleague = { id: number; name: string };
 // limits: from config/*.ini via /auth/me, so the portal never keeps its own copy of a server limit
 export type PortalLimits = {
   chat_body_max: number; chat_page_max: number; complaint_min_title_words: number; complaint_min_description_words: number;
-  leads_page_employee: number; leads_page_admin: number; // leads per page (config/leads.ini)
+  leads_page_employee: number; // leads per page on My day (config/leads.ini)
   ticket_min_title_words?: number; ticket_min_description_words?: number; ticket_body_max?: number; ticket_reason_max?: number; // config/tickets.ini
   popup_max?: number; popup_seconds?: number; confirm_seconds?: number; // pop-ups for new notifications (config/notifications.ini)
 };

@@ -191,7 +191,7 @@ No port on the server is open to the internet. cloudflared connects out to Cloud
    and writes the live version into `.env` (`TAG=<commit>`), so every later command uses that version.
 
 
-2. Change a setting (SLA minutes, batch size, feature on/off)
+2. Change a setting (batch size, feature on/off)
 
    Edit `../config/*.ini` and save. It applies within a few seconds. No restart.
 

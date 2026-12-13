@@ -14,7 +14,7 @@ export type PersonDay = {
   breaks: { start: string; end: string | null }[];
   lists: {
     more_leads: boolean; more_tasks: boolean;
-    leads: { id: number; name: string; status: string; sla: string; sla_label: string; updated_at: string }[];
+    leads: { id: number; name: string; status: string; updated_at: string }[];
     tasks: { id: number; title: string; status: string; due_at: string | null; completed_at: string | null }[];
   } | null;
   laptop: {

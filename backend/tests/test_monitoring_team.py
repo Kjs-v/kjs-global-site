@@ -191,7 +191,7 @@ async def test_work_counts_are_this_persons_and_this_days(mon):
     assert (w["calls"], w["emails"], w["notes"], w["tasks_done"], w["open_leads"]) == (2, 1, 2, 1, 1)
 
 
-async def test_late_leads_are_the_overdue_open_ones(mon):
+async def test_open_leads_are_the_not_closed_ones_today_only(mon):
     admin = await _admin()
     me = await _person("me@kjsindia.com")
     now = datetime.now(timezone.utc)
@@ -210,7 +210,7 @@ async def test_late_leads_are_the_overdue_open_ones(mon):
             )
         await db.commit()
     w = (await _team(admin, now=now))["by"]["me"]["work"]
-    assert (w["open_leads"], w["late_leads"]) == (2, 1)
+    assert w["open_leads"] == 2 and "late_leads" not in w  # leads have no timers: no "late" count
     past = await _team(admin, day=att.local_day(now) - timedelta(days=1), now=now)
     assert (
         past["by"]["me"]["work"]["open_leads"] == 0 and past["by"]["me"]["now"] is None and not past["today"]
