@@ -4,6 +4,8 @@ Passwords live in Firebase Authentication (app/core/firebase.py): the browser si
 sends us its ID token. Firebase checks passwords, blocks guessing, and sends the "verify your email" and
 "reset your password" emails. From the token on, everything is ours: the account row, approval, status,
 role, permissions, and the session cookie.
+
+Approvals, the User Creation Form and the profile live in app/services/auth/ (see its __init__).
 """
 
 import logging
@@ -12,7 +14,7 @@ import time
 from datetime import date, datetime, timedelta, timezone
 
 from pydantic import ValidationError
-from sqlalchemy import String, delete, func, select
+from sqlalchemy import delete, func, select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -21,23 +23,22 @@ from app.core.config import settings
 from app.core.config.ini import cfg
 from app.core.errors import AppError
 from app.core.lookup import get_or_404
-from app.core.permissions import EMPLOYEE_DEFAULTS, PERMISSIONS, effective_permissions
+from app.core.permissions import EMPLOYEE_DEFAULTS
 from app.core.rate_limit import login_ip_limiter, signup_limiter
 from app.core.security import hash_token, new_session_token
-from app.models.audit import AuditLog
 from app.models.user import User, UserSession
-from app.schemas.auth import UserOut, UserUpdateIn
+from app.schemas.auth import UserUpdateIn
 from app.services import (
     assign_service,
     audit_service,
     chat_hub,
-    file_service,
     job_title_service,
     lead_service,
     notification_service,
     protected_service,
     role_service,
 )
+from app.services.auth._common import _signup_bell, _sync_firebase_disabled
 
 log = logging.getLogger(__name__)
 
@@ -60,10 +61,6 @@ async def _claims(token: str, net: str | None) -> dict:
     if not claims.get("email"):
         raise AppError(401, "bad_token", BAD_TOKEN)
     return claims
-
-
-def _signup_bell(user_id: int) -> str:
-    return f"/admin/approvals?signup={user_id}"
 
 
 async def _ring_approvers(db: AsyncSession, user: User) -> None:
@@ -259,37 +256,6 @@ async def logout(db: AsyncSession, token: str | None) -> None:
         await db.commit()
 
 
-async def list_users(db: AsyncSession, status: str | None) -> list[User]:
-    q = select(User).order_by(User.created_at.desc())
-    if status:
-        q = q.where(User.status == status)
-    return list((await db.scalars(q)).all())
-
-
-async def decided(db: AsyncSession, status: str, limit: int = 200) -> list[dict]:
-    """Decided sign-ups for the Approvals page, newest decision first, each with `decided_by_name`.
-    "approved": accounts that really went through Approve (the activity log has "user.approved"), still
-    listed if disabled later; accounts an admin created directly never were sign-ups, so they are left out.
-    "rejected": rejected sign-ups. Admins are left out (nobody approves them)."""
-    q = select(User).where(User.role == "employee")
-    if status == "approved":
-        approved_ids = select(AuditLog.entity_id).where(
-            AuditLog.entity_type == "user", AuditLog.action == "user.approved"
-        )
-        q = q.where(User.status.in_(("active", "disabled")), func.cast(User.id, String).in_(approved_ids))
-    else:
-        q = q.where(User.status == status)
-    rows = (
-        await db.scalars(q.order_by(User.approved_at.desc().nulls_last(), User.id.desc()).limit(limit))
-    ).all()
-    ids = {u.approved_by for u in rows if u.approved_by}
-    names = dict((await db.execute(select(User.id, User.name).where(User.id.in_(ids)))).all()) if ids else {}
-    return [
-        UserOut.model_validate(u).model_dump() | {"decided_by_name": names.get(u.approved_by, "")}
-        for u in rows
-    ]
-
-
 def check_can_manage(actor: User, target: User) -> None:
     """Roles rules 4 and 2 (role_service): nobody changes their own account here, and only people below you (an
     admin can't change another admin; only the super admin changes anyone). A sign-up still waiting for approval
@@ -301,122 +267,6 @@ def check_can_manage(actor: User, target: User) -> None:
             role_service.check_can_give(actor, target.role_permissions, role=True)
         return
     role_service.check_can_change(actor, target)
-
-
-async def approve(db: AsyncSession, admin: User, user_id: int, permissions: list[str]) -> User:
-    await role_service.lock(db)  # the roles lock, then the protected list as saved now (plan F)
-    user = await get_or_404(
-        db, User, user_id, "User not found.", with_for_update=True, populate_existing=True
-    )
-    unknown = [p for p in permissions if p not in PERMISSIONS]
-    if unknown:
-        raise AppError(422, "unknown_permission", "Unknown permission.", {"unknown": unknown})
-    check_can_manage(admin, user)
-    role_service.check_can_give(
-        admin, permissions, extras=True, before=user.permissions
-    )  # the extra ticks (their role: check_can_manage); a protected one taken away is checked too
-    if admin.role != "admin":
-        # A non-admin approver only approves NEW sign-ups (not re-enable or re-permission anyone),
-        # and can't hand out more than they have themselves.
-        if user.status != "pending":
-            raise AppError(403, "forbidden", "Only an admin can change an existing account.")
-        # (what they may give: role_service.check_can_give above, the baseline leads.view not counted)
-    before = {"status": user.status, "permissions": user.permissions}
-    user.status = "active"
-    # With a role, leads.view comes from it (a role without it really takes it away); no role: the old rule
-    user.permissions = (
-        sorted(set(permissions))
-        if user.role_id is not None
-        else sorted(set(EMPLOYEE_DEFAULTS) | set(permissions))
-    )
-    user.approved_by = admin.id
-    user.approved_at = datetime.now(timezone.utc)
-    user.rejection_reason = None  # a rejected sign-up approved later (admin only, checked above)
-    audit_service.record(
-        db,
-        actor=admin,
-        action="user.approved",
-        entity_type="user",
-        entity_id=user.id,
-        before=before,
-        after={"status": user.status, "permissions": user.permissions},
-    )
-    await notification_service.settle(db, "staff.signup", _signup_bell(user.id))
-    await db.commit()
-    # An admin may approve an account that was disabled (and so disabled in Firebase too): switch it back on.
-    # Only then: other accounts were never disabled there (one Google call less per approval). If someone
-    # disabled it in the Firebase console by hand, disable + re-enable it here to fix that.
-    if before["status"] == "disabled":
-        await _sync_firebase_disabled(user, False)
-    return user
-
-
-async def reject(db: AsyncSession, approver: User, user_id: int, reason: str) -> User:
-    """Reject a new sign-up (anyone who may approve). The reason is kept and shown in the Rejected list;
-    the person can't log in. An admin can still approve them later (approve() accepts a rejected account
-    from an admin only)."""
-    await role_service.lock(db)  # the roles lock, then the protected list as saved now (plan F)
-    user = await get_or_404(db, User, user_id, "User not found.", with_for_update=True)
-    check_can_manage(approver, user)
-    if user.status != "pending":
-        raise AppError(409, "not_pending", "Only a sign-up waiting for approval can be rejected.")
-    user.status = "rejected"
-    user.rejection_reason = reason.strip()
-    user.approved_by = approver.id  # "decided by": status says it was a rejection
-    user.approved_at = datetime.now(timezone.utc)
-    audit_service.record(
-        db,
-        actor=approver,
-        action="user.rejected",
-        entity_type="user",
-        entity_id=user.id,
-        before={"status": "pending"},
-        after={"status": "rejected", "reason": user.rejection_reason},
-    )
-    await notification_service.settle(db, "staff.signup", _signup_bell(user.id))
-    await db.commit()
-    return user
-
-
-async def set_permissions(db: AsyncSession, admin: User, user_id: int, permissions: list[str]) -> User:
-    """Change what an approved employee may do (Manage employees). Admin only. Takes effect on their next
-    request: permissions are read from the database every time. leads.view always stays."""
-    await role_service.lock(db)  # the roles lock, then the protected list as saved now (plan F)
-    if admin.role != "admin":
-        raise AppError(403, "forbidden", "Only an admin can change permissions.")
-    unknown = sorted(p for p in permissions if p not in PERMISSIONS)
-    if unknown:
-        raise AppError(422, "unknown_permission", "Unknown permission.", {"unknown": unknown})
-    user = await get_or_404(db, User, user_id, "User not found.", with_for_update=True)
-    check_can_manage(admin, user)
-    role_service.check_can_give(admin, permissions, extras=True, before=user.permissions)
-    if user.role == "admin":
-        raise AppError(
-            422,
-            "admin_has_all",
-            "An admin's access comes from their role: give a role that has this permission (Settings > Roles).",
-        )
-    if user.status not in ("active", "disabled"):
-        raise AppError(409, "not_approved", "Approve the sign-up first; permissions are chosen there.")
-    before = sorted(user.permissions or [])
-    after = (
-        sorted(set(permissions))
-        if user.role_id is not None
-        else sorted(set(EMPLOYEE_DEFAULTS) | set(permissions))
-    )
-    if after != before:
-        user.permissions = after
-        audit_service.record(
-            db,
-            actor=admin,
-            action="user.permissions_changed",
-            entity_type="user",
-            entity_id=user.id,
-            before={"permissions": before},
-            after={"permissions": after},
-        )
-        await db.commit()
-    return user
 
 
 async def set_status(db: AsyncSession, admin: User, user_id: int, status: str) -> User:
@@ -461,20 +311,6 @@ async def set_status(db: AsyncSession, admin: User, user_id: int, status: str) -
         await chat_hub.hub.kick(user.id)  # close their open chat tabs now, not at the next ping
     await _sync_firebase_disabled(user, status != "active")
     return user
-
-
-async def _sync_firebase_disabled(user: User, disabled: bool) -> None:
-    """Firebase too: a disabled person can't even sign in there. Our database stays the real check (login()
-    refuses any status but "active"), so a Firebase error here is only logged, never blocks the change."""
-    if not user.firebase_uid or not firebase.enabled():
-        return
-    try:
-        await firebase.set_disabled(user.firebase_uid, disabled)
-    except Exception as e:
-        log.warning(
-            "firebase.disable_failed",
-            extra={"target_user_id": user.id, "reason": f"{type(e).__name__}: {str(e)[:200]}"},
-        )
 
 
 async def ensure_admin(db: AsyncSession, email: str, password: str, name: str = "Admin") -> bool:
@@ -687,70 +523,6 @@ async def update_user(db: AsyncSession, admin: User, user_id: int, changes: dict
     )
     await db.commit()
     return user
-
-
-# Profile photos are files owned by the user ("user", "<id>"). Every staff member may see them (they show
-# next to names); only the person or someone who manages staff may upload one. The account must exist, and
-# an admin's photo is only an admin's to change (same rule as "only an admin makes someone an admin").
-async def _photo_access(db: AsyncSession, user: User, owner_id: str, action: str) -> bool:
-    if action == "read":
-        return True
-    if owner_id == str(user.id):
-        return True
-    if "staff.approve" not in effective_permissions(user) or not owner_id.isdigit():
-        return False
-    owner = await db.get(User, int(owner_id))
-    if owner is None:
-        return False
-    try:  # the same rule as every other change to a person: only people below you (roles rule 2)
-        role_service.check_can_change(user, owner)
-    except AppError:
-        return False
-    return True
-
-
-# Pictures only (TC-PROF-06): a GIF, PDF or video is refused, not saved as a broken "photo"
-file_service.register_owner(
-    "user", _photo_access, types={"jpg", "jpeg", "png", "webp"}, shrink=True
-)  # small, no GPS (R43)
-
-
-# ---------- Profile ----------
-async def profile_out(db: AsyncSession, u: User) -> dict:
-    boss = await db.get(User, u.reporting_to) if u.reporting_to else None
-    return {
-        "id": u.id,
-        "name": u.name,
-        "email": u.email,
-        "phone": u.phone or "",
-        "role": u.role,
-        "categories": u.categories or [],
-        "notify_email": u.notify_email,
-        "notify_whatsapp": u.notify_whatsapp,
-        "theme": u.theme,
-        # Set by the admin; shown read-only on the profile
-        "employee_code": u.employee_code,
-        "branch": u.branch,
-        "job_title": u.job_title,
-        "reporting_to_name": boss.name if boss else "",
-    }
-
-
-async def update_profile(db: AsyncSession, user: User, changes: dict) -> dict:
-    before = {k: getattr(user, k) for k in changes}
-    for k, v in changes.items():
-        setattr(user, k, v.strip() if isinstance(v, str) else v)
-    audit_service.record(
-        db,
-        actor=user,
-        action="user.profile",
-        entity_type="user",
-        entity_id=user.id,
-        before=before,
-        after=changes,
-    )
-    await db.commit()
-    return await profile_out(db, user)
 
 
 async def password_changed(

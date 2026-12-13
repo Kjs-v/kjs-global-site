@@ -19,6 +19,7 @@ from app.services import (
     task_service,
 )
 from app.services.attendance import regularization
+from app.services.auth import approvals
 from app.services.leads import work
 from tests.conftest import HDR, login, make_user
 
@@ -173,14 +174,14 @@ async def test_a_sign_up_rings_the_approvers_once(team, monkeypatch):
     assert sorted(n.user_id for n in rows) == _in(team["a"], team["b"])
     assert "New Person" in rows[0].title and rows[0].link == f"/admin/approvals?signup={u.id}"
     async with AsyncSessionLocal() as db:
-        await auth_service.approve(db, await db.merge(team["a"]), u.id, [])
+        await approvals.approve(db, await db.merge(team["a"]), u.id, [])
     assert await _rows("staff.signup", unread=True) == []
 
 
 async def test_a_rejected_sign_up_clears_the_bells(team, monkeypatch):
     u = await _signup(monkeypatch)
     async with AsyncSessionLocal() as db:
-        await auth_service.reject(db, await db.merge(team["a"]), u.id, "unknown person")
+        await approvals.reject(db, await db.merge(team["a"]), u.id, "unknown person")
     assert await _rows("staff.signup", unread=True) == []
 
 

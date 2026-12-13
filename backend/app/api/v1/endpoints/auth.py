@@ -16,6 +16,7 @@ from app.models.user import User
 from app.schemas.auth import LoginIn, MeOut, PasswordChangedIn, SignupIn
 from app.schemas.common import OneLine, RequiredPhone
 from app.services import auth_service
+from app.services.auth import profile as profile_service
 
 router = APIRouter()
 
@@ -114,14 +115,16 @@ class ProfileIn(BaseModel):
 
 @router.get("/profile")
 async def profile(user: User = Depends(current_user), db: AsyncSession = Depends(get_db)):
-    return await auth_service.profile_out(db, user)
+    return await profile_service.profile_out(db, user)
 
 
 @router.patch("/profile")
 async def update_profile(
     data: ProfileIn, user: User = Depends(current_user), db: AsyncSession = Depends(get_db)
 ):
-    return await auth_service.update_profile(db, user, data.model_dump(exclude_unset=True, exclude_none=True))
+    return await profile_service.update_profile(
+        db, user, data.model_dump(exclude_unset=True, exclude_none=True)
+    )
 
 
 @router.post("/password", status_code=204)

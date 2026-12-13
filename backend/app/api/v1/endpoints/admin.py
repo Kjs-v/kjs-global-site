@@ -38,6 +38,7 @@ from app.services import (
     role_service,
 )
 from app.services.attendance import regularization
+from app.services.auth import approvals as approval_service
 from app.services.leads import overview, work
 
 router = APIRouter()
@@ -109,7 +110,7 @@ async def users(
     _: User = Depends(require_permission("staff.approve")),
     db: AsyncSession = Depends(get_db),
 ):
-    return await auth_service.list_users(db, status)
+    return await approval_service.list_users(db, status)
 
 
 @router.post("/users/{user_id}/approve", response_model=UserOut)
@@ -119,7 +120,7 @@ async def approve_user(
     admin: User = Depends(require_permission("staff.approve")),
     db: AsyncSession = Depends(get_db),
 ):
-    return await auth_service.approve(db, admin, user_id, data.permissions)
+    return await approval_service.approve(db, admin, user_id, data.permissions)
 
 
 @router.post("/users", status_code=201)
@@ -164,17 +165,17 @@ async def reject_user(
     approver: User = Depends(require_permission("staff.approve")),
     db: AsyncSession = Depends(get_db),
 ):
-    return await auth_service.reject(db, approver, user_id, data.reason)
+    return await approval_service.reject(db, approver, user_id, data.reason)
 
 
 @router.put("/users/{user_id}/permissions", response_model=UserOut)
 async def set_user_permissions(
     user_id: int,
     data: PermissionsIn,
-    admin: User = Depends(require_permission("staff.approve")),  # and admin only (auth_service)
+    admin: User = Depends(require_permission("staff.approve")),  # and admin only (auth.approvals)
     db: AsyncSession = Depends(get_db),
 ):
-    return await auth_service.set_permissions(db, admin, user_id, data.permissions)
+    return await approval_service.set_permissions(db, admin, user_id, data.permissions)
 
 
 @router.get("/job-titles")
@@ -261,11 +262,11 @@ async def approvals(user: User = Depends(current_user), db: AsyncSession = Depen
     are the decided sign-ups (newest decision first), with the name of who decided."""
     perms = effective_permissions(user)
     staff = "staff.approve" in perms
-    signups = await auth_service.list_users(db, "pending") if staff else None
+    signups = await approval_service.list_users(db, "pending") if staff else None
     return {
         "signups": [UserOut.model_validate(u).model_dump() for u in signups] if signups is not None else None,
-        "approved": await auth_service.decided(db, "approved") if staff else None,
-        "rejected": await auth_service.decided(db, "rejected") if staff else None,
+        "approved": await approval_service.decided(db, "approved") if staff else None,
+        "rejected": await approval_service.decided(db, "rejected") if staff else None,
         "regularizations": await regularization.list_regularizations(db, status="pending")
         if "attendance.manage" in perms and visible(user, "attendance")
         else None,
