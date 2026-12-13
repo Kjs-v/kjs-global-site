@@ -196,7 +196,7 @@ html.portal-dark body:has(.portal-new, .portal-wait) .text-amber-950 { color: #f
 html.portal-dark body:has(.portal-new, .portal-wait) .text-purple-700 { color: #d8b4fe; }
 /* Field and ghost button lines (a .card already takes --portal-line). Not where the box has its own border-* class:
    that one wins, as in light mode (an active card's border-gold, a field's red error line) */
-html.portal-dark body:has(.portal-new, .portal-wait) :is(.input, .btn-ghost):not([class*="border-"]) { border-color: #2c384d; }
+html.portal-dark body:has(.portal-new, .portal-wait) :is(.input, .btn-ghost):not([class*="border-"]):not(:focus) { border-color: #2c384d; }
 /* The new look's own colours (newlook:text-portal-ink…) win over the old class beside them, as in light mode:
    the dark map above outweighs them, so they get an id's weight here */
 html.portal-dark body:has(.portal-new, .portal-wait) .newlook\:text-portal-ink:not(#_) { color: rgb(var(--portal-ink)); }
