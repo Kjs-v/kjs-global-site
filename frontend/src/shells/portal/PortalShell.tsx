@@ -19,6 +19,7 @@ import QuickFind from './QuickFind';
 import { mayOpen, pageName } from './nav';
 import CloseFrom from './CloseFrom';
 import ProfileLink from './ProfileLink';
+import { applyPortalTheme } from './theme';
 import { ToastProvider } from '@/shared/ui/Toast';
 import Loading from '@/shared/ui/Loading';
 import { Icon } from '@/shared/ui/icons';
@@ -123,6 +124,14 @@ export default function PortalShell({ children, requirePerm }: { children: React
   useEffect(() => onModuleOff(loadMe), [loadMe]);
   // Frame gone (left the portal): answers still on their way are ignored
   useEffect(() => () => void latest.current++, []);
+  // Light or dark (config/portal.ini theme_toggle, the account's users.theme): the account decides, the page follows.
+  // Only when the account's answer CHANGES (the values, not the object), so an answer that was already on its way
+  // when the person flipped the switch on their Profile can't flip the page back.
+  const dark = status.state === 'ready' && Boolean(status.me.theme_toggle) && status.me.theme === 'dark';
+  const known = status.state === 'ready';
+  useEffect(() => {
+    if (known) applyPortalTheme(dark);
+  }, [known, dark]);
   // The browser tab: "Holidays · KJS Admin" (the page's menu name), not the website's title. Pages are client
   // components (no metadata of their own), so it is set here. Next puts the website's <title> back on its own
   // (also when only the ?query changes, e.g. picking a person in Monitoring), so we watch <head> and set it again.
@@ -186,6 +195,7 @@ export default function PortalShell({ children, requirePerm }: { children: React
     setLoggingOut(true);
     latest.current++; // a "who am I" still on its way is ignored (no page update, nothing remembered)
     forgetAccount();
+    applyPortalTheme(false); // the next person to log in on this browser starts from light, not my choice
     await api('/auth/logout', { method: 'POST', timeoutMs: 5_000, safeToRepeat: true }).catch(() => undefined);
     router.replace('/employee/login?bye=1');
   }

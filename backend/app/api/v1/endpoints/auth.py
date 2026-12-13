@@ -1,3 +1,5 @@
+from typing import Literal
+
 from fastapi import APIRouter, Depends, Request, Response
 from pydantic import BaseModel, Field
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -31,6 +33,8 @@ async def _me(db: AsyncSession, user: User) -> MeOut:
         modules=visible_to(user),
         limits=portal_limits(),
         new_look=cfg().portal.new_look,
+        theme=user.theme,
+        theme_toggle=cfg().portal.theme_toggle,
     )
 
 
@@ -102,6 +106,7 @@ class ProfileIn(BaseModel):
     phone: RequiredPhone | None = Field(default=None, max_length=20)  # None = leave as is; can't be cleared
     notify_email: bool | None = None
     notify_whatsapp: bool | None = None
+    theme: Literal["light", "dark"] | None = None  # the portal's colours for me
 
 
 @router.get("/profile")

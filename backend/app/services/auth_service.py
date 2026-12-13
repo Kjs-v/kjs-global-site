@@ -732,6 +732,7 @@ async def profile_out(db: AsyncSession, u: User) -> dict:
         "categories": u.categories or [],
         "notify_email": u.notify_email,
         "notify_whatsapp": u.notify_whatsapp,
+        "theme": u.theme,
         # Set by the admin; shown read-only on the profile
         "employee_code": u.employee_code,
         "branch": u.branch,
