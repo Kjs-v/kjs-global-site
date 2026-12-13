@@ -31,6 +31,7 @@ from sqlalchemy import and_, case, func, or_, select, text, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core import modules
+from app.core.clock import local_day, to_utc, tz
 from app.core.config.ini import cfg
 from app.core.errors import AppError
 from app.core.outcomes import KEYS as OUTCOME_KEYS
@@ -44,7 +45,6 @@ from app.models.leave import LeaveRequest
 from app.models.user import User
 from app.schemas.lead import InternalLeadIn
 from app.services import audit_service, lead_service, notification_service, ticket_service
-from app.services.attendance_service import local_day, to_utc, tz
 from app.services.calendar_service import CalendarService, holiday_set
 
 log = logging.getLogger(__name__)

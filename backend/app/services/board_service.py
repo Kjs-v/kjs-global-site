@@ -34,6 +34,7 @@ from datetime import date, datetime, timedelta, timezone
 from sqlalchemy import case, delete, select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.core.clock import local_day, to_utc
 from app.core.config.ini import cfg
 from app.core.errors import AppError
 from app.core.modules import visible
@@ -45,7 +46,6 @@ from app.models.order_board import BoardMember, BoardPerson, BoardStep, OrderBoa
 from app.models.task import Task
 from app.models.user import User
 from app.services import audit_service, file_service, notification_service, ticket_service
-from app.services.attendance_service import local_day, to_utc
 from app.services.calendar_service import CalendarService, holiday_set
 
 log = logging.getLogger(__name__)

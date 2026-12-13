@@ -6,6 +6,7 @@ from datetime import datetime, timedelta, timezone
 from sqlalchemy import func, literal_column, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.core.clock import local_day
 from app.core.config.ini import cfg
 from app.models.attendance import Attendance
 from app.models.content import KokoChat
@@ -15,7 +16,6 @@ from app.models.order_board import BoardStep, OrderBoard
 from app.models.task import Task
 from app.models.user import User
 from app.services import board_service
-from app.services.attendance_service import local_day
 from app.services.calendar_service import holiday_set
 
 

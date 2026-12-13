@@ -3,8 +3,7 @@
 import asyncio
 import calendar
 import io
-from datetime import date, datetime, time, timedelta, timezone
-from zoneinfo import ZoneInfo
+from datetime import date, datetime, timedelta, timezone
 
 from openpyxl import Workbook
 from openpyxl.styles import Alignment, Border, Font, PatternFill, Side
@@ -13,6 +12,7 @@ from sqlalchemy import select
 from sqlalchemy.dialects.postgresql import insert as pg_insert
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.core.clock import hm, local_day, to_utc, today_local, tz  # noqa: F401 (also used as attendance_service.x)
 from app.core.config.ini import cfg
 from app.core.errors import AppError
 from app.models.attendance import Attendance, AttendancePunch, Regularization
@@ -20,27 +20,6 @@ from app.models.shift import Shift
 from app.models.user import AvailabilityLog, User
 from app.services import audit_service, break_service, monitoring_link_service, notification_service
 from app.services.calendar_service import CalendarService, holiday_set
-
-
-def tz() -> ZoneInfo:
-    return ZoneInfo(cfg().app.timezone)
-
-
-def local_day(at: datetime) -> date:
-    return at.astimezone(tz()).date()
-
-
-def today_local() -> date:
-    return local_day(datetime.now(timezone.utc))
-
-
-def to_utc(day: date, hhmm: str) -> datetime:
-    h, m = (int(x) for x in hhmm.split(":"))
-    return datetime.combine(day, time(h, m), tz()).astimezone(timezone.utc)
-
-
-def hm(at: datetime | None) -> str | None:
-    return at.astimezone(tz()).strftime("%H:%M") if at else None
 
 
 def punch_status(check_in_at: datetime) -> str:

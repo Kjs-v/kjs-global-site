@@ -9,12 +9,12 @@ from datetime import datetime, timedelta, timezone
 from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.core.clock import local_day, to_utc
 from app.core.errors import AppError
 from app.core.permissions import effective_permissions
 from app.models.task import Task
 from app.models.user import User
 from app.services import audit_service, notification_service
-from app.services.attendance_service import local_day, to_utc
 
 FIELDS = ("title", "notes", "due_at", "status", "outcome")
 
