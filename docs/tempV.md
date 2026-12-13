@@ -22,3 +22,15 @@ Choices made without asking (can be changed):
 - A holder on leave is still the holder. A switched-off holder is no holder (the enquiry stays unassigned).
 - Two holders (old data): the one with the newest open enquiry counts.
 - An owner's handover moves only the enquiries they hold; an admin's Move moves all open ones.
+
+## One Leads page, PR B: staff read the list (13 Dec, PR #78, stacked on #77)
+- The list and countries need leads.view. leads.assign or leads.view_all see every buyer + records; staff see their
+  own + unassigned buyers, no records. Give, people and Excel stay leads.assign (+ leads.download).
+- Order changed from the first plan: staff access ships before the page, or staff would lose every lead list.
+- Review fixes on #77 (two rounds), kept for the record: a buyer is never lost or split (two rows of one buyer in a
+  file, a typed-in lead whose holder changed, reopen / take refused while the buyer is with someone else, a hand-over
+  of a free enquiry never splits); take-back only takes leads that were on its clock; the job never waits on a
+  locked account or lead (no deadlock); index on coalesce(person_id, id); the Excel keeps every record; the
+  typed-in lead's creator may add its files for creator_file_minutes (leads.ini, default 30); placeholder numbers
+  (0000000000, 1234567890) are nobody's. Later (backlog): phone-match speed with stored digits; tell an admin when
+  a new enquiry ties two held buyers together.
