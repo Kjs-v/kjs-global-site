@@ -43,10 +43,11 @@ export default function ThemeSwitch() {
       const known = rememberedAccount();
       if (known) rememberAccount({ ...known, theme }, askedAt);
     } catch (e) {
-      // The server said no: back to what the account still says. No answer at all (timeout, dropped line): it may
-      // have saved, so the page stays and the next account check decides
-      if (e instanceof ApiFailure) applyPortalTheme(!next);
-      setErr('Could not save the theme. Check your connection and try again.');
+      // The server said no (an answer with a status): back to what the account still says. No answer (status 0:
+      // timeout, dropped line, gateway): it may have saved, so the page stays and the next account check decides
+      const refused = e instanceof ApiFailure && e.status > 0;
+      if (refused) applyPortalTheme(!next);
+      setErr(refused ? 'Could not save the theme. Please try again.' : e instanceof ApiFailure ? e.message : 'Could not save the theme.');
     } finally {
       themeSaveEnded();
       setBusy(false);

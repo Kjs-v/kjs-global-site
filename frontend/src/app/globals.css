@@ -126,7 +126,7 @@ html.portal-dark body:has(.portal-new, .portal-wait) :is(.bg-slate-300, .bg-slat
 html.portal-dark body:has(.portal-new, .portal-wait) :is(.hover\:bg-slate-50:hover, .hover\:bg-stone-50:hover, .hover\:bg-slate-50\/50:hover, .hover\:bg-portal-bg:hover) { background-color: #1c2535; }
 html.portal-dark body:has(.portal-new, .portal-wait) :is(.hover\:bg-slate-100:hover, .hover\:bg-stone-100:hover, .hover\:bg-slate-200:hover, .hover\:bg-white:hover) { background-color: #253045; }
 /* Lines */
-html.portal-dark body:has(.portal-new, .portal-wait) :is(.border-slate-100, .border-slate-200, .border-slate-300, .border-stone-200, .border-white, .card, .input, .btn-ghost, .divide-slate-100 > *) { border-color: #2c384d; }
+html.portal-dark body:has(.portal-new, .portal-wait) :is(.border-slate-100, .border-slate-200, .border-slate-300, .border-stone-200, .border-white, .divide-slate-100 > *) { border-color: #2c384d; }
 html.portal-dark body:has(.portal-new, .portal-wait) :is(.border-slate-400, .hover\:border-slate-300:hover, .hover\:border-slate-400:hover) { border-color: #475569; }
 html.portal-dark body:has(.portal-new, .portal-wait) :is(.ring-slate-200, .ring-slate-300, .ring-black\/5) { --tw-ring-color: #2c384d; }
 html.portal-dark body:has(.portal-new, .portal-wait) .ring-offset-white { --tw-ring-offset-color: #141b29; }
@@ -192,6 +192,17 @@ html.portal-dark body:has(.portal-new, .portal-wait) .border-\[\#c7d7fe\] { bord
 html.portal-dark body:has(.portal-new, .portal-wait) :is(.bg-gold-light\/50, .hover\:bg-gold-light\/50:hover) { background-color: #3a2c12; }
 /* Disabled stays dimmer than enabled (pager Previous / Next) */
 html.portal-dark body:has(.portal-new, .portal-wait) .disabled\:text-slate-300:disabled { color: #475569; }
+/* Field and ghost button lines (a .card already takes --portal-line). Not where the box has its own border-* class:
+   that one wins, as in light mode (an active card's border-gold, a field's red error line) */
+html.portal-dark body:has(.portal-new, .portal-wait) :is(.input, .btn-ghost):not([class*="border-"]) { border-color: #2c384d; }
+/* The new look's own colours (newlook:text-portal-ink…) win over the old class beside them, as in light mode:
+   the dark map above outweighs them, so they get an id's weight here */
+html.portal-dark body:has(.portal-new, .portal-wait) :is(.newlook\:text-portal-ink, .newlook\:hover\:text-portal-ink:hover):not(#_) { color: rgb(var(--portal-ink)); }
+html.portal-dark body:has(.portal-new, .portal-wait) .newlook\:text-portal-text:not(#_) { color: rgb(var(--portal-text)); }
+html.portal-dark body:has(.portal-new, .portal-wait) .newlook\:text-portal-muted:not(#_) { color: rgb(var(--portal-muted)); }
+html.portal-dark body:has(.portal-new, .portal-wait) .newlook\:text-portal-gold:not(#_) { color: rgb(var(--portal-gold)); }
+html.portal-dark body:has(.portal-new, .portal-wait) .newlook\:border-portal-gold:not(#_) { border-color: rgb(var(--portal-gold)); }
+html.portal-dark body:has(.portal-new, .portal-wait) .newlook\:border-portal-line:not(#_) { border-color: rgb(var(--portal-line)); }
 /* Gold and amber fills stay bright in dark mode, so the words on them stay dark (the light-text rules above would
    make them unreadable). :not(#_) adds the weight of an id, so it beats those rules even their :hover forms. */
 html.portal-dark body:has(.portal-new, .portal-wait) :is(.btn-gold, .bg-gold, .bg-gold-light, .bg-portal-gold, .bg-portal-gold-2, .from-portal-gold-2, .newlook\:from-portal-gold-2, .bg-amber-300, .bg-amber-400, .bg-yellow-400):not(#_),

@@ -19,7 +19,7 @@ import QuickFind from './QuickFind';
 import { mayOpen, pageName } from './nav';
 import CloseFrom from './CloseFrom';
 import ProfileLink from './ProfileLink';
-import { accountWantsDark, applyPortalTheme, pickedSince } from './theme';
+import { accountWantsDark, applyPortalTheme, pickedSince, themeEverPicked } from './theme';
 import { ToastProvider } from '@/shared/ui/Toast';
 import Loading from '@/shared/ui/Loading';
 import { Icon } from '@/shared/ui/icons';
@@ -137,7 +137,7 @@ export default function PortalShell({ children, requirePerm }: { children: React
   const known = status.state === 'ready';
   useEffect(() => {
     // Not after the person used the switch in this tab: from then on only fresh answers (loadMe) set it
-    if (known && !pickedSince(0)) applyPortalTheme(dark);
+    if (known && !themeEverPicked()) applyPortalTheme(dark);
   }, [known, dark]);
   // The browser tab: "Holidays · KJS Admin" (the page's menu name), not the website's title. Pages are client
   // components (no metadata of their own), so it is set here. Next puts the website's <title> back on its own

@@ -36,7 +36,9 @@ export function accountWantsDark(me: { new_look?: boolean; theme_toggle?: boolea
 // the click, or answered before the save was stored), so its theme is ignored; the person's click stands.
 let saving = 0;
 let lastTouch = 0; // when a save last started or ended
+let everPicked = false;
 export function themeSaveStarted() {
+  everPicked = true;
   saving++;
   lastTouch = Date.now();
 }
@@ -47,4 +49,8 @@ export function themeSaveEnded() {
 /** True when an answer to a question sent at `time` may be older than the person's last choice */
 export function pickedSince(time: number): boolean {
   return saving > 0 || lastTouch >= time;
+}
+/** True once the person used the switch in this tab */
+export function themeEverPicked(): boolean {
+  return everPicked;
 }
