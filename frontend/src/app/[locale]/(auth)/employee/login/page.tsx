@@ -9,6 +9,7 @@ import { PhoneInput } from '@/shared/ui/CountryPicker';
 import { api, ApiFailure, SERVER_WAKING, type Me } from '@/shared/lib/api';
 import { serverAwake, waitForServer } from '@/shared/lib/server-wake';
 import { forgetAccount } from '@/shared/lib/portal-session';
+import { applyPortalTheme } from '@/shells/portal/theme';
 import { safeNext } from '@/shared/lib/safe-url';
 import PasswordInput from '@/shared/ui/PasswordInput';
 import { asset } from '@/shared/lib/assets';
@@ -75,7 +76,11 @@ function LoginInner() {
     return () => window.clearTimeout(t);
   }, [bye]);
   // A new person may log in on this tab: the portal must not show the previous person, even for a moment
-  useEffect(() => forgetAccount(), []);
+  // (and the previous person's dark theme: however they left, an expired session or the mail app's log out)
+  useEffect(() => {
+    forgetAccount();
+    applyPortalTheme(false);
+  }, []);
   // Wake the API now (it sleeps when unused): it wakes while the person types, so the login is quick
   useEffect(() => { void serverAwake(); }, []);
   useEffect(() => {

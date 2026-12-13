@@ -4,6 +4,7 @@
 // here, not editable. My photo I can change myself.
 import { useCallback, useEffect, useState } from 'react';
 import { Msg, PageTitle } from '@/shared/ui/ui';
+import ThemeSwitch from '@/shells/portal/ThemeSwitch';
 import UserCard, { uploadPhoto, usePhoto } from '@/features/users/UserCard';
 import { PhoneInput } from '@/shared/ui/CountryPicker';
 import { api, ApiFailure } from '@/shared/lib/api';
@@ -102,7 +103,10 @@ export default function ProfilePage() {
   if (!p) return loadErr ? <LoadError error={loadErr} onRetry={load} /> : <Loading />;
   return (
     <div className="space-y-6">
-      <PageTitle title="Profile" sub={`${p.email} · ${p.role}${p.categories.length ? ` · categories: ${p.categories.join(', ')}` : ''}`} />
+      <PageTitle title="Profile" sub={`${p.email} · ${p.role}${p.categories.length ? ` · categories: ${p.categories.join(', ')}` : ''}`}>
+        {/* Light / Dark for the whole portal, saved on my account (config/portal.ini theme_toggle) */}
+        <ThemeSwitch />
+      </PageTitle>
       <div className="grid gap-6 lg:grid-cols-2">
       <div className="space-y-6">
       <form method="post" onSubmit={save} className="card space-y-3 p-5">

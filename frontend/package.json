@@ -10,7 +10,7 @@
     "build": "next build",
     "start": "next start",
     "lint": "eslint .",
-    "test": "node --test tests/lib.test.mjs tests/boundaries.test.mjs"
+    "test": "node --test tests/lib.test.mjs tests/boundaries.test.mjs tests/portal-dark.test.mjs"
   },
   "dependencies": {
     "firebase": "^13.4.0",

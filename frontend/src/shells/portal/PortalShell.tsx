@@ -19,6 +19,7 @@ import QuickFind from './QuickFind';
 import { mayOpen, pageName } from './nav';
 import CloseFrom from './CloseFrom';
 import ProfileLink from './ProfileLink';
+import { accountWantsDark, applyPortalTheme, pickedSince, themeEverPicked } from './theme';
 import { ToastProvider } from '@/shared/ui/Toast';
 import Loading from '@/shared/ui/Loading';
 import { Icon } from '@/shared/ui/icons';
@@ -90,10 +91,14 @@ export default function PortalShell({ children, requirePerm }: { children: React
     // already showing stays as it is while its account is re-checked.
     setStatus((s) => (s.state === 'error' ? { state: 'loading' } : s));
     const askedAt = accountEpoch();
+    const sentAt = Date.now();
     api<Me>('/auth/me', { timeoutMs: ME_TIMEOUT_MS })
       .then((m) => {
         if (n !== latest.current) return; // an older question, or this frame is gone / logging out
         rememberAccount(m, askedAt);
+        // Every answer sets the theme (another device, or the admin turning the switch off, may have changed it),
+        // unless it overlaps a save of the switch here: the person's newer choice stands
+        if (!pickedSince(sentAt)) applyPortalTheme(accountWantsDark(m));
         if (!may(m)) router.replace('/employee/dashboard');
         else setStatus({ state: 'ready', me: m });
       })
@@ -101,6 +106,7 @@ export default function PortalShell({ children, requirePerm }: { children: React
         if (n !== latest.current) return;
         if (e instanceof ApiFailure && e.status === 401) {
           forgetAccount();
+          applyPortalTheme(false); // the next person on this browser starts from light
           // With the query string, so /admin/leads?status=new comes back as it was (CR28)
           router.replace(`/employee/login?next=${encodeURIComponent(pathname + window.location.search)}`);
         }
@@ -123,6 +129,16 @@ export default function PortalShell({ children, requirePerm }: { children: React
   useEffect(() => onModuleOff(loadMe), [loadMe]);
   // Frame gone (left the portal): answers still on their way are ignored
   useEffect(() => () => void latest.current++, []);
+  // Light or dark (config/portal.ini theme_toggle, the account's users.theme): the account decides, the page follows.
+  // Only when the account's answer CHANGES (the values, not the object), so an answer that was already on its way
+  // when the person flipped the switch on their Profile can't flip the page back.
+  // The dark colours exist only in the new look (tokens.css, globals.css), so both switches must be on
+  const dark = status.state === 'ready' && accountWantsDark(status.me);
+  const known = status.state === 'ready';
+  useEffect(() => {
+    // Not after the person used the switch in this tab: from then on only fresh answers (loadMe) set it
+    if (known && !themeEverPicked()) applyPortalTheme(dark);
+  }, [known, dark]);
   // The browser tab: "Holidays · KJS Admin" (the page's menu name), not the website's title. Pages are client
   // components (no metadata of their own), so it is set here. Next puts the website's <title> back on its own
   // (also when only the ?query changes, e.g. picking a person in Monitoring), so we watch <head> and set it again.
@@ -186,6 +202,7 @@ export default function PortalShell({ children, requirePerm }: { children: React
     setLoggingOut(true);
     latest.current++; // a "who am I" still on its way is ignored (no page update, nothing remembered)
     forgetAccount();
+    applyPortalTheme(false); // the next person to log in on this browser starts from light, not my choice
     await api('/auth/logout', { method: 'POST', timeoutMs: 5_000, safeToRepeat: true }).catch(() => undefined);
     router.replace('/employee/login?bye=1');
   }
@@ -196,14 +213,16 @@ export default function PortalShell({ children, requirePerm }: { children: React
   // must not render and fire requests that fail with 403 meanwhile
   if (status.state === 'loading' || (status.state === 'ready' && !may(status.me)))
     return (
-      <div className="flex min-h-screen items-center justify-center">
+      // portal-wait: these screens come before the account (so before .portal-new); with a dark choice they are dark
+      // too (globals.css), so a dark-mode person sees no white flash while it loads
+      <div className="portal-wait flex min-h-screen items-center justify-center">
         <Loading />
       </div>
     );
   // Never a dead end: try again, or log out (the sidebar with Log out isn't shown without the account)
   if (status.state === 'error')
     return (
-      <div role="alert" className="flex min-h-screen flex-col items-center justify-center gap-3 p-4 text-center text-sm text-slate-600">
+      <div role="alert" className="portal-wait flex min-h-screen flex-col items-center justify-center gap-3 p-4 text-center text-sm text-slate-600">
         <p>Could not load your account. The server may be busy; please try again.</p>
         <div className="flex gap-2">
           <button onClick={loadMe} className="btn-dark">Try again</button>

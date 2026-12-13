@@ -11,7 +11,8 @@ export type PortalLimits = {
   ticket_min_title_words?: number; ticket_min_description_words?: number; ticket_body_max?: number; ticket_reason_max?: number; // config/tickets.ini
   popup_max?: number; popup_seconds?: number; confirm_seconds?: number; // pop-ups for new notifications (config/notifications.ini)
 };
-export type Me = { id: number; name: string; email: string; role: 'admin' | 'employee'; role_name?: string | null; permissions: string[]; modules?: Record<string, boolean>; limits?: PortalLimits; new_look?: boolean };
+export type Me = { id: number; name: string; email: string; role: 'admin' | 'employee'; role_name?: string | null; permissions: string[]; modules?: Record<string, boolean>; limits?: PortalLimits; new_look?: boolean;
+  theme?: 'light' | 'dark'; theme_toggle?: boolean }; // theme: this person's portal colours; theme_toggle: the switch is on (portal.ini)
 
 export type ApiError = { code: string; message: string; details: Record<string, unknown>; request_id: string | null };
 

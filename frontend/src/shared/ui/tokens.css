@@ -32,3 +32,24 @@ body:has(.portal-new) {
   --kjs-paper: 245 246 248;        /* #F7F5F0 -> #f5f6f8 cool grey page */
 }
 
+
+/* ---------- Dark (config/portal.ini theme_toggle; the person's choice, users.theme) ----------
+   PortalShell / ThemeSwitch put .portal-dark on <html> (shells/portal/theme.ts). Only with the new look on
+   (.portal-new), like everything in this file. The same names, night values: parts built with portal-* colours
+   turn dark with no change of their own. The old fixed colours (bg-white, text-slate-500…) are mapped in
+   app/globals.css. The sidebar keeps its navy (--portal-navy): it is already dark. */
+@media screen { /* printing stays light */
+html.portal-dark body:has(.portal-new, .portal-wait) {
+  --portal-bg: 11 17 28;           /* #0b111c page */
+  --portal-card: 20 27 41;         /* #141b29 cards, panels */
+  --portal-line: 44 56 77;         /* #2c384d borders */
+  --portal-line-soft: 31 41 58;    /* #1f293a lines between table rows */
+  --portal-ink: 241 245 249;       /* #f1f5f9 headings, numbers */
+  --portal-text: 203 213 225;      /* #cbd5e1 body text */
+  --portal-muted: 148 163 184;     /* #94a3b8 labels, hints (6:1 on the card) */
+  --portal-gold-text: 247 199 106; /* #f7c76a gold text on dark */
+  --portal-shadow: 0 1px 2px rgb(0 0 0 / 0.4), 0 1px 3px rgb(0 0 0 / 0.3);
+  --kjs-paper: 11 17 28;           /* bg-paper: the page */
+  --kjs-gold-dark: 247 199 106;    /* text-gold-dark: readable on dark */
+}
+} /* end @media screen */

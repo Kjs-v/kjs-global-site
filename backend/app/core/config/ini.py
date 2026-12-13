@@ -595,6 +595,9 @@ class PortalIni(BaseModel):
     # true = the new portal colours, sidebar and top bar (mine.md plan, Phase 1-2); false = today's look.
     # Off when the line is missing, so a broken file never switches the new look on by itself.
     new_look: bool = False
+    # true = each person can pick light or dark colours on their Profile page (saved on their account);
+    # false = everyone sees light. Off when the line is missing, like new_look.
+    theme_toggle: bool = False
 
 
 class Config(BaseModel):

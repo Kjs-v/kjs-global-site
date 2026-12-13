@@ -1,6 +1,6 @@
 from datetime import date, datetime
 
-from sqlalchemy import Boolean, Date, DateTime, ForeignKey, String
+from sqlalchemy import Boolean, CheckConstraint, Date, DateTime, ForeignKey, String
 from sqlalchemy.dialects.postgresql import JSONB
 from sqlalchemy.orm import Mapped, mapped_column
 
@@ -40,6 +40,9 @@ class User(Base, TimestampMixin):
     categories: Mapped[list[str]] = mapped_column(JSONB, default=list)
     notify_email: Mapped[bool] = mapped_column(Boolean, default=True)
     notify_whatsapp: Mapped[bool] = mapped_column(Boolean, default=False)  # opt-in (after Meta verification)
+    # The staff portal's colours for this person: light | dark (Profile page switch, portal.ini theme_toggle).
+    # Kept on the account, so it follows them to every browser and device.
+    theme: Mapped[str] = mapped_column(String(10), default="light", server_default="light")
     joined_on: Mapped[date | None] = mapped_column(Date, default=date.today)
     shift_id: Mapped[int | None] = mapped_column(ForeignKey("shifts.id", ondelete="SET NULL"), nullable=True)
     # Set by the admin (User Creation Form). Staff see them on their profile but can't change them.
