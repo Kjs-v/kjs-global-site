@@ -232,12 +232,12 @@ check('login form works (admin lands on the admin dashboard)', await waitFor('Li
 const PORTAL = {
   '/employee/dashboard': 'My leads', '/employee/attendance': 'Total Hours', '/employee/tasks': 'Add task',
   '/employee/batches': 'My batches', '/employee/order-boards': 'My order boards', '/employee/order-boards/E2E117-1': 'Files',
-  '/employee/contacts': 'Kiran Rao', '/employee/internal-leads': 'Kiran Rao', '/employee/koko-leads': 'Koko',
+  '/employee/leads': 'Kiran Rao', '/employee/internal-leads': 'Kiran Rao', '/employee/koko-leads': 'Koko',
   '/employee/me': 'Change password', '/admin/dashboard': 'Live numbers', '/admin/users': 'Gita', '/admin/leads': 'All Enquiries', '/admin/approvals': 'All approvals',
   '/admin/team-attendance': 'Roster', '/admin/order-boards': 'New board', '/admin/order-boards/E2E117-1': 'Packing',
   '/admin/auto-assign': 'Import buyer records', '/admin/products': 'Add a product', '/admin/website': 'Text & SEO', '/admin/koko': 'Recent chats',
   '/admin/holidays': 'Diwali', '/admin/analytics': 'New leads per week', '/admin/alerts': 'Alerts sent', '/admin/audit': 'Activity log',
-  '/admin/settings': 'respond_minutes',
+  '/admin/settings': 'hub_page_size',
 };
 for (const [path, needle] of Object.entries(PORTAL)) {
   await open(path, 500);
@@ -264,7 +264,7 @@ check('board form shows planned step dates', await waitFor('Planned ', 6000), er
 
 // ---- Lead management (PR #33): contact page, its notes and tasks (data from api_e2e.py) ----
 const clickText = (label) => evaluate(`(() => { const b = [...document.querySelectorAll('button, a, [role=tab]')].find((e) => e.innerText.trim() === ${JSON.stringify(label)}); if (!b) return false; b.click(); return true; })()`);
-await open('/employee/contacts', 500);
+await open('/employee/leads', 500);
 await waitFor('Kiran Rao');
 await clickText('Kiran Rao');
 const contactOk = await waitFor('Rao Foods', 8000);

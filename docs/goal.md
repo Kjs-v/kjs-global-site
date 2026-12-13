@@ -32,7 +32,7 @@ Live since Tue 1 Dec 2026 at https://twins.kjsindia.com (planned for Fri 11 Dec,
    iii.  chat with Koko,
    iv.   apply as a partner, or describe a private-label product.
 
-   Every request becomes a lead with an owner and an SLA timer.
+   Every request becomes a lead with an owner; deadlines and reminders run on its ticket.
 
 
 2. An employee can

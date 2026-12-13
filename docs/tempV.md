@@ -44,3 +44,24 @@ Choices made without asking (can be changed):
 - Lead page: Ticket card (contact detail returns `tickets`), Tickets tab (was Task), no timer pill, no Proposals,
   "Move to…" (was Lead Share), back to Leads.
 - Left for PR D: LeadSourceList and the contacts list endpoint are unused; bell links to /admin/leads redirect.
+
+## One Leads page, PR D: no lead timers (13 Dec, stacked on PR C)
+Decided by Vineet: lead response timers ("lead SLA") go everywhere; deadlines run on tickets.
+- Gone: the `sla_check` job (and its Background jobs settings), `config/sla.ini` + SlaIni + GET /admin/sla, the
+  timer fields on a lead (sla_state, sla_label, respond_due_at, resolve_due_at, timer_used) and the working-minutes
+  maths, "overdue leads" on the overview (Needs you), "late leads" on Team today and One employee (the person's
+  lead list is now longest-untouched first), the Leads box on Alerts, the two lead SLA tiles on the Business report,
+  the timer ring / SLA filter / 60-second refresh / Due soon + Overdue numbers on My day, My day's unused admin mode.
+- Also gone (unused since PR C): GET /admin/leads (the old All Enquiries list), GET /employee/contacts (the old
+  contacts list) and LeadSourceList. leads.ini: admin_page_size and due_soon_minutes; /auth/me: leads_page_admin.
+- Stays: Ticket SLA (ticket_sla_service, tickets.ini, Ticket settings), responded_at / resolved_at (the lead
+  timeline's "First reply" and "Closed"), reopened_at, open leads counts, group_contacts (people_count), the contact
+  page GET /employee/contacts/{id}, POST /admin/leads/{id}/assign, the /admin/leads redirect page (old bell links),
+  old `lead.sla_breach` bells and alert-log rows (history), the ok / due_soon / overdue pill colours (other pages).
+- Safe with old data: an old `sla_check` row in job_settings is not listed (only known jobs are); old `sla.*` rows in
+  config_overrides are ignored; leftover `due_soon_minutes` / `admin_page_size` lines in leads.ini are ignored; an
+  old ?sla= link on My day is ignored. No migration (escalation_level stays as an unused column).
+- Deploy: remove any `KJS__SLA__*` line from the server `.env` (it would only log "no such setting" at start).
+- Tests: test_leads_sla.py is now test_leads_work.py (timer tests deleted; notes, close, hand-over, assign, bells
+  kept); test_job_recheck_edges.py deleted (only sla_check); config tests use leads.ini hub_page_size, job settings
+  tests use auto_assign.

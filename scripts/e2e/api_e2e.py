@@ -240,7 +240,7 @@ check("Esha works a record", j(r)["left"] == 1, j(r))
 # ---------- Leads ----------
 leads = j(e1.get("/api/v1/employee/leads"))
 WEB_LEADS = 3  # enquiry, price sheet, quote
-check("Esha sees unassigned leads with SLA", len(leads) == WEB_LEADS and all(x["sla_label"] for x in leads), leads[:1])
+check("Esha sees unassigned leads (no timers on them)", len(leads) == WEB_LEADS and not any("sla_label" in x for x in leads), leads[:1])
 lid = leads[0]["id"]
 check("log a call", e1.post(f"/api/v1/employee/leads/{lid}/notes", json={"kind": "call", "text": "Wants samples"}, headers=H).status_code == 204)
 check("call marks contacted", next(x for x in j(e1.get("/api/v1/employee/leads")) if x["id"] == lid)["status"] == "contacted")
@@ -249,9 +249,9 @@ bell = j(e2.get("/api/v1/employee/notifications"))
 check("Farhan gets a notification", bell["unread"] >= 1 and any("assigned to you" in n["title"] for n in bell["items"]), bell)
 r = e2.patch(f"/api/v1/employee/leads/{lid}", json={"status": "closed", "outcome": "sample_sent"}, headers=H)
 check("Farhan closes with outcome", r.status_code == 204, j(r))
-all_leads = j(admin.get("/api/v1/admin/leads"))
-check("admin sees all leads + sources", {x["source"] for x in all_leads} == {"enquiry_form", "price_sheet", "quote"}, [x["source"] for x in all_leads])
-check("employee can't open admin leads", e1.get("/api/v1/admin/leads").status_code == 403)
+hub = j(admin.get("/api/v1/admin/leads-hub?kind=lead"))
+check("admin sees the leads on the Leads page", isinstance(hub, dict) and hub.get("total", 0) >= 1, hub)
+check("the old All Enquiries list is gone", admin.get("/api/v1/admin/leads").status_code == 404)
 
 # ---------- Lead management and contacts (PR #33) ----------
 kiran = {"name": "Kiran Rao", "company": "Rao Foods", "phone": "+91 98480 22222", "email": "kiran@raofoods.in",
@@ -263,11 +263,12 @@ check("internal lead list (source=internal)", [x["id"] for x in j(e1.get("/api/v
 check("Koko lead list answers (source=koko)", e1.get("/api/v1/employee/leads?source=koko").status_code == 200)
 r = e1.post("/api/v1/employee/leads", json=kiran | {"phone": ""}, headers=H)
 check("internal lead without a phone refused", r.status_code == 422, j(r))
-cs = j(e1.get("/api/v1/employee/contacts"))
-names = [c["name"] for c in cs] if isinstance(cs, list) else cs
-check("contacts: one row per person (Omar's enquiries are one row)", names.count("Omar Al Noor") == 1 and "Kiran Rao" in names, names)
-omar = next((c for c in cs if c["name"] == "Omar Al Noor"), {}) if isinstance(cs, list) else {}
-check("contacts: Omar's open enquiries counted", omar.get("total", 0) >= 2, omar)
+rows = j(admin.get("/api/v1/admin/leads-hub", params={"kind": "lead", "q": "Omar Al Noor"}))
+rows = rows.get("rows", []) if isinstance(rows, dict) else []
+check("Leads page: one row per person (Omar's enquiries are one row)", len(rows) == 1, rows)
+od = j(admin.get(f"/api/v1/employee/contacts/{rows[0]['id'] if rows else 0}"))
+check("contact page: Omar's enquiries are one person", isinstance(od, dict) and len(od.get("enquiries", [])) >= 2, od)
+check("the old contacts list is gone", e1.get("/api/v1/employee/contacts").status_code in (404, 405))
 d = j(e1.get(f"/api/v1/employee/contacts/{ilead}"))
 check("contact page: the lead and the person's enquiries", isinstance(d, dict) and d["lead"]["name"] == "Kiran Rao" and len(d["enquiries"]) == 1, d)
 r = e1.post(f"/api/v1/employee/leads/{ilead}/tasks", json={"title": "Send samples to Kiran", "due_at": "2026-11-20T06:30:00Z"}, headers=H)
@@ -278,8 +279,7 @@ check("note on a lead", e1.post(f"/api/v1/employee/leads/{ilead}/notes", json={"
 check("the note is listed", any(n["text"] == "Prefers WhatsApp" for n in j(e1.get(f"/api/v1/employee/leads/{ilead}/notes"))))
 check("Farhan can't open Esha's lead (404)", e2.get(f"/api/v1/employee/contacts/{ilead}").status_code == 404)
 check("Farhan can't add notes to it", e2.post(f"/api/v1/employee/leads/{ilead}/notes", json={"kind": "note", "text": "x y"}, headers=H).status_code in (403, 404))
-check("Farhan's contacts don't list Kiran", "Kiran Rao" not in [c["name"] for c in j(e2.get("/api/v1/employee/contacts"))])
-check("admin (all leads) sees Kiran in contacts", "Kiran Rao" in [c["name"] for c in j(admin.get("/api/v1/employee/contacts"))])
+check("admin (all leads) can open Kiran's lead", admin.get(f"/api/v1/employee/contacts/{ilead}").status_code == 200)
 check("admin assigns Kiran's lead to Farhan", admin.post(f"/api/v1/admin/leads/{ilead}/assign", json={"user_id": farhan}, headers=H).status_code == 204)
 check("now Farhan can open it", e2.get(f"/api/v1/employee/contacts/{ilead}").status_code == 200)
 check("and Esha no longer can", e1.get(f"/api/v1/employee/contacts/{ilead}").status_code == 404)
@@ -419,9 +419,10 @@ check("Gita is told she was removed", any("removed" in n["title"] for n in j(g.g
 # ---------- Admin views ----------
 for path in ("/api/v1/admin/analytics", "/api/v1/admin/alerts", "/api/v1/admin/config", "/api/v1/admin/audit",
              "/api/v1/content/koko-chats", "/api/v1/content/partners", "/api/v1/content/texts", "/api/v1/assign/overview",
-             "/api/v1/admin/stats", "/api/v1/admin/sla"):
+             "/api/v1/admin/stats"):
     r = admin.get(path)
     check(f"admin GET {path}", r.status_code == 200, j(r))
+check("lead timers are gone (no /admin/sla)", admin.get("/api/v1/admin/sla").status_code == 404)
 check("Koko transcript saved", j(admin.get("/api/v1/content/koko-chats"))["total"] == 1)
 check("analytics counts leads (website + 1 internal)", sum(w["count"] for w in j(admin.get("/api/v1/admin/analytics"))["leads_per_week"]) == WEB_LEADS + 1)
 
