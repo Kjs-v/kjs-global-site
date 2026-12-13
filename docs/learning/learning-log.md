@@ -10,6 +10,18 @@ A word you don't know? Look it up in `../kb.md` (Ctrl + F).
 
 ---------------------------------------------------------------------------------------------------
 
+## 13 Dec 2026 (one Leads page)
+
+1. (V) Stacked PRs merge into their base branch, not `main`. Point each one at `main` before merging, or a
+   final PR has to carry them all.
+
+2. (V) "Same buyer" by phone or email chains: A and B share a phone, B and C an email, so A and C are one buyer
+   too (union-find).
+
+
+
+---------------------------------------------------------------------------------------------------
+
 ## 11-13 Dec 2026 (jobs, outcomes, leads page)
 
 1. (V) A lock taken twice by the same thread hangs for ever: a log line written while the config loaded asked
