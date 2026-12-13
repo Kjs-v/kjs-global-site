@@ -170,8 +170,7 @@ def _people_q(f: dict, user: User):
             func.count().filter(and_(*_lead_free())).label("free_n"),
             func.max(Lead.created_at).label("last_at"),
         )
-        .where(mine if mine is not None else true())
-        .group_by(PERSON)
+        .group_by(PERSON)  # every enquiry of the buyer: staff see the buyer's real state (with Priya), never "unassigned"
         .subquery()
     )
     if f.get("state") == "unassigned":
@@ -188,7 +187,7 @@ def _people_q(f: dict, user: User):
     # Who has the buyer: the newest open enquiry with someone, else (all closed) the newest one that had someone
     holder = (
         select(Lead.assigned_to)
-        .where(PERSON == agg.c.pid, Lead.assigned_to.is_not(None), mine if mine is not None else true())
+        .where(PERSON == agg.c.pid, Lead.assigned_to.is_not(None))
         .order_by((Lead.status == "closed").asc(), Lead.created_at.desc(), Lead.id.desc())
         .limit(1)
     )
