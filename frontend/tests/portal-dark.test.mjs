@@ -27,6 +27,9 @@ const lum = (h) => {
   const [r, g, b] = n.map((v) => { v /= 255; return v <= 0.03928 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4; });
   return 0.2126 * r + 0.7152 * g + 0.0722 * b;
 };
+// The whole class, not a part of a longer one (.bg-slate-50 must not count .bg-slate-50\/60 as its rule)
+const rx = (t) => t.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+const hasRule = (css, c) => new RegExp(`${rx(`.${esc(c)}`)}(?=[\\s,):{])`).test(css);
 const esc = (c) => c.replace(/([:/\[\]#.])/g, '\\$1');
 
 // A whole class (with every prefix) that paints a light background: white, near-white custom values, the pale greys
@@ -39,7 +42,7 @@ test('every light background in the portal has a dark rule', () => {
   const used = new Set([...portalCode().matchAll(LIGHT)].map((m) => m[1]).filter((c) => !custom(c) || lum(custom(c)) > 0.8));
   // See-through white (bg-white/5, /10…) is a light film on the dark sidebar: right as it is. dark: is the
   // website's own dark mode, never on in the portal's colours.
-  const missing = [...used].filter((c) => !/^(?:[\w-]+:)*bg-white\/[1-4]?\d$/.test(c) && !c.startsWith('dark:') && !dark.includes(`.${esc(c)}`));
+  const missing = [...used].filter((c) => !/^(?:[\w-]+:)*bg-white\/[1-4]?\d$/.test(c) && !c.startsWith('dark:') && !hasRule(dark, c));
   assert.deepEqual(missing.sort(), [], `No dark rule in globals.css for: ${missing.join(', ')}`);
 });
 
@@ -53,7 +56,7 @@ test('every dark text or line colour in the portal has a light one in dark mode'
   const used = new Set(
     [...portalCode().matchAll(DARK)].filter((m) => !m[2] || lum(m[2]) < 0.2).map((m) => m[1]).filter((c) => !c.startsWith('dark:') && !KEEP.has(c)),
   );
-  const missing = [...used].filter((c) => !dark.includes(`.${esc(c)}`));
+  const missing = [...used].filter((c) => !hasRule(dark, c));
   assert.deepEqual(missing.sort(), [], `No light colour in dark mode for: ${missing.join(', ')}`);
 });
 

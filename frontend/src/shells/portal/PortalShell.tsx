@@ -136,7 +136,8 @@ export default function PortalShell({ children, requirePerm }: { children: React
   const dark = status.state === 'ready' && accountWantsDark(status.me);
   const known = status.state === 'ready';
   useEffect(() => {
-    if (known) applyPortalTheme(dark);
+    // Not after the person used the switch in this tab: from then on only fresh answers (loadMe) set it
+    if (known && !pickedSince(0)) applyPortalTheme(dark);
   }, [known, dark]);
   // The browser tab: "Holidays · KJS Admin" (the page's menu name), not the website's title. Pages are client
   // components (no metadata of their own), so it is set here. Next puts the website's <title> back on its own

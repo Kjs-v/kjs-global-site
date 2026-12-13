@@ -3,7 +3,7 @@
 // account (PATCH /auth/profile theme), so it follows them to every browser; the page changes at once.
 // Hidden unless both theme_toggle and new_look are on (the dark colours exist only in the new look).
 import { useState, useSyncExternalStore } from 'react';
-import { api } from '@/shared/lib/api';
+import { api, ApiFailure } from '@/shared/lib/api';
 import { useMe } from '@/shared/lib/me';
 import { accountEpoch, rememberAccount, rememberedAccount } from '@/shared/lib/portal-session';
 import { applyPortalTheme, PORTAL_DARK, themeSaveEnded, themeSaveStarted } from './theme';
@@ -42,8 +42,10 @@ export default function ThemeSwitch() {
       // Only the theme changes, on the newest remembered copy (PortalShell may have a newer one than `me`).
       const known = rememberedAccount();
       if (known) rememberAccount({ ...known, theme }, askedAt);
-    } catch {
-      applyPortalTheme(!next); // not saved: back to what the account still says
+    } catch (e) {
+      // The server said no: back to what the account still says. No answer at all (timeout, dropped line): it may
+      // have saved, so the page stays and the next account check decides
+      if (e instanceof ApiFailure) applyPortalTheme(!next);
       setErr('Could not save the theme. Check your connection and try again.');
     } finally {
       themeSaveEnded();
