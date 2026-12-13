@@ -10,7 +10,7 @@ from app.models.lead import Lead
 from app.models.user import User
 from app.services.attendance_service import to_utc
 from app.services.leads import overview
-from tests.conftest import HDR, login, make_user
+from tests.conftest import HDR, login, make_user, signed_in
 
 ENQ = {
     "name": "Omar",
@@ -98,8 +98,7 @@ async def test_reassign_needs_view_all(client):
         await client.post(f"/api/v1/admin/leads/{lead_id}/assign", json={"user_id": 1}, headers=HDR)
     ).status_code == 403
 
-    await make_user("m@kjsindia.com", permissions=["leads.view", "leads.view_all"])
-    await login(client, "m@kjsindia.com")
+    await signed_in(client, "m@kjsindia.com", permissions=["leads.view", "leads.view_all"])
     # The old All Enquiries list is gone (the leads page lists them); only assigning stays here
     assert (await client.get("/api/v1/admin/leads")).status_code == 404
     r = await client.post(

@@ -9,7 +9,7 @@ from sqlalchemy import select
 from app.core.database import AsyncSessionLocal
 from app.models.user import User
 from app.services.assign import pool
-from tests.conftest import HDR, login, make_user
+from tests.conftest import HDR, login, make_user, signed_in
 
 CSV = (
     "Company,Contact,Email,Country,Category\n"
@@ -21,8 +21,7 @@ CSV = (
 
 
 async def _boss(client):
-    await make_user("boss@kjsindia.com", permissions=["leads.view", "assign.manage"])
-    await login(client, "boss@kjsindia.com")
+    await signed_in(client, "boss@kjsindia.com", permissions=["leads.view", "assign.manage"])
 
 
 async def _import(client, text=CSV, name="buyers.csv"):
@@ -154,8 +153,7 @@ async def test_someone_elses_record_is_hidden(client):
 
 
 async def test_admin_routes_need_assign_manage(client):
-    await make_user("e@kjsindia.com")
-    await login(client, "e@kjsindia.com")
+    await signed_in(client, "e@kjsindia.com")
     for method, path in (
         ("get", "/api/v1/assign/overview"),
         ("get", "/api/v1/assign/preview"),
@@ -201,8 +199,7 @@ async def test_with_batches_on_admin_only_admins_get_batches(client, monkeypatch
 
     monkeypatch.setenv("KJS__MODULES__BATCHES", "admin")
     ini.reload_now()
-    await make_user("root@kjsindia.com", role="admin")
-    await login(client, "root@kjsindia.com")
+    await signed_in(client, "root@kjsindia.com", role="admin")
     await _import(client)
     await make_user("a@kjsindia.com")
     a, root = await _uid("a@kjsindia.com"), await _uid("root@kjsindia.com")

@@ -5,7 +5,7 @@ from sqlalchemy import func, select
 from app.core.database import AsyncSessionLocal
 from app.models.audit import AuditLog
 from app.models.lead import Lead
-from tests.conftest import HDR, login, make_user
+from tests.conftest import HDR, signed_in
 
 PREVIEW = "/api/v1/employee/leads/import/preview"
 IMPORT = "/api/v1/employee/leads/import"
@@ -19,8 +19,7 @@ CSV = (
 
 
 async def _staff(client, email="a@kjs.in"):
-    await make_user(email)
-    await login(client, email)
+    await signed_in(client, email)
 
 
 async def _count(model) -> int:

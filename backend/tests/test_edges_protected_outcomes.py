@@ -7,7 +7,7 @@ from app.core.database import AsyncSessionLocal
 from app.models.audit import AuditLog
 from app.models.batch import BuyerRecord
 from app.services.assign import pool
-from tests.conftest import HDR, login, make_user
+from tests.conftest import HDR, login, signed_in
 from tests.test_job_fixes import _setup
 from tests.test_roles import SUPER, person
 
@@ -72,8 +72,7 @@ async def test_rows_with_no_email_and_no_phone_are_never_taken_for_leads(client)
             Lead(name="x", source="koko", status="new", consent=True, consent_at=datetime.now(timezone.utc))
         )
         await db.commit()
-    await make_user("boss@kjsindia.com", permissions=["leads.view", "assign.manage"])
-    await login(client, "boss@kjsindia.com")
+    await signed_in(client, "boss@kjsindia.com", permissions=["leads.view", "assign.manage"])
     csv = "Company,Email,Phone,Category\nBlank Co,,,coffee\nShort Co,,123,coffee\n"
     r = await client.post(
         "/api/v1/assign/import", files={"file": ("b.csv", csv.encode(), "text/csv")}, headers=HDR
@@ -82,8 +81,7 @@ async def test_rows_with_no_email_and_no_phone_are_never_taken_for_leads(client)
 
 
 async def test_the_outcome_list_has_no_duplicates_and_every_kind_is_known(client):
-    await make_user("e@kjsindia.com")
-    await login(client, "e@kjsindia.com")
+    await signed_in(client, "e@kjsindia.com")
     rows = (await client.get("/api/v1/employee/outcomes")).json()
     keys = [r["key"] for r in rows]
     assert len(keys) == len(set(keys)) and {r["kind"] for r in rows} == {"worked", "waste"}

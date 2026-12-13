@@ -15,7 +15,7 @@ from app.schemas.lead import LeadIn
 from app.services import lead_person_service
 from app.services.leads import intake
 from app.services.leads_hub import take_back
-from tests.conftest import HDR, login, make_user
+from tests.conftest import HDR, login, make_user, signed_in
 from tests.test_job_fixes import _at, _setup, take_back_3  # noqa: F401 (fixture)
 
 HUB = "/api/v1/admin/leads-hub"
@@ -49,8 +49,7 @@ async def _give(lead_id, email):
 
 
 async def _boss(client):
-    await make_user(BOSS, permissions=["leads.view", "leads.view_all", "leads.assign"])
-    await login(client, BOSS)
+    await signed_in(client, BOSS, permissions=["leads.view", "leads.view_all", "leads.assign"])
 
 
 async def test_same_phone_or_email_is_one_row(client):
@@ -101,8 +100,7 @@ async def test_staff_typing_in_a_held_buyer_sends_it_to_the_holder(client):
     await make_user("ravi@kjsindia.com", permissions=["leads.view"])
     first = await _web("Sara")
     await _give(first, "ravi@kjsindia.com")
-    await make_user("priya@kjsindia.com", permissions=["leads.view"])
-    await login(client, "priya@kjsindia.com")
+    await signed_in(client, "priya@kjsindia.com", permissions=["leads.view"])
     r = await client.post("/api/v1/employee/leads", json={"name": "Sara", "phone": PHONE}, headers=HDR)
     assert r.status_code == 201, r.text
     body = r.json()
@@ -112,8 +110,7 @@ async def test_staff_typing_in_a_held_buyer_sends_it_to_the_holder(client):
 
 async def test_staff_typing_in_a_free_buyer_keeps_it_and_takes_the_free_ones(client):
     free = await _web("Sara")
-    await make_user("priya@kjsindia.com", permissions=["leads.view"])
-    await login(client, "priya@kjsindia.com")
+    await signed_in(client, "priya@kjsindia.com", permissions=["leads.view"])
     r = await client.post("/api/v1/employee/leads", json={"name": "Sara", "phone": PHONE}, headers=HDR)
     assert r.status_code == 201 and r.json()["moved_to"] is None
     priya = await _uid("priya@kjsindia.com")
@@ -125,8 +122,7 @@ async def test_import_sends_held_buyers_to_their_holder_and_counts_them(client):
     await make_user("ravi@kjsindia.com", permissions=["leads.view"])
     first = await _web("Sara")
     await _give(first, "ravi@kjsindia.com")
-    await make_user("priya@kjsindia.com", permissions=["leads.view"])
-    await login(client, "priya@kjsindia.com")
+    await signed_in(client, "priya@kjsindia.com", permissions=["leads.view"])
     rows = [{"name": "Sara", "phone": PHONE}, {"name": "New One", "phone": "+91 90000 55555"}]
     r = await client.post("/api/v1/employee/leads/import", json={"leads": rows}, headers=HDR)
     assert r.status_code == 201, r.text
@@ -305,8 +301,7 @@ async def test_a_buyer_twice_in_a_file_goes_whole_to_the_holder(client):
     await make_user("ravi@kjsindia.com", permissions=["leads.view"])
     first = await _web("Sara")
     await _give(first, "ravi@kjsindia.com")
-    await make_user("priya@kjsindia.com", permissions=["leads.view"])
-    await login(client, "priya@kjsindia.com")
+    await signed_in(client, "priya@kjsindia.com", permissions=["leads.view"])
     rows = [{"name": "Sara", "phone": PHONE}, {"name": "Sara K", "phone": PHONE}]
     r = await client.post("/api/v1/employee/leads/import", json={"leads": rows}, headers=HDR)
     assert r.status_code == 201, r.text
@@ -317,8 +312,7 @@ async def test_a_buyer_twice_in_a_file_goes_whole_to_the_holder(client):
 
 
 async def test_take_back_never_takes_a_lead_that_was_not_on_the_clock(client, take_back_3):
-    await make_user("priya@kjsindia.com", permissions=["leads.view"])
-    await login(client, "priya@kjsindia.com")
+    await signed_in(client, "priya@kjsindia.com", permissions=["leads.view"])
     own = (
         await client.post("/api/v1/employee/leads", json={"name": "Sara", "phone": PHONE}, headers=HDR)
     ).json()["id"]

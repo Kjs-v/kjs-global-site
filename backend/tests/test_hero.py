@@ -5,12 +5,7 @@ import io
 
 from PIL import Image
 
-from tests.conftest import HDR, login, make_user
-
-
-async def _editor(client):
-    await make_user("web@kjsindia.com", permissions=["leads.view", "content.edit"])
-    await login(client, "web@kjsindia.com")
+from tests.conftest import HDR, login, signed_in
 
 
 def _jpeg(w: int, h: int) -> bytes:
@@ -34,7 +29,7 @@ async def test_public_hero_has_only_numbers_and_is_empty_until_added(client):
 
 
 async def test_the_slide_routes_are_gone(client):
-    await _editor(client)
+    await signed_in(client, "web@kjsindia.com", permissions=["leads.view", "content.edit"])
     assert (
         await client.post("/api/v1/content/hero/slides", json={"title": "Old"}, headers=HDR)
     ).status_code in (404, 405)
@@ -42,7 +37,7 @@ async def test_the_slide_routes_are_gone(client):
 
 
 async def test_only_pictures_can_be_uploaded_for_the_hero(client):
-    await _editor(client)
+    await signed_in(client, "web@kjsindia.com", permissions=["leads.view", "content.edit"])
     r = await client.post(
         "/api/v1/files",
         data={"owner_type": "website", "owner_id": "hero", "is_public": "true"},
@@ -58,7 +53,7 @@ async def test_stat_limit_from_site_ui_ini(client, monkeypatch):
 
     monkeypatch.setenv("KJS__SITE_UI__HERO_MAX_STATS", "1")
     ini.reload_now()
-    await _editor(client)
+    await signed_in(client, "web@kjsindia.com", permissions=["leads.view", "content.edit"])
     assert (
         await client.post(
             "/api/v1/content/hero/stats", json={"number": "24", "label": "items to choose from"}, headers=HDR
@@ -80,7 +75,7 @@ async def test_stat_limit_from_site_ui_ini(client, monkeypatch):
 
 
 async def test_stats_are_public_in_order(client):
-    await _editor(client)
+    await signed_in(client, "web@kjsindia.com", permissions=["leads.view", "content.edit"])
     await client.post(
         "/api/v1/content/hero/stats",
         json={"number": "0.9–3 g", "label": "precise stick-pack fills", "sort_order": 2},
@@ -98,8 +93,7 @@ async def test_stats_are_public_in_order(client):
 
 
 async def test_hero_admin_needs_content_edit(client):
-    await make_user("e@kjsindia.com")
-    await login(client, "e@kjsindia.com")
+    await signed_in(client, "e@kjsindia.com")
     assert (await client.get("/api/v1/content/hero")).status_code == 403
     assert (
         await client.post("/api/v1/content/hero/stats", json={"number": "1", "label": "nope"}, headers=HDR)
@@ -109,7 +103,7 @@ async def test_hero_admin_needs_content_edit(client):
 
 
 async def test_blank_stat_is_refused_after_cleaning(client):
-    await _editor(client)
+    await signed_in(client, "web@kjsindia.com", permissions=["leads.view", "content.edit"])
     # "   " passes a min_length check, then becomes "" when cleaned: refused
     assert (
         await client.post("/api/v1/content/hero/stats", json={"number": " ", "label": "    "}, headers=HDR)
@@ -117,15 +111,14 @@ async def test_blank_stat_is_refused_after_cleaning(client):
 
 
 async def test_stat_edit_and_delete_need_content_edit(client):
-    await _editor(client)
+    await signed_in(client, "web@kjsindia.com", permissions=["leads.view", "content.edit"])
     n = (
         await client.post(
             "/api/v1/content/hero/stats", json={"number": "24", "label": "items to choose"}, headers=HDR
         )
     ).json()
     client.cookies.clear()
-    await make_user("e@kjsindia.com")
-    await login(client, "e@kjsindia.com")
+    await signed_in(client, "e@kjsindia.com")
     assert (
         await client.patch(f"/api/v1/content/hero/stats/{n['id']}", json={"label": "changed"}, headers=HDR)
     ).status_code == 403
@@ -136,7 +129,7 @@ async def test_stat_edit_and_delete_need_content_edit(client):
 
 
 async def test_stat_zero_is_not_found_and_animations_are_refused(client):
-    await _editor(client)
+    await signed_in(client, "web@kjsindia.com", permissions=["leads.view", "content.edit"])
     assert (
         await client.patch("/api/v1/content/hero/stats/0", json={"label": "Unexpected"}, headers=HDR)
     ).status_code == 404

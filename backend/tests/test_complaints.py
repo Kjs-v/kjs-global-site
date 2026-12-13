@@ -2,7 +2,7 @@
 
 import pytest
 
-from tests.conftest import HDR, login, make_user
+from tests.conftest import HDR, login, make_user, signed_in
 
 
 @pytest.fixture(autouse=True)
@@ -30,23 +30,20 @@ async def _file(client, **change):
 
 
 async def test_staff_files_and_admin_sees_it(client):
-    await make_user("e@kjsindia.com")
-    await login(client, "e@kjsindia.com")
+    await signed_in(client, "e@kjsindia.com")
     r = await _file(client)
     assert r.status_code == 201, r.text
     c = r.json()
     assert c["kind"] == "bug" and c["page_path"] == "/employee/internal-leads" and c["created_by_name"] == "e"
     assert c["created_at"]  # set by the server, not sent by the browser
 
-    await make_user("admin@kjsindia.com", role="admin")
-    await login(client, "admin@kjsindia.com")
+    await signed_in(client, "admin@kjsindia.com", role="admin")
     rows = (await client.get("/api/v1/complaints")).json()
     assert [x["title"] for x in rows] == ["Import button does nothing"]
 
 
 async def test_employee_cannot_list(client):
-    await make_user("e@kjsindia.com")
-    await login(client, "e@kjsindia.com")
+    await signed_in(client, "e@kjsindia.com")
     assert (await client.get("/api/v1/complaints")).status_code == 403
 
 
@@ -55,8 +52,7 @@ async def test_must_be_logged_in(client):
 
 
 async def test_word_rules(client):
-    await make_user("e@kjsindia.com")
-    await login(client, "e@kjsindia.com")
+    await signed_in(client, "e@kjsindia.com")
     r = await _file(client, title="Import broken")  # 2 words
     assert r.status_code == 422 and "title" in r.json()["details"]
     r = await _file(client, description="It does not work at all when I press it.")  # 10 words
@@ -66,8 +62,7 @@ async def test_word_rules(client):
 
 
 async def test_bad_kind_and_page_refused(client):
-    await make_user("e@kjsindia.com")
-    await login(client, "e@kjsindia.com")
+    await signed_in(client, "e@kjsindia.com")
     assert (await _file(client, kind="other")).status_code == 422
     assert (await _file(client, page_path="https://evil.example/x")).status_code == 422  # a path, not a link
 
@@ -113,8 +108,7 @@ async def test_screenshot_only_by_filer_seen_by_admin(client):
 
 
 async def test_screenshot_on_unknown_complaint_refused(client):
-    await make_user("e@kjsindia.com")
-    await login(client, "e@kjsindia.com")
+    await signed_in(client, "e@kjsindia.com")
     for owner_id in ("999", "abc", "0"):
         r = await client.post(
             "/api/v1/files",
@@ -126,14 +120,12 @@ async def test_screenshot_on_unknown_complaint_refused(client):
 
 
 async def test_page_path_must_not_be_another_site(client):
-    await make_user("e@kjsindia.com")
-    await login(client, "e@kjsindia.com")
+    await signed_in(client, "e@kjsindia.com")
     assert (await _file(client, page_path="//evil.example/x")).status_code == 422  # "//" = another website
 
 
 async def test_screenshot_must_be_a_picture(client):
-    await make_user("e@kjsindia.com")
-    await login(client, "e@kjsindia.com")
+    await signed_in(client, "e@kjsindia.com")
     cid = (await _file(client)).json()["id"]
     pdf = ("notes.pdf", b"%PDF-1.4 test %%EOF", "application/pdf")
     r = await client.post(
@@ -148,7 +140,6 @@ async def test_screenshot_must_be_a_picture(client):
 
 
 async def test_nul_in_a_complaint_is_dropped_not_a_500(client):
-    await make_user("e@kjsindia.com")
-    await login(client, "e@kjsindia.com")
+    await signed_in(client, "e@kjsindia.com")
     r = await _file(client, title="Import\x00 button does nothing")
     assert r.status_code == 201, r.text

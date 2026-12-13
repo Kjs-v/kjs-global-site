@@ -7,7 +7,7 @@ from sqlalchemy import select, text
 from app.core.database import AsyncSessionLocal
 from app.models.audit import AuditLog
 from app.models.user import User
-from tests.conftest import HDR, login, make_user
+from tests.conftest import HDR, login, make_user, signed_in
 from tests.test_tickets_list import tickets_of
 
 B = "/api/v1/boards/ABC117-3"
@@ -290,8 +290,7 @@ async def test_finished_board_people_are_frozen_and_owner_can_finish(client):
 async def test_boards_manage_can_do_what_the_owner_can(client):
     ids = await _team()
     await _create_as_plain_owner(client, ids)
-    await make_user("manager@kjsindia.com", permissions=["leads.view", "boards.manage"])
-    await login(client, "manager@kjsindia.com")
+    await signed_in(client, "manager@kjsindia.com", permissions=["leads.view", "boards.manage"])
     r = await client.post(f"{B}/people", json={"user_id": ids["extra"]}, headers=HDR)
     assert r.status_code == 200 and r.json()["can_edit"] is True
 
@@ -346,7 +345,6 @@ async def test_owner_hears_about_steps_and_a_leaver_does_not_block_changes(clien
 
 
 async def test_delete_decision_says_the_same_to_outsiders_whether_or_not_the_file_exists(client):
-    await make_user("plain@kjsindia.com")
-    await login(client, "plain@kjsindia.com")
+    await signed_in(client, "plain@kjsindia.com")
     r = await client.post("/api/v1/files/999999/delete-decision", json={"approve": True}, headers=HDR)
     assert r.status_code == 403

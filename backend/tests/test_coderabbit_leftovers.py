@@ -5,13 +5,12 @@ from sqlalchemy import update
 
 from app.core.database import AsyncSessionLocal
 from app.models.catalog import Product
-from tests.conftest import HDR, login, make_user
+from tests.conftest import HDR, signed_in
 from tests.test_product_items import ITEM
 
 
 async def _product(client, items=None):
-    await make_user("cat@kjsindia.com", permissions=["leads.view", "catalog.edit"])
-    await login(client, "cat@kjsindia.com")
+    await signed_in(client, "cat@kjsindia.com", permissions=["leads.view", "catalog.edit"])
     return await client.post(
         "/api/v1/admin/products",
         headers=HDR,
@@ -82,8 +81,7 @@ async def _import(client, name, csv):
 
 
 async def test_a_phone_only_row_matches_a_saved_buyer_that_has_an_email(client):
-    await make_user("boss@kjsindia.com", permissions=["leads.view", "assign.manage"])
-    await login(client, "boss@kjsindia.com")
+    await signed_in(client, "boss@kjsindia.com", permissions=["leads.view", "assign.manage"])
     await _import(client, "1.csv", "Company,Email,Phone,Category\nAcme,a@acme.com,04011111111,coffee\n")
     r = await _import(
         client,
@@ -98,8 +96,7 @@ async def test_a_phone_only_row_matches_a_saved_buyer_that_has_an_email(client):
 
 
 async def test_inside_one_file_a_phone_only_row_after_an_email_row_is_skipped(client):
-    await make_user("boss@kjsindia.com", permissions=["leads.view", "assign.manage"])
-    await login(client, "boss@kjsindia.com")
+    await signed_in(client, "boss@kjsindia.com", permissions=["leads.view", "assign.manage"])
     r = await _import(
         client,
         "1.csv",

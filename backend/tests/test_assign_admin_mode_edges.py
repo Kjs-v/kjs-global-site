@@ -1,15 +1,14 @@
 """R55 edge cases: who gets a batch under each batches setting (config/modules.ini)."""
 
 from app.core.config import ini
-from tests.conftest import HDR, login, make_user
+from tests.conftest import HDR, login, make_user, signed_in
 from tests.test_assign import _import, _uid
 
 
 async def _plan(client, monkeypatch, level: str) -> tuple[list[int], int, int]:
     monkeypatch.setenv("KJS__MODULES__BATCHES", level)
     ini.reload_now()
-    await make_user("root@kjsindia.com", role="admin")
-    await login(client, "root@kjsindia.com")
+    await signed_in(client, "root@kjsindia.com", role="admin")
     await _import(client)
     await make_user("a@kjsindia.com")
     await make_user("root2@kjsindia.com", role="admin")  # an admin with no categories: still no batch

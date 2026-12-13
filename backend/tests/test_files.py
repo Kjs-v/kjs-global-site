@@ -4,7 +4,7 @@ from sqlalchemy import select
 
 from app.core.database import AsyncSessionLocal
 from app.models.catalog import Category, Product
-from tests.conftest import HDR, login, make_user, real_png
+from tests.conftest import HDR, login, make_user, real_png, signed_in
 
 PDF = ("spec.pdf", b"%PDF-1.4 test %%EOF", "application/pdf")
 
@@ -29,8 +29,7 @@ async def _upload(client, owner_id="coffee-stick", file=PDF, public=False):
 
 
 async def test_upload_list_download(client):
-    await make_user("cat@kjsindia.com", permissions=["leads.view", "catalog.edit"])
-    await login(client, "cat@kjsindia.com")
+    await signed_in(client, "cat@kjsindia.com", permissions=["leads.view", "catalog.edit"])
     r = await _upload(client)
     assert r.status_code == 201, r.text
     fid = r.json()["id"]
@@ -46,14 +45,12 @@ async def test_upload_list_download(client):
 
 
 async def test_upload_needs_owner_permission(client):
-    await make_user("e@kjsindia.com")
-    await login(client, "e@kjsindia.com")
+    await signed_in(client, "e@kjsindia.com")
     assert (await _upload(client)).status_code == 403
 
 
 async def test_bad_type_and_unknown_owner_rejected(client):
-    await make_user("cat@kjsindia.com", permissions=["leads.view", "catalog.edit"])
-    await login(client, "cat@kjsindia.com")
+    await signed_in(client, "cat@kjsindia.com", permissions=["leads.view", "catalog.edit"])
     r = await _upload(client, file=("run.exe", b"MZ", "application/octet-stream"))
     assert r.status_code == 422 and r.json()["code"] == "file_type"
     r = await client.post(
@@ -63,8 +60,7 @@ async def test_bad_type_and_unknown_owner_rejected(client):
 
 
 async def test_public_files_only_when_marked_public(client):
-    await make_user("cat@kjsindia.com", permissions=["leads.view", "catalog.edit"])
-    await login(client, "cat@kjsindia.com")
+    await signed_in(client, "cat@kjsindia.com", permissions=["leads.view", "catalog.edit"])
     p = (
         await client.post(
             "/api/v1/admin/products", json={"category_slug": "coffee", "name": "Stick Coffee"}, headers=HDR
@@ -94,8 +90,7 @@ async def test_public_files_only_when_marked_public(client):
 
 
 async def test_nobody_approves_their_own_delete(client):
-    await make_user("cat@kjsindia.com", permissions=["leads.view", "catalog.edit", "files.approve"])
-    await login(client, "cat@kjsindia.com")
+    await signed_in(client, "cat@kjsindia.com", permissions=["leads.view", "catalog.edit", "files.approve"])
     fid = (await _upload(client)).json()["id"]
     await client.post(f"/api/v1/files/{fid}/delete-request", json={"reason": "Old version"}, headers=HDR)
     r = await client.post(f"/api/v1/files/{fid}/delete-decision", json={"approve": True}, headers=HDR)
@@ -145,8 +140,7 @@ async def test_approvals_inbox_sections_follow_permissions(client):
         "file_deletes": None,
         "email_checks_off": None,
     }
-    await make_user("admin@kjsindia.com", role="admin")
-    await login(client, "admin@kjsindia.com")
+    await signed_in(client, "admin@kjsindia.com", role="admin")
     inbox = (await client.get("/api/v1/admin/approvals")).json()
     assert [u["email"] for u in inbox["signups"]] == ["new@kjsindia.com"]
     assert inbox["regularizations"] == [] and inbox["file_deletes"] == []
@@ -209,8 +203,7 @@ async def test_a_failed_save_leaves_no_stored_copy(client, monkeypatch):
     from app.core.storage import storage
     from app.services import file_service
 
-    await make_user("cat@kjsindia.com", permissions=["leads.view", "catalog.edit"])
-    await login(client, "cat@kjsindia.com")
+    await signed_in(client, "cat@kjsindia.com", permissions=["leads.view", "catalog.edit"])
     kept: list[str] = []
     real_put = type(storage()).put
 
@@ -243,8 +236,7 @@ async def test_cards_get_the_first_public_photo_of_a_product(client):
     """A product added with a photo (Admin > Products > Add) has no image path: the lists and the product
     give the first photo marked "show on website", so the cards show a picture. Private photos and spec
     sheets never become the card picture."""
-    await make_user("cat@kjsindia.com", permissions=["leads.view", "catalog.edit"])
-    await login(client, "cat@kjsindia.com")
+    await signed_in(client, "cat@kjsindia.com", permissions=["leads.view", "catalog.edit"])
     p = (
         await client.post(
             "/api/v1/admin/products", json={"category_slug": "coffee", "name": "Photo Coffee"}, headers=HDR
@@ -269,8 +261,7 @@ async def test_cards_get_the_first_public_photo_of_a_product(client):
 
 
 async def test_a_product_without_public_photos_has_no_card_photo(client):
-    await make_user("cat@kjsindia.com", permissions=["leads.view", "catalog.edit"])
-    await login(client, "cat@kjsindia.com")
+    await signed_in(client, "cat@kjsindia.com", permissions=["leads.view", "catalog.edit"])
     p = (
         await client.post(
             "/api/v1/admin/products", json={"category_slug": "coffee", "name": "Plain Coffee"}, headers=HDR
@@ -284,8 +275,7 @@ async def test_a_product_without_public_photos_has_no_card_photo(client):
 
 async def test_no_card_photo_when_the_category_is_hidden(client):
     """The file address answers 404 while the product's category is hidden, so the product must not point at it."""
-    await make_user("cat@kjsindia.com", permissions=["leads.view", "catalog.edit"])
-    await login(client, "cat@kjsindia.com")
+    await signed_in(client, "cat@kjsindia.com", permissions=["leads.view", "catalog.edit"])
     p = (
         await client.post(
             "/api/v1/admin/products",
@@ -317,8 +307,7 @@ async def test_public_photos_are_sent_by_us_and_cacheable_spec_sheets_keep_the_l
     monkeypatch.delattr(store, "file_path")
     original_get = store.get
     monkeypatch.setattr(store, "get", lambda self, key: original_get(self, key))
-    await make_user("cat@kjsindia.com", permissions=["leads.view", "catalog.edit"])
-    await login(client, "cat@kjsindia.com")
+    await signed_in(client, "cat@kjsindia.com", permissions=["leads.view", "catalog.edit"])
     p = (
         await client.post(
             "/api/v1/admin/products", json={"category_slug": "coffee", "name": "Cache Coffee"}, headers=HDR
@@ -341,8 +330,7 @@ async def test_a_big_product_photo_is_shrunk_on_upload(client):  # R43
 
     b = io.BytesIO()
     Image.new("RGB", (4000, 3000), (10, 120, 200)).save(b, "JPEG", quality=95)
-    await make_user("cat@kjsindia.com", permissions=["leads.view", "catalog.edit"])
-    await login(client, "cat@kjsindia.com")
+    await signed_in(client, "cat@kjsindia.com", permissions=["leads.view", "catalog.edit"])
     p = (
         await client.post(
             "/api/v1/admin/products",

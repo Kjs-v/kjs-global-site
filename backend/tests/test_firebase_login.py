@@ -15,7 +15,7 @@ from app.core.config import settings
 from app.core.database import AsyncSessionLocal, engine
 from app.models.user import User
 from app.services import auth_service
-from tests.conftest import HDR, id_token, login, make_user, uid_of
+from tests.conftest import HDR, id_token, login, make_user, signed_in, uid_of
 
 LOGIN = "/api/v1/auth/login"
 SIGNUP = "/api/v1/auth/signup"
@@ -126,8 +126,7 @@ async def test_old_employee_account_is_linked_then_approved_again(client, verifi
             in (await conn.execute(text("SELECT action FROM audit_log"))).scalars().all()
         )
     # An admin approves: now they get in
-    await make_user("admin@kjsindia.com", role="admin")
-    await login(client, "admin@kjsindia.com")
+    await signed_in(client, "admin@kjsindia.com", role="admin")
     r = await client.post(
         f"/api/v1/admin/users/{u.id}/approve", json={"permissions": ["leads.view_all"]}, headers=HDR
     )
@@ -166,8 +165,7 @@ async def test_signup_with_an_email_already_on_firebase_is_refused(client):
 
 
 async def test_admin_made_account_gets_a_firebase_account(client, fake_firebase):
-    await make_user("admin@kjsindia.com", role="admin")
-    await login(client, "admin@kjsindia.com")
+    await signed_in(client, "admin@kjsindia.com", role="admin")
     r = await client.post(
         "/api/v1/admin/users",
         headers=HDR,
@@ -236,13 +234,8 @@ def _raises(error: Exception):
     return fail
 
 
-async def _admin_logged_in(client):
-    await make_user("admin@kjsindia.com", role="admin")
-    await login(client, "admin@kjsindia.com")
-
-
 async def test_approving_a_disabled_account_switches_firebase_back_on(client, fake_firebase):
-    await _admin_logged_in(client)
+    await signed_in(client, "admin@kjsindia.com", role="admin")
     await make_user("e@kjsindia.com")
     uid = (await _user("e@kjsindia.com")).id
     await client.post(f"/api/v1/admin/users/{uid}/status", json={"status": "disabled"}, headers=HDR)
@@ -338,7 +331,7 @@ NEHA = {
 
 async def test_create_employee_reuses_a_half_finished_firebase_account(client, fake_firebase):
     fake_firebase.created[uid_of("neha@kjsindia.com")] = "neha@kjsindia.com"  # a sign-up that stopped halfway
-    await _admin_logged_in(client)
+    await signed_in(client, "admin@kjsindia.com", role="admin")
     r = await client.post("/api/v1/admin/users", json=NEHA, headers=HDR)
     assert r.status_code == 201, r.text
     assert fake_firebase.reset == {uid_of("neha@kjsindia.com"): r.json()["temp_password"]}
@@ -359,7 +352,7 @@ async def test_create_employee_never_takes_over_another_accounts_login(client, f
             )
         )
         await db.commit()
-    await _admin_logged_in(client)
+    await signed_in(client, "admin@kjsindia.com", role="admin")
     r = await client.post("/api/v1/admin/users", json=NEHA, headers=HDR)
     assert r.status_code == 409
     assert fake_firebase.reset == {}  # nobody's password was changed
@@ -397,8 +390,7 @@ async def test_changing_your_own_password_keeps_this_browser_logged_in(client, f
 
     from app.main import app
 
-    await make_user("e@kjsindia.com")
-    await login(client, "e@kjsindia.com")
+    await signed_in(client, "e@kjsindia.com")
     fake_firebase.valid_after_ms[uid_of("e@kjsindia.com")] = int(time.time() * 1000)  # Firebase: changed now
     await asyncio.sleep(0.01)
     r = await client.post("/api/v1/auth/password", json={"id_token": id_token("e@kjsindia.com")}, headers=HDR)
@@ -444,7 +436,7 @@ async def test_token_check_allows_a_little_clock_difference(client, monkeypatch)
     ],
 )
 async def test_create_employee_when_google_fails_is_never_a_500(client, monkeypatch, error, status):
-    await _admin_logged_in(client)
+    await signed_in(client, "admin@kjsindia.com", role="admin")
     monkeypatch.setattr(firebase, "uid_by_email", REAL_UID_BY_EMAIL)
     monkeypatch.setattr(firebase, "app", lambda: object())
     monkeypatch.setattr(firebase.fb_auth, "get_user_by_email", _raises(error))
@@ -454,7 +446,7 @@ async def test_create_employee_when_google_fails_is_never_a_500(client, monkeypa
 
 
 async def test_create_employee_still_says_email_taken_from_firebase(client, monkeypatch):
-    await _admin_logged_in(client)
+    await signed_in(client, "admin@kjsindia.com", role="admin")
     monkeypatch.setattr(firebase, "create_user", REAL_CREATE_USER)
     monkeypatch.setattr(firebase, "app", lambda: object())
     monkeypatch.setattr(
@@ -483,7 +475,7 @@ async def test_signing_up_again_after_a_decision_is_still_refused(client):
 
 
 async def test_approving_a_new_signup_makes_no_firebase_call(client, fake_firebase):
-    await _admin_logged_in(client)
+    await signed_in(client, "admin@kjsindia.com", role="admin")
     await make_user("e@kjsindia.com", status="pending")
     uid = (await _user("e@kjsindia.com")).id
     r = await client.post(f"/api/v1/admin/users/{uid}/approve", json={"permissions": []}, headers=HDR)
@@ -501,8 +493,7 @@ def _check_every_request(monkeypatch):
 
 
 async def test_a_reset_by_email_ends_a_stolen_session(client, fake_firebase, monkeypatch):
-    await make_user("e@kjsindia.com")
-    await login(client, "e@kjsindia.com")
+    await signed_in(client, "e@kjsindia.com")
     assert (await client.get(ME)).status_code == 200
     async with engine.begin() as conn:  # this session began a minute ago (the stolen one)
         await conn.execute(text("UPDATE user_sessions SET created_at = now() - interval '1 minute'"))
@@ -531,8 +522,7 @@ async def test_firebase_is_asked_at_most_every_few_minutes(client, fake_firebase
 async def test_google_down_never_logs_anyone_out(client, monkeypatch):
     from app.core.errors import AppError
 
-    await make_user("e@kjsindia.com")
-    await login(client, "e@kjsindia.com")
+    await signed_in(client, "e@kjsindia.com")
 
     async def down(uid):
         raise AppError(503, "login_unavailable", firebase.UNAVAILABLE)
@@ -543,8 +533,7 @@ async def test_google_down_never_logs_anyone_out(client, monkeypatch):
 
 
 async def test_deleted_firebase_account_ends_the_session(client, fake_firebase, monkeypatch):
-    await make_user("e@kjsindia.com")
-    await login(client, "e@kjsindia.com")
+    await signed_in(client, "e@kjsindia.com")
     fake_firebase.deleted.append(uid_of("e@kjsindia.com"))
     _check_every_request(monkeypatch)
     assert (await client.get(ME)).status_code == 401
@@ -611,8 +600,7 @@ PASSWORD = "/api/v1/auth/password"
 
 
 async def test_password_change_after_5_minutes_on_profile_keeps_this_browser_in(client, fake_firebase):
-    await make_user("e@kjsindia.com")
-    await login(client, "e@kjsindia.com")
+    await signed_in(client, "e@kjsindia.com")
     async with engine.begin() as conn:  # 10 minutes on the Profile page: the next request asks Firebase again
         await conn.execute(text("UPDATE user_sessions SET created_at = now() - interval '10 minutes'"))
         await conn.execute(text("UPDATE users SET firebase_checked_at = now() - interval '10 minutes'"))
@@ -623,8 +611,7 @@ async def test_password_change_after_5_minutes_on_profile_keeps_this_browser_in(
 
 
 async def test_password_change_needs_a_fresh_sign_in(client):
-    await make_user("e@kjsindia.com")
-    await login(client, "e@kjsindia.com")
+    await signed_in(client, "e@kjsindia.com")
     r = await client.post(
         PASSWORD, json={"id_token": id_token("e@kjsindia.com", signed_in_seconds_ago=600)}, headers=HDR
     )
@@ -652,8 +639,7 @@ async def test_signup_and_approvals_say_whether_email_checks_are_on(client, veri
     }
     r = await client.post(SIGNUP, json=body, headers=HDR)
     assert r.status_code == 201 and r.json()["verify_email"] is True
-    await make_user("admin@kjsindia.com", role="admin")
-    await login(client, "admin@kjsindia.com")
+    await signed_in(client, "admin@kjsindia.com", role="admin")
     assert (await client.get("/api/v1/admin/approvals")).json()["email_checks_off"] is False
     verified_rule(False)
     assert (await client.get("/api/v1/admin/approvals")).json()["email_checks_off"] is True

@@ -6,14 +6,9 @@ from sqlalchemy import select
 from app.core.database import AsyncSessionLocal
 from app.models.audit import AuditLog
 from app.models.lead import Lead
-from tests.conftest import HDR, login, make_user
+from tests.conftest import HDR, signed_in
 
 LEAD = {"name": "Ravi", "phone": "+91 90000 11111"}
-
-
-async def _staff(client):
-    await make_user("a@kjs.in")
-    await login(client, "a@kjs.in")
 
 
 async def _audit(action: str) -> list[AuditLog]:
@@ -22,7 +17,7 @@ async def _audit(action: str) -> list[AuditLog]:
 
 
 async def test_added_columns_saved_and_shown_rejected_ones_only_audited(client):
-    await _staff(client)
+    await signed_in(client, "a@kjs.in")
     body = LEAD | {"extra": {"GST No": "36ABCDE1234F1Z5", "Fax": "040 1234"}, "extra_rejected": ["Notes 2"]}
     r = await client.post("/api/v1/employee/leads", json=body, headers=HDR)
     assert r.status_code == 201, r.text
@@ -34,14 +29,14 @@ async def test_added_columns_saved_and_shown_rejected_ones_only_audited(client):
 
 
 async def test_no_file_columns_no_extra_and_no_audit_row(client):
-    await _staff(client)
+    await signed_in(client, "a@kjs.in")
     r = await client.post("/api/v1/employee/leads", json=LEAD, headers=HDR)
     assert r.json()["extra"] == {}
     assert await _audit("lead.extra_columns") == []
 
 
 async def test_extra_limits(client):
-    await _staff(client)
+    await signed_in(client, "a@kjs.in")
     too_many = {f"Col {i}": "x" for i in range(31)}
     for extra in (too_many, {"GST": "x" * 501}, {"x" * 101: "v"}, {" ": "v"}):
         r = await client.post("/api/v1/employee/leads", json=LEAD | {"extra": extra}, headers=HDR)
@@ -51,7 +46,7 @@ async def test_extra_limits(client):
 
 
 async def test_import_keeps_added_columns_and_audits_once(client):
-    await _staff(client)
+    await signed_in(client, "a@kjs.in")
     leads = [
         LEAD | {"extra": {"GST No": "36A"}},
         {"name": "Neha", "phone": "+91 90000 22222", "extra": {"GST No": "36B"}},

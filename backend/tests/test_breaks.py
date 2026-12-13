@@ -16,7 +16,7 @@ from app.models.shift import Shift
 from app.models.user import User
 from app.services import attendance_service as att
 from app.services import break_service as br
-from tests.conftest import HDR, login, make_user
+from tests.conftest import HDR, make_user, signed_in
 
 DAY, NEXT = "2026-10-26", "2026-10-27"  # Monday, Tuesday
 START, END = "/api/v1/attendance/break/start", "/api/v1/attendance/break/end"
@@ -231,16 +231,14 @@ async def test_one_person_never_touches_another_persons_break(client):
     u = await make_user("e@kjsindia.com")
     await _do(u, att.check_in, DAY, "09:30")
     await _do(u, br.start, DAY, "13:00")
-    await make_user("other@kjsindia.com")
-    await login(client, "other@kjsindia.com")
+    await signed_in(client, "other@kjsindia.com")
     r = await client.post(END, headers=HDR)
     assert r.status_code == 409 and r.json()["code"] == "not_on_break"
     assert (await _breaks(u))[0][1] is None
 
 
 async def test_switch_off_blocks_starting_but_never_ending(client, switch, monkeypatch):
-    await make_user("e@kjsindia.com")
-    await login(client, "e@kjsindia.com")
+    await signed_in(client, "e@kjsindia.com")
     assert (await client.post("/api/v1/attendance/check-in", headers=HDR)).status_code == 200
     r = await client.post(START, headers=HDR)
     assert r.status_code == 200 and r.json()["on_break_since"]
@@ -257,11 +255,9 @@ async def test_switch_off_blocks_starting_but_never_ending(client, switch, monke
 
 async def test_admin_level_lets_only_admins_start(client, switch):
     switch("admin")
-    await make_user("e@kjsindia.com")
-    await login(client, "e@kjsindia.com")
+    await signed_in(client, "e@kjsindia.com")
     await client.post("/api/v1/attendance/check-in", headers=HDR)
     assert (await client.post(START, headers=HDR)).status_code == 404
-    await make_user("a@kjsindia.com", role="admin")
-    await login(client, "a@kjsindia.com")
+    await signed_in(client, "a@kjsindia.com", role="admin")
     await client.post("/api/v1/attendance/check-in", headers=HDR)
     assert (await client.post(START, headers=HDR)).status_code == 200

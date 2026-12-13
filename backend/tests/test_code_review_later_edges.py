@@ -8,7 +8,7 @@ from app.core.database import AsyncSessionLocal
 from app.models.batch import BuyerRecord
 from app.models.user import User
 from app.services.assign import record_import
-from tests.conftest import HDR, login, make_user
+from tests.conftest import HDR, make_user, signed_in
 
 
 async def _import(client, name: str, csv: str) -> dict:
@@ -20,8 +20,7 @@ async def _import(client, name: str, csv: str) -> dict:
 
 
 async def test_two_contacts_on_one_switchboard_are_two_buyers(client):
-    await make_user("boss@kjsindia.com", permissions=["leads.view", "assign.manage"])
-    await login(client, "boss@kjsindia.com")
+    await signed_in(client, "boss@kjsindia.com", permissions=["leads.view", "assign.manage"])
     csv = (
         "Company,Email,Phone,Category\nAcme,a@acme.com,+91 40 1111 1111,coffee\n"
         "Acme,b@acme.com,+91 40 1111 1111,coffee\n"
@@ -30,8 +29,7 @@ async def test_two_contacts_on_one_switchboard_are_two_buyers(client):
 
 
 async def test_a_phone_with_no_digits_counts_as_no_phone(client):
-    await make_user("boss@kjsindia.com", permissions=["leads.view", "assign.manage"])
-    await login(client, "boss@kjsindia.com")
+    await signed_in(client, "boss@kjsindia.com", permissions=["leads.view", "assign.manage"])
     csv = "Company,Phone,Category\nAcme,N/A,coffee\nAcme,,coffee\nAcme,+91 40 1111 1111,coffee\n"
     body = await _import(client, "a.csv", csv)
     assert body["added"] == 2 and [s["reason"] for s in body["skipped"]] == ["already imported"]
@@ -56,8 +54,7 @@ async def test_the_same_file_uploaded_twice_at_once_is_imported_once(client):
 
 
 async def test_a_product_name_of_only_symbols_is_refused(client):
-    await make_user("cat@kjsindia.com", permissions=["leads.view", "catalog.edit"])
-    await login(client, "cat@kjsindia.com")
+    await signed_in(client, "cat@kjsindia.com", permissions=["leads.view", "catalog.edit"])
     for name in ("!!!", "☕☕", "---"):
         r = await client.post(
             "/api/v1/admin/products", json={"category_slug": "coffee", "name": name}, headers=HDR
