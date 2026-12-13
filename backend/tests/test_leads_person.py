@@ -53,7 +53,7 @@ async def _boss(client):
 
 async def test_same_phone_or_email_is_one_row(client):
     a = await _web("Sara", email="sara@buyer.ae")
-    b = await _web("Sara K", phone="", email="SARA@buyer.ae")  # same email, other case
+    b = await _web("Sara K", phone="+91 90000 77777", email="SARA@buyer.ae")  # same email, other case
     c = await _web("Other", phone="+91 90000 22222")
     assert (await _lead(a)).person_id == (await _lead(b)).person_id == a
     assert (await _lead(c)).person_id == c
@@ -65,10 +65,10 @@ async def test_same_phone_or_email_is_one_row(client):
 
 
 async def test_a_third_enquiry_joins_two_buyers_into_one(client):
-    a = await _web("A", phone="+91 90000 33333")
-    b = await _web("B", phone="", email="b@x.ae")
+    a = await _web("Buyer A", phone="+91 90000 33333")
+    b = await _web("Buyer B", phone="+91 90000 88888", email="b@x.ae")
     assert (await _lead(b)).person_id == b
-    c = await _web("C", phone="+91 90000 33333", email="b@x.ae")  # ties A and B together
+    c = await _web("Buyer C", phone="+91 90000 33333", email="b@x.ae")  # ties A and B together
     assert {(await _lead(x)).person_id for x in (a, b, c)} == {a}
 
 
@@ -250,7 +250,7 @@ async def test_take_back_is_by_buyer_and_never_while_one_is_answered(client, tak
 
 async def test_source_filter_and_records_matching_an_enquiry(client):
     await _setup(client, "a@kjsindia.com")  # imported records: omar@alnoor.ae, ada@lagos.ng
-    await _web("Omar", phone="", email="Omar@AlNoor.ae")  # the same buyer as a record
+    await _web("Omar", phone="+91 90000 99999", email="Omar@AlNoor.ae")  # the same buyer as a record
     await _web("Koko buyer", phone="+91 90000 66666", source="koko")
     await _boss(client)
     async with AsyncSessionLocal() as db:

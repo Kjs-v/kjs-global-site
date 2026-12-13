@@ -852,8 +852,9 @@ async def assign(db: AsyncSession, user: User, lead_id: int, to_user_id: int) ->
     if "leads.view" not in effective_permissions(target):
         raise AppError(422, "bad_user", f"{target.name} can't work on leads.")
     may = _can_see_all(user)
-    if not may:
-        # A hand-over never splits a buyer: refused when the buyer is with a colleague other than you or them
+    if not may and lead.assigned_to is None:
+        # Handing over a FREE enquiry never splits a buyer: refused when the buyer is with a colleague other than
+        # you or them (your own enquiry you may always hand over)
         other = await lead_person_service.holder_of(db, pid, not_leads={x.id for x in every if x.assigned_to in (None, user.id)})
         if other is not None and other.id not in (user.id, target.id):
             raise AppError(409, "buyer_with_colleague", f"This buyer is with {other.name}: ask them, or an admin.")
