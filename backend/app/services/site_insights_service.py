@@ -20,7 +20,7 @@ from zoneinfo import ZoneInfo
 from sqlalchemy import delete, distinct, func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.core.config.ini import cfg
+from app.core.config.ini import cfg, portal_ready
 from app.core.database import AsyncSessionLocal
 from app.core.modules import running
 from app.core.rate_limit import insights_network_limiter, insights_visit_limiter
@@ -193,6 +193,8 @@ async def cleanup(db: AsyncSession, force: bool = False) -> int:
     by the background job and at start-up. Never raises: a failed delete is logged and tried again next time
     (it only counts as done once it has worked)."""
     global _last_cleanup
+    if not portal_ready():  # keep_days may be changed in the portal: never delete on the file's value by mistake
+        return 0
     s = cfg().site_insights
     now = time.monotonic()
     if not force and _last_cleanup and now - _last_cleanup < s.cleanup_every_hours * 3600:

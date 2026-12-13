@@ -30,7 +30,7 @@ from sqlalchemy.dialects.postgresql import insert as pg_insert
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.config import settings
-from app.core.config.ini import cfg
+from app.core.config.ini import cfg, portal_ready
 from app.core.errors import AppError
 from app.core.modules import visible
 from app.core.permissions import effective_permissions
@@ -403,8 +403,9 @@ async def alerts_catchup(db: AsyncSession) -> dict:
         db.add(MonitoringLinkState(key="alerts_checked_at", value=now.isoformat()))
     else:
         state.value = now.isoformat()
-    keep = timedelta(days=cfg().monitoring_link.keep_events_days)
-    await db.execute(delete(MonitoringAlertSeen).where(MonitoringAlertSeen.seen_at < now - keep))
+    if portal_ready():  # keep_events_days may be changed in the portal: never delete on the file's value by mistake
+        keep = timedelta(days=cfg().monitoring_link.keep_events_days)
+        await db.execute(delete(MonitoringAlertSeen).where(MonitoringAlertSeen.seen_at < now - keep))
     await db.commit()
     if rung:
         publish("bell")

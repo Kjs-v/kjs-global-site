@@ -13,11 +13,12 @@ import { useMe } from '@/shared/lib/me';
 import { can } from '@/shared/lib/can';
 import { canSee } from '@/shared/lib/modules';
 
-type Row = { key: string; value: unknown; default: unknown; source: 'env' | 'ini' | 'default'; file: string; env_var: string };
+type Row = { key: string; value: unknown; default: unknown; source: 'env' | 'portal' | 'ini' | 'default'; file: string; env_var: string };
 
 const show = (v: unknown) => (Array.isArray(v) ? v.join(', ') : typeof v === 'object' && v ? Object.entries(v).map(([k, x]) => `${k}=${x}`).join(', ') || '—' : String(v));
 // Where a value comes from, in words. A server setting (env var) beats the file; the code name is in the tooltip.
-const SOURCE = { env: { tone: 'warn', label: 'Server setting' }, ini: { tone: 'ok', label: 'From the file' }, default: { tone: 'plain', label: 'Default' } } as const;
+// portal: changed in Settings > Background jobs (beats the file, not a server setting)
+const SOURCE = { env: { tone: 'warn', label: 'Server setting' }, portal: { tone: 'warn', label: 'Changed in the portal' }, ini: { tone: 'ok', label: 'From the file' }, default: { tone: 'plain', label: 'Default' } } as const;
 
 export default function SettingsPage() {
   const [rows, setRows] = useState<Row[] | null>(null);
@@ -72,7 +73,7 @@ export default function SettingsPage() {
                       <p className="font-mono text-[11px] text-portal-muted">{r.key.split('.').slice(1).join('.')}{r.source === 'env' ? ` · ${r.env_var}` : ''}</p>
                     </td>
                     <td className="break-words px-4 py-2.5 font-semibold text-portal-ink">{show(r.value)}</td>
-                    <td className="px-4 py-2.5"><Chip tone={SOURCE[r.source].tone}>{SOURCE[r.source].label}</Chip></td>
+                    <td className="px-4 py-2.5"><Chip tone={(SOURCE[r.source] ?? SOURCE.ini).tone}>{(SOURCE[r.source] ?? SOURCE.ini).label}</Chip></td>
                     <td className="px-4 py-2.5 text-xs text-portal-muted">{r.source !== 'default' && show(r.value) !== show(r.default) ? `Default: ${show(r.default)}` : ''}</td>
                   </tr>
                 ))}

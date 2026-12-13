@@ -84,6 +84,9 @@ async def clean_db():
             )
         )
     reset_rate_limits()
+    from app.core.config import ini as _ini
+
+    _ini.set_portal_values({})  # portal-set job settings (plan B2) never leak from one test to the next
     yield
 
 

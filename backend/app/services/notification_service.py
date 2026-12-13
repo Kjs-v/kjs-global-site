@@ -17,7 +17,7 @@ from sqlalchemy import delete, func, select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.config import settings
-from app.core.config.ini import cfg
+from app.core.config.ini import cfg, portal_ready
 from app.core.modules import link_for, visible
 from app.core.permissions import effective_permissions
 from app.jobs.runner import job
@@ -187,6 +187,8 @@ DELETE_BATCH = 5_000  # per run: a first clean-up after a long time off must not
 
 @job("notification_copies_purge", any_time=True)
 async def delete_old_copies(db: AsyncSession) -> dict:
+    if not portal_ready():  # admin_copy_days may be changed in the portal: never delete on the file's value
+        return {"skipped": "portal settings not read yet"}
     before = datetime.now(timezone.utc) - timedelta(days=cfg().notifications.admin_copy_days)
     old = (
         select(Notification.id)
