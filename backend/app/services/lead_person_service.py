@@ -37,7 +37,7 @@ def keys_of(phone: str | None, email: str | None) -> list[str]:
     keys = []
     digits = "".join(ch for ch in (phone or "") if ch in "0123456789")
     # A placeholder ("0000000000", "1234567890") is nobody's number: it would make strangers one buyer
-    if len(digits) >= 6 and len(set(digits)) > 1 and digits not in "01234567890123456789" and digits not in "98765432109876543210":
+    if len(digits) >= 6 and len(set(digits)) > 1 and digits not in "01234567890123456789":
         keys.append(f"p:{digits}")
     if email:
         keys.append(f"e:{email.lower()}")
