@@ -34,3 +34,13 @@ Choices made without asking (can be changed):
   typed-in lead's creator may add its files for creator_file_minutes (leads.ini, default 30); placeholder numbers
   (0000000000, 1234567890) are nobody's. Later (backlog): phone-match speed with stored digits; tell an admin when
   a new enquiry ties two held buyers together.
+
+## One Leads page, PR C: the page and the look (13 Dec, stacked on #78)
+- `/employee/leads` (features/leadsHub/LeadsPage): source chips (with new-lead counts), one filter bar (search,
+  state, More filters, removable chips), filters in the address, per-buyer table (cards on a phone), a bar when rows
+  are ticked, Give / Add lead / Import in a drawer (shared/ui/Drawer). Staff: no ticks, Give, Download, records.
+- The menu's Leads link opens it; no lead tabs. Old pages (/employee/contacts, koko-leads, internal-leads,
+  /admin/leads, /admin/leads-hub) redirect there. The two old admin rules are now leads.view (they only redirect).
+- Lead page: Ticket card (contact detail returns `tickets`), Tickets tab (was Task), no timer pill, no Proposals,
+  "Move to…" (was Lead Share), back to Leads.
+- Left for PR D: LeadSourceList and the contacts list endpoint are unused; bell links to /admin/leads redirect.
