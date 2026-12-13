@@ -29,7 +29,7 @@ import { useNow } from '@/shared/lib/now';
 
 type Stats = {
   // null: this person can't see every lead (no leads.view_all), so the lead tiles are hidden
-  leads_total: number | null; leads_people?: number | null; leads_overdue?: number | null; leads_new: number | null; leads_this_week: number | null; leads_last_week: number | null;
+  leads_total: number | null; leads_people?: number | null; leads_new: number | null; leads_this_week: number | null; leads_last_week: number | null;
   // null: All Products is switched off (config/modules.ini)
   staff_pending: number; staff_active: number; products: number | null; categories: number | null;
 };
@@ -224,7 +224,7 @@ function AdminDashboard() {
           layout), so a phone asks the server nothing for them. */}
       {wide && (
         <div className={`grid gap-4 ${showActivity ? 'grid-cols-2' : ''}`}>
-          <NeedsYou waiting={waiting} newLeads={stats.leads_new} overdue={stats.leads_overdue ?? null} leadsHref={leadsHref} />
+          <NeedsYou waiting={waiting} newLeads={stats.leads_new} leadsHref={leadsHref} />
           {showActivity && <RecentActivity />}
         </div>
       )}
@@ -250,11 +250,11 @@ function AdminDashboard() {
   );
 }
 
-/** "Needs you": overdue leads, approvals waiting, new leads not contacted, most urgent first (shared/lib/needs-you).
+/** "Needs you": approvals waiting, new leads not contacted, most urgent first (shared/lib/needs-you).
  * The counts come with the overview's numbers (/admin/stats), so they refresh with them; null (may not see every
  * lead) is left out, never shown as 0. */
-function NeedsYou({ waiting, newLeads, overdue, leadsHref }: { waiting: number; newLeads: number | null; overdue: number | null; leadsHref: string }) {
-  const items = needsYou({ overdueLeads: overdue, approvals: waiting, newLeads },
+function NeedsYou({ waiting, newLeads, leadsHref }: { waiting: number; newLeads: number | null; leadsHref: string }) {
+  const items = needsYou({ approvals: waiting, newLeads },
     { leads: leadsHref, approvals: `${HERE}?open=approvals` });
   const dot = { bad: 'bg-red-500', warn: 'bg-amber-500', info: 'bg-sky-500' } as const;
   return (

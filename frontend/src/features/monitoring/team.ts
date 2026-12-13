@@ -7,7 +7,7 @@ export type TeamPerson = {
   user_id: number; name: string; department: string; job_title: string;
   now: NowState | null; // null = a past day
   attendance: { state: string; check_in: string | null; check_out: string | null; in_now: boolean; worked_min: number; break_min: number; on_break: boolean } | null;
-  work: { calls: number; emails: number; notes: number; tasks_done: number; open_leads: number; late_leads: number } | null;
+  work: { calls: number; emails: number; notes: number; tasks_done: number; open_leads: number } | null;
   laptop: { status: string; online: boolean; hostname: string | null; last_seen_at: string | null; using: string | null; day: DayReport | null } | null;
 };
 export type TeamDay = {
@@ -56,7 +56,7 @@ export function totals(t: TeamDay) {
     working: any ? count(FILTERS[1].keep) : null, onBreak: any ? count(FILTERS[2].keep) : null,
     locked: laptops ? count(FILTERS[3].keep) : null, onLeave: t.sees.attendance ? count(FILTERS[5].keep) : null,
     productive: pcts.length ? Math.round(pcts.reduce((a, b) => a + b, 0) / pcts.length) : null,
-    calls: sum((w) => w.calls), late: t.today ? sum((w) => w.late_leads) : null,
+    calls: sum((w) => w.calls),
   };
 }
 

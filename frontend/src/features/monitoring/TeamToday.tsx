@@ -42,10 +42,10 @@ function Tiles({ t }: { t: TeamDay }) {
   const n = totals(t);
   const tiles: [string, number | null, string?][] = [
     ['Working now', n.working], ['On a break', n.onBreak], ['Locked', n.locked], ['On leave', n.onLeave],
-    ['Average productive', n.productive, '%'], ['Calls logged', n.calls], ['Late leads', n.late],
+    ['Average productive', n.productive, '%'], ['Calls logged', n.calls],
   ];
   return (
-    <div className="grid grid-cols-2 gap-3 sm:grid-cols-4 xl:grid-cols-7">
+    <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 xl:grid-cols-6">
       {tiles.filter(([, v]) => v !== null).map(([label, v, unit]) => (
         <div key={label} className="card p-4">
           <p className="text-2xl font-bold tabular-nums">{v}{unit}</p>
@@ -74,13 +74,12 @@ function NeedsYou({ unlocks, alerts, team, who }: {
   const requests = unlocks?.data?.requests ?? [];
   // The request's own alerts are the request itself, shown above them
   const open = (alerts?.data?.alerts ?? []).filter((a) => !unlocks || !['lock.requested', 'lock.escalated'].includes(a.type));
-  const late = (team?.data?.people ?? []).filter((p) => (p.work?.late_leads ?? 0) > 0); // always today's
   const parts = [unlocks, alerts, team].filter((s): s is NonNullable<typeof s> => s !== null);
   const waiting = parts.some((s) => !s.data && !s.err);
   const failed = parts.filter((s) => s.err);
   const empty = failed.filter((s) => !s.data);
   const retry = () => failed.forEach((s) => s.load());
-  const nothing = !requests.length && !open.length && !late.length;
+  const nothing = !requests.length && !open.length;
   return (
     <section className="card overflow-hidden">
       <h2 className="border-b px-4 py-3 font-bold">Needs you now</h2>
@@ -94,12 +93,6 @@ function NeedsYou({ unlocks, alerts, team, who }: {
               <Pill value={a.type.startsWith('lock') ? 'overdue' : 'due_soon'} label={ALERT_LABEL[a.type] ?? a.type} />
               <span className="font-semibold">{a.name ?? 'Monitoring server'}</span>
               <span className="ml-auto text-xs text-slate-500">{fmtIST(a.created_at)} IST</span>
-            </div>
-          ))}
-          {late.map((p) => (
-            <div key={p.user_id} className="flex flex-wrap items-center gap-2 px-4 py-3 text-sm">
-              <Pill value="due_soon" label="Late leads" />
-              <span><span className="font-semibold">{p.name}</span>: {p.work!.late_leads} {p.work!.late_leads === 1 ? 'enquiry' : 'enquiries'} past the time limit</span>
             </div>
           ))}
           {nothing && failed.length === 0 && <p className="px-4 py-3 text-sm text-slate-600">Nothing is waiting for you.</p>}
@@ -185,7 +178,7 @@ function Table({ t, rows, who, scroll }: { t: TeamDay; rows: TeamPerson[]; who: 
             {t.today && laptops && <th className={TH}>Using</th>}
             {t.sees.attendance && <><th className={`${TH} text-right`}>In</th><th className={`${TH} text-right`}>Out</th><th className={`${TH} text-right`}>Worked</th><th className={`${TH} text-right`}>Break</th></>}
             {laptops && <><th className={`${TH} text-right`}>Active</th><th className={`${TH} text-right`}>Idle</th><th className={TH}>Productive</th></>}
-            {t.sees.work && <><th className={`${TH} text-right`}>Calls</th><th className={`${TH} text-right`}>Emails</th><th className={`${TH} text-right`}>Tasks done</th>{t.today && <th className="px-4 py-2 text-right font-semibold">Late leads</th>}</>}
+            {t.sees.work && <><th className={`${TH} text-right`}>Calls</th><th className={`${TH} text-right`}>Emails</th><th className={`${TH} text-right`}>Tasks done</th></>}
           </tr>
         </thead>
         <tbody className="divide-y">
@@ -199,7 +192,7 @@ function Table({ t, rows, who, scroll }: { t: TeamDay; rows: TeamPerson[]; who: 
                 {t.today && laptops && <td className="max-w-40 truncate px-2 py-2 text-slate-600" title={p.laptop?.using ?? undefined}>{p.laptop?.using ?? '-'}</td>}
                 {t.sees.attendance && <><td className={NUM}>{p.attendance?.check_in ?? '-'}</td><td className={NUM}>{p.attendance?.check_out ?? '-'}</td><td className={NUM}>{p.attendance?.worked_min ? minutes(p.attendance.worked_min) : '-'}</td><td className={NUM}>{p.attendance?.break_min ? minutes(p.attendance.break_min) : '-'}</td></>}
                 {laptops && <><td className={NUM}>{d ? minutes(d.active_min) : '-'}</td><td className={NUM}>{d ? minutes(d.idle_min) : '-'}</td><td className="px-2 py-2"><Productive pct={d?.productive_pct ?? null} /></td></>}
-                {t.sees.work && <><td className={NUM}>{p.work?.calls ?? '-'}</td><td className={NUM}>{p.work?.emails ?? '-'}</td><td className={NUM}>{p.work?.tasks_done ?? '-'}</td>{t.today && <td className={`px-4 py-2 text-right font-semibold ${p.work?.late_leads ? 'text-red-700' : ''}`}>{p.work?.late_leads || '-'}</td>}</>}
+                {t.sees.work && <><td className={NUM}>{p.work?.calls ?? '-'}</td><td className={NUM}>{p.work?.emails ?? '-'}</td><td className={NUM}>{p.work?.tasks_done ?? '-'}</td></>}
               </tr>
             );
           })}

@@ -10,7 +10,6 @@ import LoadError from '@/shared/ui/LoadError';
 type Data = {
   leads_per_week: { week: string; count: number }[];
   leads_by_source: Record<string, number>; leads_by_status: Record<string, number>; leads_by_outcome: Record<string, number>;
-  sla: { answered: number; on_time: number; breaches: number };
   // attendance, boards: null when that portal area is switched off (config/modules.ini)
   attendance: { day: string; present: number; late: number }[] | null;
   tasks_done: { name: string; done: number }[];
@@ -38,11 +37,8 @@ export default function BusinessReport() {
   if (loadErr) return <LoadError error={loadErr} onRetry={load} />;
   if (!d) return <Loading />;
 
-  const onTime = d.sla.answered ? Math.round((d.sla.on_time / d.sla.answered) * 100) : null;
   const boards = d.boards;
   const tiles = [
-    { label: 'Leads answered on time', value: onTime === null ? '—' : `${onTime}%`, sub: `${d.sla.on_time} of ${d.sla.answered}, last 8 weeks` },
-    { label: 'Leads that went late', value: d.sla.breaches, sub: 'over a time limit, last 8 weeks' }, // escalation_level > 0
     { label: 'Koko chats', value: d.koko.chats, sub: `${d.koko.buyer_chats} looked like buyers · ${d.koko.leads} leads` },
     ...(boards ? [{
       label: 'Active order boards',

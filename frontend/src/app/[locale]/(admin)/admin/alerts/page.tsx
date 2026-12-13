@@ -1,5 +1,5 @@
 'use client';
-// Alerts: the rules (from config/alerts.ini and config/sla.ini) and the log of alerts sent.
+// Alerts: the rules (from config/alerts.ini) and the log of alerts sent. Leads have no timers (tickets do).
 import Link from 'next/link';
 import { useCallback, useEffect, useState } from 'react';
 import { fmtIST, PageTitle, Pill } from '@/shared/ui/ui';
@@ -8,7 +8,7 @@ import Loading from '@/shared/ui/Loading';
 import LoadError from '@/shared/ui/LoadError';
 
 type Alerts = {
-  rules: { board_thresholds: number[]; channels: string[]; sla: { respond_minutes: number; resolve_minutes: number; escalate_after_minutes: number } };
+  rules: { board_thresholds: number[]; channels: string[] };
   log: { kind: string; title: string; body: string; link: string; at: string; people: number }[];
 };
 
@@ -33,9 +33,8 @@ export default function AlertsPage() {
   return (
     <div className="space-y-6">
       <PageTitle title="Alerts" sub="When the portal warns people, and who it told. Change the rules in Manage settings." />
-      <div className="grid gap-3 md:grid-cols-3">
+      <div className="grid gap-3 md:grid-cols-2">
         <div className="card p-4 text-sm text-portal-text"><p className="font-semibold text-portal-ink">Order boards</p><p className="mt-1">Alert when a step has used {r.board_thresholds.join('%, ')}% of its time.</p></div>
-        <div className="card p-4 text-sm text-portal-text"><p className="font-semibold text-portal-ink">Leads</p><p className="mt-1">Respond in {r.sla.respond_minutes} min, close in {r.sla.resolve_minutes} min. Admins are told {r.sla.escalate_after_minutes} min after a miss.</p></div>
         <div className="card p-4 text-sm text-portal-text"><p className="font-semibold text-portal-ink">Sent by</p><p className="mt-1">{sentence(r.channels.map((c) => CHANNEL[c] ?? c).join(', '))}. WhatsApp after Meta verification.</p></div>
       </div>
       <section className="space-y-2">
@@ -44,6 +43,7 @@ export default function AlertsPage() {
           {a.log.length === 0 && <p className="p-4 text-sm text-portal-muted">No alerts yet.</p>}
           {a.log.map((x, i) => (
             <div key={i} className="flex flex-wrap items-center gap-2 p-3 text-sm">
+              {/* lead.sla_breach: older alerts from the lead timers (removed), kept as history */}
               <Pill value={x.kind === 'board.alert' ? 'at_risk' : 'overdue'} label={x.kind === 'board.alert' ? 'order board' : 'lead SLA'} />
               {x.link ? <Link href={x.link} className="font-medium underline">{x.title}</Link> : <span className="font-medium">{x.title}</span>}
               <span className="text-slate-500">{x.body}</span>

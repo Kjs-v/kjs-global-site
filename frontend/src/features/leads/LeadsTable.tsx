@@ -1,6 +1,6 @@
 'use client';
-// Leads list used by "My day" (own + unassigned) and the admin "All leads" page (everyone's).
-// Each card shows the SLA timer; logging a call/email or marking "contacted" stops the respond timer.
+// Leads list on "My day": my own leads and unassigned ones. Leads have no timers: tickets carry the deadlines.
+// Logging a call or email marks a new lead "contacted".
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { api, ApiFailure, type Colleague } from '@/shared/lib/api';
 import { leadPages, type Lead, type LeadNote } from './api';
@@ -9,13 +9,12 @@ import { useMe } from '@/shared/lib/me';
 import { EmptyState, fmtIST, Pill, Segmented } from '@/shared/ui/ui';
 import Loading from '@/shared/ui/Loading';
 import LoadError from '@/shared/ui/LoadError';
-import { useNow } from '@/shared/lib/now';
-import { leadSummary, ringShare } from './lead-timers';
+import { leadSummary } from './lead-summary';
 import { useOutcomes } from './outcomes';
 
 const SOURCE_LABEL: Record<string, string> = { enquiry_form: 'Enquiry', price_sheet: 'Price sheet', koko: 'Koko chat', website_offer: 'Website offer', gated: 'Gated form' };
 
-/** A filter from the address (?status=new, ?sla=overdue: the overview's "Needs you" links), only a known value.
+/** A filter from the address (?status=new), only a known value.
  * Read once when the table starts: it is only drawn in the browser (PortalShell waits for the account). */
 function fromAddress(key: string, allowed: readonly string[]): string {
   if (typeof window === 'undefined') return '';
@@ -23,30 +22,25 @@ function fromAddress(key: string, allowed: readonly string[]): string {
   return allowed.includes(v) ? v : '';
 }
 
-export default function LeadsTable({ admin = false }: { admin?: boolean }) {
+export default function LeadsTable() {
   const [leads, setLeads] = useState<Lead[] | null>(null);
   const [status, setStatus] = useState(() => fromAddress('status', ['new', 'contacted', 'closed']));
-  // The SLA filter is an admin one (the select below): employees ignore ?sla=
-  const [sla, setSla] = useState(() => (admin ? fromAddress('sla', ['overdue', 'due_soon', 'ok']) : ''));
-  const [owner, setOwner] = useState('');
   const [staff, setStaff] = useState<Colleague[]>([]);
   const [open, setOpen] = useState<number | null>(null);
   const [loadErr, setLoadErr] = useState<unknown>(null);
   const [staffErr, setStaffErr] = useState<unknown>(null);
   const me = useMe();
-  const size = (admin ? me.limits?.leads_page_admin : me.limits?.leads_page_employee) ?? (admin ? 500 : 200);
+  const size = me.limits?.leads_page_employee ?? 200;
   const [pages, setPages] = useState(1); // "Load more" adds a page; a filter change starts again at 1
   const [more, setMore] = useState(false);
-  useEffect(() => { setPages(1); }, [status, sla, owner]);
+  useEffect(() => { setPages(1); }, [status]);
   // The address follows the filters (a reload keeps what is shown, not the link it came from); replaceState: no
   // new history entry and no page reload
   useEffect(() => {
     const u = new URL(window.location.href);
-    for (const [k, v] of [['status', status], ['sla', sla]] as const) {
-      if (v) u.searchParams.set(k, v); else u.searchParams.delete(k);
-    }
+    if (status) u.searchParams.set('status', status); else u.searchParams.delete('status');
     if (u.href !== window.location.href) window.history.replaceState(null, '', u); // null: Next updates its router too
-  }, [status, sla]);
+  }, [status]);
 
   // A failed refresh keeps the list already shown and puts the error with "Try again" above it.
   // Only the newest answer counts: a slower older one (e.g. before a filter change) can't replace it.
@@ -56,13 +50,10 @@ export default function LeadsTable({ admin = false }: { admin?: boolean }) {
     setLoadErr(null);
     const qs = new URLSearchParams();
     if (status) qs.set('status', status);
-    if (admin && sla) qs.set('sla', sla);
-    if (admin && owner) qs.set('owner', owner);
-    // The SLA filter already looks past one page (server side), so it has no "Load more"
-    leadPages(admin ? '/admin/leads' : '/employee/leads', qs, sla ? 1 : pages, size)
-      .then((r) => { if (mine === latest.current) { setLeads(r.rows); setMore(r.full && !sla); } })
+    leadPages('/employee/leads', qs, pages, size)
+      .then((r) => { if (mine === latest.current) { setLeads(r.rows); setMore(r.full); } })
       .catch((e) => { if (mine === latest.current) setLoadErr(e); });
-  }, [status, sla, owner, admin, pages, size]);
+  }, [status, pages, size]);
   useEffect(() => {
     load();
   }, [load]);
@@ -75,28 +66,12 @@ export default function LeadsTable({ admin = false }: { admin?: boolean }) {
   }, [loadStaff]);
   // New leads: reload as soon as the portal's 30-second check sees the number change
   useOnUpdate(me.id, (u) => u.leads?.changed, load); // a lead changed or arrived: reload
-  // SLA timers move: refresh every minute, only while the tab is in front
-  useEffect(() => {
-    const t = setInterval(() => document.visibilityState === 'visible' && load(), 60_000);
-    return () => clearInterval(t);
-  }, [load]);
 
   return (
     <div className="space-y-3">
       <div className="flex flex-wrap items-center gap-2 text-sm">
         <Segmented label="Lead status" value={status} onChange={setStatus}
           options={[{ key: '', label: 'All' }, { key: 'new', label: 'New' }, { key: 'contacted', label: 'Contacted' }, { key: 'closed', label: 'Closed' }]} />
-        {admin && (
-          <>
-            <select value={sla} onChange={(e) => setSla(e.target.value)} className="input w-auto py-1">
-              <option value="">Any SLA</option><option value="overdue">Overdue</option><option value="due_soon">Due soon</option><option value="ok">On time</option>
-            </select>
-            <select value={owner} onChange={(e) => setOwner(e.target.value)} className="input w-auto py-1">
-              <option value="">Any owner</option>
-              {staff.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
-            </select>
-          </>
-        )}
       </div>
       {loadErr != null && <LoadError error={loadErr} onRetry={load} />}
       {staffErr != null && <LoadError error={staffErr} onRetry={loadStaff} />}
@@ -104,11 +79,9 @@ export default function LeadsTable({ admin = false }: { admin?: boolean }) {
       {!!leads?.length && <Summary leads={leads} more={more} />}
       {leads?.length === 0 && <EmptyState title="No leads here" text="New ones appear as soon as a visitor sends an enquiry or talks to Koko." />}
       {leads?.map((l) => (
-        <div key={l.id} className={`space-y-2 rounded-2xl border bg-portal-card p-4 shadow-portal ${l.sla_state === 'overdue' ? 'border-red-300' : 'border-portal-line'}`}>
+        <div key={l.id} className="space-y-2 rounded-2xl border border-portal-line bg-portal-card p-4 shadow-portal">
           <div className="flex flex-wrap items-center gap-2">
             <Pill value={l.status} />
-            <TimerRing lead={l} />
-            <Pill value={l.sla_state === 'done' ? 'closed' : l.sla_state} label={l.sla_label} />
             <span className="font-semibold text-portal-ink">{l.name}</span>
             {l.company && <span className="text-sm text-portal-muted">· {l.company}</span>}
             {l.country && <span className="text-sm text-portal-muted">· {l.country}</span>}
@@ -133,7 +106,7 @@ export default function LeadsTable({ admin = false }: { admin?: boolean }) {
           <button onClick={() => setOpen(open === l.id ? null : l.id)} className="text-xs font-semibold underline">
             {open === l.id ? 'Hide actions' : `Work on it${l.note_count ? ` · ${l.note_count} notes` : ''}`}
           </button>
-          {open === l.id && <LeadActions lead={l} staff={staff} admin={admin} onDone={load} />}
+          {open === l.id && <LeadActions lead={l} staff={staff} onDone={load} />}
         </div>
       ))}
       {more && <button onClick={() => setPages((n) => n + 1)} className="btn-ghost w-full">Load more (older leads)</button>}
@@ -141,7 +114,7 @@ export default function LeadsTable({ admin = false }: { admin?: boolean }) {
   );
 }
 
-function LeadActions({ lead, staff, admin, onDone }: { lead: Lead; staff: Colleague[]; admin: boolean; onDone: () => void }) {
+function LeadActions({ lead, staff, onDone }: { lead: Lead; staff: Colleague[]; onDone: () => void }) {
   const outcomes = useOutcomes(); // the one list, from the server (plan C)
   const [notes, setNotes] = useState<LeadNote[]>([]);
   const [err, setErr] = useState('');
@@ -213,10 +186,10 @@ function LeadActions({ lead, staff, admin, onDone }: { lead: Lead; staff: Collea
         <select
           disabled={busy}
           defaultValue=""
-          onChange={(e) => e.target.value && run(() => api(admin ? `/admin/leads/${lead.id}/assign` : `/employee/leads/${lead.id}/handover`, { method: 'POST', body: { user_id: Number(e.target.value) } }))}
+          onChange={(e) => e.target.value && run(() => api(`/employee/leads/${lead.id}/handover`, { method: 'POST', body: { user_id: Number(e.target.value) } }))}
           className="input w-auto py-1 text-base md:text-xs"
         >
-          <option value="">{admin ? 'Assign to…' : 'Hand over to…'}</option>
+          <option value="">Hand over to…</option>
           {staff.filter((c) => c.id !== lead.assigned_to).map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
         </select>
       </div>
@@ -225,18 +198,16 @@ function LeadActions({ lead, staff, admin, onDone }: { lead: Lead; staff: Collea
   );
 }
 
-/** The numbers above the list: open, new, due soon, overdue, closed (of the leads shown, filters included; "+"
- * when older leads are not loaded yet). */
+/** The numbers above the list: open, new, closed (of the leads shown, filters included; "+" when older leads are
+ * not loaded yet). */
 function Summary({ leads, more }: { leads: Lead[]; more: boolean }) {
   const n = leadSummary(leads);
   const items: [string, number, string][] = [
-    ['Open', n.open, 'text-portal-ink'], ['New', n.fresh, 'text-portal-ink'],
-    ['Due soon', n.dueSoon, n.dueSoon ? 'text-amber-700' : 'text-portal-ink'],
-    ['Overdue', n.overdue, n.overdue ? 'text-red-700' : 'text-portal-ink'], ['Closed', n.closed, 'text-portal-muted'],
+    ['Open', n.open, 'text-portal-ink'], ['New', n.fresh, 'text-portal-ink'], ['Closed', n.closed, 'text-portal-muted'],
   ];
   return (
     <section aria-label="Leads in this list">
-    <dl className="grid grid-cols-3 gap-2 sm:grid-cols-5">
+    <dl className="grid grid-cols-3 gap-2">
       {items.map(([label, value, tone]) => (
         <div key={label} className="rounded-xl border border-portal-line bg-portal-card px-3 py-2 shadow-portal">
           <dt className="text-xs text-portal-muted">{label}</dt>
@@ -245,23 +216,5 @@ function Summary({ leads, more }: { leads: Lead[]; more: boolean }) {
       ))}
     </dl>
     </section>
-  );
-}
-
-const RING_COLOUR = { ok: '#12b76a', due_soon: '#f79009', overdue: '#f04438', done: '#98a2b3' } as const;
-
-/** How much of the lead's reply (or close) time is used, as a ring. Decoration: the label next to it says it in
- * words ("Respond in 12 min"), so screen readers skip it. */
-function TimerRing({ lead }: { lead: Lead }) {
-  const share = ringShare(lead, useNow(60_000)); // the ring moves on every minute
-  if (share === null) return null;
-  const r = 7, c = 2 * Math.PI * r;
-  return (
-    <svg aria-hidden viewBox="0 0 18 18" className="h-[18px] w-[18px] shrink-0 -rotate-90">
-      <circle cx="9" cy="9" r={r} fill="none" stroke="#eaecf0" strokeWidth="2.5" />
-      {/* Nothing used yet: no coloured arc (a round end would draw a dot) */}
-      {share >= 0.01 && <circle cx="9" cy="9" r={r} fill="none" stroke={RING_COLOUR[lead.sla_state]} strokeWidth="2.5" strokeLinecap="round"
-        strokeDasharray={`${share * c} ${c}`} />}
-    </svg>
   );
 }

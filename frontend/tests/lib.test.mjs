@@ -1649,7 +1649,7 @@ test('pop-ups: older ones hidden by a full first list never come up as new', () 
 // ---------- Employee Monitoring > Team today ----------
 const team = await load('team');
 const person = (id, over = {}) => ({ user_id: id, name: `P${id}`, department: 'Sales', job_title: '', now: 'OUT', attendance: null,
-  work: { calls: 1, emails: 0, notes: 0, tasks_done: 0, open_leads: 0, late_leads: 0 }, laptop: null, ...over });
+  work: { calls: 1, emails: 0, notes: 0, tasks_done: 0, open_leads: 0 }, laptop: null, ...over });
 const laptopOf = (pct) => ({ status: 'WORKING', online: true, hostname: 'L', last_seen_at: null, using: null, day: pct === undefined ? null : { productive_pct: pct } });
 const teamDay = (people, over = {}) => ({ day: '2026-12-01', today: true, link: 'ok', page_size: 2, sees: { attendance: true, work: true }, people, ...over });
 
@@ -1666,11 +1666,11 @@ test('team: filters and search work together', () => {
 
 test('team: totals count only what is known', () => {
   const all = [person(1, { now: 'WORKING', laptop: laptopOf(80) }), person(2, { now: 'IN', laptop: laptopOf(null) }), person(3, { now: 'LEAVE', laptop: laptopOf(61) })];
-  assert.deepEqual(team.totals(teamDay(all)), { working: 2, onBreak: 0, locked: 0, onLeave: 1, productive: 71, calls: 3, late: 0 });
+  assert.deepEqual(team.totals(teamDay(all)), { working: 2, onBreak: 0, locked: 0, onLeave: 1, productive: 71, calls: 3 });
   const past = team.totals(teamDay(all, { today: false }));
-  assert.deepEqual([past.working, past.late, past.calls], [null, null, 3]); // "now" means nothing for a past day
+  assert.deepEqual([past.working, past.calls], [null, 3]); // "now" means nothing for a past day
   const hidden = team.totals(teamDay([person(1, { work: null })], { sees: { attendance: false, work: false } }));
-  assert.deepEqual([hidden.calls, hidden.late, hidden.productive], [null, null, null]); // never shown as 0
+  assert.deepEqual([hidden.calls, hidden.productive], [null, null]); // never shown as 0
 });
 
 test('team: the page of the person a bell named', () => {
@@ -2355,37 +2355,13 @@ test('pageName: odd addresses get no wrong name', async () => {
   assert.equal(pageName('/employee/attendance'), 'Attendance: Mine');
 });
 
-// ---------- Leads list: summary numbers and reply-timer rings (Phase 4b) ----------
-const { leadSummary, timerShare } = await load('lead-timers');
-const L = (status, sla_state, extra = {}) => ({ status, sla_state, created_at: '2026-12-10T10:00:00Z', respond_due_at: '2026-12-10T10:20:00Z', resolve_due_at: '2026-12-10T12:00:00Z', ...extra });
-const AT = (hhmm) => Date.parse(`2026-12-10T${hhmm}:00Z`);
+// ---------- Leads list on My day: summary numbers (Phase 4b; the timer rings went with the lead timers) ----------
+const { leadSummary } = await load('lead-summary');
 
-test('leadSummary counts new, due soon, overdue and closed', () => {
-  assert.deepEqual(leadSummary([L('new', 'ok'), L('new', 'overdue'), L('contacted', 'due_soon'), L('closed', 'done'), L('contacted', 'ok')]),
-    { open: 4, fresh: 2, dueSoon: 1, overdue: 1, closed: 1 });
-  assert.deepEqual(leadSummary([]), { open: 0, fresh: 0, dueSoon: 0, overdue: 0, closed: 0 });
-});
-
-test('leadSummary: a closed lead is never overdue, whatever its old state says', () => {
-  assert.equal(leadSummary([L('closed', 'overdue')]).overdue, 0);
-});
-
-test('timerShare: a new lead uses its respond time, a contacted one its close time', () => {
-  assert.equal(timerShare(L('new', 'ok'), AT('10:10')), 0.5);
-  assert.equal(timerShare(L('contacted', 'ok'), AT('11:00')), 0.5);
-});
-
-test('timerShare stays between 0 and 1', () => {
-  assert.equal(timerShare(L('new', 'ok'), AT('09:00')), 0); // a clock behind the server
-  assert.equal(timerShare(L('new', 'overdue'), AT('15:00')), 1); // long overdue: a full ring, not more
-});
-
-test('timerShare: no ring when closed, without a deadline, or with bad dates', () => {
-  assert.equal(timerShare(L('closed', 'done'), AT('10:10')), null);
-  assert.equal(timerShare(L('new', 'ok', { respond_due_at: null }), AT('10:10')), null);
-  assert.equal(timerShare(L('new', 'ok', { respond_due_at: undefined }), AT('10:10')), null);
-  assert.equal(timerShare(L('new', 'ok', { created_at: 'not a date' }), AT('10:10')), null);
-  assert.equal(timerShare(L('new', 'ok', { respond_due_at: '2026-12-10T09:00:00Z' }), AT('10:10')), 1); // due before it came in
+test('leadSummary counts open, new and closed', () => {
+  assert.deepEqual(leadSummary([{ status: 'new' }, { status: 'new' }, { status: 'contacted' }, { status: 'closed' }, { status: 'contacted' }]),
+    { open: 4, fresh: 2, closed: 1 });
+  assert.deepEqual(leadSummary([]), { open: 0, fresh: 0, closed: 0 });
 });
 
 // ---------- Admin overview: Needs you and recent activity (Phase 4c) ----------
@@ -2393,26 +2369,20 @@ const { needsYou, ago } = await load('needs-you');
 const LINKS = { leads: '/admin/leads', approvals: '/admin/dashboard?open=approvals' };
 
 test('needsYou lists what waits, most urgent first, in plain words', () => {
-  const items = needsYou({ overdueLeads: 2, approvals: 1, newLeads: 5 }, LINKS);
-  assert.deepEqual(items.map((i) => i.key), ['overdue', 'approvals', 'new']);
-  assert.equal(items[0].label, 'leads are overdue');
-  assert.equal(items[0].href, '/admin/leads?sla=overdue');
-  assert.equal(items[1].label, 'thing waits for your approval'); // one: singular
-  assert.equal(items[2].href, '/admin/leads?status=new');
+  const items = needsYou({ approvals: 1, newLeads: 5 }, LINKS);
+  assert.deepEqual(items.map((i) => i.key), ['approvals', 'new']); // no "overdue leads": leads have no timers
+  assert.equal(items[0].label, 'thing waits for your approval'); // one: singular
+  assert.equal(items[1].label, 'new leads not contacted yet');
+  assert.equal(items[1].href, '/admin/leads?status=new');
 });
 
 test('needsYou: nothing waiting is an empty list', () => {
-  assert.deepEqual(needsYou({ overdueLeads: 0, approvals: 0, newLeads: 0 }, LINKS), []);
+  assert.deepEqual(needsYou({ approvals: 0, newLeads: 0 }, LINKS), []);
 });
 
 test('needsYou never lists what the person may not see (null) or nonsense counts', () => {
-  assert.deepEqual(needsYou({ overdueLeads: null, approvals: null, newLeads: null }, LINKS), []);
-  assert.deepEqual(needsYou({ overdueLeads: -3, approvals: NaN, newLeads: 0 }, LINKS), []);
-});
-
-test('needsYou marks a full first page as "more"', () => {
-  assert.equal(needsYou({ overdueLeads: 200, overdueFull: true, approvals: 0, newLeads: 0 }, LINKS)[0].more, true);
-  assert.equal(needsYou({ overdueLeads: 3, approvals: 0, newLeads: 0 }, LINKS)[0].more, false);
+  assert.deepEqual(needsYou({ approvals: null, newLeads: null }, LINKS), []);
+  assert.deepEqual(needsYou({ approvals: NaN, newLeads: -3 }, LINKS), []);
 });
 
 test('ago says how long ago, and copes with clocks and bad dates', () => {
@@ -2424,16 +2394,6 @@ test('ago says how long ago, and copes with clocks and bad dates', () => {
   assert.equal(ago('2026-12-09T10:00:00Z', now), 'yesterday');
   assert.equal(ago('2026-12-01T12:00:00Z', now), '9 days ago');
   assert.equal(ago('soon', now), '');
-});
-
-test("ringShare uses the server's working-minutes figure, clamped, and falls back to the clock guess", async () => {
-  const { ringShare } = await load('lead-timers');
-  assert.equal(ringShare(L('new', 'ok', { timer_used: 0.25 }), AT('10:19')), 0.25); // not the clock's 0.95
-  assert.equal(ringShare(L('new', 'ok', { timer_used: 7 }), AT('10:10')), 1);
-  assert.equal(ringShare(L('new', 'ok', { timer_used: -1 }), AT('10:10')), 0);
-  assert.equal(ringShare(L('new', 'ok', { timer_used: null }), AT('10:10')), 0.5); // older server: the guess
-  assert.equal(ringShare(L('new', 'ok', { timer_used: NaN }), AT('10:10')), 0.5);
-  assert.equal(ringShare(L('closed', 'done', { timer_used: 0.5 }), AT('10:10')), null);
 });
 
 // ---------- Ctrl K quick find (Phase 4d) ----------
@@ -2491,9 +2451,9 @@ test('findPlaces copes with odd input', () => {
 
 test('jobs: plain words for job names, setting labels, ranges and results', async () => {
   const { jobTitle, settingLabel, rangeText, resultText } = await load('jobs');
-  assert.equal(jobTitle('sla_check'), 'Lead SLA alerts');
+  assert.equal(jobTitle('auto_assign'), 'Auto-assign records');
   assert.equal(jobTitle('some_new_job'), 'some new job', 'an unknown job still reads');
-  assert.equal(settingLabel('sla.respond_minutes'), 'Respond minutes');
+  assert.equal(settingLabel('assign.batch_size'), 'Batch size');
   assert.equal(rangeText({ type: 'int', ge: 1, le: 30 }), '1 to 30');
   assert.equal(rangeText({ type: 'int', ge: 0 }), 'at least 0');
   assert.equal(rangeText({ type: 'int', gt: 0, lt: 10 }), '1 to 9');

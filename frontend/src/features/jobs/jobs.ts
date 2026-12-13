@@ -2,7 +2,6 @@
 
 export const JOB_TITLES: Record<string, string> = {
   auto_assign: 'Auto-assign records',
-  sla_check: 'Lead SLA alerts',
   board_alerts: 'Order board alerts',
   send_emails: 'Send emails',
   break_reminders: 'Break reminders',
