@@ -928,6 +928,12 @@ Sections:
           stops one with an error. Avoid it by always locking in the same order (e.g. person, then lead).
 
 
+### RLock (re-entrant lock)
+
+   What   A lock the same thread can take again while it already holds it (Python `threading.RLock`). A plain
+          `Lock` taken twice by one thread waits for itself for ever (a deadlock).
+
+
 ### now() in Postgres
 
    What   `now()` gives the time the transaction started, not the moment of the write. Every row written in

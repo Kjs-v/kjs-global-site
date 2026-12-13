@@ -304,7 +304,7 @@ Don't know a word in here? Search for it in `kb.md` (Ctrl + F).
 
 46. 10 Nov. Config values changed on purpose (Nishita, PR #56): SLA escalation grace 10 -> 30 minutes, one
     batch a day per person (was 3), background jobs off (`jobs_enabled = false`: no SLA alerts, board alerts
-    or auto-assign until switched back on). Tests that depend on a config value pin it themselves (env
+    or auto-assign until switched back on). Back on 11 Dec (#45, decision 84). Tests that depend on a config value pin it themselves (env
     `KJS__SECTION__KEY` + `ini.reload_now()`), so tuning `config/` never breaks CI.
 
 47. 10 Nov. The portal is released in phases with `config/modules.ini` (Nishita, PRs #58, #60): each area is `on`,
@@ -313,7 +313,7 @@ Don't know a word in here? Search for it in `kb.md` (Ctrl + F).
     batches, order_boards, attendance, website_admin, analytics, alerts, audit, chat, site_insights, monitoring,
     breaks, website_builder, roles, people, tickets (11 Dec, decision 81; lead_harvester went with the harvester, decision 77). Always on:
     Leads (website enquiries must never pile up unseen), Tasks, My day, Profile, Approvals, Manage users,
-    Overview, Settings, Holidays. Today batches and order_boards are `off`, the rest `on` (`config/modules.ini`). Rule: batches needs attendance. A new API route must get an area or be listed as always
+    Overview, Settings, Holidays. Today all are `on` (batches and order_boards since 11 Dec, #45) (`config/modules.ini`). Rule: batches needs attendance. A new API route must get an area or be listed as always
     on (a test fails otherwise). Code: `backend/app/core/modules.py`, `frontend/src/shared/lib/modules.ts` (keep
     their page lists in step). For now only `on` and `off` are used: `admin` has an open issue (backlog R55).
 
@@ -381,7 +381,7 @@ Don't know a word in here? Search for it in `kb.md` (Ctrl + F).
     good config stays. Code reads `cfg().<feature>.<key>` when it uses it, never a module constant. Security
     limits (zip-bomb sizes, sign-in windows, redirect caps) and chat connection timings stay in code on
     purpose. Limits the portal also checks come from `/auth/me` `limits`. Rules: `prompt.md` section 3,
-    rules 11 and 13 (new feature checklist).
+    rules 11 and 13 (new feature checklist). Job settings can also be set in the portal (decision 85).
 
 57. 18 Nov. We stay on Postgres (Vineet): JSONB, `ON CONFLICT`, partial indexes, advisory locks and
     `SKIP LOCKED` are fine inside services. Moving to another Postgres (Neon, VPS, RDS) = change
@@ -637,6 +637,74 @@ Don't know a word in here? Search for it in `kb.md` (Ctrl + F).
     Shift / Alt, not _blank or download). Back from a name still gives the search back. Ctrl K to the same page
     keeps it (R152).
 
+84. 11-12 Dec. Background jobs are back on, with fixes (Vineet, #45, #49; migration 0049). `jobs_enabled = true`,
+    batches and order_boards `on` (decision 46 had them off).
+    i.    Take-back: a record with no result after `assign.ini take_back_days` (3) working days goes back to the
+          pool (inside the auto-assign run, same lock); a bell the working day before. A note alone never keeps
+          it: the clock counts from the last save, and the note moves into its notes. Undo (done -> to do)
+          restarts the clock. A batch with nothing left becomes "returned" and no longer counts towards
+          max_batches_per_day.
+    ii.   Taken-back records wait behind fresh ones and never go back to the person they came from
+          (`returned_at`, `returned_from`).
+    iii.  Approving leave no longer switches "receiving tasks" off. sla_check and board_alerts don't bell disabled
+          people. purge_deleted_files tries the oldest first; monitoring_events_purge does 5,000 a run.
+    iv.   The ini lock is re-entrant (`RLock`): a log line written while the config loads made the app hang
+          (it hung CI on #45 and #64).
+
+85. 11 Dec. Settings › Background jobs (Vineet, #51, #55, #58; migrations 0050, 0051). Permission `jobs.manage`
+    (protected, decision 86). Per job: on/off (`job_settings`, no row = on), Run now, how the last run went.
+    i.    Job settings can be changed in BOTH the ini files and the portal (Vineet, 11 Dec). Order: default < ini
+          file < portal (`config_overrides`) < `KJS__` env. This changes decision 56 for these keys only: sla x3,
+          assign batch_size / max_batches_per_day / work_start / work_end / take_back_days, notifications
+          email_attempts / stuck_retry_minutes / admin_copy_days, breaks x2, monitoring_link auto-out x3 /
+          keep_events_days / alerts_catchup_hours, site_insights keep_days / cleanup_every_hours. Same checks as
+          the file; a key the env sets is refused (409). Reset goes back to the file's value.
+    ii.   Portal values are read at start, every 10 s and right after a save. After a restart, jobs wait up to
+          120 s for them; deletes by keep days wait until they are read. Command-line scripts read only the files
+          (R155).
+
+86. 11 Dec. Protected permissions (Vineet, #61; migration 0052). New: `leads.assign`, `leads.download`,
+    `permissions.give_protected` (none in ADMIN_BASE). The protected list starts with jobs.manage, leads.assign,
+    leads.download; `permissions.give_protected` and `roles.manage` are always on it.
+    i.    A protected permission is given or removed only by the super admin, or a trusted admin who has it too
+          (`role_service.can_give_key`). `permissions.give_protected`: the super admin only.
+    ii.   A trusted admin is a role the super admin makes (e.g. "Main admin" = Admin + give_protected + the
+          protected ones). The staff screens grey out (🔒) what you can't give; Settings › Protected permissions
+          is the super admin's list.
+
+87. 11-12 Dec. Outcomes for records and leads (Vineet, #63, #65, #66; migrations 0053-0055).
+    i.    One outcome list on the server (`app/core/outcomes.py`: worked / waste, GET /employee/outcomes). Leads
+          still accept any text when closed (old values kept).
+    ii.   Imported records get a `result`; the free text stays as the note. Import skips a row whose email or
+          phone is already a lead ("already in the system"; spam / wrong number leads don't count). "No reply"
+          sends a record to someone else, up to `assign.ini no_reply_tries`.
+    iii.  Call back needs a day (tomorrow .. `call_back_max_days`, 30), working days only. A bell on the day; no
+          result take_back_days working days after it: back to the pool. A note doesn't restart that clock, only a
+          new day does.
+    iv.   Make a lead: a worked record with a phone becomes an internal lead of its holder (`lead_id`); refused
+          (409 lead_exists) if the buyer is already an open lead (same email or phone).
+    v.    Excel of records (assign.manage + leads.download): streamed, every cell text (formula-like text wrapped),
+          up to `export_max_rows` (20000), audit row "records.exported".
+
+88. 12 Dec. Every batch is a ticket (Vineet, #69; migration 0056). The auto-assign run raises a work ticket per
+    batch (source "batch", Low severity, first project, type Task) for the person, with no customer details;
+    `batches.ticket_id`. It closes when the batch ends (all worked, taken back, person left). Ticket code now takes
+    user None for the job (created_by NULL). Low stays as is (Vineet, 12 Dec): SLA is per severity, not per
+    ticket. Work tickets still escalate at 45 h (R160).
+
+89. 12 Dec. Leads › All leads (Vineet, #71-#73; migration 0057). Page /admin/leads-hub (`leads.assign`).
+    i.    One list of leads and imported records (records only if you can see Auto-assign), with filters.
+    ii.   Give: ticked rows or Latest / Oldest N, to people with a number each (or turn by turn). Only unused rows
+          are given; rows someone already holds are skipped and counted (Vineet: option 1). Refused: inactive, on
+          leave, no leads.view. Asks before giving. One ticket per person (source "assignment",
+          `assignment_items`).
+    iii.  An enquiry given here and still "new" after take_back_days working days is unassigned again (job
+          `leads_take_back`, same rule as records; bell the day before).
+    iv.   Download: `leads.assign` + `leads.download`, streamed text cells, `leads.ini download_max_rows`, audit
+          row. No PIN yet (Vineet, 12 Dec: later).
+    v.    Auto-assign Preview can change THIS run only (untick, add someone, categories, size); nothing is saved;
+          the audit row says one_run.
+
 
 ---------------------------------------------------------------------------------------------------
 
@@ -651,7 +719,7 @@ Don't know a word in here? Search for it in `kb.md` (Ctrl + F).
    v.    `api/v1/endpoints/`: thin routes. Read the request, call a service, return the result.
    vi.   `jobs/`: the background loop.
    vii.  `knowledge/kjs_facts.md`: Koko's facts (now also editable in Admin > Koko).
-   viii. `alembic/versions/`: migrations 0001 to 0048a on `main` (12 Dec; 0048a follows 0048). Check open PRs before taking a number.
+   viii. `alembic/versions/`: migrations 0001 to 0057 on `main` (13 Dec; 0048a follows 0048, 0049 follows 0048a). Check open PRs before taking a number.
    ix.   `backend/CLAUDE.md` and `frontend/CLAUDE.md`: how to run, test and typecheck each part.
 
 
@@ -734,6 +802,19 @@ Don't know a word in here? Search for it in `kb.md` (Ctrl + F).
 ---------------------------------------------------------------------------------------------------
 
 ## 9. Session log (newest first)
+
+1. 11-13 Dec 2026 (jobs on, job fixes, jobs page, protected permissions, outcomes, batch tickets, leads page;
+   Vineet)
+
+   i.    PRs #45, #49, #51, #55, #58, #61, #63, #65, #66, #69, #71, #72, #73, stacked, pointed at `main` and
+         merged in order with "Create a merge commit" (13 Dec). Decisions 84-89; backlog R148 done, R153-R164.
+   ii.   After pulling: `alembic upgrade head` (0049 to 0057). Server: pending emails from when jobs were off
+         were marked skipped before #45 went live.
+   iii.  Each PR was code-reviewed until no crucial finding was left (crucial = data loss, a failed save, or
+         people blocked); the rest is in backlog section 40. Every two PRs, a throwaway PR broke the fixes on
+         purpose to check the tests catch them (#68, #74, #75; closed).
+   iv.   Dependabot: #3 (actions/checkout 7) merged; pytest 9, the minor-and-patch group, TypeScript 7 and
+         Tailwind 4 closed (R164); #4 (setup-uv 7) waits for green CI.
 
 1. 11 Dec 2026 (Tickets; Nishita)
 
