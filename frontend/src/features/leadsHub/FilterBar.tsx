@@ -7,10 +7,12 @@ import type { Outcome } from '@/features/leads/outcomes';
 import { type HubFilters, type HubPerson, MORE, moreInUse, NO_FILTERS } from './api';
 
 const STATES: [string, string][] = [['', 'Any state'], ['unassigned', 'Unassigned'], ['assigned', 'With someone'], ['closed', 'Closed']];
-const STAFF_STATES: [string, string][] = [['', 'Mine and unassigned'], ['assigned', 'Only mine'], ['unassigned', 'Only unassigned'], ['closed', 'Closed']];
+// Staff: "Only mine" is buyers with an enquiry of theirs (person = me), not "held by anyone"
+const STAFF_SHOW: [string, string][] = [['', 'Mine and unassigned'], ['mine', 'Only mine'], ['unassigned', 'Only unassigned'], ['closed', 'Closed']];
 
-export default function FilterBar({ f, set, clear, cats, countries, people, outcomes, staff, records }: {
-  f: HubFilters; set: (k: keyof HubFilters, v: string) => void; clear: () => void;
+export default function FilterBar({ f, set, setMany, clear, cats, countries, people, outcomes, staff, records, meId }: {
+  f: HubFilters; set: (k: keyof HubFilters, v: string) => void; setMany: (v: Partial<HubFilters>) => void; clear: () => void;
+  meId: number;
   cats: Category[]; countries: string[]; people: HubPerson[]; outcomes: Outcome[];
   staff: boolean; // no "with" filter and no records: they see their own + unassigned buyers
   records: boolean; // the Kind filter (imported records) only for someone who sees them
@@ -22,7 +24,7 @@ export default function FilterBar({ f, set, clear, cats, countries, people, outc
   const chips: [keyof HubFilters, string][] = [];
   for (const k of MORE) {
     const v = f[k];
-    if (v === NO_FILTERS[k]) continue;
+    if (v === NO_FILTERS[k] || (staff && k === 'person')) continue; // staff: "Only mine" is in the Show box
     if (k === 'category') chips.push([k, `Category: ${cats.find((c) => c.slug === v)?.name ?? v}`]);
     else if (k === 'country') chips.push([k, `Country: ${v}`]);
     else if (k === 'person') chips.push([k, `With: ${people.find((p) => String(p.id) === v)?.name ?? 'someone'}`]);
@@ -42,9 +44,16 @@ export default function FilterBar({ f, set, clear, cats, countries, people, outc
           <input type="search" value={f.q} onChange={(e) => set('q', e.target.value)} maxLength={100}
             placeholder="Search name, company, email, phone" aria-label="Search" className="h-10 w-full bg-transparent text-sm outline-none" />
         </label>
-        <select value={f.state} onChange={(e) => set('state', e.target.value)} className="input h-10 w-auto" aria-label="State">
-          {(staff ? STAFF_STATES : STATES).map(([k, l]) => <option key={k} value={k}>{l}</option>)}
-        </select>
+        {staff ? (
+          <select value={f.person === String(meId) ? 'mine' : f.state} aria-label="Show" className="input h-10 w-auto"
+            onChange={(e) => setMany(e.target.value === 'mine' ? { person: String(meId), state: '' } : { person: '', state: e.target.value })}>
+            {STAFF_SHOW.map(([k, l]) => <option key={k} value={k}>{l}</option>)}
+          </select>
+        ) : (
+          <select value={f.state} onChange={(e) => set('state', e.target.value)} className="input h-10 w-auto" aria-label="State">
+            {STATES.map(([k, l]) => <option key={k} value={k}>{l}</option>)}
+          </select>
+        )}
         <button type="button" onClick={() => setOpen(!open)} aria-expanded={open} className="btn-ghost flex h-10 items-center gap-2">
           More filters
           {n > 0 && <span className="rounded-full bg-ink px-1.5 text-xs font-bold text-white">{n}</span>}

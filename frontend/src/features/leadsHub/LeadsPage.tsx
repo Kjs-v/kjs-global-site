@@ -53,8 +53,14 @@ export default function LeadsPage() {
   useEffect(() => {
     const n = ++asked.current;
     api<HubPage>(`/admin/leads-hub?${hubParams(filtersFrom(new URLSearchParams(qs)), { offset: String(offset) })}`)
-      // A new page: ticks are only ever for rows on screen
-      .then((p) => { if (n === asked.current) { setErr(null); setPage(p); setPicked(new Set()); } })
+      // Ticks are only ever for rows on screen: a reload (a lead changed, rows given) keeps the ones still there
+      .then((p) => {
+        if (n !== asked.current) return;
+        setErr(null);
+        setPage(p);
+        const here = new Set(p.rows.map((r) => r.key));
+        setPicked((old) => new Set([...old].filter((k) => here.has(k))));
+      })
       .catch((e) => { if (n === asked.current) setErr(e); });
   }, [qs, offset, reloads]);
   useOnUpdate(me.id, (u) => u.leads?.changed, load); // a lead changed or arrived: reload
@@ -71,6 +77,7 @@ export default function LeadsPage() {
     router.replace(`${path}${filtersQuery(next)}`, { scroll: false });
   };
   const set = (k: keyof HubFilters, v: string) => go({ ...f, [k]: v } as HubFilters);
+  const setMany = (v: Partial<HubFilters>) => go({ ...f, ...v });
   const label = (k: string) => outcomes.find((o) => o.key === k)?.label ?? k.replace(/_/g, ' ');
   const tick = (keys: string[], on: boolean) => {
     const next = new Set(picked);
@@ -129,8 +136,8 @@ export default function LeadsPage() {
       <div className="overflow-hidden rounded-xl border border-slate-200 bg-white">
         <div className="flex flex-wrap items-start gap-2">
           <div className="min-w-0 flex-1">
-            <FilterBar f={f} set={set} clear={() => go({ ...NO_FILTERS, source: f.source })} cats={cats} countries={countries}
-              people={people} outcomes={outcomes} staff={staff} records={!staff} />
+            <FilterBar f={f} set={set} setMany={setMany} clear={() => go({ ...NO_FILTERS, source: f.source })} cats={cats}
+              countries={countries} people={people} outcomes={outcomes} staff={staff} records={!staff} meId={me.id} />
           </div>
           {canGive && (
             <button type="button" onClick={() => setPanel('give')} className="m-3 h-10 rounded-lg px-4 text-sm font-semibold ring-1 ring-ink sm:m-4">Give in bulk</button>
@@ -168,12 +175,12 @@ export default function LeadsPage() {
         </Drawer>
       )}
       {panel === 'add' && (
-        <Drawer title="Add a lead" onClose={() => setPanel(null)} wide>
+        <Drawer title="Add a lead" onClose={() => setPanel(null)} wide ask="Close the form? What you typed is not saved.">
           <AddLead onSaved={load} />
         </Drawer>
       )}
       {panel === 'import' && (
-        <Drawer title="Import leads from Excel / CSV" onClose={() => setPanel(null)} wide>
+        <Drawer title="Import leads from Excel / CSV" onClose={() => setPanel(null)} wide ask="Close? A file you picked is not imported yet.">
           <ImportLeads onDone={load} />
         </Drawer>
       )}

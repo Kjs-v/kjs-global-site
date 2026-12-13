@@ -14,4 +14,4 @@ async def test_the_lead_page_lists_its_tickets_open_first(client):
     tid = r.json()["given"][0]["ticket_id"]
     await login(client, "ravi@kjsindia.com")
     tickets = (await client.get(f"/api/v1/employee/contacts/{a}")).json()["tickets"]
-    assert tickets == [{"id": tid, "title": tickets[0]["title"], "open": True, "with": "ravi"}]
+    assert tickets == [{"id": tid, "label": tickets[0]["label"], "title": tickets[0]["title"], "open": True, "with": "ravi"}]

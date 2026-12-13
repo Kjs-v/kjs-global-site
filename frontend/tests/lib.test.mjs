@@ -543,7 +543,7 @@ const BEFORE = {
   '/admin/dashboard': ['staff.approve'], '/admin/approvals': ['staff.approve', 'attendance.manage', 'files.approve'],
   '/admin/users': ['staff.approve'], '/admin/team-attendance': ['attendance.manage'],
   '/admin/monitoring': ['monitoring.view', 'monitoring.approve'], '/admin/holidays': ['calendar.edit'],
-  '/admin/leads': ['leads.view'], // 13 Dec: only sends people to the one Leads page (was leads.view_all)
+  '/admin/leads': ['leads.view', 'leads.view_all', 'leads.assign'], // 13 Dec: only sends people to the one Leads page
   '/admin/order-boards': ['boards.manage'], '/admin/auto-assign': ['assign.manage'],
   '/admin/products': ['catalog.edit'], '/admin/website': ['content.edit', 'leads.view_all'],
   '/admin/website-builder': ['website.layout'], '/admin/koko': ['content.edit'],
@@ -554,7 +554,7 @@ const BEFORE = {
   '/admin/settings/jobs': ['jobs.manage'], // new 11 Dec (plan B3): Settings › Background jobs
   '/admin/settings/protected': ['roles.manage'], // new 11 Dec (plan F): Settings › Protected permissions
   '/admin/ticket-settings': ['tickets.manage'], // new 11 Dec: Settings › Ticket settings (super admin)
-  '/admin/leads-hub': ['leads.view'], // 12 Dec (plan E); 13 Dec: only sends people to the one Leads page
+  '/admin/leads-hub': ['leads.view', 'leads.view_all', 'leads.assign'], // 12 Dec; 13 Dec: only redirects
 };
 const EVERY_PERM = [...new Set(Object.values(BEFORE).flat())];
 
@@ -690,9 +690,12 @@ test('Lead & Task: Leads is one page (13 Dec), no tabs; the old lead lists only 
   assert.equal(leadsLink(['leads.view']).badge, 'leads'); // new leads on the link; per source on the page's chips
   assert.equal(leadsLink([]), undefined);
   assert.equal(leadsLink(['monitoring.view']), undefined);
+  // Who only sees all leads, or only gives them out (leads.assign may come alone), keeps the link
+  assert.equal(leadsLink(['leads.view_all']).href, '/employee/leads');
+  assert.equal(leadsLink(['leads.assign']).href, '/employee/leads');
   // The old admin lead pages redirect: anyone who works leads may open them (never a refused page from a bookmark)
   for (const p of ['/admin/leads', '/admin/leads-hub']) {
-    assert.equal(nav.mayOpen(p, ['leads.view']), true, p);
+    for (const perm of ['leads.view', 'leads.view_all', 'leads.assign']) assert.equal(nav.mayOpen(p, [perm]), true, `${p} ${perm}`);
     assert.equal(nav.mayOpen(p, []), false, p);
   }
 });

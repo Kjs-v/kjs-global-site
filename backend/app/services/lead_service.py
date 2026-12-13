@@ -35,6 +35,7 @@ from app.services import (
     lead_person_service,
     lead_reader,
     notification_service,
+    ticket_settings_service,
     task_service,
     ticket_service,
 )
@@ -387,15 +388,20 @@ async def _tickets_on(db: AsyncSession, lead_id: int) -> list[dict]:
     reminders run there, not on the lead (decided 13 Dec). Open ones first, newest first."""
     rows = (
         await db.execute(
-            select(Ticket.id, Ticket.title, Ticket.done_at, User.name)
+            select(Ticket.id, Ticket.number, Ticket.title, Ticket.done_at, User.name)
             .join(AssignmentItem, AssignmentItem.ticket_id == Ticket.id)
+            .join(Lead, Lead.id == AssignmentItem.lead_id)
             .outerjoin(User, User.id == AssignmentItem.user_id)
-            .where(AssignmentItem.lead_id == lead_id, Ticket.deleted_at.is_(None))
+            # Only the tickets of whoever holds it now (after a Move, the old holder's ticket isn't this lead's)
+            .where(AssignmentItem.lead_id == lead_id, AssignmentItem.user_id == Lead.assigned_to, Ticket.deleted_at.is_(None))
             .order_by(Ticket.done_at.is_not(None), Ticket.id.desc())
             .limit(20)
         )
     ).all()
-    return [{"id": i, "title": t, "open": d is None, "with": n} for i, t, d, n in rows]
+    if not rows:
+        return []
+    prefix = (await ticket_settings_service.get_settings(db))["prefix"]  # the label people know (T-41), not the id
+    return [{"id": i, "label": f"{prefix}{num}", "title": t, "open": d is None, "with": n} for i, num, t, d, n in rows]
 
 
 def new_internal_lead(user: User, data: InternalLeadIn, category_id: int | None) -> Lead:

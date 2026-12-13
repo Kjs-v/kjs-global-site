@@ -25,6 +25,8 @@ export const allowed = (perm: Perm, mine: readonly string[]) =>
 
 export const APPROVE_PERMS = ['staff.approve', 'attendance.manage', 'files.approve'];
 const MONITORING_PERMS = ['monitoring.view', 'monitoring.approve'];
+/** Who reads the Leads page: works leads, sees them all, or gives them out (leads.assign may come alone). */
+const LEAD_PERMS = ['leads.view', 'leads.view_all', 'leads.assign'];
 
 /** Who may open each admin page: the start of its path and the permission it needs. A page's sub-pages
  *  (/admin/users/12) follow it; the longest match wins (/admin/settings/roles, not /admin/settings).
@@ -38,8 +40,8 @@ export const PAGES: { path: string; perm: Perm }[] = [
   { path: '/admin/people', perm: ['people.view', 'people.manage'] },
   { path: '/admin/holidays', perm: 'calendar.edit' },
   // Old lead lists (13 Dec): they only send people to /employee/leads, so anyone who works leads may open them
-  { path: '/admin/leads', perm: 'leads.view' },
-  { path: '/admin/leads-hub', perm: 'leads.view' },
+  { path: '/admin/leads', perm: LEAD_PERMS },
+  { path: '/admin/leads-hub', perm: LEAD_PERMS },
   { path: '/admin/order-boards', perm: 'boards.manage' },
   { path: '/admin/auto-assign', perm: 'assign.manage' },
   { path: '/admin/products', perm: 'catalog.edit' },
@@ -105,7 +107,7 @@ export const NAV: NavGroup[] = [
     group: 'Lead & Task',
     items: [
       // perm: any of its tabs' (navFor checks each tab; this only says the link needs at least one)
-      { href: '/employee/leads', label: 'Leads', icon: 'contact', perm: 'leads.view', badge: 'leads' },
+      { href: '/employee/leads', label: 'Leads', icon: 'contact', perm: LEAD_PERMS, badge: 'leads' },
       { href: '/employee/tasks', label: 'Tasks & Track', icon: 'tasks', perm: null },
     ],
   },

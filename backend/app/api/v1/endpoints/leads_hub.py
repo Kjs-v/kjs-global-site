@@ -20,10 +20,10 @@ router = APIRouter()
 
 
 async def _reader(user: User = Depends(current_user)) -> User:
-    """Who may read the list: anyone who works leads (leads.view) or gives them out (leads.assign, protected: it may
-    be given to someone without leads.view). What each one sees is decided in the service."""
+    """Who may read the list: anyone who works leads (leads.view), sees them all (leads.view_all) or gives them out
+    (leads.assign, protected: it may be given to someone without leads.view). What each sees: the service."""
     perms = effective_permissions(user)
-    if "leads.view" not in perms and "leads.assign" not in perms:
+    if not perms & {"leads.view", "leads.assign", "leads.view_all"}:
         raise AppError(403, "forbidden", "You don't have permission to do this.", {"needs": "leads.view"})
     return user
 

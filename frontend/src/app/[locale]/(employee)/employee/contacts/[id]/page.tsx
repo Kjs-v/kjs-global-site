@@ -125,7 +125,7 @@ function TicketCard({ tickets }: { tickets: LeadTicket[] }) {
       {t ? (
         <>
           <div className="flex flex-wrap items-center gap-2">
-            <span className="font-semibold">#{t.id}</span>
+            <span className="font-semibold">{t.label}</span>
             <span className={`rounded-full px-2.5 py-0.5 text-xs font-semibold ${t.open ? 'bg-indigo-100 text-indigo-800' : 'bg-slate-100 text-slate-700'}`}>{t.open ? 'Open' : 'Done'}</span>
             {t.with && <span className="ml-auto text-sm text-slate-600">with {t.with}</span>}
           </div>
@@ -133,7 +133,7 @@ function TicketCard({ tickets }: { tickets: LeadTicket[] }) {
           <Link href={`/employee/tasks?ticket=${t.id}`} className="btn-ghost block text-center">Open ticket</Link>
         </>
       ) : (
-        <p className="text-sm text-slate-600">No ticket yet. One is raised when this lead is given out, or raise one from the Tickets tab.</p>
+        <p className="text-sm text-slate-600">No ticket yet. One is raised when this lead is given out from Leads. Tickets you raise yourself are in the Tickets tab.</p>
       )}
     </div>
   );

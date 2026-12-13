@@ -17,7 +17,7 @@ export type Lead = {
 /** One person who sent enquiries (Lead Management > Contacts). `lead_id` = their newest enquiry. */
 export type Contact = { lead_id: number; name: string; email: string; phone: string; active: number; inactive: number; total: number; last_at: string };
 /** A work ticket this enquiry is on: deadlines and reminders run there (13 Dec), open ones first. */
-export type LeadTicket = { id: number; title: string; open: boolean; with: string | null };
+export type LeadTicket = { id: number; label: string; title: string; open: boolean; with: string | null };
 export type ContactDetail = { lead: Lead; enquiries: Lead[]; tickets: LeadTicket[] };
 export type LeadNote = { id: number; kind: string; text: string; user_name: string; created_at: string };
 
