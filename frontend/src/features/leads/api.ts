@@ -10,6 +10,7 @@ export type Lead = {
   assigned_to: number | null; owner_name: string | null; responded_at: string | null; resolved_at: string | null;
   outcome: string; note_count: number; sla_state: 'ok' | 'due_soon' | 'overdue' | 'done'; sla_label: string;
   updated_at: string | null; created_by_name: string | null;
+  moved_to?: string | null; // typed in, but the buyer is with a colleague: the lead went to them (their name)
   respond_due_at?: string | null; resolve_due_at?: string | null; // SLA deadlines (config/sla.ini, working hours)
   timer_used?: number | null; // 0..1 of the current timer used, in working minutes (the server's sla()); null: closed
 };

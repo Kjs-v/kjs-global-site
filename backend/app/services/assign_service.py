@@ -1202,6 +1202,7 @@ async def make_lead(db: AsyncSession, user: User, record_id: int) -> dict:
     lead = lead_service.new_internal_lead(user, data, category_id)
     db.add(lead)
     await db.flush()
+    await lead_service.to_holder(db, user, [lead])  # tie it to the buyer's closed enquiries (one buyer, one person)
     # It is a lead now: finished here, out of the call-back and take-back flows, never handed to anyone else
     r.lead_id, r.status = lead.id, "done"
     r.call_back_on = r.call_back_rang_on = r.call_back_warned_on = None

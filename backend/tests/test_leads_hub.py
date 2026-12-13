@@ -121,7 +121,7 @@ async def test_nobody_off_on_leave_or_without_leads(client):
         await db.commit()
     await _boss(client)
     for email, code in (("off@kjsindia.com", "bad_user"), ("away@kjsindia.com", "on_leave")):
-        r = await client.post(f"{URL}/assign", json={"keys": [f"lead:{ids[0]}"], "people": [{"user_id": await _uid(email)}]}, headers=HDR)
+        r = await client.post(f"{URL}/assign", json={"keys": [f"person:{ids[0]}"], "people": [{"user_id": await _uid(email)}]}, headers=HDR)
         assert r.status_code == 422 and r.json()["code"] == code, email
     async with AsyncSessionLocal() as db:
         assert (await db.get(Lead, ids[0])).assigned_to is None  # nothing moved
@@ -162,7 +162,7 @@ async def test_an_unanswered_enquiry_goes_back_after_the_working_days(client, ta
     await make_user("ravi@kjsindia.com")
     ravi = await _uid("ravi@kjsindia.com")
     await _boss(client)
-    await client.post(f"{URL}/assign", json={"keys": [f"lead:{ids[0]}"], "people": [{"user_id": ravi}]}, headers=HDR)
+    await client.post(f"{URL}/assign", json={"keys": [f"person:{ids[0]}"], "people": [{"user_id": ravi}]}, headers=HDR)
     async with AsyncSessionLocal() as db:
         warn = await leads_hub_service.take_back_leads(db, await _at(2))
         await db.commit()
@@ -215,7 +215,7 @@ async def test_what_the_list_calls_unassigned_can_be_given(client):
     await make_user("ravi@kjsindia.com")
     await _boss(client)
     rows = (await client.get(URL, params={"state": "unassigned"})).json()["rows"]
-    assert [r["key"] for r in rows] == [f"lead:{ids[0]}"]
+    assert [r["key"] for r in rows] == [f"person:{ids[0]}"]
     r = await client.post(f"{URL}/assign", json={"keys": [rows[0]["key"]], "people": [{"user_id": await _uid("ravi@kjsindia.com")}]}, headers=HDR)
     assert r.json()["skipped"] == 0 and r.json()["given"][0]["leads"] == 1
 

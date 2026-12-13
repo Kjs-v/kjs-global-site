@@ -250,7 +250,6 @@ def _records_q(f: dict):
         q = q.where(or_(*(c.ilike(like, escape="\\") for c in cols)))
     if f.get("ids") is not None:
         q = q.where(BuyerRecord.id.in_(f["ids"]))
-    q = q.where(_no_matching_lead())
     return _dates(q, BuyerRecord.created_at, f)
 
 
@@ -290,7 +289,7 @@ def _people_union(user: User, f: dict):
         parts.append(_people_q(f, user))
     if f.get("kind") in (None, "", "record") and visible(user, "batches") and not f.get("source") and sees_all(user):
         parts.append(
-            _records_q(f).add_columns(
+            _records_q(f).where(_no_matching_lead()).add_columns(  # the download keeps every record
                 cast(null(), Integer).label("pid"), literal(1, Integer).label("n"), literal("", String).label("source")
             )
         )
@@ -627,8 +626,10 @@ async def take_back_leads(db: AsyncSession, now: datetime) -> dict:
         mine_q = select(Lead).where(PERSON == pid, Lead.assigned_to == uid, Lead.status != "closed").order_by(Lead.id)
         group = (await db.scalars(mine_q.with_for_update(skip_locked=True))).all()
         total = await db.scalar(select(func.count()).select_from(mine_q.subquery()))
-        if len(group) != total or not group or any(x.status != "new" for x in group):
-            continue  # one is being saved, or the colleague answered the buyer: nothing goes back
+        if len(group) != total or not group or any(x.status != "new" or x.handed_at is None for x in group):
+            # one is being saved, the colleague answered the buyer, or one was never on the clock (their own typed-in
+            # lead, a hand-over): nothing goes back
+            continue
         if uid not in away_of:
             away_of[uid] = await _away(db, uid, today, holidays)
         due = CalendarService.add_working_days(local_day(handed), days, away_of[uid])
