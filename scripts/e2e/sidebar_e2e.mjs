@@ -2,54 +2,31 @@
 // computer the page moves aside (and this tab remembers it open), on a phone it slides over the page like a
 // dialog. Needs the e2e servers from README.md (frontend on 3002, admin@e2e.test). Read-only: it only logs
 // in and opens pages.
-import { spawn } from 'node:child_process';
-import { mkdtempSync, rmSync } from 'node:fs';
-import { tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { CHROME_PATH, cleanUpOnExit, launchChrome, newTab, opener, sleep, waitForChrome } from './_cdp.mjs';
 
 const WEB = process.argv[2] || 'http://localhost:3002';
-const CHROME = process.env.CHROME || 'C:/Program Files/Google/Chrome/Application/chrome.exe';
+const CHROME = process.env.CHROME || CHROME_PATH;
 const PORT = 9393;
 const ADMIN = { email: 'admin@e2e.test', password: 'e2e-admin-pass-1' }; // reset_e2e_db.sh
 const SLIDE_DONE_MS = 600; // the slide takes 300 ms
-const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 let failed = 0;
 const check = (name, ok, info = '') => { if (!ok) failed++; console.log(`${ok ? 'PASS' : 'FAIL'} ${name}${ok || !info ? '' : `  -> ${info}`}`); };
 
-const profile = mkdtempSync(join(tmpdir(), 'kjs-sidebar-e2e-'));
-const chrome = spawn(CHROME, ['--headless=new', `--remote-debugging-port=${PORT}`, `--user-data-dir=${profile}`, '--no-first-run', '--window-size=1280,900', 'about:blank'], { stdio: 'ignore' });
-process.on('exit', () => {
-  chrome.kill();
-  try { rmSync(profile, { recursive: true, force: true, maxRetries: 3 }); } catch { /* Chrome may still hold a file */ }
-});
-for (let i = 0; i < 40; i++) { try { await fetch(`http://127.0.0.1:${PORT}/json/version`); break; } catch { await sleep(250); } }
+const { proc: chrome, profile } = launchChrome(CHROME, PORT, 'kjs-sidebar-e2e-');
+cleanUpOnExit([{ proc: chrome, profile }]);
+await waitForChrome(PORT);
 
 /** A browser tab driven over the DevTools protocol. */
 async function tab(url = 'about:blank') {
-  const t = await (await fetch(`http://127.0.0.1:${PORT}/json/new?${url}`, { method: 'PUT' })).json();
-  const ws = new WebSocket(t.webSocketDebuggerUrl);
-  await new Promise((r) => ws.addEventListener('open', r));
-  let id = 0;
-  const pending = new Map();
-  const tb = { errors: [], loaded: 0, id: t.id };
-  tb.send = (method, params = {}) => new Promise((r) => { const i = ++id; pending.set(i, r); ws.send(JSON.stringify({ id: i, method, params })); });
-  ws.addEventListener('message', (ev) => {
-    const m = JSON.parse(ev.data);
-    if (m.id && pending.has(m.id)) { pending.get(m.id)(m); pending.delete(m.id); return; }
-    if (m.method === 'Runtime.exceptionThrown') tb.errors.push(m.params.exceptionDetails.exception?.description?.split('\n')[0] ?? m.params.exceptionDetails.text);
-    if (m.method === 'Page.loadEventFired') tb.loaded++;
-  });
-  await tb.send('Runtime.enable');
-  await tb.send('Page.enable');
-  tb.evaluate = async (expr) => (await tb.send('Runtime.evaluate', { expression: expr, awaitPromise: true, returnByValue: true })).result?.result?.value;
-  tb.close = async () => { ws.close(); await fetch(`http://127.0.0.1:${PORT}/json/close/${t.id}`); };
+  const tb = await newTab(PORT, url);
+  tb.close = async () => { tb.ws.close(); await fetch(`http://127.0.0.1:${PORT}/json/close/${tb.id}`); };
   return tb;
 }
 
 const A = await tab();
 const evaluate = A.evaluate;
 const send = A.send;
-const open = async (path) => { const n = A.loaded; await send('Page.navigate', { url: WEB + path }); for (let i = 0; i < 120 && A.loaded === n; i++) await sleep(250); await sleep(1500); };
+const open = opener(A, WEB);
 const waitText = async (text, ms, T = A) => { for (let i = 0; i < ms / 250; i++) { if (await T.evaluate(`document.body.innerText.includes(${JSON.stringify(text)})`)) return true; await sleep(250); } return false; };
 const waitPath = async (path) => { for (let i = 0; i < 40 && (await evaluate('location.pathname')) !== path; i++) await sleep(250); return (await evaluate('location.pathname')) === path; };
 const size = (width, height, mobile) => send('Emulation.setDeviceMetricsOverride', { width, height, deviceScaleFactor: mobile ? 3 : 1, mobile });
