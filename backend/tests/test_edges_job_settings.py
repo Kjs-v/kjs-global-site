@@ -56,7 +56,9 @@ async def test_saving_the_same_value_twice_keeps_one_row(client):
 
     await _manager(client)
     for _ in range(2):
-        assert (await client.put(f"{AUTO}/assign.batch_size", json={"value": "25"}, headers=HDR)).status_code == 200
+        assert (
+            await client.put(f"{AUTO}/assign.batch_size", json={"value": "25"}, headers=HDR)
+        ).status_code == 200
     async with AsyncSessionLocal() as db:
         assert len((await db.scalars(select(ConfigOverride))).all()) == 1
 

@@ -40,7 +40,9 @@ async def test_the_list_is_the_super_admins_only(client):
     for who in (ADMIN, TRUSTED):
         await login(client, who)
         assert (await client.get("/api/v1/admin/protected-permissions")).status_code == 403
-        r = await client.put("/api/v1/admin/protected-permissions/staff.approve", json={"protected": True}, headers=HDR)
+        r = await client.put(
+            "/api/v1/admin/protected-permissions/staff.approve", json={"protected": True}, headers=HDR
+        )
         assert r.status_code == 403
     await login(client, SUPER)
     rows = {r["key"]: r for r in (await client.get("/api/v1/admin/protected-permissions")).json()}
@@ -52,8 +54,12 @@ async def test_fixed_and_unknown_keys_are_refused(client):
     await _setup()
     await login(client, SUPER)
     url = "/api/v1/admin/protected-permissions"
-    assert (await client.put(f"{url}/roles.manage", json={"protected": False}, headers=HDR)).status_code == 422
-    assert (await client.put(f"{url}/permissions.give_protected", json={"protected": False}, headers=HDR)).status_code == 422
+    assert (
+        await client.put(f"{url}/roles.manage", json={"protected": False}, headers=HDR)
+    ).status_code == 422
+    assert (
+        await client.put(f"{url}/permissions.give_protected", json={"protected": False}, headers=HDR)
+    ).status_code == 422
     assert (await client.put(f"{url}/no.such", json={"protected": True}, headers=HDR)).status_code == 422
 
 
@@ -62,11 +68,15 @@ async def test_protecting_a_key_takes_it_from_nobody_and_is_logged(client):
     await login(client, SUPER)
     url, body = _put(emp, ["catalog.edit"])
     assert (await client.put(url, json=body, headers=HDR)).status_code == 200
-    r = await client.put("/api/v1/admin/protected-permissions/catalog.edit", json={"protected": True}, headers=HDR)
+    r = await client.put(
+        "/api/v1/admin/protected-permissions/catalog.edit", json={"protected": True}, headers=HDR
+    )
     assert r.status_code == 200 and "catalog.edit" in protected()
     assert await _extras(EMP) == ["catalog.edit"]  # still has it
     async with AsyncSessionLocal() as db:
-        log = (await db.scalars(select(AuditLog).where(AuditLog.action == "permissions.protected_changed"))).one()
+        log = (
+            await db.scalars(select(AuditLog).where(AuditLog.action == "permissions.protected_changed"))
+        ).one()
     assert log.entity_id == "catalog.edit" and log.after == {"protected": True}
 
 
@@ -128,7 +138,9 @@ async def test_the_staff_screen_learns_only_can_or_cant(client):
     assert rows["jobs.manage"]["can_give"] is True and rows["leads.assign"]["can_give"] is False
 
 
-@pytest.mark.parametrize("key", ["leads.assign", "leads.download", "permissions.give_protected", "jobs.manage"])
+@pytest.mark.parametrize(
+    "key", ["leads.assign", "leads.download", "permissions.give_protected", "jobs.manage"]
+)
 def test_admins_dont_get_the_new_keys_by_themselves(key):
     assert key not in ADMIN_BASE
 
@@ -136,7 +148,9 @@ def test_admins_dont_get_the_new_keys_by_themselves(key):
 async def test_everyones_baseline_key_cant_be_protected(client):
     await _setup()
     await login(client, SUPER)
-    r = await client.put("/api/v1/admin/protected-permissions/leads.view", json={"protected": True}, headers=HDR)
+    r = await client.put(
+        "/api/v1/admin/protected-permissions/leads.view", json={"protected": True}, headers=HDR
+    )
     assert r.status_code == 422 and r.json()["code"] == "baseline"
 
 
@@ -179,7 +193,11 @@ async def test_an_older_read_of_the_list_never_replaces_a_newer_one():
     from app.services import protected_service
 
     async with AsyncSessionLocal() as db:
-        db.add(__import__("app.models.protected_permission", fromlist=["x"]).ProtectedPermission(key="catalog.edit"))
+        db.add(
+            __import__("app.models.protected_permission", fromlist=["x"]).ProtectedPermission(
+                key="catalog.edit"
+            )
+        )
         await db.commit()
     protected_service._started += 1  # an old read started before...
     old = protected_service._started

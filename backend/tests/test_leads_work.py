@@ -150,4 +150,3 @@ async def test_reopening_a_lead_keeps_its_first_reply_and_clears_closed(client):
         lead = await db.get(Lead, lead_id)
         # the timeline's "First reply" stays; "Closed" goes until it is closed again
         assert lead.reopened_at is not None and lead.responded_at is not None and lead.resolved_at is None
-

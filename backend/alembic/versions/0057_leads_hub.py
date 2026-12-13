@@ -28,7 +28,9 @@ def upgrade() -> None:
         sa.Column("ticket_id", sa.Integer(), sa.ForeignKey("tickets.id", ondelete="CASCADE"), nullable=False),
         sa.Column("user_id", sa.Integer(), sa.ForeignKey("users.id"), nullable=False),
         sa.Column("lead_id", sa.Integer(), sa.ForeignKey("leads.id", ondelete="CASCADE"), nullable=True),
-        sa.Column("record_id", sa.Integer(), sa.ForeignKey("buyer_records.id", ondelete="CASCADE"), nullable=True),
+        sa.Column(
+            "record_id", sa.Integer(), sa.ForeignKey("buyer_records.id", ondelete="CASCADE"), nullable=True
+        ),
         sa.CheckConstraint("(lead_id IS NULL) <> (record_id IS NULL)", name="ck_assignment_items_one_kind"),
     )
     op.create_index("ix_assignment_items_ticket_id", "assignment_items", ["ticket_id"])

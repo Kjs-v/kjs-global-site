@@ -99,8 +99,12 @@ class AssignIni(BaseModel):
     import_max_rows: int = Field(5000, ge=10, le=50000)
     work_start: str = Field("09:30", pattern=HHMM)
     work_end: str = Field("18:30", pattern=HHMM)
-    take_back_days: int = Field(3, ge=1, le=30)  # working days a record may sit with no outcome, then back to pool
-    no_reply_tries: int = Field(3, ge=1, le=10)  # "no reply" this many times: closed as no reply, not given again
+    take_back_days: int = Field(
+        3, ge=1, le=30
+    )  # working days a record may sit with no outcome, then back to pool
+    no_reply_tries: int = Field(
+        3, ge=1, le=10
+    )  # "no reply" this many times: closed as no reply, not given again
     call_back_max_days: int = Field(30, ge=1, le=180)  # furthest call-back date, in days from today
     export_max_rows: int = Field(20000, ge=100, le=100000)  # most records in one Excel download
 
@@ -999,7 +1003,9 @@ class _Store:
         self.config = Config()
         self.mtimes: dict[str, float] = {}
         self.checked_at = 0.0
-        self.lock = threading.RLock()  # re-entrant: a log line written while loading calls cfg() again (logs.mask)
+        self.lock = (
+            threading.RLock()
+        )  # re-entrant: a log line written while loading calls cfg() again (logs.mask)
         self.listeners: list[Callable[[Config], None]] = []
         self.loaded_from_files = False
         self.portal_version = 0  # set_portal_values bumps it: a portal change reloads like a file change
@@ -1017,7 +1023,12 @@ class _Store:
     def load(self, force: bool = False) -> None:
         with self.lock:
             mtimes = self._current_mtimes()
-            if not force and mtimes == self.mtimes and self.loaded_from_files and self.portal_version == _portal_version:
+            if (
+                not force
+                and mtimes == self.mtimes
+                and self.loaded_from_files
+                and self.portal_version == _portal_version
+            ):
                 return  # nothing changed since the last good load
             # With no good config yet, a failed load is tried again (on defaults jobs_enabled is true: never
             # settle for them quietly), but its error is logged only once per set of files

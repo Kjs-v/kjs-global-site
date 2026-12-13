@@ -48,7 +48,9 @@ async def lifespan(_: FastAPI):
     # Job settings changed in the portal (plan B2): read now and every few seconds. Jobs and the start-up clean-up
     # wait until they were read once, else a restart would run them on the file's values (e.g. delete visitor
     # events the portal says to keep). Start-up itself never waits for it.
-    refresher = None if settings.APP_ENV == "test" else asyncio.create_task(config_override_service.refresh_loop())
+    refresher = (
+        None if settings.APP_ENV == "test" else asyncio.create_task(config_override_service.refresh_loop())
+    )
     task = None if settings.APP_ENV == "test" else asyncio.create_task(_jobs_after_portal_settings())
     if task:
         task.add_done_callback(_loop_ended)

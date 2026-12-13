@@ -53,7 +53,9 @@ async def link(db: AsyncSession, lead: Lead) -> int:
     ties two persons together, they become one (the smaller id). Returns the person id. The caller commits."""
     keys = sorted(set(keys_of(lead.phone, lead.email)))
     for k in keys:  # sorted: two savers always take them in the same order
-        await db.execute(text("SELECT pg_advisory_xact_lock(:k)"), {"k": zlib.crc32(f"lead_person:{k}".encode())})
+        await db.execute(
+            text("SELECT pg_advisory_xact_lock(:k)"), {"k": zlib.crc32(f"lead_person:{k}".encode())}
+        )
     found: dict[int, int] = {}  # lead id -> its person
     seen = set(keys)
     todo = set(keys)
@@ -77,7 +79,10 @@ async def link(db: AsyncSession, lead: Lead) -> int:
     others = persons - {pid}
     if others:  # this enquiry joins two buyers we had as two people: one person now
         await db.execute(
-            update(Lead).where(PERSON.in_(others)).values(person_id=pid).execution_options(synchronize_session=False)
+            update(Lead)
+            .where(PERSON.in_(others))
+            .values(person_id=pid)
+            .execution_options(synchronize_session=False)
         )
     lead.person_id = pid
     await db.flush()
@@ -102,7 +107,9 @@ async def holder_of(db: AsyncSession, pid: int, *, not_leads: set[int] | None = 
     return u
 
 
-async def join_holder(db: AsyncSession, pid: int, actor: User | None = None) -> tuple[User | None, list[Lead]]:
+async def join_holder(
+    db: AsyncSession, pid: int, actor: User | None = None
+) -> tuple[User | None, list[Lead]]:
     """The buyer's free open enquiries (nobody has them) go to the buyer's holder. Returns (holder, moved).
     Nothing to do (no holder, nothing free): (holder, []). The caller commits."""
     who = await holder_of(db, pid)
@@ -110,11 +117,15 @@ async def join_holder(db: AsyncSession, pid: int, actor: User | None = None) -> 
         return None, []
     # The holder first (shared lock, never waiting: see the module notes), then the leads in id order; then check
     # nothing changed meanwhile
-    who = await db.get(User, who.id, with_for_update={"read": True, "skip_locked": True}, populate_existing=True)
+    who = await db.get(
+        User, who.id, with_for_update={"read": True, "skip_locked": True}, populate_existing=True
+    )
     if who is None:
         return None, []
     every = select(Lead).where(PERSON == pid).order_by(Lead.id)
-    leads = (await db.scalars(every.with_for_update(skip_locked=True).execution_options(populate_existing=True))).all()
+    leads = (
+        await db.scalars(every.with_for_update(skip_locked=True).execution_options(populate_existing=True))
+    ).all()
     if len(leads) != await db.scalar(select(func.count()).select_from(every.subquery())):
         return who, []  # one is being saved right now: never wait here (deadlock), the next run joins it
     again = await holder_of(db, pid)
@@ -126,20 +137,30 @@ async def join_holder(db: AsyncSession, pid: int, actor: User | None = None) -> 
     now = datetime.now(timezone.utc)
     for x in free:
         x.assigned_to, x.handed_at, x.handed_warned_on = who.id, now, None
-        db.add(LeadNote(
-            lead_id=x.id, user_id=actor.id if actor else who.id, kind="handover",  # a note needs an author
-            text=f"Assigned to {who.name}: this buyer is already with them",
-        ))
+        db.add(
+            LeadNote(
+                lead_id=x.id,
+                user_id=actor.id if actor else who.id,
+                kind="handover",  # a note needs an author
+                text=f"Assigned to {who.name}: this buyer is already with them",
+            )
+        )
     await add_to_ticket(db, actor, who, pid, free)
     names = ", ".join(sorted({x.name for x in free}))
     notification_service.notify(
-        db, [who.id], "lead.assigned", f"New enquiry from your buyer: {names}"[:200],
-        "This buyer is already with you, so the new enquiry came to you.", "/employee/dashboard",
+        db,
+        [who.id],
+        "lead.assigned",
+        f"New enquiry from your buyer: {names}"[:200],
+        "This buyer is already with you, so the new enquiry came to you.",
+        "/employee/dashboard",
     )
     return who, free
 
 
-async def add_to_ticket(db: AsyncSession, actor: User | None, who: User, pid: int, leads: list[Lead]) -> int | None:
+async def add_to_ticket(
+    db: AsyncSession, actor: User | None, who: User, pid: int, leads: list[Lead]
+) -> int | None:
     """Put these enquiries on the holder's open assignment ticket for this buyer; none open: a new ticket.
     Returns the ticket id (None when the super admin left the ticket lists empty: the work never fails)."""
     open_ticket = await db.scalar(
@@ -147,13 +168,18 @@ async def add_to_ticket(db: AsyncSession, actor: User | None, who: User, pid: in
         .join(Ticket, Ticket.id == AssignmentItem.ticket_id)
         .join(Lead, Lead.id == AssignmentItem.lead_id)
         .where(
-            AssignmentItem.user_id == who.id, PERSON == pid, Ticket.done_at.is_(None), Ticket.deleted_at.is_(None)
+            AssignmentItem.user_id == who.id,
+            PERSON == pid,
+            Ticket.done_at.is_(None),
+            Ticket.deleted_at.is_(None),
         )
         .order_by(AssignmentItem.ticket_id.desc())
         .limit(1)
     )
     tid = open_ticket
-    if tid is not None:  # never the same enquiry twice on one ticket (a Move to the person who has it already)
+    if (
+        tid is not None
+    ):  # never the same enquiry twice on one ticket (a Move to the person who has it already)
         on_it = set(await db.scalars(select(AssignmentItem.lead_id).where(AssignmentItem.ticket_id == tid)))
         leads = [x for x in leads if x.id not in on_it]
         if not leads:
@@ -163,7 +189,9 @@ async def add_to_ticket(db: AsyncSession, actor: User | None, who: User, pid: in
         t = await ticket_service.work_ticket(
             db,
             actor,
-            title=f"Enquiry from {first.name}"[:200] if len(leads) == 1 else f"{len(leads)} enquiries from {first.name}"[:200],
+            title=f"Enquiry from {first.name}"[:200]
+            if len(leads) == 1
+            else f"{len(leads)} enquiries from {first.name}"[:200],
             description=(
                 f"Given to {who.name}: this buyer is already with you. Work it on My leads. This ticket closes by itself"
                 " when none of these enquiries is still open with you."
@@ -189,6 +217,8 @@ async def split_people(db: AsyncSession) -> list[int]:
         .group_by(PERSON)
         .having(held > 0, free > 0)
         .order_by(PERSON)
-        .limit(5000)  # all of them in practice: one that can't be joined (holder off) must not hide the others
+        .limit(
+            5000
+        )  # all of them in practice: one that can't be joined (holder off) must not hide the others
     )
     return list(await db.scalars(q))

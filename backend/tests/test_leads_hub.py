@@ -32,8 +32,17 @@ async def _leads(*names, country="UAE", status="new", **extra) -> list[int]:
     now = datetime.now(timezone.utc)
     async with AsyncSessionLocal() as db:
         rows = [
-            Lead(name=n, email=f"{n.lower()}@x.ae", phone="+971501234567", country=country, source="enquiry_form",
-                 status=status, consent=True, consent_at=now, **extra)
+            Lead(
+                name=n,
+                email=f"{n.lower()}@x.ae",
+                phone="+971501234567",
+                country=country,
+                source="enquiry_form",
+                status=status,
+                consent=True,
+                consent_at=now,
+                **extra,
+            )
             for n in names
         ]
         db.add_all(rows)
@@ -49,9 +58,13 @@ async def _boss(client, *more):
 async def test_only_people_with_assign_leads_give(client):
     await make_user("e@kjsindia.com")
     await login(client, "e@kjsindia.com")
-    assert (await client.get(URL)).status_code == 200  # staff read their own + unassigned (test_leads_staff.py)
+    assert (
+        await client.get(URL)
+    ).status_code == 200  # staff read their own + unassigned (test_leads_staff.py)
     assert (await client.get(f"{URL}/people")).status_code == 403
-    assert (await client.post(f"{URL}/assign", json={"keys": ["lead:1"], "people": [{"user_id": 1}]}, headers=HDR)).status_code == 403
+    assert (
+        await client.post(f"{URL}/assign", json={"keys": ["lead:1"], "people": [{"user_id": 1}]}, headers=HDR)
+    ).status_code == 403
 
 
 async def test_one_list_with_both_kinds_and_filters(client):
@@ -82,7 +95,9 @@ async def test_even_split_skips_rows_already_with_someone(client):
     ravi, priya = await _uid("ravi@kjsindia.com"), await _uid("priya@kjsindia.com")
     await _boss(client)
     keys = [f"lead:{i}" for i in ids + taken]
-    r = await client.post(f"{URL}/assign", json={"keys": keys, "people": [{"user_id": ravi}, {"user_id": priya}]}, headers=HDR)
+    r = await client.post(
+        f"{URL}/assign", json={"keys": keys, "people": [{"user_id": ravi}, {"user_id": priya}]}, headers=HDR
+    )
     assert r.status_code == 200, r.text
     body = r.json()
     assert body["skipped"] == 1 and [g["leads"] for g in body["given"]] == [3, 2]
@@ -103,7 +118,10 @@ async def test_typed_numbers_and_running_out(client):
     await _boss(client)
     r = await client.post(
         f"{URL}/assign",
-        json={"keys": [f"lead:{i}" for i in ids], "people": [{"user_id": ravi, "count": 4}, {"user_id": priya, "count": 10}]},
+        json={
+            "keys": [f"lead:{i}" for i in ids],
+            "people": [{"user_id": ravi, "count": 4}, {"user_id": priya, "count": 10}],
+        },
         headers=HDR,
     )
     assert [g["leads"] for g in r.json()["given"]] == [4, 1]
@@ -116,12 +134,24 @@ async def test_nobody_off_on_leave_or_without_leads(client):
     async with AsyncSessionLocal() as db:
         (await db.scalar(select(User).where(User.email == "off@kjsindia.com"))).status = "disabled"
         today = date.today()
-        db.add(LeaveRequest(user_id=await _uid("away@kjsindia.com"), leave_type="casual", start_date=today,
-                            end_date=today, reason="x", status="approved"))
+        db.add(
+            LeaveRequest(
+                user_id=await _uid("away@kjsindia.com"),
+                leave_type="casual",
+                start_date=today,
+                end_date=today,
+                reason="x",
+                status="approved",
+            )
+        )
         await db.commit()
     await _boss(client)
     for email, code in (("off@kjsindia.com", "bad_user"), ("away@kjsindia.com", "on_leave")):
-        r = await client.post(f"{URL}/assign", json={"keys": [f"person:{ids[0]}"], "people": [{"user_id": await _uid(email)}]}, headers=HDR)
+        r = await client.post(
+            f"{URL}/assign",
+            json={"keys": [f"person:{ids[0]}"], "people": [{"user_id": await _uid(email)}]},
+            headers=HDR,
+        )
         assert r.status_code == 422 and r.json()["code"] == code, email
     async with AsyncSessionLocal() as db:
         assert (await db.get(Lead, ids[0])).assigned_to is None  # nothing moved
@@ -133,12 +163,18 @@ async def test_records_go_into_the_persons_batch(client):
     ravi = await _uid("ravi@kjsindia.com")
     await _boss(client)
     rows = (await client.get(URL, params={"kind": "record"})).json()["rows"]
-    r = await client.post(f"{URL}/assign", json={"keys": [x["key"] for x in rows], "people": [{"user_id": ravi}]}, headers=HDR)
+    r = await client.post(
+        f"{URL}/assign", json={"keys": [x["key"] for x in rows], "people": [{"user_id": ravi}]}, headers=HDR
+    )
     assert r.json()["given"][0]["records"] == 2
     async with AsyncSessionLocal() as db:
         batch = await db.scalar(select(Batch).where(Batch.user_id == ravi))
         recs = (await db.scalars(select(BuyerRecord))).all()
-    assert batch.status == "open" and batch.size == 2 and all(x.batch_id == batch.id and x.status == "assigned" for x in recs)
+    assert (
+        batch.status == "open"
+        and batch.size == 2
+        and all(x.batch_id == batch.id and x.status == "assigned" for x in recs)
+    )
 
 
 async def test_the_ticket_closes_when_nothing_is_left_open(client):
@@ -146,11 +182,17 @@ async def test_the_ticket_closes_when_nothing_is_left_open(client):
     await make_user("ravi@kjsindia.com", permissions=["leads.view"])
     ravi = await _uid("ravi@kjsindia.com")
     await _boss(client)
-    r = await client.post(f"{URL}/assign", json={"keys": [f"lead:{i}" for i in ids], "people": [{"user_id": ravi}]}, headers=HDR)
+    r = await client.post(
+        f"{URL}/assign", json={"keys": [f"lead:{i}" for i in ids], "people": [{"user_id": ravi}]}, headers=HDR
+    )
     tid = r.json()["given"][0]["ticket_id"]
     await login(client, "ravi@kjsindia.com")
     for i, lead_id in enumerate(ids):
-        s = await client.patch(f"/api/v1/employee/leads/{lead_id}", json={"status": "closed", "outcome": "quote_sent"}, headers=HDR)
+        s = await client.patch(
+            f"/api/v1/employee/leads/{lead_id}",
+            json={"status": "closed", "outcome": "quote_sent"},
+            headers=HDR,
+        )
         assert s.status_code in (200, 204), s.text
         async with AsyncSessionLocal() as db:
             t = await db.get(Ticket, tid)
@@ -162,7 +204,9 @@ async def test_an_unanswered_enquiry_goes_back_after_the_working_days(client, ta
     await make_user("ravi@kjsindia.com")
     ravi = await _uid("ravi@kjsindia.com")
     await _boss(client)
-    await client.post(f"{URL}/assign", json={"keys": [f"person:{ids[0]}"], "people": [{"user_id": ravi}]}, headers=HDR)
+    await client.post(
+        f"{URL}/assign", json={"keys": [f"person:{ids[0]}"], "people": [{"user_id": ravi}]}, headers=HDR
+    )
     async with AsyncSessionLocal() as db:
         warn = await leads_hub_service.take_back_leads(db, await _at(2))
         await db.commit()
@@ -183,12 +227,18 @@ async def test_bad_keys_and_too_many(client, monkeypatch):
     await _boss(client)
     ravi = await _uid("ravi@kjsindia.com")
     for bad in ("lead:1; drop", "lead:²", "lead:99999999999", "lead:0"):
-        r = await client.post(f"{URL}/assign", json={"keys": [bad], "people": [{"user_id": ravi}]}, headers=HDR)
+        r = await client.post(
+            f"{URL}/assign", json={"keys": [bad], "people": [{"user_id": ravi}]}, headers=HDR
+        )
         assert r.status_code == 422 and r.json()["code"] == "bad_key", bad
     monkeypatch.setenv("KJS__LEADS__ASSIGN_MAX", "10")
     ini.reload_now()
     try:
-        r = await client.post(f"{URL}/assign", json={"keys": [f"lead:{i}" for i in range(1, 12)], "people": [{"user_id": ravi}]}, headers=HDR)
+        r = await client.post(
+            f"{URL}/assign",
+            json={"keys": [f"lead:{i}" for i in range(1, 12)], "people": [{"user_id": ravi}]},
+            headers=HDR,
+        )
         assert r.status_code == 422 and r.json()["code"] == "too_many"
     finally:
         monkeypatch.undo()
@@ -196,7 +246,7 @@ async def test_bad_keys_and_too_many(client, monkeypatch):
 
 
 async def test_the_download_needs_its_own_permission_and_writes_text_only(client):
-    await _leads("=HYPERLINK(\"http://x\")", "Ada")
+    await _leads('=HYPERLINK("http://x")', "Ada")
     await _boss(client)
     assert (await client.get(f"{URL}/export")).status_code == 403
     async with AsyncSessionLocal() as db:
@@ -216,7 +266,11 @@ async def test_what_the_list_calls_unassigned_can_be_given(client):
     await _boss(client)
     rows = (await client.get(URL, params={"state": "unassigned"})).json()["rows"]
     assert [r["key"] for r in rows] == [f"person:{ids[0]}"]
-    r = await client.post(f"{URL}/assign", json={"keys": [rows[0]["key"]], "people": [{"user_id": await _uid("ravi@kjsindia.com")}]}, headers=HDR)
+    r = await client.post(
+        f"{URL}/assign",
+        json={"keys": [rows[0]["key"]], "people": [{"user_id": await _uid("ravi@kjsindia.com")}]},
+        headers=HDR,
+    )
     assert r.json()["skipped"] == 0 and r.json()["given"][0]["leads"] == 1
 
 

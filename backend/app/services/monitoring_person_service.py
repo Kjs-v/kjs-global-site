@@ -192,9 +192,7 @@ async def _leads_and_tasks(
         if see_tasks
         else []
     )
-    rows = [
-        {"id": x.id, "name": x.name, "status": x.status, "updated_at": x.updated_at} for x in leads
-    ]
+    rows = [{"id": x.id, "name": x.name, "status": x.status, "updated_at": x.updated_at} for x in leads]
     rows.sort(key=lambda r: r["updated_at"])  # longest untouched first: those need a nudge
     return {
         "more_leads": len(rows) > size,
@@ -250,9 +248,7 @@ async def person(db: AsyncSession, user: User, user_id: int, day: date, now: dat
     work = (await team_svc._work(db, [u.id], day, day == today, now))[u.id] if see_work else None
     week = await att.week(db, u.id, day, now) if see_attendance else None
     lists = (
-        await _leads_and_tasks(db, u, t0, t1, size, see_work, see_tasks)
-        if see_work or see_tasks
-        else None
+        await _leads_and_tasks(db, u, t0, t1, size, see_work, see_tasks) if see_work or see_tasks else None
     )
     events = await _crm_events(db, u, t0, t1, now, see_attendance, see_work, see_tasks)
     breaks = []

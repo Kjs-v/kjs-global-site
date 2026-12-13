@@ -26,8 +26,8 @@ import zlib
 from datetime import date, datetime, timedelta, timezone
 
 from openpyxl import load_workbook
-from sqlalchemy import and_, case, func, or_, select, text, update
 from pydantic import ValidationError
+from sqlalchemy import and_, case, func, or_, select, text, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core import modules
@@ -239,7 +239,9 @@ async def import_records(
     lead_phones: dict[str, list[tuple[str, str]]] = {}  # last 10 digits -> (phone, email) of matching leads
     for i in range(0, max(len(file_emails), len(file_tails), 1), 1000):
         em, tl = file_emails[i : i + 1000], file_tails[i : i + 1000]
-        conds = ([func.lower(func.trim(Lead.email)).in_(em)] if em else []) + ([func.right(lead_digits, 10).in_(tl)] if tl else [])
+        conds = ([func.lower(func.trim(Lead.email)).in_(em)] if em else []) + (
+            [func.right(lead_digits, 10).in_(tl)] if tl else []
+        )
         if not conds:
             continue
         # A lead closed as spam or wrong number doesn't count: its details may not be the real buyer's. Any other
@@ -267,7 +269,9 @@ async def import_records(
             _same_phone(r["phone"], "", p, "") and not (row_email and le and row_email != le)
             for p, le in lead_phones.get(row_phone[-10:], [])
         )
-        if ("e:" + (r["email"] or "").strip().lower() in lead_keys and (r["email"] or "").strip()) or same_phone:
+        if (
+            "e:" + (r["email"] or "").strip().lower() in lead_keys and (r["email"] or "").strip()
+        ) or same_phone:
             # Said like this on purpose: the importer may not see other people's leads
             skipped.append({"row": n, "reason": "already in the system"})
             continue
@@ -360,7 +364,9 @@ async def _eligible(db: AsyncSession, now: datetime) -> list[tuple[User, int]]:
     return sorted(out, key=lambda x: (x[1], x[0].id))  # fewest batches today first
 
 
-async def _run_list(db: AsyncSession, now: datetime, one_run: list[dict] | None) -> list[tuple[User, int, list[str], int]]:
+async def _run_list(
+    db: AsyncSession, now: datetime, one_run: list[dict] | None
+) -> list[tuple[User, int, list[str], int]]:
     """(user, batches today, categories, how many) for a run. one_run=None: the saved list (_eligible, everyone's own
     categories, batch_size). one_run: the admin's changes for THIS run only (plan E): people ticked or added, their
     categories and numbers; nothing is saved. Someone added still must be active, not on leave today, without an open
@@ -376,12 +382,16 @@ async def _run_list(db: AsyncSession, now: datetime, one_run: list[dict] | None)
         raise AppError(422, "bad_people", "Each person once.")
     known = {c for c in await db.scalars(select(Category.slug))}
     users = {u.id: u for u in (await db.scalars(select(User).where(User.id.in_(ids)))).all()}
-    has_open = set(await db.scalars(select(Batch.user_id).where(Batch.status == "open", Batch.user_id.in_(ids))))
+    has_open = set(
+        await db.scalars(select(Batch.user_id).where(Batch.status == "open", Batch.user_id.in_(ids)))
+    )
     away = set(
         await db.scalars(
             select(LeaveRequest.user_id).where(
-                LeaveRequest.user_id.in_(ids), LeaveRequest.status == "approved",
-                LeaveRequest.start_date <= today, LeaveRequest.end_date >= today,
+                LeaveRequest.user_id.in_(ids),
+                LeaveRequest.status == "approved",
+                LeaveRequest.start_date <= today,
+                LeaveRequest.end_date >= today,
             )
         )
     )
@@ -397,8 +407,10 @@ async def _run_list(db: AsyncSession, now: datetime, one_run: list[dict] | None)
     at_work = set(
         await db.scalars(
             select(Attendance.user_id).where(
-                Attendance.user_id.in_(ids), Attendance.day == today,
-                Attendance.check_in_at.is_not(None), Attendance.check_out_at.is_(None),
+                Attendance.user_id.in_(ids),
+                Attendance.day == today,
+                Attendance.check_in_at.is_not(None),
+                Attendance.check_out_at.is_(None),
             )
         )
     )
@@ -414,22 +426,24 @@ async def _run_list(db: AsyncSession, now: datetime, one_run: list[dict] | None)
             or u.id in away
             or u.id in has_open
             or counts.get(u.id, 0) >= limit
-            or (not x.get("added") and not (u.is_available and u.id in at_work))  # from the list: still at work?
+            or (
+                not x.get("added") and not (u.is_available and u.id in at_work)
+            )  # from the list: still at work?
         ):
             continue  # can't get a batch right now: left out, like the saved list does
         out.append((u, counts.get(u.id, 0), cats, x["size"]))
     return sorted(out, key=lambda e: (e[1], e[0].id))
 
 
-async def preview(db: AsyncSession, now: datetime | None = None, one_run: list[dict] | None = None) -> list[dict]:
+async def preview(
+    db: AsyncSession, now: datetime | None = None, one_run: list[dict] | None = None
+) -> list[dict]:
     """Who would get how many records if we ran now (nothing is saved)."""
     now = now or datetime.now(timezone.utc)
     free = dict(
         (
             await db.execute(
-                select(BuyerRecord.category, func.count())
-                .where(*_giveable())
-                .group_by(BuyerRecord.category)
+                select(BuyerRecord.category, func.count()).where(*_giveable()).group_by(BuyerRecord.category)
             )
         ).all()
     )
@@ -454,7 +468,10 @@ async def preview(db: AsyncSession, now: datetime | None = None, one_run: list[d
 
 
 async def run(
-    db: AsyncSession, actor: User | None = None, now: datetime | None = None, one_run: list[dict] | None = None
+    db: AsyncSession,
+    actor: User | None = None,
+    now: datetime | None = None,
+    one_run: list[dict] | None = None,
 ) -> dict:
     now = now or datetime.now(timezone.utc)
     # Same lock as the auto_assign job: "Run now" waits for a running job (and a double click
@@ -543,7 +560,8 @@ async def run(
             action="batches.assigned",
             entity_type="batch",
             # one_run: the changes made for this run only (the saved list stayed as it was)
-            after={"given": given, "by": "run_now" if actor else "job"} | ({"one_run": one_run} if one_run is not None else {}),
+            after={"given": given, "by": "run_now" if actor else "job"}
+            | ({"one_run": one_run} if one_run is not None else {}),
         )
     await db.commit()
     return {"batches": len(given), "given": given, **taken}
@@ -592,10 +610,14 @@ async def _call_backs(db: AsyncSession, now: datetime, holidays: set) -> dict:
             away_of[user_id] = await _away_days(db, user_id, today - timedelta(days=400), holidays)
         away = away_of[user_id]
         # Counted from the bell (or the last note after it), never before it rang (the job may not have run that day)
-        due = CalendarService.add_working_days(r.call_back_rang_on, days, away) if r.call_back_rang_on else None
+        due = (
+            CalendarService.add_working_days(r.call_back_rang_on, days, away) if r.call_back_rang_on else None
+        )
         if due and today >= due:
-            r.notes = (r.notes + "\n" if r.notes else "") + f"Earlier: call back {r.call_back_on:%d %b}, not done" + (
-                f" - {r.outcome}" if r.outcome else ""
+            r.notes = (
+                (r.notes + "\n" if r.notes else "")
+                + f"Earlier: call back {r.call_back_on:%d %b}, not done"
+                + (f" - {r.outcome}" if r.outcome else "")
             )
             r.status, r.batch_id, r.assigned_at, r.result, r.outcome = "new", None, None, "", ""
             r.call_back_on = r.call_back_rang_on = r.call_back_warned_on = None
@@ -708,7 +730,9 @@ async def take_back(db: AsyncSession, now: datetime) -> dict:
                     .where(BuyerRecord.batch_id == batch.id, BuyerRecord.status.in_(WORKED))
                 )
                 batch.status = "done" if worked or batch.no_replies else "returned"
-                await _batch_over(db, batch, None, f"Records with no outcome after {days} working days were taken back.")
+                await _batch_over(
+                    db, batch, None, f"Records with no outcome after {days} working days were taken back."
+                )
             notification_service.notify(
                 db,
                 [batch.user_id],
@@ -802,7 +826,9 @@ async def my_batches(db: AsyncSession, user: User) -> list[dict]:
                 "status": b.status,
                 "size": b.size,
                 "done": done,
-                "records": [record_out(r) for r in recs],  # a finished batch's too: "Make a lead" stays possible
+                "records": [
+                    record_out(r) for r in recs
+                ],  # a finished batch's too: "Make a lead" stays possible
             }
         )
     return out
@@ -845,7 +871,9 @@ async def return_open_batch(db: AsyncSession, user_id: int) -> int:
     # A waste result (spam, wrong number...) is finished, never sent to anyone again
     await db.execute(
         update(BuyerRecord)
-        .where(BuyerRecord.batch_id == batch.id, BuyerRecord.status == "assigned", BuyerRecord.result.in_(WASTE))
+        .where(
+            BuyerRecord.batch_id == batch.id, BuyerRecord.status == "assigned", BuyerRecord.result.in_(WASTE)
+        )
         .values(status="skipped", done_at=datetime.now(timezone.utc))
     )
     back = (
@@ -918,19 +946,29 @@ async def update_record(
         .execution_options(populate_existing=True)
     )
     if r.batch_id != batch.id:
-        raise AppError(409, "taken_back", "This record was taken back (no outcome in time) and is no longer yours.")
+        raise AppError(
+            409, "taken_back", "This record was taken back (no outcome in time) and is no longer yours."
+        )
     if r.lead_id:
         # Made a lead: only its note can change. No undo, no new result or day (it would go back to the pool or the
         # call-back flow); the status the form sends is ignored, so a note-only save never touches the result.
         if result not in (None, r.result) or (result is None and status != r.status):
             raise AppError(
-                409, "already_lead", "This record is a lead now: work it from the lead.", {"lead_id": r.lead_id}
+                409,
+                "already_lead",
+                "This record is a lead now: work it from the lead.",
+                {"lead_id": r.lead_id},
             )
         before = r.outcome
         r.outcome = outcome.strip()
         audit_service.record(
-            db, actor=user, action="buyer_record.updated", entity_type="buyer_record", entity_id=r.id,
-            before={"outcome": before}, after={"outcome": r.outcome},
+            db,
+            actor=user,
+            action="buyer_record.updated",
+            entity_type="buyer_record",
+            entity_id=r.id,
+            before={"outcome": before},
+            after={"outcome": r.outcome},
         )
         await db.commit()
         return {"record": record_out(r), "batch_status": batch.status, "left": None}
@@ -939,11 +977,15 @@ async def update_record(
         today, most = local_day(datetime.now(timezone.utc)), cfg().assign.call_back_max_days
         if call_back_on is None or not today < call_back_on <= today + timedelta(days=most):
             raise AppError(
-                422, "call_back_date", f"Pick the day to call back: from tomorrow up to {most} days ahead.",
+                422,
+                "call_back_date",
+                f"Pick the day to call back: from tomorrow up to {most} days ahead.",
                 {"max_days": most},
             )
         # Its bell rings only on a working day (the auto-assign run skips Sundays and holidays)
-        if call_back_on.weekday() == 6 or call_back_on in await holiday_set(db, call_back_on.year, call_back_on.year):
+        if call_back_on.weekday() == 6 or call_back_on in await holiday_set(
+            db, call_back_on.year, call_back_on.year
+        ):
             raise AppError(422, "call_back_holiday", "That day is a Sunday or a holiday: pick a working day.")
     was_open = batch.status == "open"
     if not was_open and (r.status != "call_back" or (status == "assigned" and not result)):
@@ -956,9 +998,16 @@ async def update_record(
         and (status != "done" or (result is not None and result != "no_reply"))
     ):
         # Closed after its last no-reply try: only its note can change (not its status, not its result)
-        raise AppError(409, "no_reply_closed", "Nobody answered on any of its tries: it stays closed as no reply.")
+        raise AppError(
+            409, "no_reply_closed", "Nobody answered on any of its tries: it stays closed as no reply."
+        )
     day = lambda d: d.isoformat() if d else None  # noqa: E731 (the audit row is JSON)
-    before = {"status": r.status, "outcome": r.outcome, "result": r.result, "call_back_on": day(r.call_back_on)}
+    before = {
+        "status": r.status,
+        "outcome": r.outcome,
+        "result": r.result,
+        "call_back_on": day(r.call_back_on),
+    }
     if result:
         # The status follows the result, so the two never disagree and the record never keeps the batch open:
         # call back = waits for its day, waste (spam, wrong number...) = skipped, the rest = done.
@@ -966,18 +1015,24 @@ async def update_record(
     elif result is None and r.result and status != _status_for(r.result):
         result = ""  # the status changed away from what its result says (reopened...): the old result goes
     if status == "assigned" and r.status != "assigned":
-        r.assigned_at = datetime.now(timezone.utc)  # back to "to do" (undo): a fresh take-back clock, never an old one
+        r.assigned_at = datetime.now(
+            timezone.utc
+        )  # back to "to do" (undo): a fresh take-back clock, never an old one
     r.status, r.outcome = status, outcome.strip()
     if result is not None:
         r.result = result
     if status == "call_back":
-        if result == "call_back" and call_back_on != r.call_back_on:  # a new day: its bell rings again that day
+        if (
+            result == "call_back" and call_back_on != r.call_back_on
+        ):  # a new day: its bell rings again that day
             r.call_back_on, r.call_back_rang_on, r.call_back_warned_on = call_back_on, None, None
         # A note alone never restarts the take-back clock (else a record could be kept for good): to keep working
         # it, pick a new call-back day (at most call_back_max_days ahead each time)
     else:
         if before["status"] == "call_back" and status == "assigned":
-            r.assigned_at = datetime.now(timezone.utc)  # back to "to do": a fresh take-back clock, never an old one
+            r.assigned_at = datetime.now(
+                timezone.utc
+            )  # back to "to do": a fresh take-back clock, never an old one
         r.call_back_on = r.call_back_rang_on = r.call_back_warned_on = None
     r.done_at = datetime.now(timezone.utc) if status in ("done", "skipped") else None
     if result == "no_reply" and r.no_reply_count + 1 < cfg().assign.no_reply_tries:
@@ -985,8 +1040,10 @@ async def update_record(
         # person); the try is counted and kept in its notes. The last allowed try closes it as no reply (done).
         r.no_reply_count += 1
         now = datetime.now(timezone.utc)
-        r.notes = (r.notes + "\n" if r.notes else "") + f"Earlier: no reply ({local_day(now):%d %b})" + (
-            f" - {r.outcome}" if r.outcome else ""
+        r.notes = (
+            (r.notes + "\n" if r.notes else "")
+            + f"Earlier: no reply ({local_day(now):%d %b})"
+            + (f" - {r.outcome}" if r.outcome else "")
         )
         r.status, r.batch_id, r.assigned_at, r.result, r.outcome, r.done_at = "new", None, None, "", "", None
         r.returned_at, r.returned_from = now, batch.user_id
@@ -1076,9 +1133,7 @@ async def overview(db: AsyncSession) -> dict:
     free = dict(
         (
             await db.execute(
-                select(BuyerRecord.category, func.count())
-                .where(*_giveable())
-                .group_by(BuyerRecord.category)
+                select(BuyerRecord.category, func.count()).where(*_giveable()).group_by(BuyerRecord.category)
             )
         ).all()
     )
@@ -1141,7 +1196,10 @@ async def make_lead(db: AsyncSession, user: User, record_id: int) -> dict:
     if r is None or batch is None or batch.user_id != user.id:
         raise AppError(404, "not_found", "Record not found.")
     r = await db.scalar(
-        select(BuyerRecord).where(BuyerRecord.id == record_id).with_for_update().execution_options(populate_existing=True)
+        select(BuyerRecord)
+        .where(BuyerRecord.id == record_id)
+        .with_for_update()
+        .execution_options(populate_existing=True)
     )
     if r.batch_id != batch.id:
         raise AppError(409, "taken_back", "This record was taken back and is no longer yours.")
@@ -1149,7 +1207,11 @@ async def make_lead(db: AsyncSession, user: User, record_id: int) -> dict:
         raise AppError(409, "already_lead", "This record is already a lead.", {"lead_id": r.lead_id})
     if r.status not in ("done", "call_back") or not r.result or r.result in WASTE or r.result == "no_reply":
         # No reply: nobody spoke to the buyer, so there is no conversation to stand for consent
-        raise AppError(409, "not_worked", "Give it a result first (someone answered; not spam, wrong number and the like).")
+        raise AppError(
+            409,
+            "not_worked",
+            "Give it a result first (someone answered; not spam, wrong number and the like).",
+        )
     if not r.phone.strip():  # every lead needs a phone (the lead form's rule)
         raise AppError(422, "no_contact", "This record has no phone: add one on the New lead form instead.")
     # The same checks as every other lead (phone required and valid, a real email, a one-line name)
@@ -1164,7 +1226,9 @@ async def make_lead(db: AsyncSession, user: User, record_id: int) -> dict:
             message="\n".join(
                 x
                 for x in (
-                    f"Call back on {r.call_back_on:%d %b %Y}" if r.call_back_on else "",  # kept: its bell stops here
+                    f"Call back on {r.call_back_on:%d %b %Y}"
+                    if r.call_back_on
+                    else "",  # kept: its bell stops here
                     f"Note: {r.outcome}" if r.outcome else "",
                     r.notes.strip(),
                 )
@@ -1174,7 +1238,9 @@ async def make_lead(db: AsyncSession, user: User, record_id: int) -> dict:
     except ValidationError as e:
         bad = sorted({str(x["loc"][0]) for x in e.errors() if x.get("loc")})
         raise AppError(
-            422, "lead_form", "Some of this record's details aren't valid for a lead: use the New lead form.",
+            422,
+            "lead_form",
+            "Some of this record's details aren't valid for a lead: use the New lead form.",
             {"fields": bad},
         ) from None
     # Already a lead (open, any owner)? The same email (any case) or the same phone (the import's rule): never a
@@ -1191,18 +1257,27 @@ async def make_lead(db: AsyncSession, user: User, record_id: int) -> dict:
         conds.append(func.lower(func.trim(Lead.email)) == email)
     if conds:
         for lid, lphone, lemail in (
-            await db.execute(select(Lead.id, Lead.phone, Lead.email).where(or_(*conds), Lead.status != "closed"))
+            await db.execute(
+                select(Lead.id, Lead.phone, Lead.email).where(or_(*conds), Lead.status != "closed")
+            )
         ).all():
             same_mail = bool(email) and (lemail or "").strip().lower() == email
             if same_mail or _same_phone(data.phone, "", lphone, ""):
                 raise AppError(
-                    409, "lead_exists", f"This buyer is already lead #{lid}: add your note there.", {"lead_id": lid}
+                    409,
+                    "lead_exists",
+                    f"This buyer is already lead #{lid}: add your note there.",
+                    {"lead_id": lid},
                 )
-    category_id = await db.scalar(select(Category.id).where(Category.slug == r.category)) if r.category else None
+    category_id = (
+        await db.scalar(select(Category.id).where(Category.slug == r.category)) if r.category else None
+    )
     lead = lead_service.new_internal_lead(user, data, category_id)
     db.add(lead)
     await db.flush()
-    await lead_service.to_holder(db, user, [lead])  # tie it to the buyer's closed enquiries (one buyer, one person)
+    await lead_service.to_holder(
+        db, user, [lead]
+    )  # tie it to the buyer's closed enquiries (one buyer, one person)
     # It is a lead now: finished here, out of the call-back and take-back flows, never handed to anyone else
     r.lead_id, r.status = lead.id, "done"
     r.call_back_on = r.call_back_rang_on = r.call_back_warned_on = None

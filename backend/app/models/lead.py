@@ -50,7 +50,9 @@ class Lead(Base, TimestampMixin):
     handed_warned_on: Mapped[date | None] = mapped_column(Date)  # the "taken back tomorrow" bell
     # One buyer = one person: the smallest lead id among their enquiries (same phone or email; migration 0058,
     # lead_person_service). NULL only for a lead saved without the service (old tests): it is then its own person.
-    person_id: Mapped[int | None] = mapped_column(Integer)  # index: ix_leads_person on coalesce(person_id, id)
+    person_id: Mapped[int | None] = mapped_column(
+        Integer
+    )  # index: ix_leads_person on coalesce(person_id, id)
     escalation_level: Mapped[int] = mapped_column(
         Integer, default=0
     )  # 1 = respond late reported, 2 = resolve late reported

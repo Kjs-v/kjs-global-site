@@ -28,7 +28,23 @@ from openpyxl.cell import WriteOnlyCell
 from openpyxl.cell.cell import ILLEGAL_CHARACTERS_RE
 from openpyxl.styles import Font, PatternFill
 from openpyxl.utils import get_column_letter
-from sqlalchemy import Integer, String, and_, case, cast, exists, func, literal, not_, null, or_, select, text, true, union_all
+from sqlalchemy import (
+    Integer,
+    String,
+    and_,
+    case,
+    cast,
+    exists,
+    func,
+    literal,
+    not_,
+    null,
+    or_,
+    select,
+    text,
+    true,
+    union_all,
+)
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import aliased
 
@@ -51,7 +67,11 @@ from app.services.calendar_service import CalendarService, holiday_set
 
 STATES = ("unassigned", "assigned", "closed")
 KINDS = ("lead", "record")
-KEYS = ("lead", "record", "person")  # person:<person_id> = every open enquiry of one buyer (one row on the page)
+KEYS = (
+    "lead",
+    "record",
+    "person",
+)  # person:<person_id> = every open enquiry of one buyer (one row on the page)
 SOURCES = ("website", "koko", "internal")  # website = every form (enquiry_form, price_sheet...)
 PERSON = lead_person_service.PERSON
 
@@ -118,7 +138,9 @@ def _leads_q(f: dict):
         q = q.where(Lead.assigned_to == f["person"])
     if f.get("q"):
         like = _like(f["q"].strip())
-        q = q.where(or_(*(c.ilike(like, escape="\\") for c in (Lead.name, Lead.company, Lead.email, Lead.phone))))
+        q = q.where(
+            or_(*(c.ilike(like, escape="\\") for c in (Lead.name, Lead.company, Lead.email, Lead.phone)))
+        )
     if f.get("ids") is not None:
         q = q.where(Lead.id.in_(f["ids"]))
     q = _source(q, f)
@@ -145,7 +167,9 @@ def _no_matching_lead():
     return not_(exists(select(Lead.id).where(same)))
 
 
-_ACTIVE = select(User.id).where(User.status == "active").scalar_subquery()  # holders who can still work a buyer
+_ACTIVE = (
+    select(User.id).where(User.status == "active").scalar_subquery()
+)  # holders who can still work a buyer
 
 
 def _people_q(f: dict, user: User):
@@ -153,9 +177,7 @@ def _people_q(f: dict, user: User):
     the state is the buyer's: with someone (an open enquiry is held), closed (nothing open), else unassigned (and
     givable when one is free). The row shows the newest enquiry; `n` = how many enquiries the buyer sent."""
     mine = _mine(user)
-    matching = (
-        _leads_q({**f, "state": None, "person": None}).with_only_columns(PERSON).distinct()
-    )
+    matching = _leads_q({**f, "state": None, "person": None}).with_only_columns(PERSON).distinct()
     if mine is not None:
         matching = matching.where(mine)
     if f.get("person"):
@@ -169,9 +191,13 @@ def _people_q(f: dict, user: User):
             func.count().filter(open_).label("open_n"),
             func.count().filter(and_(Lead.assigned_to.in_(_ACTIVE), open_)).label("held_n"),
             func.count().filter(and_(*_lead_free())).label("free_n"),
-            (func.max(Lead.created_at).filter(mine) if mine is not None else func.max(Lead.created_at)).label("last_at"),
+            (func.max(Lead.created_at).filter(mine) if mine is not None else func.max(Lead.created_at)).label(
+                "last_at"
+            ),
         )
-        .group_by(PERSON)  # every enquiry of the buyer: staff see the buyer's real state (with Priya), never "unassigned"
+        .group_by(
+            PERSON
+        )  # every enquiry of the buyer: staff see the buyer's real state (with Priya), never "unassigned"
         .subquery()
     )
     if f.get("state") == "unassigned":
@@ -182,7 +208,9 @@ def _people_q(f: dict, user: User):
         state = agg.c.open_n == 0
     else:
         state = true()
-    newest = select(Lead.id).where(PERSON == agg.c.pid).order_by(Lead.created_at.desc(), Lead.id.desc()).limit(1)
+    newest = (
+        select(Lead.id).where(PERSON == agg.c.pid).order_by(Lead.created_at.desc(), Lead.id.desc()).limit(1)
+    )
     if mine is not None:
         newest = newest.where(mine)
     # Who has the buyer: the newest open enquiry with someone, else (all closed) the newest one that had someone
@@ -203,7 +231,9 @@ def _people_q(f: dict, user: User):
             head.phone.label("phone"),
             head.country.label("country"),
             func.coalesce(Category.slug, "").label("category"),
-            case((agg.c.open_n == 0, "closed"), (head.status == "closed", "new"), else_=head.status).label("status"),
+            case((agg.c.open_n == 0, "closed"), (head.status == "closed", "new"), else_=head.status).label(
+                "status"
+            ),
             head.outcome.label("result"),
             holder.scalar_subquery().label("person_id"),
             agg.c.last_at.label("created_at"),
@@ -222,7 +252,9 @@ def _records_q(f: dict):
     q = select(
         literal("record", String).label("kind"),
         BuyerRecord.id.label("id"),
-        func.coalesce(func.nullif(func.trim(BuyerRecord.contact_name), ""), BuyerRecord.company).label("name"),
+        func.coalesce(func.nullif(func.trim(BuyerRecord.contact_name), ""), BuyerRecord.company).label(
+            "name"
+        ),
         BuyerRecord.company.label("company"),
         BuyerRecord.email.label("email"),
         BuyerRecord.phone.label("phone"),
@@ -290,10 +322,19 @@ def _people_union(user: User, f: dict):
     parts = []
     if f.get("kind") in (None, "", "lead"):
         parts.append(_people_q(f, user))
-    if f.get("kind") in (None, "", "record") and visible(user, "batches") and not f.get("source") and sees_all(user):
+    if (
+        f.get("kind") in (None, "", "record")
+        and visible(user, "batches")
+        and not f.get("source")
+        and sees_all(user)
+    ):
         parts.append(
-            _records_q(f).where(_no_matching_lead()).add_columns(  # the download keeps every record
-                cast(null(), Integer).label("pid"), literal(1, Integer).label("n"), literal("", String).label("source")
+            _records_q(f)
+            .where(_no_matching_lead())
+            .add_columns(  # the download keeps every record
+                cast(null(), Integer).label("pid"),
+                literal(1, Integer).label("n"),
+                literal("", String).label("source"),
             )
         )
     if not parts:
@@ -324,7 +365,10 @@ def _row(r) -> dict:
         "key": f"person:{r['pid']}" if r["kind"] == "lead" else f"record:{r['id']}",
         "enquiries": r["n"],
         "source": r["source"],
-        **{k: r[k] for k in ("kind", "id", "name", "company", "email", "phone", "country", "category", "status")},
+        **{
+            k: r[k]
+            for k in ("kind", "id", "name", "company", "email", "phone", "country", "category", "status")
+        },
         "result": r["result"],
         "person_id": r["person_id"],
         "person": r["person"],
@@ -350,7 +394,9 @@ async def people(db: AsyncSession) -> list[dict]:
     away = set(
         await db.scalars(
             select(LeaveRequest.user_id).where(
-                LeaveRequest.status == "approved", LeaveRequest.start_date <= today, LeaveRequest.end_date >= today
+                LeaveRequest.status == "approved",
+                LeaveRequest.start_date <= today,
+                LeaveRequest.end_date >= today,
             )
         )
     )
@@ -410,7 +456,10 @@ async def assign(db: AsyncSession, actor: User, keys: list[str], people: list[di
         u.id: u
         for u in (
             await db.scalars(
-                select(User).where(User.id.in_(ids)).order_by(User.id).with_for_update(read=True)
+                select(User)
+                .where(User.id.in_(ids))
+                .order_by(User.id)
+                .with_for_update(read=True)
                 .execution_options(populate_existing=True)
             )
         ).all()
@@ -437,11 +486,20 @@ async def assign(db: AsyncSession, actor: User, keys: list[str], people: list[di
         if any(k == "record" for k, _ in items) and not visible(u, "batches"):
             # Records go into their batch: someone who can't open My batches would hold them (and be blocked
             # from new batches) for nothing
-            raise AppError(422, "no_batches", f"{u.name} can't open My batches: give them enquiries only.", {"user_id": uid})
+            raise AppError(
+                422,
+                "no_batches",
+                f"{u.name} can't open My batches: give them enquiries only.",
+                {"user_id": uid},
+            )
     # One buyer = one person: an enquiry key (old tabs) stands for its buyer too. A buyer is given whole (every free
     # open enquiry, to one colleague) and only when none of their open enquiries is with someone.
     lead_ids = [n for k, n in items if k == "lead"]
-    pid_of = dict((await db.execute(select(Lead.id, PERSON).where(Lead.id.in_(lead_ids)))).all()) if lead_ids else {}
+    pid_of = (
+        dict((await db.execute(select(Lead.id, PERSON).where(Lead.id.in_(lead_ids)))).all())
+        if lead_ids
+        else {}
+    )
     order: list[int] = []  # buyers in the order picked, once each
     for k, n in items:
         p = pid_of.get(n) if k == "lead" else n if k == "person" else None
@@ -449,16 +507,27 @@ async def assign(db: AsyncSession, actor: User, keys: list[str], people: list[di
             order.append(p)
     # Lock every enquiry of those buyers (id order: two admins at once never deadlock)
     locked = (
-        await db.scalars(
-            select(Lead).where(PERSON.in_(order)).order_by(Lead.id).with_for_update()
-            .execution_options(populate_existing=True)
-        )
-    ).all() if order else []
+        (
+            await db.scalars(
+                select(Lead)
+                .where(PERSON.in_(order))
+                .order_by(Lead.id)
+                .with_for_update()
+                .execution_options(populate_existing=True)
+            )
+        ).all()
+        if order
+        else []
+    )
     by_person: dict[int, list[Lead]] = {}
     for x in locked:
         by_person.setdefault(x.person_id or x.id, []).append(x)
     held_by = {x.assigned_to for x in locked if x.assigned_to is not None}
-    active = set(await db.scalars(select(User.id).where(User.id.in_(held_by), User.status == "active"))) if held_by else set()
+    active = (
+        set(await db.scalars(select(User.id).where(User.id.in_(held_by), User.status == "active")))
+        if held_by
+        else set()
+    )
     people_free: dict[int, list[Lead]] = {}
     for p in order:
         group = by_person.get(p, [])
@@ -468,20 +537,24 @@ async def assign(db: AsyncSession, actor: User, keys: list[str], people: list[di
         if free_ones:
             people_free[p] = free_ones
     rec_ids = sorted(n for k, n in items if k == "record")
-    recs = {
-        x.id: x
-        for x in (
-            await db.scalars(
-                # Free ones only: a record in someone's batch is never locked here (its batch is locked first by
-                # update_record and take_back: locking it here too could deadlock)
-                select(BuyerRecord)
-                .where(BuyerRecord.id.in_(rec_ids), *_giveable())
-                .order_by(BuyerRecord.id)
-                .with_for_update()
-                .execution_options(populate_existing=True)
-            )
-        ).all()
-    } if rec_ids else {}
+    recs = (
+        {
+            x.id: x
+            for x in (
+                await db.scalars(
+                    # Free ones only: a record in someone's batch is never locked here (its batch is locked first by
+                    # update_record and take_back: locking it here too could deadlock)
+                    select(BuyerRecord)
+                    .where(BuyerRecord.id.in_(rec_ids), *_giveable())
+                    .order_by(BuyerRecord.id)
+                    .with_for_update()
+                    .execution_options(populate_existing=True)
+                )
+            ).all()
+        }
+        if rec_ids
+        else {}
+    )
     # Only what the locked queries found free, in the order the admin picked (newest first, oldest first...)
     free: list[tuple[str, object]] = []
     done: set[int] = set()
@@ -508,7 +581,11 @@ async def assign(db: AsyncSession, actor: User, keys: list[str], people: list[di
             if kind == "person":
                 for e in x:
                     e.assigned_to, e.handed_at, e.handed_warned_on = u.id, now, None
-                    db.add(LeadNote(lead_id=e.id, user_id=actor.id, kind="handover", text=f"Assigned to {u.name}"))
+                    db.add(
+                        LeadNote(
+                            lead_id=e.id, user_id=actor.id, kind="handover", text=f"Assigned to {u.name}"
+                        )
+                    )
             else:
                 if batch is None:
                     # Into their open batch (one at a time per person), else a new one for today
@@ -523,7 +600,9 @@ async def assign(db: AsyncSession, actor: User, keys: list[str], people: list[di
                 batch.size += 1
         n_leads = sum(len(x) for k, x in mine if k == "person")  # enquiries (a buyer may have sent several)
         n_recs = sum(1 for k, _ in mine if k == "record")
-        what = ", ".join(x for x in (f"{n_leads} enquiries" if n_leads else "", f"{n_recs} records" if n_recs else "") if x)
+        what = ", ".join(
+            x for x in (f"{n_leads} enquiries" if n_leads else "", f"{n_recs} records" if n_recs else "") if x
+        )
         t = await ticket_service.work_ticket(
             db,
             actor,
@@ -538,16 +617,26 @@ async def assign(db: AsyncSession, actor: User, keys: list[str], people: list[di
         )
         if t:
             for kind, x in mine:
-                for e in (x if kind == "person" else [x]):
-                    db.add(AssignmentItem(
-                        ticket_id=t["id"], user_id=u.id,
-                        lead_id=e.id if kind == "person" else None, record_id=e.id if kind == "record" else None,
-                    ))
+                for e in x if kind == "person" else [x]:
+                    db.add(
+                        AssignmentItem(
+                            ticket_id=t["id"],
+                            user_id=u.id,
+                            lead_id=e.id if kind == "person" else None,
+                            record_id=e.id if kind == "record" else None,
+                        )
+                    )
         notification_service.notify(
-            db, [u.id], "lead.assigned", f"{len(mine)} leads given to you", f"From {actor.name}: {what}.",
+            db,
+            [u.id],
+            "lead.assigned",
+            f"{len(mine)} leads given to you",
+            f"From {actor.name}: {what}.",
             "/employee/dashboard",
         )
-        given.append({"user_id": u.id, "name": u.name, "leads": n_leads, "records": n_recs, "ticket_id": t and t["id"]})
+        given.append(
+            {"user_id": u.id, "name": u.name, "leads": n_leads, "records": n_recs, "ticket_id": t and t["id"]}
+        )
     audit_service.record(
         db,
         actor=actor,
@@ -595,7 +684,9 @@ async def close_finished(db: AsyncSession, actor: User | None, ticket_ids: list[
     return n
 
 
-async def tickets_of(db: AsyncSession, *, lead_id: int | None = None, record_id: int | None = None) -> list[int]:
+async def tickets_of(
+    db: AsyncSession, *, lead_id: int | None = None, record_id: int | None = None
+) -> list[int]:
     col, v = (AssignmentItem.lead_id, lead_id) if lead_id else (AssignmentItem.record_id, record_id)
     return list(await db.scalars(select(AssignmentItem.ticket_id).where(col == v)))
 
@@ -628,7 +719,11 @@ async def take_back_leads(db: AsyncSession, now: datetime) -> dict:
     away_of: dict[int, set] = {}
     for pid, uid, handed in given:
         # Every open enquiry of this buyer with this colleague, locked (being saved right now: checked next run)
-        mine_q = select(Lead).where(PERSON == pid, Lead.assigned_to == uid, Lead.status != "closed").order_by(Lead.id)
+        mine_q = (
+            select(Lead)
+            .where(PERSON == pid, Lead.assigned_to == uid, Lead.status != "closed")
+            .order_by(Lead.id)
+        )
         group = (await db.scalars(mine_q.with_for_update(skip_locked=True))).all()
         total = await db.scalar(select(func.count()).select_from(mine_q.subquery()))
         if len(group) != total or not group or any(x.status != "new" or x.handed_at is None for x in group):
@@ -640,7 +735,14 @@ async def take_back_leads(db: AsyncSession, now: datetime) -> dict:
         due = CalendarService.add_working_days(local_day(handed), days, away_of[uid])
         if today >= due:
             for x in group:
-                db.add(LeadNote(lead_id=x.id, user_id=uid, kind="handover", text=f"Taken back: no reply in {days} working days"))
+                db.add(
+                    LeadNote(
+                        lead_id=x.id,
+                        user_id=uid,
+                        kind="handover",
+                        text=f"Taken back: no reply in {days} working days",
+                    )
+                )
                 x.assigned_to, x.handed_at, x.handed_warned_on = None, None, None
                 back.setdefault(uid, []).append(x.id)
         elif (
@@ -653,16 +755,27 @@ async def take_back_leads(db: AsyncSession, now: datetime) -> dict:
             warn[uid] = warn.get(uid, 0) + len(group)
     for uid, n in warn.items():
         notification_service.notify(
-            db, [uid], "lead.take_back_soon", f"{n} leads will be taken back tomorrow",
-            "Reply to each one today, or they go back to the list for others.", "/employee/dashboard",
+            db,
+            [uid],
+            "lead.take_back_soon",
+            f"{n} leads will be taken back tomorrow",
+            "Reply to each one today, or they go back to the list for others.",
+            "/employee/dashboard",
         )
     for uid, ids in back.items():
         notification_service.notify(
-            db, [uid], "lead.taken_back", f"{len(ids)} leads taken back",
-            f"No reply after {days} working days, so they are open to others again.", "/employee/dashboard",
+            db,
+            [uid],
+            "lead.taken_back",
+            f"{len(ids)} leads taken back",
+            f"No reply after {days} working days, so they are open to others again.",
+            "/employee/dashboard",
         )
         audit_service.record(
-            db, actor=None, action="leads.taken_back", entity_type="lead",
+            db,
+            actor=None,
+            action="leads.taken_back",
+            entity_type="lead",
             after={"leads": ids, "user_id": uid, "days": days},
         )
     await db.flush()
@@ -672,8 +785,10 @@ async def take_back_leads(db: AsyncSession, now: datetime) -> dict:
         joined += len(moved)
     closed = await close_finished(db, None)
     return {
-        "leads_back": sum(len(v) for v in back.values()), "leads_warned": sum(warn.values()),
-        "leads_joined": joined, "tickets_closed": closed,
+        "leads_back": sum(len(v) for v in back.values()),
+        "leads_warned": sum(warn.values()),
+        "leads_joined": joined,
+        "tickets_closed": closed,
     }
 
 
@@ -696,7 +811,19 @@ async def _away(db: AsyncSession, user_id: int, today: date, holidays: set) -> s
 
 
 # ---------- Excel ----------
-HEADS = ["Kind", "Name", "Company", "Email", "Phone", "Country", "Category", "Status", "Result", "Person", "Created"]
+HEADS = [
+    "Kind",
+    "Name",
+    "Company",
+    "Email",
+    "Phone",
+    "Country",
+    "Category",
+    "Status",
+    "Result",
+    "Person",
+    "Created",
+]
 
 
 async def excel(db: AsyncSession, user: User, f: dict) -> bytes:
@@ -707,16 +834,32 @@ async def excel(db: AsyncSession, user: User, f: dict) -> bytes:
     n = await db.scalar(select(func.count()).select_from(u))
     most = cfg().leads.download_max_rows
     if n > most:
-        raise AppError(422, "too_many", f"{n} rows match: narrow the filters to {most} or fewer.", {"max": most})
-    rows = (
-        await db.execute(
-            select(u, User.name.label("person")).outerjoin(User, User.id == u.c.person_id).order_by(u.c.created_at.desc())
+        raise AppError(
+            422, "too_many", f"{n} rows match: narrow the filters to {most} or fewer.", {"max": most}
         )
-    ).mappings().all()
+    rows = (
+        (
+            await db.execute(
+                select(u, User.name.label("person"))
+                .outerjoin(User, User.id == u.c.person_id)
+                .order_by(u.c.created_at.desc())
+            )
+        )
+        .mappings()
+        .all()
+    )
     out = [
         [
-            "Enquiry" if r["kind"] == "lead" else "Imported record", r["name"], r["company"], r["email"], r["phone"],
-            r["country"], r["category"], (r["status"] or "").replace("_", " "), r["result"], r["person"] or "",
+            "Enquiry" if r["kind"] == "lead" else "Imported record",
+            r["name"],
+            r["company"],
+            r["email"],
+            r["phone"],
+            r["country"],
+            r["category"],
+            (r["status"] or "").replace("_", " "),
+            r["result"],
+            r["person"] or "",
             r["created_at"].astimezone(tz()).strftime("%Y-%m-%d %H:%M"),
         ]
         for r in rows

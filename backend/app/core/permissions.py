@@ -60,8 +60,12 @@ ADMIN_BASE: frozenset[str] = frozenset(PERMISSIONS) - {
 # edits the list (protected_permissions table, Settings > Protected permissions); these two are always on it.
 GIVE_PROTECTED = "permissions.give_protected"
 ALWAYS_PROTECTED: frozenset[str] = frozenset({GIVE_PROTECTED, "roles.manage"})
-DEFAULT_PROTECTED: frozenset[str] = frozenset({"jobs.manage", "leads.assign", "leads.download"})  # migration 0052
-_protected: frozenset[str] = DEFAULT_PROTECTED  # the list as last read from the database (until then: defaults)
+DEFAULT_PROTECTED: frozenset[str] = frozenset(
+    {"jobs.manage", "leads.assign", "leads.download"}
+)  # migration 0052
+_protected: frozenset[str] = (
+    DEFAULT_PROTECTED  # the list as last read from the database (until then: defaults)
+)
 
 
 def set_protected(keys) -> None:
@@ -76,7 +80,9 @@ def protected() -> frozenset[str]:
 
 # Given person by person: never count towards who is "above" whom, even if taken off the protected list (else one
 # admin holding jobs.manage could change or disable every other admin again)
-PERSON_BY_PERSON: frozenset[str] = frozenset({"jobs.manage", "leads.assign", "leads.download", GIVE_PROTECTED})
+PERSON_BY_PERSON: frozenset[str] = frozenset(
+    {"jobs.manage", "leads.assign", "leads.download", GIVE_PROTECTED}
+)
 
 
 def unranked() -> frozenset[str]:

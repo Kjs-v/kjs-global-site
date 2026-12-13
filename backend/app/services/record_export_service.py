@@ -25,14 +25,34 @@ from app.models.user import User
 from app.services.attendance_service import to_utc, tz
 
 HEADS = [
-    "Company", "Contact", "Email", "Phone", "Country", "Website", "Category", "Status", "Result", "Note",
-    "Call back on", "Person", "Finished at", "File", "Lead #",
+    "Company",
+    "Contact",
+    "Email",
+    "Phone",
+    "Country",
+    "Website",
+    "Category",
+    "Status",
+    "Result",
+    "Note",
+    "Call back on",
+    "Person",
+    "Finished at",
+    "File",
+    "Lead #",
 ]
 STATUSES = ("new", "assigned", "done", "skipped", "call_back")
 
 
-def _where(result: str | None, status: str | None, category: str | None, user_id: int | None,
-           list_id: int | None, done_from: date | None, done_to: date | None) -> list:
+def _where(
+    result: str | None,
+    status: str | None,
+    category: str | None,
+    user_id: int | None,
+    list_id: int | None,
+    done_from: date | None,
+    done_to: date | None,
+) -> list:
     out = []
     if result is not None:
         out.append(BuyerRecord.result == result)  # "" = no result yet
@@ -62,7 +82,9 @@ async def excel(db: AsyncSession, **filters) -> bytes:
     most = cfg().assign.export_max_rows
     n = await db.scalar(select(func.count()).select_from(base.subquery()))
     if n > most:
-        raise AppError(422, "too_many", f"{n} records match: narrow the filters to {most} or fewer.", {"max": most})
+        raise AppError(
+            422, "too_many", f"{n} records match: narrow the filters to {most} or fewer.", {"max": most}
+        )
     rows = (
         await db.execute(
             select(BuyerRecord, User.name, RecordList.name)
@@ -75,11 +97,21 @@ async def excel(db: AsyncSession, **filters) -> bytes:
     ).all()
     out = [
         [
-            r.company, r.contact_name, r.email, r.phone, r.country, r.website, r.category,
-            r.status.replace("_", " "), labels.get(r.result, r.result), r.outcome,
-            r.call_back_on.isoformat() if r.call_back_on else "", person or "",
+            r.company,
+            r.contact_name,
+            r.email,
+            r.phone,
+            r.country,
+            r.website,
+            r.category,
+            r.status.replace("_", " "),
+            labels.get(r.result, r.result),
+            r.outcome,
+            r.call_back_on.isoformat() if r.call_back_on else "",
+            person or "",
             r.done_at.astimezone(tz()).strftime("%Y-%m-%d %H:%M") if r.done_at else "",
-            file or "", str(r.lead_id or ""),
+            file or "",
+            str(r.lead_id or ""),
         ]
         for r, person, file in rows
     ]

@@ -63,7 +63,9 @@ async def test_switch_off_skips_it_in_the_loop_and_is_logged(client):
 
 async def test_unknown_job_is_404(client):
     await _manager(client)
-    assert (await client.put("/api/v1/admin/jobs/nope", json={"enabled": False}, headers=HDR)).status_code == 404
+    assert (
+        await client.put("/api/v1/admin/jobs/nope", json={"enabled": False}, headers=HDR)
+    ).status_code == 404
     assert (await client.post("/api/v1/admin/jobs/nope/run", headers=HDR)).status_code == 404
 
 
@@ -157,7 +159,9 @@ async def test_skipped_click_never_hides_a_newer_real_result(client, jobs_on):
     from datetime import datetime, timedelta, timezone
 
     await runner.run_job(CHEAP)  # the real run saved ok
-    await runner._save_skipped(CHEAP, datetime.now(timezone.utc) - timedelta(minutes=1))  # click from before it
+    await runner._save_skipped(
+        CHEAP, datetime.now(timezone.utc) - timedelta(minutes=1)
+    )  # click from before it
     async with AsyncSessionLocal() as db:
         row = await db.get(JobSetting, CHEAP)
     assert row.last_status == "ok"

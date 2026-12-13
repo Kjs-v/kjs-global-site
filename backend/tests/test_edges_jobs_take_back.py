@@ -119,7 +119,9 @@ async def test_a_batch_finished_in_full_is_never_touched(client, take_back_3):
         await assign_service.run(db)
     await login(client, "a@kjsindia.com")
     for rec in (await client.get("/api/v1/assign/my-batches")).json()[0]["records"]:
-        await client.patch(f"/api/v1/assign/records/{rec['id']}", json={"status": "done", "outcome": "ok"}, headers=HDR)
+        await client.patch(
+            f"/api/v1/assign/records/{rec['id']}", json={"status": "done", "outcome": "ok"}, headers=HDR
+        )
     async with AsyncSessionLocal() as db:
         back = await assign_service.take_back(db, await _at(10))
         await db.commit()

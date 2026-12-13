@@ -30,7 +30,9 @@ async def _web(name="Sara", phone=PHONE, email=None, source="enquiry_form") -> i
     """A website enquiry, saved the way the site saves it (so it is tied to its buyer)."""
     async with AsyncSessionLocal() as db:
         data = LeadIn(name=name, phone=phone, email=email, consent=True, source=source)
-        lead = await lead_service.create(db, data, ip_hash=None, rate_key=f"t-{datetime.now().timestamp()}-{name}")
+        lead = await lead_service.create(
+            db, data, ip_hash=None, rate_key=f"t-{datetime.now().timestamp()}-{name}"
+        )
         return lead.id
 
 
@@ -80,7 +82,9 @@ async def test_a_new_enquiry_from_a_held_buyer_goes_to_the_holder(client):
     x = await _lead(second)
     assert x.assigned_to == await _uid("ravi@kjsindia.com") and x.handed_at is not None
     async with AsyncSessionLocal() as db:
-        note = await db.scalar(select(LeadNote.text).where(LeadNote.lead_id == second, LeadNote.kind == "handover"))
+        note = await db.scalar(
+            select(LeadNote.text).where(LeadNote.lead_id == second, LeadNote.kind == "handover")
+        )
         item = await db.scalar(select(AssignmentItem).where(AssignmentItem.lead_id == second))
     assert "already with them" in note
     assert item is not None and item.user_id == x.assigned_to  # on a ticket: deadlines follow the buyer
@@ -141,7 +145,9 @@ async def test_giving_a_buyer_gives_every_open_enquiry_to_one_person(client):
     ravi, priya = await _uid("ravi@kjsindia.com"), await _uid("priya@kjsindia.com")
     await _boss(client)
     r = await client.post(
-        f"{HUB}/assign", json={"keys": [f"person:{a}"], "people": [{"user_id": ravi}, {"user_id": priya}]}, headers=HDR
+        f"{HUB}/assign",
+        json={"keys": [f"person:{a}"], "people": [{"user_id": ravi}, {"user_id": priya}]},
+        headers=HDR,
     )
     assert r.status_code == 200, r.text
     assert [g["leads"] for g in r.json()["given"]] == [2]  # both open enquiries, one person, never split
@@ -156,7 +162,9 @@ async def test_a_buyer_with_someone_is_skipped_even_by_an_old_enquiry_key(client
     await make_user("ravi@kjsindia.com", permissions=["leads.view"])
     a = await _web("Sara")
     await _give(a, "ravi@kjsindia.com")
-    async with AsyncSessionLocal() as db:  # old data: a second enquiry of hers still free (from before the rule)
+    async with (
+        AsyncSessionLocal() as db
+    ):  # old data: a second enquiry of hers still free (from before the rule)
         now = datetime.now(timezone.utc)
         x = Lead(name="Sara", phone=PHONE, source="enquiry_form", consent=True, consent_at=now, person_id=a)
         db.add(x)
@@ -165,7 +173,8 @@ async def test_a_buyer_with_someone_is_skipped_even_by_an_old_enquiry_key(client
     await make_user("priya@kjsindia.com", permissions=["leads.view"])
     await _boss(client)
     r = await client.post(
-        f"{HUB}/assign", json={"keys": [f"lead:{free_id}"], "people": [{"user_id": await _uid("priya@kjsindia.com")}]},
+        f"{HUB}/assign",
+        json={"keys": [f"lead:{free_id}"], "people": [{"user_id": await _uid("priya@kjsindia.com")}]},
         headers=HDR,
     )
     assert r.json()["skipped"] == 1 and r.json()["given"] == []
@@ -197,14 +206,18 @@ async def test_move_moves_every_open_enquiry_of_the_buyer(client):
     b = await _web("Sara again")
     await _boss(client)
     ravi, priya = await _uid("ravi@kjsindia.com"), await _uid("priya@kjsindia.com")
-    r = await client.post(f"{HUB}/assign", json={"keys": [f"person:{a}"], "people": [{"user_id": ravi}]}, headers=HDR)
+    r = await client.post(
+        f"{HUB}/assign", json={"keys": [f"person:{a}"], "people": [{"user_id": ravi}]}, headers=HDR
+    )
     tid = r.json()["given"][0]["ticket_id"]
     r = await client.post(f"/api/v1/admin/leads/{b}/assign", json={"user_id": priya}, headers=HDR)
     assert r.status_code == 204, r.text
     assert (await _lead(a)).assigned_to == (await _lead(b)).assigned_to == priya
     async with AsyncSessionLocal() as db:
         old = await db.get(Ticket, tid)
-        new = await db.scalar(select(func.count()).select_from(AssignmentItem).where(AssignmentItem.user_id == priya))
+        new = await db.scalar(
+            select(func.count()).select_from(AssignmentItem).where(AssignmentItem.user_id == priya)
+        )
     assert old.done_at is not None  # Ravi's ticket had nothing left: closed by itself
     assert new == 2  # Priya's ticket holds both
 
@@ -218,7 +231,11 @@ async def test_an_owner_hands_over_only_what_they_hold(client):
     await _give(a, "ravi@kjsindia.com")
     await _give(b, "amit@kjsindia.com")  # old data: two holders
     await login(client, "ravi@kjsindia.com")
-    r = await client.post(f"/api/v1/employee/leads/{a}/handover", json={"user_id": await _uid("priya@kjsindia.com")}, headers=HDR)
+    r = await client.post(
+        f"/api/v1/employee/leads/{a}/handover",
+        json={"user_id": await _uid("priya@kjsindia.com")},
+        headers=HDR,
+    )
     assert r.status_code == 204, r.text
     assert (await _lead(a)).assigned_to == await _uid("priya@kjsindia.com")
     assert (await _lead(b)).assigned_to == await _uid("amit@kjsindia.com")  # not Ravi's to move
@@ -230,7 +247,9 @@ async def test_take_back_is_by_buyer_and_never_while_one_is_answered(client, tak
     b = await _web("Sara again")
     await _boss(client)
     ravi = await _uid("ravi@kjsindia.com")
-    await client.post(f"{HUB}/assign", json={"keys": [f"person:{a}"], "people": [{"user_id": ravi}]}, headers=HDR)
+    await client.post(
+        f"{HUB}/assign", json={"keys": [f"person:{a}"], "people": [{"user_id": ravi}]}, headers=HDR
+    )
     async with AsyncSessionLocal() as db:
         (await db.get(Lead, b)).status = "contacted"  # Ravi answered one: he is working the buyer
         await db.commit()
@@ -263,7 +282,9 @@ async def test_source_filter_and_records_matching_an_enquiry(client):
     koko = (await client.get(HUB, params={"source": "koko"})).json()
     assert [r["name"] for r in koko["rows"]] == ["Koko buyer"]
     web = (await client.get(HUB, params={"source": "website"})).json()
-    assert {r["kind"] for r in web["rows"]} == {"lead"} and "Koko buyer" not in [r["name"] for r in web["rows"]]
+    assert {r["kind"] for r in web["rows"]} == {"lead"} and "Koko buyer" not in [
+        r["name"] for r in web["rows"]
+    ]
     assert (await client.get(HUB, params={"source": "fax"})).status_code == 422
 
 
@@ -298,7 +319,9 @@ async def test_a_buyer_twice_in_a_file_goes_whole_to_the_holder(client):
 async def test_take_back_never_takes_a_lead_that_was_not_on_the_clock(client, take_back_3):
     await make_user("priya@kjsindia.com", permissions=["leads.view"])
     await login(client, "priya@kjsindia.com")
-    own = (await client.post("/api/v1/employee/leads", json={"name": "Sara", "phone": PHONE}, headers=HDR)).json()["id"]
+    own = (
+        await client.post("/api/v1/employee/leads", json={"name": "Sara", "phone": PHONE}, headers=HDR)
+    ).json()["id"]
     web = await _web("Sara again")  # joins Priya, on the clock
     priya = await _uid("priya@kjsindia.com")
     assert (await _lead(web)).assigned_to == priya and (await _lead(own)).handed_at is None
@@ -344,12 +367,23 @@ async def test_a_hand_over_never_splits_a_buyer(client):
     held = await _web("Sara")
     await _give(held, "ravi@kjsindia.com")
     async with AsyncSessionLocal() as db:  # a free enquiry of hers (old data)
-        x = Lead(name="Sara", phone=PHONE, source="koko", consent=True, consent_at=datetime.now(timezone.utc), person_id=held)
+        x = Lead(
+            name="Sara",
+            phone=PHONE,
+            source="koko",
+            consent=True,
+            consent_at=datetime.now(timezone.utc),
+            person_id=held,
+        )
         db.add(x)
         await db.commit()
         free_id = x.id
     await login(client, "priya@kjsindia.com")
-    r = await client.post(f"/api/v1/employee/leads/{free_id}/handover", json={"user_id": await _uid("amit@kjsindia.com")}, headers=HDR)
+    r = await client.post(
+        f"/api/v1/employee/leads/{free_id}/handover",
+        json={"user_id": await _uid("amit@kjsindia.com")},
+        headers=HDR,
+    )
     assert r.status_code == 409 and r.json()["code"] == "buyer_with_colleague"
     assert (await _lead(free_id)).assigned_to is None
 
@@ -366,8 +400,14 @@ async def test_a_switched_off_holder_does_not_keep_the_buyer_from_being_given(cl
     new = await _web("Sara again")
     await _boss(client)
     assert (await client.get(HUB, params={"state": "unassigned"})).json()["total"] == 1
-    r = await client.post(f"{HUB}/assign", json={"keys": [f"person:{old}"], "people": [{"user_id": await _uid("priya@kjsindia.com")}]}, headers=HDR)
-    assert r.json()["given"][0]["leads"] == 1 and (await _lead(new)).assigned_to == await _uid("priya@kjsindia.com")
+    r = await client.post(
+        f"{HUB}/assign",
+        json={"keys": [f"person:{old}"], "people": [{"user_id": await _uid("priya@kjsindia.com")}]},
+        headers=HDR,
+    )
+    assert r.json()["given"][0]["leads"] == 1 and (await _lead(new)).assigned_to == await _uid(
+        "priya@kjsindia.com"
+    )
 
 
 async def test_moving_to_the_person_who_has_it_adds_nothing_twice(client):
@@ -375,10 +415,16 @@ async def test_moving_to_the_person_who_has_it_adds_nothing_twice(client):
     a = await _web("Sara")
     await _boss(client)
     ravi = await _uid("ravi@kjsindia.com")
-    await client.post(f"{HUB}/assign", json={"keys": [f"person:{a}"], "people": [{"user_id": ravi}]}, headers=HDR)
-    assert (await client.post(f"/api/v1/admin/leads/{a}/assign", json={"user_id": ravi}, headers=HDR)).status_code == 204
+    await client.post(
+        f"{HUB}/assign", json={"keys": [f"person:{a}"], "people": [{"user_id": ravi}]}, headers=HDR
+    )
+    assert (
+        await client.post(f"/api/v1/admin/leads/{a}/assign", json={"user_id": ravi}, headers=HDR)
+    ).status_code == 204
     async with AsyncSessionLocal() as db:
-        n = await db.scalar(select(func.count()).select_from(AssignmentItem).where(AssignmentItem.lead_id == a))
+        n = await db.scalar(
+            select(func.count()).select_from(AssignmentItem).where(AssignmentItem.lead_id == a)
+        )
     assert n == 1
 
 

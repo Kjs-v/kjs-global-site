@@ -15,7 +15,11 @@ async def _ticket(uid):
     async with AsyncSessionLocal() as db:
         batch = await db.scalar(select(Batch).where(Batch.user_id == uid).order_by(Batch.id.desc()))
         t = await db.get(Ticket, batch.ticket_id) if batch.ticket_id else None
-        people = (await db.scalars(select(TicketAssignee.user_id).where(TicketAssignee.ticket_id == t.id))).all() if t else []
+        people = (
+            (await db.scalars(select(TicketAssignee.user_id).where(TicketAssignee.ticket_id == t.id))).all()
+            if t
+            else []
+        )
     return batch, t, people
 
 
@@ -45,9 +49,17 @@ async def test_the_ticket_closes_when_every_record_has_a_result(client):
         await assign_service.run(db)
     await login(client, "a@kjsindia.com")
     first, second = (await client.get("/api/v1/assign/my-batches")).json()[0]["records"]
-    await client.patch(f"/api/v1/assign/records/{first['id']}", json={"status": "done", "outcome": "", "result": "quote_sent"}, headers=HDR)
+    await client.patch(
+        f"/api/v1/assign/records/{first['id']}",
+        json={"status": "done", "outcome": "", "result": "quote_sent"},
+        headers=HDR,
+    )
     assert (await _ticket(a))[1].status == "Open"  # one left
-    await client.patch(f"/api/v1/assign/records/{second['id']}", json={"status": "done", "outcome": "", "result": "spam"}, headers=HDR)
+    await client.patch(
+        f"/api/v1/assign/records/{second['id']}",
+        json={"status": "done", "outcome": "", "result": "spam"},
+        headers=HDR,
+    )
     _, t, _ = await _ticket(a)
     assert t.status == "Resolved" and t.done_at is not None
 

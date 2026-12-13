@@ -18,9 +18,10 @@ from app.models.protected_permission import ProtectedPermission
 from app.models.user import User
 from app.services import audit_service
 
-
 _started = 0  # reads started
-_applied = 0  # the newest read whose answer is in use: an older read finishing later never puts an old list back
+_applied = (
+    0  # the newest read whose answer is in use: an older read finishing later never puts an old list back
+)
 
 
 async def load(db: AsyncSession | None = None) -> None:
@@ -44,7 +45,8 @@ async def load(db: AsyncSession | None = None) -> None:
 def listing() -> list[dict]:
     on = protected()
     return [
-        {"key": k, "label": v, "protected": k in on, "fixed": k in ALWAYS_PROTECTED} for k, v in PERMISSIONS.items()
+        {"key": k, "label": v, "protected": k in on, "fixed": k in ALWAYS_PROTECTED}
+        for k, v in PERMISSIONS.items()
     ]
 
 

@@ -81,7 +81,9 @@ def in_job_hours(now: datetime | None = None) -> bool:
     return start <= now.strftime("%H:%M") < end
 
 
-async def _save_run(name: str, started: datetime, status: str, result: dict | None, error: str, manual: bool) -> None:
+async def _save_run(
+    name: str, started: datetime, status: str, result: dict | None, error: str, manual: bool
+) -> None:
     """How this run went, in its own session (a failed job's session was rolled back). Never breaks the loop."""
     values = {
         "last_started_at": started,
@@ -90,12 +92,16 @@ async def _save_run(name: str, started: datetime, status: str, result: dict | No
         "last_result": result,
         "last_error": error[:2000],
         "last_manual": manual,
-        "updated_at": datetime.now(timezone.utc),  # every saved run moves it (the page waits for it to change)
+        "updated_at": datetime.now(
+            timezone.utc
+        ),  # every saved run moves it (the page waits for it to change)
     }
     try:
         async with AsyncSessionLocal() as db:
             await db.execute(
-                insert(JobSetting).values(name=name, **values).on_conflict_do_update(index_elements=["name"], set_=values)
+                insert(JobSetting)
+                .values(name=name, **values)
+                .on_conflict_do_update(index_elements=["name"], set_=values)
             )
             await db.commit()
     except Exception:
@@ -144,11 +150,15 @@ async def _run(name: str, manual: bool, run_id: str) -> dict | None:
                 await db.commit()
     except _OverTime:
         log.exception("job.failed", extra={"job": name, "job_run_id": run_id})
-        await _save_run(name, started, "timeout", None, f"Stopped after {cfg().app.job_timeout_seconds} s", manual)
+        await _save_run(
+            name, started, "timeout", None, f"Stopped after {cfg().app.job_timeout_seconds} s", manual
+        )
         return None
     except asyncio.CancelledError:  # shutdown or redeploy in the middle: say so, then let it stop
         log.warning("job.cancelled", extra={"job": name, "job_run_id": run_id})
-        await asyncio.shield(_save_run(name, started, "cancelled", None, "Stopped part way (server restart)", manual))
+        await asyncio.shield(
+            _save_run(name, started, "cancelled", None, "Stopped part way (server restart)", manual)
+        )
         raise
     except Exception as e:
         log.exception("job.failed", extra={"job": name, "job_run_id": run_id})
@@ -182,9 +192,7 @@ async def _save_skipped(name: str, started: datetime) -> None:
     try:
         async with AsyncSessionLocal() as db:
             await db.execute(
-                insert(JobSetting)
-                .values(name=name)
-                .on_conflict_do_nothing(index_elements=["name"])
+                insert(JobSetting).values(name=name).on_conflict_do_nothing(index_elements=["name"])
             )
             await db.execute(
                 update(JobSetting)

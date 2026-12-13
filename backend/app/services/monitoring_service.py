@@ -403,7 +403,9 @@ async def alerts_catchup(db: AsyncSession) -> dict:
         db.add(MonitoringLinkState(key="alerts_checked_at", value=now.isoformat()))
     else:
         state.value = now.isoformat()
-    if portal_ready():  # keep_events_days may be changed in the portal: never delete on the file's value by mistake
+    if (
+        portal_ready()
+    ):  # keep_events_days may be changed in the portal: never delete on the file's value by mistake
         keep = timedelta(days=cfg().monitoring_link.keep_events_days)
         await db.execute(delete(MonitoringAlertSeen).where(MonitoringAlertSeen.seen_at < now - keep))
     await db.commit()
