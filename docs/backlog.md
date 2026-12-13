@@ -2251,8 +2251,7 @@ R98. A disabled employee's open leads stay assigned to them  ✅ 27 Nov (PR #122
    i.    Decided 18 Nov: on disable, their new / contacted leads go back to unassigned, with a note on each
          lead and one audit row; closed leads keep their owner.
    ii.   Place: `auth_service.set_status`, next to `return_open_batch`. Auto-assign stays as it is.
-   iii.  Until then an admin reassigns by hand ("Any owner" filter in All Enquiries; since 13 Dec the Leads
-         page's "With" filter).
+   iii.  Until then an admin reassigns by hand ("Any owner" filter in All Enquiries).
 
 
 R99. No leads export  ✅ 18 Nov (decided: launch without one)

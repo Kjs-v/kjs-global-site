@@ -148,7 +148,8 @@ Sections:
 ### Working days / holidays
 
    What   Monday to Saturday, minus the holidays the admin enters. Sunday is off.
-   Why    Used by attendance, SLA timers, auto-assign and order-board deadlines.
+   Why    Used by attendance, auto-assign and take-back working days, ticket auto-assign (only P1 at night,
+          on Sundays and holidays) and order-board deadlines.
    Where  `calendar_service.py`, Admin > Holidays.
 
 
@@ -702,7 +703,7 @@ Sections:
 
 ### Background jobs / jobs loop
 
-   What   Work that runs on its own every minute: SLA checks, board alerts, auto-assign, sending emails.
+   What   Work that runs on its own every minute: ticket checks (`ticket_watch`), board alerts, auto-assign, sending emails.
           Runs inside the API process, only 08:00 to 21:00 IST, Monday to Saturday.
    Where  `backend/app/jobs/runner.py`, `config/app.ini` (`jobs_*`).
 
@@ -721,10 +722,10 @@ Sections:
 
 ### config/*.ini / cfg() / live reload
 
-   What   Files with tunable values (SLA minutes, batch size, feature on/off, log levels).
+   What   Files with tunable values (ticket deadlines, batch size, feature on/off, log levels).
           Edit and save, and the app uses the new value within about 3 seconds, no restart.
           `cfg()` is how the code reads them, at the moment it needs them.
-   Override  An env var like `KJS__SLA__RESPOND_MINUTES=15` beats the file.
+   Override  An env var like `KJS__LEADS__HUB_PAGE_SIZE=50` beats the file.
    Where  `config/`, `backend/app/core/config/ini.py`, Admin > Settings shows where each value came from.
    Rule   One file per feature (decision 56). Read the value with `cfg()` when you use it: a copy in a
           module constant would never change.
