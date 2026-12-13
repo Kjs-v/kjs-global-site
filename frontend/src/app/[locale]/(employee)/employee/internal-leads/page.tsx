@@ -124,6 +124,15 @@ function AddLead({ onSaved }: { onSaved: () => void }) {
         setBusy(false);
         return;
       }
+      if (lead.moved_to) {
+        // One buyer, one person: this buyer is with a colleague, so the lead went to them (it isn't ours to open),
+        // and its files (allowed: we typed it in). The form empties for the next one; no "Open the lead" button.
+        onSaved();
+        setFiles([]); setSourceFile(null); setFill(null); setFillKey((k) => k + 1);
+        setMsg({ ok: true, text: `Saved. This buyer is already with ${lead.moved_to}, so the lead went to them.` });
+        setBusy(false);
+        return;
+      }
       router.push(`/employee/contacts/${lead.id}`); // straight to the new lead, ready to work on
     } catch (err) {
       setMsg({ ok: false, text: err instanceof ApiFailure ? err.message : 'Could not save the lead.' });

@@ -229,6 +229,9 @@ class LeadsIni(BaseModel):
     hub_page_size: int = Field(100, ge=20, le=500)  # rows per page on the leads page (plan E)
     assign_max: int = Field(500, ge=10, le=2000)  # most leads given in one go from the leads page
     download_max_rows: int = Field(20000, ge=100, le=100000)  # most rows in one Excel download
+    # A typed-in lead that went to the buyer's colleague: its creator may add files (the visiting card picked in the
+    # same form) for this many minutes after saving, never read them (one buyer, one person)
+    creator_file_minutes: int = Field(30, ge=1, le=1440)
 
 
 class AttendanceIni(BaseModel):

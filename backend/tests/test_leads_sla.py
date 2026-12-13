@@ -140,7 +140,8 @@ async def test_handover_notifies_colleague_and_hides_lead(client):
 
     await login(client, "b@kjsindia.com")
     bell = (await client.get("/api/v1/employee/notifications")).json()
-    assert bell["unread"] == 1 and "assigned to you" in bell["items"][0]["title"]
+    # the lead's bell, and the ticket the hand-over raises (one buyer, one person: deadlines follow the buyer)
+    assert bell["unread"] == 2 and any("assigned to you" in i["title"] for i in bell["items"])
     await client.post("/api/v1/employee/notifications/read", json={}, headers=HDR)
     assert (await client.get("/api/v1/employee/notifications")).json()["unread"] == 0
 

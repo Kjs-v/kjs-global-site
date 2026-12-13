@@ -1,6 +1,6 @@
 from datetime import date, datetime
 
-from sqlalchemy import Boolean, Date, DateTime, ForeignKey, Index, Integer, String, Text
+from sqlalchemy import Boolean, Date, DateTime, ForeignKey, Index, Integer, String, Text, text
 from sqlalchemy.dialects.postgresql import JSONB
 from sqlalchemy.orm import Mapped, mapped_column
 
@@ -16,6 +16,7 @@ class Lead(Base, TimestampMixin):
         Index("ix_leads_assigned_to", "assigned_to"),
         Index("ix_leads_created_at", "created_at"),
         Index("ix_leads_updated_at", "updated_at"),
+        Index("ix_leads_person", text("coalesce(person_id, id)")),  # one buyer's enquiries (migration 0058)
     )  # the 30-second update check (migration 0023)
 
     source: Mapped[str] = mapped_column(
@@ -47,6 +48,9 @@ class Lead(Base, TimestampMixin):
     # Given from the leads page (plan E): still "new" take_back_days working days later -> unassigned again
     handed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     handed_warned_on: Mapped[date | None] = mapped_column(Date)  # the "taken back tomorrow" bell
+    # One buyer = one person: the smallest lead id among their enquiries (same phone or email; migration 0058,
+    # lead_person_service). NULL only for a lead saved without the service (old tests): it is then its own person.
+    person_id: Mapped[int | None] = mapped_column(Integer)  # index: ix_leads_person on coalesce(person_id, id)
     escalation_level: Mapped[int] = mapped_column(
         Integer, default=0
     )  # 1 = respond late reported, 2 = resolve late reported
