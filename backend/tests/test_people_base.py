@@ -11,7 +11,7 @@ from pathlib import Path
 import pytest
 from sqlalchemy import select
 
-from app.core.config import ini
+from app.core.config import ini, ini_models
 from app.core.database import AsyncSessionLocal, engine
 from app.core.modules import AREAS
 from app.core.permissions import ADMIN_BASE, PERMISSIONS, effective_permissions
@@ -54,7 +54,7 @@ def test_the_repo_file_gives_the_defaults(monkeypatch):
     for key in [k for k in os.environ if k.startswith(ini.ENV_PREFIX)]:
         monkeypatch.delenv(key)
     monkeypatch.setattr(ini, "CONFIG_DIR", Path(__file__).resolve().parents[2] / "config")
-    assert ini.reload_now().people == ini.PeopleIni()
+    assert ini.reload_now().people == ini_models.PeopleIni()
     monkeypatch.undo()
     ini.reload_now()
 
@@ -88,7 +88,7 @@ def test_a_bad_value_is_refused_and_the_last_good_values_stay(config_dir, caplog
     write(config_dir / "people.ini", f"[people]\n{text}\n")
     with caplog.at_level(logging.ERROR, logger="app.config"):
         p = ini.reload_now().people
-    assert p.birthday_days == 45 and p.departments == ini.PeopleIni().departments  # the last good file
+    assert p.birthday_days == 45 and p.departments == ini_models.PeopleIni().departments  # the last good file
     assert "people" in ini.REFUSED
 
 

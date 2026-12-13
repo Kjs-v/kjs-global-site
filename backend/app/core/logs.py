@@ -22,7 +22,8 @@ from datetime import datetime, timezone
 from starlette.types import ASGIApp, Message, Receive, Scope, Send
 
 from app.core.config import settings
-from app.core.config.ini import Config, cfg, on_reload
+from app.core.config.ini import cfg, on_reload
+from app.core.config.ini_models import Config
 
 request_id_var: ContextVar[str | None] = ContextVar("request_id", default=None)
 user_id_var: ContextVar[int | None] = ContextVar("user_id", default=None)
