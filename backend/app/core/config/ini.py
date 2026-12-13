@@ -203,6 +203,16 @@ class TicketsIni(BaseModel):
     reason_max: int = Field(500, ge=50, le=5000)  # characters in the "Why?" reason of a change
     body_max: int = Field(5000, ge=500, le=20000)  # characters in a comment or link-chat message
     comments_max: int = Field(500, ge=50, le=5000)  # newest comments shown on one ticket
+    # The ticket panel's width, in parts of a hundred of the screen (phones always get the whole screen)
+    panel_width: int = Field(70, ge=30, le=100)  # when it opens
+    panel_width_min: int = Field(40, ge=30, le=100)  # the narrowest a person may drag it
+    panel_width_max: int = Field(95, ge=30, le=100)  # the widest (the full-width button goes to all of it)
+
+    @model_validator(mode="after")
+    def _panel_widths_in_order(self) -> "TicketsIni":
+        if not self.panel_width_min <= self.panel_width <= self.panel_width_max:
+            raise ValueError("panel_width_min <= panel_width <= panel_width_max")
+        return self
 
 
 class ChatIni(BaseModel):

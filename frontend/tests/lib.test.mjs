@@ -2644,3 +2644,21 @@ test('tickets list: breaking cases for the helpers', () => {
   // A status list with no New: the query keeps whatever is asked (old links), the server answers empty
   assert.deepEqual(new URLSearchParams(tk.ticketQuery({ ...tk.EMPTY_FILTER, status: ['New'] })).getAll('status'), ['New']);
 });
+
+test('tickets panel: widths from the config, made safe', () => {
+  assert.deepEqual(tk.panelWidths({ ticket_panel_width: 70, ticket_panel_width_min: 40, ticket_panel_width_max: 95 }), { min: 40, max: 95, start: 70 });
+  assert.deepEqual(tk.panelWidths(undefined), { min: 40, max: 95, start: 70 }); // an older server: the defaults
+  assert.deepEqual(tk.panelWidths({ ticket_panel_width: 10, ticket_panel_width_min: -5, ticket_panel_width_max: 500 }), { min: 30, max: 100, start: 30 });
+  assert.deepEqual(tk.panelWidths({ ticket_panel_width: 70, ticket_panel_width_min: 90, ticket_panel_width_max: 50 }), { min: 90, max: 90, start: 90 }); // out of order: never min > max
+  assert.deepEqual(tk.panelWidths({ ticket_panel_width: NaN, ticket_panel_width_min: Infinity }), { min: 40, max: 95, start: 70 });
+  const w = { min: 40, max: 95, start: 70 };
+  assert.equal(tk.clampWidth(55.6, w), 56);
+  assert.equal(tk.clampWidth(10, w), 40);
+  assert.equal(tk.clampWidth(120, w), 95);
+  assert.equal(tk.clampWidth('62', w), 62); // a width kept in the browser (text)
+  for (const bad of [null, undefined, '', 'wide', NaN, {}, [], '  ']) assert.equal(tk.clampWidth(bad, w), 70);
+  assert.equal(tk.widthAt(300, 1000), 70);
+  assert.equal(tk.widthAt(0, 1000), 100);
+  assert.equal(tk.widthAt(1200, 1000), -20); // past the right edge: clampWidth makes it the smallest
+  assert.equal(tk.widthAt(10, 0), 100); // no screen width: never a division by zero
+});

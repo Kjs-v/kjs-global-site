@@ -33,3 +33,14 @@ One subheading per task. Moved into the shared docs after the PR merges (see `do
   half-bad body, role in the body, no CSRF header, broken JSON, huge value, forced New, odd list filters, SQL-ish
   search, bad pages and dates) and more lib.test.mjs cases. Checked they bite: breaking the migration and the
   bad-date guard on purpose made 8 backend and 1 frontend test fail.
+
+## Ticket panel redesign (13 Dec 2026, branch feat/tickets-panel, on top of feat/tickets-list)
+- From the prototype: slides in from the right and back out, page blurred behind; width from config/tickets.ini
+  (panel_width 70, panel_width_min 40, panel_width_max 95; refused when out of order), dragged on the left edge or
+  arrow keys, kept in this browser; full-width button; phones full width. Navy top: number, status as one button
+  (menu), title. Tabs under it. Details: description, "Assigned to" (circles, remove, add, Assign to me),
+  Details card (severity, type, project, sub project, Escalated switch). Footer: Delete and Done. Info boxes gone.
+- The list's "Take it" button is gone ("Assign to me" in the panel, the same /take with a reason).
+- Tests: backend/tests/test_ticket_panel_width.py (limits, live, 9 refused values, equal widths);
+  lib.test.mjs (panelWidths, clampWidth, widthAt).
+- Not done: a look in a browser.

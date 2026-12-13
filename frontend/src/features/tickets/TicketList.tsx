@@ -3,7 +3,7 @@
 // past SLA, unassigned, mine), status tabs with All, search, From / To as calendar buttons, one Filters button with
 // the active filters as chips, and a sortable table: no Title column (the title shows when the row is pointed at
 // and in the panel), Response and Resolution SLA, assignees as two-letter circles. All words can be renamed by the
-// super admin (word()); the lists (statuses, severities, types, projects) are the super admin's too.
+// super admin (word()); "Assign to me" is in the panel. The lists (statuses, severities, types, projects) are the super admin's too.
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { useSearchParams } from 'next/navigation';
 import { api, type Colleague } from '@/shared/lib/api';
@@ -12,11 +12,10 @@ import { Button, Chip, fmtIST, PageTitle } from '@/shared/ui/ui';
 import Loading from '@/shared/ui/Loading';
 import LoadError from '@/shared/ui/LoadError';
 import NewTicket from './NewTicket';
-import ReasonDialog from './ReasonDialog';
 import TicketPanel from './TicketPanel';
 import {
   EMPTY_FILTER, initials, isDone, nextSort, slaCell, ticketQuery, word,
-  type Ticket, type TicketFilter, type TicketPage, type TicketSettings,
+  type TicketFilter, type TicketPage, type TicketSettings,
 } from './tickets';
 
 const COLUMNS: [string, string][] = [
@@ -64,7 +63,6 @@ export default function TicketList() {
   const [search, setSearch] = useState('');
   const [loadErr, setLoadErr] = useState<unknown>(null);
   const [creating, setCreating] = useState(false);
-  const [taking, setTaking] = useState<Ticket | null>(null);
   // One small box open at a time: a date (From / To) or the filters
   const [pop, setPop] = useState<'from' | 'to' | 'filters' | null>(null);
   const popRef = useRef<HTMLDivElement>(null);
@@ -305,7 +303,6 @@ export default function TicketList() {
                   )}
                   {data.items.map((t) => {
                     const done = isDone(settings, t.status);
-                    const mine = t.assignees.some((p) => p.id === me.id);
                     const p1 = settings.severities.find((s) => s.key === t.severity)?.p1;
                     const more = t.assignees.length - SHOWN_PEOPLE;
                     return (
@@ -351,10 +348,7 @@ export default function TicketList() {
                           {t.created_by && <div className="text-slate-500">by {t.created_by.name}</div>}
                         </td>
                         <td className="whitespace-nowrap px-4 py-3.5 text-right">
-                          <div className="flex items-center justify-end gap-2">
-                            {!mine && !done && <Button size="sm" onClick={(e) => { e.stopPropagation(); setTaking(t); }}>{w('Take it')}</Button>}
-                            <span aria-hidden className="inline-flex h-8 w-8 items-center justify-center rounded-lg border border-slate-200 text-slate-400 transition group-hover:border-amber-300 group-hover:text-amber-700">{ARROW}</span>
-                          </div>
+                          <span aria-hidden className="inline-flex h-8 w-8 items-center justify-center rounded-lg border border-slate-200 text-slate-400 transition group-hover:border-amber-300 group-hover:text-amber-700">{ARROW}</span>
                         </td>
                       </tr>
                     );
@@ -381,14 +375,6 @@ export default function TicketList() {
       {creating && (
         <NewTicket settings={settings} people={people} onClose={() => setCreating(false)}
           onDone={(t) => { setCreating(false); setNote(`${t.label} raised.`); load(); setOpenId(t.id); }} />
-      )}
-      {taking && (
-        <ReasonDialog title={`${w('Take it')}: ${taking.label}`} action={w('Take it')} onClose={() => setTaking(null)}
-          onSend={async (reason) => {
-            await api(`/tickets/${taking.id}/take`, { method: 'POST', body: { reason } });
-            setNote(`${taking.label} is now yours too.`);
-            load();
-          }} />
       )}
     </div>
   );

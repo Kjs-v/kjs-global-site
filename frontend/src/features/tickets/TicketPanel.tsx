@@ -1,11 +1,14 @@
 'use client';
-// The ticket's side panel: half the screen (⛶ makes it full screen), the rest of the page blurred behind it.
-// Tabs: Details, Comments, Files, Links (with the link chat), Sub-tickets and Activity. Every change asks
-// "Why?" (ReasonDialog) and shows in Activity with the reason.
-import { useCallback, useEffect, useState } from 'react';
+// The ticket's side panel (the Dec 2026 redesign, the agreed prototype). It slides in from the right and back out,
+// the whole page blurred behind it. About 70 of 100 of the screen wide (config/tickets.ini panel_width); the left
+// edge drags between the smallest and largest width (or arrow keys), a button makes it full width, phones always
+// get the whole screen. The width a person picks is kept in this browser.
+// Top: the ticket number, the status as one button (a menu), the title. Tabs: Details, Comments, Files, Links,
+// Sub-tickets, Activity. Footer: Delete and Done. Every change asks "Why?" (ReasonDialog) and shows in Activity.
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { api, type Colleague } from '@/shared/lib/api';
 import { useMe } from '@/shared/lib/me';
-import { Button, Chip, fmtIST } from '@/shared/ui/ui';
+import { Button, fmtIST } from '@/shared/ui/ui';
 import Loading from '@/shared/ui/Loading';
 import LoadError from '@/shared/ui/LoadError';
 import PersonPicker from '@/shared/ui/PersonPicker';
@@ -15,12 +18,24 @@ import Links from './Links';
 import SubTickets from './SubTickets';
 import FileList from '@/shared/ui/FileList';
 import {
-  eventText, isDone, slaState, word,
+  clampWidth, eventText, initials, isDone, panelWidths, widthAt, word,
   type Ticket, type TicketChange, type TicketEvent, type TicketSettings,
 } from './tickets';
 
 type Tab = 'Details' | 'Comments' | 'Files' | 'Links' | 'Sub-tickets' | 'Activity';
 type Pending = { title: string; action: string; send: (reason: string) => Promise<void> };
+
+const WIDTH_KEY = 'kjs-ticket-panel-width'; // the width this person dragged to, in this browser
+const SLIDE_MS = 220; // the slide in and out (none when the person asked for less motion)
+const KEY_STEP = 5; // arrow keys on the edge move it this much
+
+const CHEVRON = <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" aria-hidden="true"><path d="M6 9l6 6 6-6" /></svg>;
+const TICK = <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="3" aria-hidden="true"><path d="M5 12l5 5L20 7" /></svg>;
+const CROSS = <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18" /></svg>;
+const EXPAND = <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden="true"><path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5" /></svg>;
+const SHRINK = <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden="true"><path d="M9 4v5H4M15 4v5h5M9 20v-5H4M15 20v-5h5" /></svg>;
+
+const lessMotion = () => typeof window !== 'undefined' && window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
 
 export default function TicketPanel({ id, settings, people, onChanged, onClose, onOpen }: {
   id: number; settings: TicketSettings; people: Colleague[]; onChanged: () => void; onClose: () => void;
@@ -28,14 +43,22 @@ export default function TicketPanel({ id, settings, people, onChanged, onClose, 
 }) {
   const me = useMe();
   const w = (x: string) => word(settings, x);
+  const sizes = panelWidths(me.limits);
   const [t, setT] = useState<Ticket | null>(null);
   const [err, setErr] = useState<unknown>(null);
   const [tab, setTab] = useState<Tab>('Details');
   const [full, setFull] = useState(false);
+  const [width, setWidth] = useState(() => {
+    try { return clampWidth(localStorage.getItem(WIDTH_KEY), sizes); } catch { return sizes.start; }
+  });
+  const [shown, setShown] = useState(false); // false: off to the right (before it slides in, and while closing)
+  const [statusMenu, setStatusMenu] = useState(false);
   const [pending, setPending] = useState<Pending | null>(null);
   const [dialog, setDialog] = useState(false); // a form open inside a tab (New sub-ticket): Escape is its own
   const [editing, setEditing] = useState<{ title: string; description: string } | null>(null);
   const [events, setEvents] = useState<TicketEvent[] | null>(null);
+  const menuRef = useRef<HTMLDivElement>(null);
+  const closing = useRef(false);
 
   const load = useCallback(() => {
     setErr(null);
@@ -44,11 +67,60 @@ export default function TicketPanel({ id, settings, people, onChanged, onClose, 
   }, [id]);
   useEffect(load, [load]);
 
+  // Slide in on the next frame (so the browser sees it start off screen)
   useEffect(() => {
-    const key = (e: KeyboardEvent) => e.key === 'Escape' && !pending && !dialog && !e.defaultPrevented && onClose();
+    const f = requestAnimationFrame(() => setShown(true));
+    return () => cancelAnimationFrame(f);
+  }, []);
+
+  /** Slide out, then close (once, however many times it is asked) */
+  const close = useCallback(() => {
+    if (closing.current) return;
+    closing.current = true;
+    setShown(false);
+    window.setTimeout(onClose, lessMotion() ? 0 : SLIDE_MS);
+  }, [onClose]);
+
+  useEffect(() => {
+    const key = (e: KeyboardEvent) => {
+      if (e.key !== 'Escape' || pending || dialog || e.defaultPrevented) return;
+      if (statusMenu) setStatusMenu(false); // the menu first, the panel with the next Escape
+      else close();
+    };
     window.addEventListener('keydown', key);
     return () => window.removeEventListener('keydown', key);
-  }, [pending, dialog, onClose]);
+  }, [pending, dialog, statusMenu, close]);
+
+  // The status menu closes on a click outside it
+  useEffect(() => {
+    if (!statusMenu) return;
+    const out = (e: MouseEvent) => { if (menuRef.current && !menuRef.current.contains(e.target as Node)) setStatusMenu(false); };
+    document.addEventListener('mousedown', out);
+    return () => document.removeEventListener('mousedown', out);
+  }, [statusMenu]);
+
+  function keepWidth(v: number) {
+    const x = clampWidth(v, sizes);
+    setWidth(x);
+    try { localStorage.setItem(WIDTH_KEY, String(x)); } catch { /* storage blocked: it just isn't kept */ }
+  }
+
+  function startDrag(e: React.PointerEvent<HTMLButtonElement>) {
+    if (full) return;
+    e.preventDefault();
+    const edge = e.currentTarget;
+    edge.setPointerCapture(e.pointerId);
+    const move = (m: PointerEvent) => setWidth(clampWidth(widthAt(m.clientX, window.innerWidth), sizes));
+    const up = (u: PointerEvent) => {
+      edge.removeEventListener('pointermove', move);
+      edge.removeEventListener('pointerup', up);
+      edge.removeEventListener('pointercancel', up);
+      keepWidth(widthAt(u.clientX, window.innerWidth));
+    };
+    edge.addEventListener('pointermove', move);
+    edge.addEventListener('pointerup', up);
+    edge.addEventListener('pointercancel', up);
+  }
 
   /** Ask why, then send the change; on success reload this ticket and the list. */
   function ask(title: string, body: TicketChange, action = 'Save') {
@@ -68,11 +140,12 @@ export default function TicketPanel({ id, settings, people, onChanged, onClose, 
   const done = t ? isDone(settings, t.status) : false;
   const canDelete = me.permissions.includes('tickets.manage');
   const subs = settings.projects.find((p) => p.key === t?.project)?.subs ?? [];
+  const statusKeys = settings.statuses.map((s) => s.key);
 
-  const select = (label: string, field: 'status' | 'severity' | 'kind' | 'project' | 'sub_project', options: string[], blank?: string) => t && (
-    <div>
-      <label className="label" htmlFor={`tp-${field}`}>{w(label)}</label>
-      <select id={`tp-${field}`} value={t[field] ?? ''} className="input"
+  const select = (label: string, field: 'severity' | 'kind' | 'project' | 'sub_project', options: string[], blank?: string) => t && (
+    <label className="flex flex-col gap-1.5 text-sm font-medium text-slate-600">
+      {w(label)}
+      <select value={t[field] ?? ''} className="input h-11"
         onChange={(e) => {
           const v = e.target.value || null;
           ask(`${w(label)}: ${v ? w(v) : '—'}`, { [field]: v } as TicketChange);
@@ -82,154 +155,207 @@ export default function TicketPanel({ id, settings, people, onChanged, onClose, 
         {t[field] && !options.includes(t[field] as string) && <option value={t[field] as string}>{w(t[field] as string)}</option>}
         {options.map((o) => <option key={o} value={o}>{w(o)}</option>)}
       </select>
-    </div>
+    </label>
   );
 
-  const due = (label: string, at: string | null, metAt: string | null) => {
-    const s = slaState(at, metAt);
-    return (
-      <div className="flex items-center justify-between gap-2 text-sm">
-        <span className="text-slate-500">{w(label)}</span>
-        <span className="flex items-center gap-2">{at ? fmtIST(at) : '—'}
-          {s && <Chip tone={s === 'met' ? 'ok' : s === 'breached' ? 'bad' : 'info'}>{w(s === 'met' ? 'Met' : s === 'breached' ? 'Past SLA' : 'Due')}</Chip>}
-        </span>
-      </div>
-    );
-  };
+  const takeIt = () => t && setPending({
+    title: `${w('Assign to me')}: ${t.label}`, action: w('Assign to me'),
+    send: async (reason) => { await api<Ticket>(`/tickets/${id}/take`, { method: 'POST', body: { reason } }); load(); onChanged(); },
+  });
 
+  const slide = lessMotion() ? '' : 'transition-transform duration-200 ease-out';
   return (
-    <div className="fixed inset-0 z-40 flex justify-end bg-slate-900/40 backdrop-blur-md" onMouseDown={(e) => e.target === e.currentTarget && !pending && !dialog && onClose()}>
+    <div className="fixed inset-0 z-40 flex justify-end">
+      {/* The whole page behind it, blurred; a click on it closes the panel */}
+      <div aria-hidden className={`absolute inset-0 bg-slate-900/40 backdrop-blur-md ${lessMotion() ? '' : 'transition-opacity duration-200'} ${shown ? 'opacity-100' : 'opacity-0'}`}
+        onMouseDown={() => !pending && !dialog && close()} />
       <aside role="dialog" aria-modal="true" aria-label={t ? `${t.label} ${t.title}` : 'Ticket'}
-        className={`flex h-full flex-col bg-white shadow-2xl transition-[width] ${full ? 'w-full' : 'w-full md:w-1/2 md:min-w-[560px]'}`}>
-        <header className="bg-portal-navy px-5 pt-4 text-white">
-          <div className="flex items-start gap-3">
-            <div className="min-w-0 flex-1">
-              <div className="font-mono text-xs text-portal-gold-2">{t?.label ?? '…'}</div>
-              <h2 className="truncate text-lg font-semibold">{t?.title ?? ''}</h2>
-            </div>
-            {t && <Chip tone={done ? 'ok' : 'plain'}>{w(t.status)}</Chip>}
-            <button onClick={() => setFull(!full)} aria-label={full ? 'Half screen' : 'Full screen'} title={full ? 'Half screen' : 'Full screen'} className="rounded px-2 py-1 hover:bg-white/10">⛶</button>
-            <button onClick={onClose} aria-label="Close" className="rounded px-2 py-1 hover:bg-white/10">✕</button>
+        style={{ '--pw': `${full ? 100 : width}%` } as React.CSSProperties}
+        className={`relative flex h-full w-full flex-col bg-white shadow-2xl md:w-[var(--pw)] ${slide} ${shown ? 'translate-x-0' : 'translate-x-full'}`}>
+        {/* The left edge: drag, or arrow keys, to resize (not on phones, not at full width) */}
+        {!full && sizes.min < sizes.max && (
+          <button type="button" aria-label="Resize panel. Drag, or use the left and right arrow keys" title="Drag to resize"
+            onPointerDown={startDrag}
+            onKeyDown={(e) => {
+              if (e.key === 'ArrowLeft') { e.preventDefault(); keepWidth(width + KEY_STEP); }
+              if (e.key === 'ArrowRight') { e.preventDefault(); keepWidth(width - KEY_STEP); }
+            }}
+            className="group absolute inset-y-0 -left-1.5 z-10 hidden w-3 cursor-col-resize touch-none items-center justify-center focus-visible:outline-none md:flex">
+            <span className="h-14 w-1.5 rounded-full bg-slate-300 transition group-hover:bg-portal-gold group-focus-visible:bg-portal-gold" />
+          </button>
+        )}
+
+        <header className="bg-portal-navy px-6 pb-5 pt-4 text-white">
+          <div className="flex flex-wrap items-center gap-2.5">
+            <span className="rounded-md bg-white/10 px-2 py-1 font-mono text-sm font-semibold text-portal-gold-2">{t?.label ?? '…'}</span>
+            {t && (
+              <div ref={menuRef} className="relative">
+                <button type="button" aria-haspopup="menu" aria-expanded={statusMenu} aria-label={`${w('Status')}: ${w(t.status)}. Click to change`}
+                  onClick={() => setStatusMenu(!statusMenu)}
+                  className="inline-flex items-center gap-2 rounded-full border border-white/20 bg-white/10 px-3 py-1.5 text-sm font-semibold hover:bg-white/20">
+                  <span aria-hidden className={`h-2 w-2 rounded-full ${done ? 'bg-emerald-400' : 'bg-portal-gold'}`} />{w(t.status)}{CHEVRON}
+                </button>
+                {statusMenu && (
+                  <div role="menu" className="absolute left-0 top-11 z-20 w-56 rounded-xl border border-slate-200 bg-white p-1.5 text-portal-ink shadow-xl">
+                    {/* A status the super admin removed still shows on an old ticket */}
+                    {[...(statusKeys.includes(t.status) ? [] : [t.status]), ...statusKeys].map((k) => {
+                      const on = k === t.status;
+                      return (
+                        <button key={k} type="button" role="menuitemradio" aria-checked={on} disabled={on}
+                          onClick={() => { setStatusMenu(false); ask(`${w('Status')}: ${w(k)}`, { status: k }); }}
+                          className={`flex w-full items-center gap-2.5 rounded-lg px-3 py-2 text-left text-sm ${on ? 'bg-slate-100 font-semibold' : 'hover:bg-slate-50'}`}>
+                          <span aria-hidden className={`h-2 w-2 rounded-full ${isDone(settings, k) ? 'bg-emerald-500' : 'bg-amber-500'}`} />
+                          <span className="flex-1">{w(k)}</span>{on && TICK}
+                        </button>
+                      );
+                    })}
+                  </div>
+                )}
+              </div>
+            )}
+            {t?.escalated && <span className="rounded-full bg-red-500/20 px-2.5 py-1 text-xs font-semibold text-red-100">{w('Escalated')}</span>}
+            {t?.source === 'report' && <span className="rounded-full bg-indigo-500/25 px-2.5 py-1 text-xs font-semibold text-indigo-100">{w('Reported problem')}</span>}
+            <span className="ml-auto hidden text-xs text-slate-400 lg:inline">{full ? 'Full width' : `${width} of 100 wide · drag the left edge to resize`}</span>
+            <button type="button" onClick={() => setFull(!full)} aria-label={full ? 'Back to the panel width' : 'Full width'} title={full ? 'Back to the panel width' : 'Full width'}
+              className="ml-auto hidden h-10 w-10 items-center justify-center rounded-[10px] border border-white/20 hover:bg-white/10 md:inline-flex lg:ml-0">{full ? SHRINK : EXPAND}</button>
+            <button type="button" onClick={close} aria-label="Close ticket"
+              className="ml-auto inline-flex h-10 w-10 items-center justify-center rounded-[10px] border border-white/20 hover:bg-white/10 md:ml-0">{CROSS}</button>
           </div>
-          <nav className="mt-3 flex gap-1" role="tablist">
+          <h2 className="mt-3.5 text-2xl font-bold leading-tight text-white">{t?.title ?? ''}</h2>
+        </header>
+
+        <div className="flex-1 overflow-y-auto">
+          <nav className="flex flex-wrap gap-x-6 border-b border-slate-200 px-6 pt-1.5" role="tablist">
             {tabs.map((x) => (
-              <button key={x} role="tab" aria-selected={tab === x} onClick={() => setTab(x)}
-                className={`rounded-t-lg px-4 py-2 text-sm font-semibold ${tab === x ? 'bg-white text-portal-ink shadow-[inset_0_3px_0_rgb(var(--portal-gold))]' : 'text-white/75 hover:bg-white/10 hover:text-white'}`}>
+              <button key={x} type="button" role="tab" aria-selected={tab === x} onClick={() => setTab(x)}
+                className={`-mb-px border-b-2 py-3 text-sm font-semibold transition ${tab === x ? 'border-portal-gold text-portal-ink' : 'border-transparent text-slate-500 hover:text-portal-ink'}`}>
                 {w(x)}
               </button>
             ))}
           </nav>
-        </header>
 
-        <div className="flex-1 overflow-y-auto p-5">
-          {err != null && <LoadError error={err} onRetry={load} />}
-          {!t && err == null && <Loading />}
-          {t && tab === 'Details' && (
-            <div className="grid gap-5 lg:grid-cols-[1fr_280px]">
-              <section className="space-y-3">
-                {editing ? (
-                  <form className="space-y-2" onSubmit={(e) => {
-                    e.preventDefault();
-                    const body: TicketChange = {};
-                    if (editing.title !== t.title) body.title = editing.title;
-                    if (editing.description !== t.description) body.description = editing.description;
-                    if (Object.keys(body).length) ask(w('Edit ticket'), body);
-                    else setEditing(null);
-                  }}>
-                    <label className="label" htmlFor="tp-title">{w('Title')}</label>
-                    <input id="tp-title" value={editing.title} maxLength={200} onChange={(e) => setEditing({ ...editing, title: e.target.value })} className="input" />
-                    <label className="label" htmlFor="tp-desc">{w('Description')}</label>
-                    <textarea id="tp-desc" rows={8} value={editing.description} maxLength={me.limits?.ticket_body_max ?? 5000} onChange={(e) => setEditing({ ...editing, description: e.target.value })} className="input" />
-                    <div className="flex gap-2"><Button type="submit" variant="primary" size="sm">Save</Button><Button size="sm" onClick={() => setEditing(null)}>Cancel</Button></div>
-                  </form>
-                ) : (
-                  <>
-                    <div className="flex items-center justify-between">
-                      <h3 className="text-sm font-semibold uppercase tracking-wide text-slate-500">{w('Description')}</h3>
-                      <Button size="sm" variant="ghost" onClick={() => setEditing({ title: t.title, description: t.description })}>Edit</Button>
+          <div className="px-6 py-5">
+            {err != null && <LoadError error={err} onRetry={load} />}
+            {!t && err == null && <Loading />}
+            {t && tab === 'Details' && (
+              <div className="flex flex-wrap items-start gap-6">
+                <section className="min-w-0 flex-[3_1_360px] space-y-3">
+                  {editing ? (
+                    <form className="space-y-2" onSubmit={(e) => {
+                      e.preventDefault();
+                      const body: TicketChange = {};
+                      if (editing.title !== t.title) body.title = editing.title;
+                      if (editing.description !== t.description) body.description = editing.description;
+                      if (Object.keys(body).length) ask(w('Edit ticket'), body);
+                      else setEditing(null);
+                    }}>
+                      <label className="label" htmlFor="tp-title">{w('Title')}</label>
+                      <input id="tp-title" value={editing.title} maxLength={200} onChange={(e) => setEditing({ ...editing, title: e.target.value })} className="input" />
+                      <label className="label" htmlFor="tp-desc">{w('Description')}</label>
+                      <textarea id="tp-desc" rows={8} value={editing.description} maxLength={me.limits?.ticket_body_max ?? 5000} onChange={(e) => setEditing({ ...editing, description: e.target.value })} className="input" />
+                      <div className="flex gap-2"><Button type="submit" variant="primary" size="sm">Save</Button><Button size="sm" onClick={() => setEditing(null)}>Cancel</Button></div>
+                    </form>
+                  ) : (
+                    <>
+                      <div className="flex items-center justify-between">
+                        <h3 className="text-[15px] font-semibold text-portal-ink">{w('Description')}</h3>
+                        <Button size="sm" onClick={() => setEditing({ title: t.title, description: t.description })}>Edit</Button>
+                      </div>
+                      <p className="whitespace-pre-wrap text-[15px] leading-relaxed text-slate-700">{t.description}</p>
+                    </>
+                  )}
+                  {/* Who raised it and where it came from (the SLA times are in the list) */}
+                  <p className="flex flex-wrap gap-x-3 gap-y-1 border-t border-slate-100 pt-3 text-xs text-slate-500">
+                    <span>{w('Raised by')} {t.created_by?.name || '—'} · {fmtIST(t.created_at)}</span>
+                    {t.done_at && <span>{w('Done')} {fmtIST(t.done_at)}</span>}
+                    {t.parent_id && <button type="button" onClick={() => onOpen(t.parent_id as number)} className="font-medium text-portal-ink hover:underline">{w('Open parent')}</button>}
+                    {(t.source === 'board' || t.source === 'lead') && t.page_path?.startsWith('/employee/') && (
+                      <a href={t.page_path} className="font-medium text-portal-ink hover:underline">{w(t.source === 'board' ? 'Open the order board' : 'Open the lead')}</a>
+                    )}
+                  </p>
+                </section>
+
+                <div className="flex min-w-0 flex-[2_1_300px] flex-col gap-4">
+                  <section className="rounded-2xl border border-slate-200 p-4">
+                    <h3 className="mb-3 text-[15px] font-semibold text-portal-ink">{w('Assigned to')}</h3>
+                    <div className="flex flex-col gap-2">
+                      {t.assignees.length === 0 && <p className="text-sm text-amber-700">{w('No one is working on this yet.')}</p>}
+                      {t.assignees.map((p) => (
+                        <div key={p.id} className="flex items-center gap-2.5">
+                          <span aria-hidden className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-slate-200 text-[11px] font-bold text-slate-700">{initials(p.name)}</span>
+                          <span className="min-w-0 flex-1 truncate text-[15px]">{p.name}{p.id === me.id && <span className="text-slate-500"> ({w('you')})</span>}</span>
+                          <button type="button" aria-label={`${w('Remove')} ${p.name}`} title={`${w('Remove')} ${p.name}`}
+                            onClick={() => ask(`${w('Remove')} ${p.name}`, { remove_assignees: [p.id] }, w('Remove'))}
+                            className="inline-flex h-8 w-8 items-center justify-center rounded-lg text-slate-400 hover:bg-red-50 hover:text-red-700">{CROSS}</button>
+                        </div>
+                      ))}
                     </div>
-                    <p className="whitespace-pre-wrap text-sm text-portal-ink">{t.description}</p>
-                  </>
-                )}
-                <div className="space-y-1.5 rounded-lg border border-slate-200 p-3">
-                  {due('Response due', t.response_due, t.first_response_at)}
-                  {due('Resolution due', t.resolution_due, t.done_at)}
-                  {t.parent_id && (
-                    <div className="flex justify-between text-sm"><span className="text-slate-500">{w('Sub-ticket of')}</span>
-                      <button onClick={() => onOpen(t.parent_id as number)} className="font-medium hover:underline">{w('Open parent')}</button></div>
-                  )}
-                  {(t.source === 'board' || t.source === 'lead') && t.page_path?.startsWith('/employee/') && (
-                    <div className="flex justify-between text-sm"><span className="text-slate-500">{w('Came from')}</span>
-                      <a href={t.page_path} className="font-medium hover:underline">{w(t.source === 'board' ? 'Open the order board' : 'Open the lead')}</a></div>
-                  )}
-                  <div className="flex justify-between text-sm"><span className="text-slate-500">{w('Raised by')}</span><span>{t.created_by?.name || '—'}</span></div>
-                  <div className="flex justify-between text-sm"><span className="text-slate-500">{w('Created')}</span><span>{fmtIST(t.created_at)}</span></div>
-                  {t.done_at && <div className="flex justify-between text-sm"><span className="text-slate-500">{w('Done')}</span><span>{fmtIST(t.done_at)}</span></div>}
-                </div>
-                {canDelete && (
-                  <Button variant="danger" size="sm" onClick={() => setPending({
-                    title: `${w('Delete ticket')} ${t.label}`, action: w('Delete'),
-                    send: async (reason) => { await api(`/tickets/${id}`, { method: 'DELETE', body: { reason } }); onChanged(); onClose(); },
-                  })}>{w('Delete ticket')}</Button>
-                )}
-              </section>
+                    <div className="mt-3 flex flex-wrap gap-2">
+                      <div className="min-w-[10rem] flex-1">
+                        <PersonPicker id="tp-add" people={people.filter((p) => !t.assignees.some((a) => a.id === p.id))} value="" emptyLabel={`+ ${w('Add a person')}`}
+                          onChange={(v) => { const p = people.find((x) => String(x.id) === v); if (p) ask(`${w('Assign')} ${p.name}`, { add_assignees: [p.id] }, w('Assign')); }} />
+                      </div>
+                      {!done && !t.assignees.some((a) => a.id === me.id) && <Button onClick={takeIt}>{w('Assign to me')}</Button>}
+                    </div>
+                  </section>
 
-              <section className="space-y-3">
-                {select('Status', 'status', settings.statuses.map((s) => s.key))}
-                {select('Severity', 'severity', settings.severities.map((s) => s.key))}
-                {select('Type', 'kind', settings.types.map((s) => s.key))}
-                {select('Project', 'project', settings.projects.map((s) => s.key))}
-                {(subs.length > 0 || t.sub_project) && select('Sub project', 'sub_project', subs, '—')}
-                <label className="flex items-center gap-2 text-sm">
-                  <input type="checkbox" checked={t.escalated} onChange={(e) => ask(e.target.checked ? w('Escalate') : w('Remove escalation'), { escalated: e.target.checked })} />
-                  {w('Escalated')}
-                </label>
-                <div>
-                  <div className="label">{w('Assignees')}</div>
-                  <div className="mb-2 flex flex-wrap gap-1.5">
-                    {t.assignees.length === 0 && <span className="text-xs text-slate-500">{w('Unassigned')}</span>}
-                    {t.assignees.map((p) => (
-                      <span key={p.id} className="inline-flex items-center gap-1 rounded-full bg-slate-100 px-2 py-0.5 text-xs">
-                        {p.name}
-                        <button aria-label={`Remove ${p.name}`} onClick={() => ask(`${w('Remove')} ${p.name}`, { remove_assignees: [p.id] }, w('Remove'))} className="text-slate-500 hover:text-red-700">✕</button>
-                      </span>
-                    ))}
-                  </div>
-                  <PersonPicker id="tp-add" people={people.filter((p) => !t.assignees.some((a) => a.id === p.id))} value="" emptyLabel="Add a person…"
-                    onChange={(v) => { const p = people.find((x) => String(x.id) === v); if (p) ask(`${w('Assign')} ${p.name}`, { add_assignees: [p.id] }, w('Assign')); }} />
-                  {!done && !t.assignees.some((a) => a.id === me.id) && (
-                    <Button size="sm" className="mt-2" onClick={() => setPending({
-                      title: `${w('Take it')}: ${t.label}`, action: w('Take it'),
-                      send: async (reason) => { await api<Ticket>(`/tickets/${id}/take`, { method: 'POST', body: { reason } }); load(); onChanged(); },
-                    })}>{w('Take it')}</Button>
-                  )}
+                  <section className="flex flex-col gap-3 rounded-2xl border border-slate-200 p-4">
+                    <h3 className="text-[15px] font-semibold text-portal-ink">{w('Details')}</h3>
+                    {select('Severity', 'severity', settings.severities.map((s) => s.key))}
+                    {select('Type', 'kind', settings.types.map((s) => s.key))}
+                    {select('Project', 'project', settings.projects.map((s) => s.key))}
+                    {(subs.length > 0 || t.sub_project) && select('Sub project', 'sub_project', subs, '—')}
+                    <div className="flex items-center justify-between text-sm font-medium text-slate-600">
+                      {w('Escalated')}
+                      <button type="button" role="switch" aria-checked={t.escalated} aria-label={w('Escalated')}
+                        onClick={() => ask(t.escalated ? w('Remove escalation') : w('Escalate'), { escalated: !t.escalated })}
+                        className={`relative h-7 w-12 rounded-full transition ${t.escalated ? 'bg-red-600' : 'bg-slate-300'}`}>
+                        <span aria-hidden className={`absolute top-1 h-5 w-5 rounded-full bg-white shadow transition-all ${t.escalated ? 'left-6' : 'left-1'}`} />
+                      </button>
+                    </div>
+                  </section>
                 </div>
-              </section>
-            </div>
-          )}
+              </div>
+            )}
 
-          {t && tab === 'Comments' && <Comments ticketId={id} people={people} w={w} onChanged={() => { load(); onChanged(); }} />}
-          {t && tab === 'Files' && (
-            <div className="space-y-2">
-              <p className="text-xs text-slate-500">{w('Deleting a file needs a manager to approve it.')}</p>
-              <FileList ownerType="ticket" ownerId={String(id)} canDecide={Boolean(t.can_decide_files)} />
-            </div>
-          )}
-          {t && tab === 'Links' && <Links ticketId={id} label={t.label} prefix={settings.prefix} w={w} onOpen={onOpen} onChanged={load} />}
-          {t && tab === 'Sub-tickets' && <SubTickets ticketId={id} settings={settings} people={people} w={w} onOpen={onOpen} onChanged={() => { load(); onChanged(); }} onDialog={setDialog} />}
-          {t && tab === 'Activity' && (
-            <ol className="space-y-3">
-              {events === null && <Loading />}
-              {events?.map((e) => (
-                <li key={e.id} className="border-l-2 border-slate-200 pl-3">
-                  <div className="text-sm"><b>{e.actor?.name || 'System'}</b> {eventText(e, w, settings.prefix)}</div>
-                  {e.reason && <div className="mt-0.5 text-sm italic text-slate-600">“{e.reason}”</div>}
-                  <div className="text-xs text-slate-400">{fmtIST(e.created_at)}</div>
-                </li>
-              ))}
-            </ol>
-          )}
+            {t && tab === 'Comments' && <Comments ticketId={id} people={people} w={w} onChanged={() => { load(); onChanged(); }} />}
+            {t && tab === 'Files' && (
+              <div className="space-y-2">
+                <p className="text-xs text-slate-500">{w('Deleting a file needs a manager to approve it.')}</p>
+                <FileList ownerType="ticket" ownerId={String(id)} canDecide={Boolean(t.can_decide_files)} />
+              </div>
+            )}
+            {t && tab === 'Links' && <Links ticketId={id} label={t.label} prefix={settings.prefix} w={w} onOpen={onOpen} onChanged={load} />}
+            {t && tab === 'Sub-tickets' && <SubTickets ticketId={id} settings={settings} people={people} w={w} onOpen={onOpen} onChanged={() => { load(); onChanged(); }} onDialog={setDialog} />}
+            {t && tab === 'Activity' && (
+              <ol className="max-w-3xl">
+                {events === null && <Loading />}
+                {events?.length === 0 && <li className="text-sm text-slate-500">Nothing yet.</li>}
+                {events?.map((e) => (
+                  <li key={e.id} className="flex gap-3.5 border-b border-slate-100 py-2.5 text-sm">
+                    <span aria-hidden className="mt-1.5 h-2.5 w-2.5 shrink-0 rounded-full bg-amber-400" />
+                    <div className="min-w-0 flex-1">
+                      <b>{e.actor?.name || 'System'}</b> {eventText(e, w, settings.prefix)}
+                      {e.reason && <div className="mt-0.5 italic text-slate-600">“{e.reason}”</div>}
+                    </div>
+                    <div className="whitespace-nowrap text-xs text-slate-500">{fmtIST(e.created_at)}</div>
+                  </li>
+                ))}
+              </ol>
+            )}
+          </div>
         </div>
+
+        <footer className="flex items-center gap-3 border-t border-slate-200 px-6 py-3.5">
+          {canDelete && t && (
+            <Button variant="danger" onClick={() => setPending({
+              title: `${w('Delete ticket')} ${t.label}`, action: w('Delete'),
+              send: async (reason) => { await api(`/tickets/${id}`, { method: 'DELETE', body: { reason } }); onChanged(); close(); },
+            })}>{w('Delete ticket')}</Button>
+          )}
+          <span className="ml-auto hidden text-xs text-slate-500 sm:inline">{w('Every change is saved with its reason')}</span>
+          <Button variant="dark" className="ml-auto sm:ml-0" onClick={close}>{w('Done')}</Button>
+        </footer>
       </aside>
       {pending && <ReasonDialog title={pending.title} action={pending.action} onSend={pending.send} onClose={() => setPending(null)} />}
     </div>
