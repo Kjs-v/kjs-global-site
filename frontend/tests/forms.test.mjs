@@ -243,8 +243,11 @@ test('enterPick: Enter picks only a highlighted match, never the first one by it
   assert.equal(enterPick(0, []), null); // nothing matches
 });
 
-// ---------- shiftMonth: the calendar's month arrows ----------
-const { shiftMonth } = await load('features/attendance/time');
+// ---------- attendance time helpers: the calendar's month arrows, the week, the List view's times ----------
+// addDays is the same as in shared/ui/ui.tsx; "today" in IST is fixed to Thursday 10 Dec 2026
+const { shiftMonth, getMondayIST, weekRangeLabel, elapsedToday, format12h, formatHoursHM, round2 } = await load('features/attendance/time', `
+function addDays(iso, n) { const [y, m, d] = iso.split('-').map(Number); return new Date(Date.UTC(y, m - 1, d + n)).toISOString().slice(0, 10); }
+function todayIST() { return '2026-12-10'; }`);
 
 test('shiftMonth goes back from January to December of the year before', () => {
   assert.deepEqual(shiftMonth({ year: 2027, month: 1 }, -1), { year: 2026, month: 12 });
@@ -262,6 +265,81 @@ test('shiftMonth moves a normal month within the same year', () => {
 test('shiftMonth handles a jump of a whole year or more', () => {
   assert.deepEqual(shiftMonth({ year: 2026, month: 3 }, 12), { year: 2027, month: 3 });
   assert.deepEqual(shiftMonth({ year: 2026, month: 3 }, -15), { year: 2024, month: 12 });
+});
+
+test('getMondayIST: a Monday stays, any other day goes back to its Monday, Sunday to the Monday before', () => {
+  assert.equal(getMondayIST('2026-12-07'), '2026-12-07'); // Monday
+  assert.equal(getMondayIST('2026-12-10'), '2026-12-07'); // Thursday
+  assert.equal(getMondayIST('2026-12-13'), '2026-12-07'); // Sunday: the week ends on Sunday
+});
+
+test('getMondayIST crosses into the month and year before', () => {
+  assert.equal(getMondayIST('2027-01-01'), '2026-12-28'); // Friday, new year
+  assert.equal(getMondayIST('2027-01-03'), '2026-12-28'); // Sunday, new year
+  assert.equal(getMondayIST('2026-03-01'), '2026-02-23'); // Sunday, 1st of the month
+  assert.equal(getMondayIST('2028-03-01'), '2028-02-28'); // Wednesday, after 29 Feb of a leap year
+});
+
+test('getMondayIST with no date or an empty one takes today in IST', () => {
+  assert.equal(getMondayIST(), '2026-12-07');
+  assert.equal(getMondayIST(''), '2026-12-07');
+});
+
+test('weekRangeLabel: Monday to Sunday as dd-Mon-yyyy, across a year end too', () => {
+  assert.equal(weekRangeLabel('2026-12-07'), '07-Dec-2026 - 13-Dec-2026');
+  assert.equal(weekRangeLabel('2026-12-28'), '28-Dec-2026 - 03-Jan-2027');
+  assert.equal(weekRangeLabel('2026-02-23'), '23-Feb-2026 - 01-Mar-2026');
+});
+
+// `now` is a UTC instant; IST is UTC+5:30
+const today = (over = {}) => ({ day: '2026-12-13', check_in: '09:00', check_out: null, status: 'present', hours: 0, shift: '', is_available: true, ...over });
+
+test('elapsedToday: nothing when not checked in, no data, or no check-in time', () => {
+  const now = new Date('2026-12-13T05:15:30Z');
+  assert.equal(elapsedToday(null, true, now), null);
+  assert.equal(elapsedToday(today(), false, now), null);
+  assert.equal(elapsedToday(today({ check_in: null }), true, now), null);
+});
+
+test('elapsedToday: from the check-in to now, in IST, with seconds', () => {
+  assert.equal(elapsedToday(today(), true, new Date('2026-12-13T05:15:30Z')), '01:45:30 Hrs'); // 10:45:30 IST
+});
+
+test('elapsedToday adds the finished sessions to the one still open (the last "in")', () => {
+  const punches = [{ type: 'in', time: '09:00' }, { type: 'out', time: '11:00' }, { type: 'in', time: '12:00' }];
+  assert.equal(elapsedToday(today({ punches }), true, new Date('2026-12-13T08:00:00Z')), '03:30:00 Hrs'); // 13:30 IST
+  // Only "out" punches: the open session starts at check_in
+  assert.equal(elapsedToday(today({ punches: [{ type: 'out', time: '08:00' }] }), true, new Date('2026-12-13T04:30:00Z')), '01:00:00 Hrs');
+});
+
+test('elapsedToday never goes below zero, and starts again at midnight IST (no overnight shifts)', () => {
+  assert.equal(elapsedToday(today({ check_in: '11:00' }), true, new Date('2026-12-13T05:00:00Z')), '00:00:00 Hrs'); // 10:30 IST
+  assert.equal(elapsedToday(today({ check_in: '00:00' }), true, new Date('2026-12-12T18:45:10Z')), '00:15:10 Hrs'); // 00:15:10 IST
+  assert.equal(elapsedToday(today({ check_in: '23:00' }), true, new Date('2026-12-12T18:45:10Z')), '00:00:00 Hrs');
+  assert.equal(elapsedToday(today({ check_in: '23:00' }), true, new Date('2026-12-13T18:29:59Z')), '00:59:59 Hrs'); // 23:59:59 IST
+});
+
+test('format12h: 24-hour "HH:MM" to "hh:MM AM/PM"', () => {
+  assert.equal(format12h('00:00'), '12:00 AM');
+  assert.equal(format12h('09:05'), '09:05 AM');
+  assert.equal(format12h('12:00'), '12:00 PM');
+  assert.equal(format12h('23:59'), '11:59 PM');
+  assert.equal(format12h('13:30:45'), '01:30 PM'); // seconds are dropped
+});
+
+test('formatHoursHM: decimal hours to "HH:MM", rounded to the minute', () => {
+  assert.equal(formatHoursHM(6.5), '06:30');
+  assert.equal(formatHoursHM(0), '00:00');
+  assert.equal(formatHoursHM(8.999), '09:00');
+  assert.equal(formatHoursHM(23.9833), '23:59');
+  assert.equal(formatHoursHM(-1.5), '-2:-30'); // the page only calls it for hours > 0
+});
+
+test('round2 rounds to two decimals', () => {
+  assert.equal(round2(0.125), 0.13);
+  assert.equal(round2(9.5 - 9.0), 0.5);
+  assert.equal(round2(0), 0);
+  assert.equal(round2(1.2345), 1.23);
 });
 
 // ---------- passwordView: the show/hide eye on password boxes ----------

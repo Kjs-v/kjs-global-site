@@ -3,5 +3,6 @@
 // public file (frontend/CLAUDE.md item 6). Browser files ('use client') only expose their component, types and
 // the names used outside the feature.
 export { default as TodayCard } from './TodayCard';
+export { default as TimelineBar } from './TimelineBar';
 export * from './api';
 export * from './time';
