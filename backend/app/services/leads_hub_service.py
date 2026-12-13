@@ -62,7 +62,7 @@ from app.models.leave import LeaveRequest
 from app.models.ticket import Ticket
 from app.models.user import User
 from app.services import audit_service, lead_person_service, notification_service, ticket_service
-from app.services.assign_service import _giveable
+from app.services.assign._common import _giveable
 from app.services.calendar_service import CalendarService, holiday_set
 
 STATES = ("unassigned", "assigned", "closed")

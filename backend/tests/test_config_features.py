@@ -176,7 +176,7 @@ def test_job_timeout_must_leave_room_for_the_email_budget(monkeypatch):
 
 def test_auto_assign_counts_only_rows_with_data(monkeypatch):
     from app.core.errors import AppError
-    from app.services.assign_service import read_rows
+    from app.services.assign.record_import import read_rows
 
     _set(monkeypatch, "assign__import_max_rows", 10)
     gap = ",\n" * 30  # empty rows between two buyers (more than twice the limit)

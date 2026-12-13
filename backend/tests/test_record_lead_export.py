@@ -8,7 +8,7 @@ from sqlalchemy import select
 from app.core.database import AsyncSessionLocal
 from app.models.batch import BuyerRecord
 from app.models.lead import Lead
-from app.services import assign_service
+from app.services.assign import pool, reclaim
 from tests.conftest import HDR, login, make_user
 from tests.test_job_fixes import _setup
 
@@ -22,7 +22,7 @@ CSV = (
 async def _worked(client):
     (uid,) = await _setup(client, "a@kjsindia.com", csv=CSV)
     async with AsyncSessionLocal() as db:
-        await assign_service.run(db)
+        await pool.run(db)
     await login(client, "a@kjsindia.com")
     first, second = (await client.get("/api/v1/assign/my-batches")).json()[0]["records"]
     return uid, first, second
@@ -219,9 +219,9 @@ async def test_a_call_back_made_a_lead_leaves_the_call_back_flow(client):
     async with AsyncSessionLocal() as db:
         assert f"Call back on {day:%d %b %Y}" in (await db.get(Lead, made.json()["lead_id"])).message
     async with AsyncSessionLocal() as db:
-        await assign_service.take_back(db, _noon(day))
+        await reclaim.take_back(db, _noon(day))
         await db.commit()
-        await assign_service.take_back(db, _noon(day + timedelta(days=30)))
+        await reclaim.take_back(db, _noon(day + timedelta(days=30)))
         await db.commit()
         rec = await db.get(BuyerRecord, first["id"])
     assert rec.status == "done" and rec.call_back_on is None and rec.lead_id is not None

@@ -7,7 +7,7 @@ from sqlalchemy import func, select
 from app.core.database import AsyncSessionLocal
 from app.models.batch import BuyerRecord
 from app.models.user import User
-from app.services import assign_service
+from app.services.assign import record_import
 from tests.conftest import HDR, login, make_user
 
 
@@ -45,7 +45,7 @@ async def test_the_same_file_uploaded_twice_at_once_is_imported_once(client):
 
     async def one():
         async with AsyncSessionLocal() as db:
-            return await assign_service.import_records(
+            return await record_import.import_records(
                 db, await db.get(User, boss_id), "b.csv", csv.encode(), "coffee"
             )
 

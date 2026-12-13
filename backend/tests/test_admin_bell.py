@@ -398,7 +398,7 @@ async def test_board_copies_name_people_once_per_event(client, team):
 
 
 async def test_a_batch_is_copied(client, team):
-    from app.services import assign_service
+    from app.services.assign import pool
     from tests.test_assign import _boss, _import, _uid
 
     await _boss(client)
@@ -409,7 +409,7 @@ async def test_a_batch_is_copied(client, team):
     await login(client, "w@kjsindia.com")
     await client.post("/api/v1/attendance/check-in", headers=HDR)
     async with AsyncSessionLocal() as db:
-        await assign_service.run(db, None, datetime.now(timezone.utc))
+        await pool.run(db, None, datetime.now(timezone.utc))
     copies = await _rows("batch.assigned", copies=True)
     assert {team["a"].id, team["b"].id} <= {n.user_id for n in copies} and "w got a batch" in copies[0].title
 

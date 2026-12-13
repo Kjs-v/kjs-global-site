@@ -20,6 +20,7 @@ MODULES = [
     "app.services.lead_service",
     "app.services.leads",
     "app.services.assign_service",
+    "app.services.assign",
     "app.services.notification_service",
 ]
 

@@ -8,7 +8,7 @@ from sqlalchemy import select
 
 from app.core.database import AsyncSessionLocal
 from app.models.user import User
-from app.services import assign_service
+from app.services.assign import pool
 from tests.conftest import HDR, login, make_user
 
 CSV = (
@@ -101,7 +101,7 @@ async def test_work_through_batch(client):
     await login(client, "a@kjsindia.com")
     await client.post("/api/v1/attendance/check-in", headers=HDR)
     async with AsyncSessionLocal() as db:
-        await assign_service.run(db, None, datetime.now(timezone.utc))
+        await pool.run(db, None, datetime.now(timezone.utc))
 
     batch = (await client.get("/api/v1/assign/my-batches")).json()[0]
     assert batch["status"] == "open" and batch["size"] == 2
@@ -133,7 +133,7 @@ async def test_not_available_gets_nothing(client):
     await client.post("/api/v1/attendance/check-in", headers=HDR)
     await client.post("/api/v1/attendance/availability", json={"available": False}, headers=HDR)
     async with AsyncSessionLocal() as db:
-        assert (await assign_service.run(db))["batches"] == 0
+        assert (await pool.run(db))["batches"] == 0
 
 
 async def test_someone_elses_record_is_hidden(client):
@@ -146,7 +146,7 @@ async def test_someone_elses_record_is_hidden(client):
     await login(client, "a@kjsindia.com")
     await client.post("/api/v1/attendance/check-in", headers=HDR)
     async with AsyncSessionLocal() as db:
-        await assign_service.run(db)
+        await pool.run(db)
     rec = (await client.get("/api/v1/assign/my-batches")).json()[0]["records"][0]
     await login(client, "b@kjsindia.com")
     r = await client.patch(f"/api/v1/assign/records/{rec['id']}", json={"status": "done"}, headers=HDR)
@@ -178,7 +178,7 @@ async def test_disabling_someone_gives_their_unfinished_buyers_back(client):
     await login(client, "a@kjsindia.com")
     await client.post("/api/v1/attendance/check-in", headers=HDR)
     async with AsyncSessionLocal() as db:
-        await assign_service.run(db, None, datetime.now(timezone.utc))
+        await pool.run(db, None, datetime.now(timezone.utc))
     first = (await client.get("/api/v1/assign/my-batches")).json()[0]["records"][0]
     await client.patch(
         f"/api/v1/assign/records/{first['id']}", json={"status": "done", "outcome": "Called"}, headers=HDR
