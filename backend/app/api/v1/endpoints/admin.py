@@ -39,6 +39,7 @@ from app.services import (
 )
 from app.services.attendance import regularization
 from app.services.auth import approvals as approval_service
+from app.services.auth import staff as staff_service
 from app.services.leads import overview, work
 
 router = APIRouter()
@@ -130,7 +131,7 @@ async def create_user(
     db: AsyncSession = Depends(get_db),
 ):
     """User Creation Form. The one-time password is shown to the admin once, never stored readable."""
-    user, temp_password = await auth_service.create_user(db, admin, data)
+    user, temp_password = await staff_service.create_user(db, admin, data)
     return {"user": UserOut.model_validate(user).model_dump(), "temp_password": temp_password}
 
 
@@ -141,7 +142,7 @@ async def update_user(
     admin: User = Depends(require_permission("staff.approve")),
     db: AsyncSession = Depends(get_db),
 ):
-    return await auth_service.update_user(db, admin, user_id, data.model_dump(exclude_unset=True))
+    return await staff_service.update_user(db, admin, user_id, data.model_dump(exclude_unset=True))
 
 
 class StatusIn(BaseModel):

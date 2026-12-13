@@ -1,6 +1,7 @@
 """Staff accounts, split out of app.services.auth_service.
 
 - approvals: the sign-up lists, approve, reject, change permissions
+- staff: the User Creation Form (create / edit an account), "reporting to" checks
 - profile: the person's own profile, profile-photo file rules
 - _common: helpers shared with auth_service (the approvals bell link, switching a login off in Firebase)
 - app.services.auth_service: sign-up, login, logout, password change, switching an account on / off,

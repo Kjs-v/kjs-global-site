@@ -134,7 +134,7 @@ async def create_user(email: str, password: str, name: str) -> str:
 
 async def uid_by_email(email: str) -> str | None:
     """The uid of this email's Firebase account, or None. (A sign-up that stopped halfway leaves a Firebase
-    account with no row of ours: the admin can still create that person; see auth_service.create_user.)"""
+    account with no row of ours: the admin can still create that person; see auth.staff.create_user.)"""
     try:
         return (await _admin(fb_auth.get_user_by_email, email, passthrough=(fb_auth.UserNotFoundError,))).uid
     except fb_auth.UserNotFoundError:
