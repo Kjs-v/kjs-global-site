@@ -113,6 +113,8 @@ html.dark body:has(.site-shell) .keep-light .text-slate-500 { color: #64748B; }
    <html class="portal-dark"> (shells/portal/theme.ts) AND the new look (.portal-new), on body so popups placed
    straight on <body> (dialogs, toasts) turn dark too. The portal-* colours change in shared/ui/tokens.css; here
    are the old fixed ones. Strong colours (red / gold buttons, white text) keep their own. */
+/* Screen only: printing (Monitoring reports, "Print this day") stays black on white, whatever the theme. */
+@media screen {
 html.portal-dark body:has(.portal-new, .portal-wait) { color-scheme: dark; background-color: #0b111c; color: #e2e8f0; }
 /* Surfaces */
 html.portal-dark body:has(.portal-new, .portal-wait) :is(.bg-white, .card, .input, .btn-ghost, .bg-portal-card) { background-color: #141b29; }
@@ -174,7 +176,12 @@ html.portal-dark body:has(.portal-new, .portal-wait) :is(.from-indigo-50, .from-
 /* The new-look forms of the chip text colours (stat tile trends) */
 html.portal-dark body:has(.portal-new, .portal-wait) .newlook\:text-\[\#067647\] { color: #6ee7b7; }
 html.portal-dark body:has(.portal-new, .portal-wait) .newlook\:text-\[\#b42318\] { color: #fca5a5; }
+/* Hover and focus: the rules above outweigh a field's or button's own :hover / :focus, so they are given back here */
+html.portal-dark body:has(.portal-new, .portal-wait) :is(.input:focus, .input:focus-visible) { border-color: rgb(var(--portal-gold)); }
+html.portal-dark body:has(.portal-new, .portal-wait) :is(.btn-ghost:hover, .card .btn-ghost:hover) { background-color: #253045; }
+html.portal-dark body:has(.portal-new, .portal-wait) :is(.card-lift:hover, .hover\:border-gold\/70:hover) { border-color: rgb(var(--portal-gold) / 0.7); }
 /* Gold and amber fills stay bright in dark mode, so the words on them stay dark (the light-text rules above would
    make them unreadable). :not(#_) adds the weight of an id, so it beats those rules even their :hover forms. */
 html.portal-dark body:has(.portal-new, .portal-wait) :is(.btn-gold, .bg-gold, .bg-gold-light, .bg-portal-gold, .bg-portal-gold-2, .from-portal-gold-2, .newlook\:from-portal-gold-2, .bg-amber-300, .bg-amber-400, .bg-yellow-400):not(#_),
 html.portal-dark body:has(.portal-new, .portal-wait) :is(.btn-gold, .bg-gold, .bg-gold-light, .bg-portal-gold, .bg-portal-gold-2, .from-portal-gold-2, .newlook\:from-portal-gold-2, .bg-amber-300, .bg-amber-400, .bg-yellow-400) :is(.text-ink, .text-slate-900, .text-slate-800, .text-portal-ink):not(#_) { color: #0b1220; }
+} /* end @media screen (portal dark mode) */

@@ -38,6 +38,7 @@ body:has(.portal-new) {
    (.portal-new), like everything in this file. The same names, night values: parts built with portal-* colours
    turn dark with no change of their own. The old fixed colours (bg-white, text-slate-500…) are mapped in
    app/globals.css. The sidebar keeps its navy (--portal-navy): it is already dark. */
+@media screen { /* printing stays light */
 html.portal-dark body:has(.portal-new, .portal-wait) {
   --portal-bg: 11 17 28;           /* #0b111c page */
   --portal-card: 20 27 41;         /* #141b29 cards, panels */
@@ -51,3 +52,4 @@ html.portal-dark body:has(.portal-new, .portal-wait) {
   --kjs-paper: 11 17 28;           /* bg-paper: the page */
   --kjs-gold-dark: 247 199 106;    /* text-gold-dark: readable on dark */
 }
+} /* end @media screen */
