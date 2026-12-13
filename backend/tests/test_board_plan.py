@@ -9,23 +9,9 @@ from app.models.audit import AuditLog
 from app.models.notification import Notification
 from app.models.order_board import BoardStep
 from tests.conftest import HDR, login
-from tests.test_board_people import B, _create_as_plain_owner, _team
-from tests.test_tickets_list import tickets_of
-
-START, DEADLINE = "2026-10-26", "2026-11-07"
-
-
-def plan(steps: list[dict], start=START, deadline=DEADLINE, mode="percent") -> dict:
-    return {"start": start, "deadline": deadline, "split_mode": mode, "steps": steps}
-
-
-def keep(step: dict, **change) -> dict:
-    return {"id": step["id"], "name": step["name"], "size": step["percent"] or step["days"]} | change
-
-
-async def _board(client, ids):
-    b = await _create_as_plain_owner(client, ids)  # Blending 50% (running, blend), Packing 50% (pack)
-    return b["steps"][0], b["steps"][1]
+from tests.helpers.board_people import B, _team
+from tests.helpers.board_plan import DEADLINE, START, _board, keep, plan
+from tests.helpers.tickets_list import tickets_of
 
 
 async def test_lock_decides_who_may_change_the_plan(client):

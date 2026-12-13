@@ -3,29 +3,9 @@
 from sqlalchemy import select
 
 from app.core.database import AsyncSessionLocal
-from app.models.catalog import Category, Product
-from tests.conftest import HDR, login, make_user, real_png, signed_in
-
-PDF = ("spec.pdf", b"%PDF-1.4 test %%EOF", "application/pdf")
-
-
-async def _product(slug: str) -> None:
-    """Files can only be added to a product that exists."""
-    async with AsyncSessionLocal() as db:
-        if not await db.scalar(select(Product.id).where(Product.slug == slug)):
-            cat = await db.scalar(select(Category.id).where(Category.slug == "coffee"))
-            db.add(Product(category_id=cat, slug=slug, name=slug))
-            await db.commit()
-
-
-async def _upload(client, owner_id="coffee-stick", file=PDF, public=False):
-    await _product(owner_id)
-    return await client.post(
-        "/api/v1/files",
-        data={"owner_type": "product", "owner_id": owner_id, "is_public": str(public).lower()},
-        files={"file": file},
-        headers=HDR,
-    )
+from app.models.catalog import Category
+from tests.conftest import HDR, login, make_user, signed_in
+from tests.helpers.files import PDF, PNG, _upload
 
 
 async def test_upload_list_download(client):
@@ -176,7 +156,7 @@ async def test_view_shows_the_file_in_the_page_to_allowed_staff_only(client):
 
 
 async def test_view_of_a_board_file_only_for_people_on_the_board(client):
-    from tests.test_boards import _ids, board_body
+    from tests.helpers.boards import _ids, board_body
 
     await make_user("boss@kjsindia.com", permissions=["leads.view", "boards.manage"])
     await make_user("pack@kjsindia.com")
@@ -227,9 +207,6 @@ async def test_a_failed_save_leaves_no_stored_copy(client, monkeypatch):
     assert kept
     with pytest.raises(StorageError):  # gone from storage
         storage().get(kept[0])
-
-
-PNG = ("photo.png", real_png(), "image/png")
 
 
 async def test_cards_get_the_first_public_photo_of_a_product(client):

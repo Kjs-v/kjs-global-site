@@ -8,7 +8,7 @@ from app.models.ticket import Ticket, TicketAssignee, TicketSettings
 from app.models.user import User
 from app.services.assign import pool, reclaim, work
 from tests.conftest import HDR, login
-from tests.test_job_fixes import _at, _setup, take_back_3  # noqa: F401 (fixture)
+from tests.helpers.job_fixes import _at, _setup, take_back_3  # noqa: F401 (fixture)
 
 
 async def _ticket(uid):

@@ -5,8 +5,8 @@ from sqlalchemy import select
 from app.core.database import AsyncSessionLocal
 from app.models.task import Task
 from tests.conftest import HDR, login, make_user, signed_in
-from tests.test_boards import _ids, board_body
-from tests.test_tickets_list import tickets_of
+from tests.helpers.boards import _ids, board_body
+from tests.helpers.tickets_list import tickets_of
 
 
 async def test_a_board_makes_tickets_not_tasks(client):  # CR16: no board task anyone could edit as creator

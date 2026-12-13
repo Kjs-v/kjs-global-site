@@ -6,7 +6,7 @@ import httpx
 import pytest
 from sqlalchemy import select
 
-from app.core.config import ini, settings
+from app.core.config import ini
 from app.core.database import AsyncSessionLocal
 from app.models.audit import AuditLog
 from app.models.chat import ChatChannel, ChatMessage
@@ -18,7 +18,8 @@ from app.services import break_service
 from app.services import monitoring_link_service as link
 from app.services import monitoring_person_service as svc
 from tests.conftest import login, make_user
-from tests.test_monitoring_team import NOON, _in, _person
+from tests.helpers.monitoring import use_fake_monitoring
+from tests.helpers.monitoring_team import NOON, _in, _person
 
 SHOT = "3f0c2b1e-0000-4000-8000-000000000001"
 OPEN = {
@@ -89,15 +90,7 @@ class FakeMonitoring:
 
 @pytest.fixture
 def mon(monkeypatch):
-    fake = FakeMonitoring()
-    monkeypatch.setattr(settings, "MONITORING_BASE_URL", "http://mon-api:8000")
-    monkeypatch.setattr(settings, "MONITORING_API_KEY", "mon-key")
-    monkeypatch.setattr(
-        link,
-        "_client",
-        httpx.AsyncClient(transport=httpx.MockTransport(fake), base_url="http://mon-api:8000"),
-    )
-    yield fake
+    return use_fake_monitoring(monkeypatch, FakeMonitoring())
 
 
 async def _day(user, target, day=None):

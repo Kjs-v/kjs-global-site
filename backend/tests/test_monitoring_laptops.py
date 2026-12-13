@@ -6,12 +6,13 @@ import httpx
 import pytest
 from sqlalchemy import select
 
-from app.core.config import ini, settings
+from app.core.config import ini
 from app.core.database import AsyncSessionLocal
 from app.models.audit import AuditLog
 from app.services import monitoring_link_service as link
 from tests.conftest import login, signed_in
-from tests.test_monitoring_team import _person
+from tests.helpers.monitoring import use_fake_monitoring
+from tests.helpers.monitoring_team import _person
 
 URL = "/api/v1/monitoring/laptops"
 TOKEN = "secret-enroll-token"
@@ -47,15 +48,7 @@ class FakeMonitoring:
 
 @pytest.fixture
 def mon(monkeypatch):
-    fake = FakeMonitoring()
-    monkeypatch.setattr(settings, "MONITORING_BASE_URL", "http://mon-api:8000")
-    monkeypatch.setattr(settings, "MONITORING_API_KEY", "mon-key")
-    monkeypatch.setattr(
-        link,
-        "_client",
-        httpx.AsyncClient(transport=httpx.MockTransport(fake), base_url="http://mon-api:8000"),
-    )
-    yield fake
+    return use_fake_monitoring(monkeypatch, FakeMonitoring())
 
 
 async def _admin_in(client) -> int:

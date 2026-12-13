@@ -4,7 +4,6 @@ from datetime import datetime, timedelta, timezone
 
 import httpx
 import pytest
-from sqlalchemy import select
 
 from app.core.config import ini, settings
 from app.core.database import AsyncSessionLocal
@@ -16,9 +15,10 @@ from app.services import break_service
 from app.services import monitoring_link_service as link
 from app.services import monitoring_team_service as svc
 from tests.conftest import login, make_user
+from tests.helpers.monitoring import use_fake_monitoring
+from tests.helpers.monitoring_team import NOON, _in, _person
 
 URL = "/api/v1/monitoring/team"
-NOON = att.to_utc(att.today_local(), "12:00")  # a fixed time of today for the service tests
 
 
 class FakeMonitoring:
@@ -36,26 +36,7 @@ class FakeMonitoring:
 
 @pytest.fixture
 def mon(monkeypatch):
-    fake = FakeMonitoring()
-    monkeypatch.setattr(settings, "MONITORING_BASE_URL", "http://mon-api:8000")
-    monkeypatch.setattr(settings, "MONITORING_API_KEY", "mon-key")
-    monkeypatch.setattr(
-        link,
-        "_client",
-        httpx.AsyncClient(transport=httpx.MockTransport(fake), base_url="http://mon-api:8000"),
-    )
-    yield fake
-
-
-async def _person(email, **fields) -> User:
-    await make_user(email, permissions=fields.pop("permissions", ["leads.view"]))
-    async with AsyncSessionLocal() as db:
-        u = await db.scalar(select(User).where(User.email == email))
-        for k, v in fields.items():
-            setattr(u, k, v)
-        await db.commit()
-        await db.refresh(u)
-        return u
+    return use_fake_monitoring(monkeypatch, FakeMonitoring())
 
 
 async def _admin() -> User:
@@ -67,13 +48,6 @@ async def _team(user: User, day=None, now=NOON) -> dict:
     async with AsyncSessionLocal() as db:
         out = await svc.team(db, await db.merge(user), day or att.today_local(), now)
     return {**out, "by": {p["name"]: p for p in out["people"]}}
-
-
-async def _in(u: User, hours_ago=2.0, out_ago=None):
-    async with AsyncSessionLocal() as db:
-        await att.check_in(db, await db.merge(u), now=NOON - timedelta(hours=hours_ago))
-        if out_ago is not None:
-            await att.check_out(db, await db.merge(u), now=NOON - timedelta(hours=out_ago))
 
 
 def _laptop(u: User, status="WORKING", using=None, **day):

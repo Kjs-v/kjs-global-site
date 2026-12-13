@@ -2,15 +2,7 @@
 analytics, alerts, settings view."""
 
 from tests.conftest import HDR, id_token, login, make_user, signed_in
-
-PARTNER = {
-    "name": "Ravi",
-    "partner_type": "forwarder",
-    "country": "UAE",
-    "email": "ravi@ship.ae",
-    "consent": True,
-    "phone": "+91 98765 43210",
-}
+from tests.helpers.content import PARTNER
 
 
 async def test_texts_default_override_reset(client):

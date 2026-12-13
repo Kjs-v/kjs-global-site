@@ -5,9 +5,9 @@ from sqlalchemy import select
 from app.core.database import AsyncSessionLocal
 from app.models.complaint import Complaint
 from tests.conftest import HDR, login, make_user, signed_in
-from tests.test_complaints import GOOD, PNG
-from tests.test_tickets_list import T, uid
-from tests.test_tickets_sla import kinds, settings
+from tests.helpers.complaints import GOOD, PNG
+from tests.helpers.tickets_list import T, uid
+from tests.helpers.tickets_sla import kinds, settings
 
 
 async def test_report_a_problem_raises_a_ticket_for_the_picked_people(client):

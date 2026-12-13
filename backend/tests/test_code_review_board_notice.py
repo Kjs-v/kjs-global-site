@@ -5,7 +5,7 @@ from sqlalchemy import select
 from app.core.database import AsyncSessionLocal
 from app.models.notification import Notification
 from tests.conftest import HDR, login, make_user
-from tests.test_boards import _ids, board_body
+from tests.helpers.boards import _ids, board_body
 
 
 async def test_step_one_people_are_told_once(client):

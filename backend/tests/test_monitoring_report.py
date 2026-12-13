@@ -8,7 +8,7 @@ import pytest
 from openpyxl import load_workbook
 from sqlalchemy import select
 
-from app.core.config import ini, settings
+from app.core.config import ini
 from app.core.database import AsyncSessionLocal
 from app.models.attendance import Attendance
 from app.models.audit import AuditLog
@@ -16,10 +16,10 @@ from app.models.lead import Lead, LeadNote
 from app.models.leave import LeaveRequest
 from app.models.task import Task
 from app.services import attendance_service as att
-from app.services import monitoring_link_service as link
 from app.services import monitoring_report_service as svc
 from tests.conftest import login, make_user, signed_in
-from tests.test_monitoring_team import NOON, _person
+from tests.helpers.monitoring import use_fake_monitoring
+from tests.helpers.monitoring_team import NOON, _person
 
 TODAY = att.today_local()
 URL = "/api/v1/monitoring/reports/team"
@@ -42,15 +42,7 @@ class FakeMonitoring:
 
 @pytest.fixture
 def mon(monkeypatch):
-    fake = FakeMonitoring()
-    monkeypatch.setattr(settings, "MONITORING_BASE_URL", "http://mon-api:8000")
-    monkeypatch.setattr(settings, "MONITORING_API_KEY", "mon-key")
-    monkeypatch.setattr(
-        link,
-        "_client",
-        httpx.AsyncClient(transport=httpx.MockTransport(fake), base_url="http://mon-api:8000"),
-    )
-    yield fake
+    return use_fake_monitoring(monkeypatch, FakeMonitoring())
 
 
 def _lap(u, days=2):

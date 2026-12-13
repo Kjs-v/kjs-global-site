@@ -8,8 +8,8 @@ from app.models.audit import AuditLog
 from app.models.batch import BuyerRecord
 from app.services.assign import pool
 from tests.conftest import HDR, login, signed_in
-from tests.test_job_fixes import _setup
-from tests.test_roles import SUPER, person
+from tests.helpers.job_fixes import _setup
+from tests.helpers.roles import SUPER, person
 
 
 # ---------- Protected list ----------

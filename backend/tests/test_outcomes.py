@@ -6,7 +6,7 @@ from app.core.database import AsyncSessionLocal
 from app.models.batch import BuyerRecord
 from app.services.assign import pool, work
 from tests.conftest import HDR, login, signed_in
-from tests.test_job_fixes import _at, _setup, take_back_3  # noqa: F401 (fixture)
+from tests.helpers.job_fixes import _at, _setup, take_back_3  # noqa: F401 (fixture)
 
 
 async def test_everyone_logged_in_reads_the_one_list(client):

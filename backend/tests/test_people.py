@@ -9,36 +9,14 @@ from app.core.database import AsyncSessionLocal
 from app.models.attendance import Attendance
 from app.models.calendar import Holiday
 from app.models.shift import Shift
-from app.models.user import User
 from app.services import people_service as svc
 from tests.conftest import HDR, login
-from tests.test_people_manage import ADMIN, POOJA, emp, team
+from tests.helpers.people import AFTER, BEFORE, by_id, edit, seen_by
+from tests.helpers.people_manage import ADMIN, POOJA, emp, team
 
 URL = "/api/v1/people"
 # Monday 7 Dec 2026; 05:00 UTC = 10:30 IST (after the 09:30 default shift start), 03:00 UTC = 08:30 IST (before)
 MON = date(2026, 12, 7)
-AFTER, BEFORE = (
-    datetime(2026, 12, 7, 5, 0, tzinfo=timezone.utc),
-    datetime(2026, 12, 7, 3, 0, tzinfo=timezone.utc),
-)
-
-
-async def seen_by(email: str, now: datetime = AFTER) -> dict:
-    async with AsyncSessionLocal() as db:
-        viewer = (await db.execute(User.__table__.select().where(User.email == email))).first()
-        return await svc.overview(db, await db.get(User, viewer.id), now=now)
-
-
-def by_id(answer: dict, key: str = "people") -> dict:
-    return {p["id"]: p for p in answer[key]}
-
-
-async def edit(uid: int, **values):
-    async with AsyncSessionLocal() as db:
-        u = await db.get(User, uid)
-        for k, v in values.items():
-            setattr(u, k, v)
-        await db.commit()
 
 
 async def add(*rows):

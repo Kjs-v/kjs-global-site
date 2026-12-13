@@ -11,7 +11,7 @@ from app.models.lead import Lead
 from app.models.role import Role
 from app.models.user import User
 from tests.conftest import HDR, login, make_user, signed_in
-from tests.test_job_fixes import _setup
+from tests.helpers.job_fixes import _setup
 
 HUB = "/api/v1/admin/leads-hub"
 

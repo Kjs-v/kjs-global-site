@@ -105,7 +105,7 @@ async def test_attendance_export_one_day_and_reversed(client):
 
 async def test_profile_photo_extension_case_and_no_extension(client):
     """.PNG (capital letters, as some phones name them) is a picture too; a PDF or a name with no extension is not."""
-    from tests.test_files import PNG
+    from tests.helpers.files import PNG
 
     await signed_in(client, "a@kjsindia.com")
     me = await _uid("a@kjsindia.com")
@@ -130,7 +130,7 @@ async def test_profile_photo_extension_case_and_no_extension(client):
 async def test_a_file_you_may_not_see_looks_missing_everywhere(client, monkeypatch):
     """download, view and delete-request: the same 404 answer as an id that was never used (TC-FILE-11)."""
     from app.core.config import ini
-    from tests.test_complaints import GOOD, PNG
+    from tests.helpers.complaints import GOOD, PNG
 
     # A complaint's screenshot (tickets off: with tickets on, Report a problem raises a ticket instead)
     monkeypatch.setenv("KJS__MODULES__TICKETS", "off")
@@ -191,7 +191,7 @@ async def test_closing_a_lead_trims_the_outcome_and_reopening_needs_none(client)
 
 async def test_step_done_links_a_creator_without_boards_manage_to_the_employee_page(client):
     from app.models.notification import Notification
-    from tests.test_board_people import B, _create_as_plain_owner, _team
+    from tests.helpers.board_people import B, _create_as_plain_owner, _team
 
     ids = await _team()
     await make_user("manager@kjsindia.com", permissions=["boards.manage"])

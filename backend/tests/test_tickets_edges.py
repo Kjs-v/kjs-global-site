@@ -11,7 +11,7 @@ from app.models.ticket import Ticket, TicketAssignee, TicketEvent, TicketSetting
 from app.models.user import User
 from app.services import ticket_settings_service
 from tests.conftest import HDR, login, make_user, signed_in
-from tests.test_tickets_list import GOOD, T, raise_, uid
+from tests.helpers.tickets_list import GOOD, T, raise_, uid
 
 
 async def settings_data(data: dict) -> None:

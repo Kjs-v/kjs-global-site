@@ -6,7 +6,7 @@ from sqlalchemy import text
 
 from app.core.database import engine
 from tests.conftest import HDR, login
-from tests.test_board_people import B, _create_as_plain_owner, _team
+from tests.helpers.board_people import B, _create_as_plain_owner, _team
 
 
 async def _texts(client, url=f"{B}/history") -> list[str]:

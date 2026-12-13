@@ -9,8 +9,8 @@ from app.core.database import AsyncSessionLocal
 from app.models.notification import Notification
 from app.models.ticket import TicketComment, TicketEvent
 from tests.conftest import HDR, login, make_user, signed_in
-from tests.test_tickets_foundation import person
-from tests.test_tickets_list import T, raise_, uid
+from tests.helpers.tickets_foundation import person
+from tests.helpers.tickets_list import T, raise_, uid
 
 PNG = ("screen.png", b"\x89PNG\r\n\x1a\n..IEND\xaeB`\x82", "image/png")
 

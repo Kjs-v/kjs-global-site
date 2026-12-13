@@ -1,7 +1,5 @@
 """R98 (decided 18 Nov): switching an employee off sends their open leads back to unassigned."""
 
-from datetime import datetime, timezone
-
 from sqlalchemy import select
 
 from app.core.database import AsyncSessionLocal
@@ -9,19 +7,7 @@ from app.models.audit import AuditLog
 from app.models.lead import Lead, LeadNote
 from app.models.user import User
 from tests.conftest import HDR, login, make_user
-
-
-def _lead(owner: int | None, status: str) -> Lead:
-    return Lead(
-        source="enquiry_form",
-        name=f"Buyer {status}",
-        phone="+91 98765 43210",
-        consent=True,
-        consent_at=datetime.now(timezone.utc),
-        status=status,
-        assigned_to=owner,
-        outcome="Won" if status == "closed" else "",
-    )
+from tests.helpers.disabled_leads import _lead
 
 
 async def test_disabling_an_employee_returns_their_open_leads(client):

@@ -22,8 +22,9 @@ from app.services import monitoring_link_service as svc
 from app.services.attendance import regularization
 from app.services.monitoring_link import feed, shift_math
 from tests.conftest import HDR, make_user, signed_in
+from tests.helpers.clock import ist
+from tests.helpers.monitoring import KEY
 
-KEY = "k" * 40
 BASE = "/api/v1/integrations/monitoring"
 
 
@@ -31,10 +32,6 @@ BASE = "/api/v1/integrations/monitoring"
 def feed_key(monkeypatch):
     monkeypatch.setattr(settings, "MONITORING_FEED_KEY", KEY)
     yield
-
-
-def ist(d: str, hhmm: str) -> datetime:
-    return att.to_utc(date.fromisoformat(d), hhmm)
 
 
 async def _user(email="e@kjsindia.com", **fields) -> User:

@@ -11,8 +11,8 @@ from app.models.ticket import Ticket, TicketAssignee
 from app.models.user import User
 from app.services import ticket_sla_service
 from tests.conftest import HDR, login, make_user
-from tests.test_tickets_list import GOOD, T, raise_, uid
-from tests.test_tickets_sla import age, kinds, settings
+from tests.helpers.tickets_list import GOOD, T, raise_, uid
+from tests.helpers.tickets_sla import age, kinds, settings
 
 
 async def staff(client, email="e@kjsindia.com", **kw):

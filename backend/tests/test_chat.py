@@ -12,23 +12,8 @@ from app.main import app
 from app.models.audit import AuditLog
 from app.models.chat import ChatChannel, ChatMember
 from app.models.user import User
-from tests.conftest import HDR, login, make_user
-
-C = "/api/v1/chat"
-
-
-async def _team(*names: str) -> dict[str, int]:
-    for n in names:
-        await make_user(f"{n}@kjsindia.com")
-    async with AsyncSessionLocal() as db:
-        rows = await db.execute(select(User.name, User.id))
-        return {n: i for n, i in rows.all() if n in names}
-
-
-async def _channel(client, **body) -> dict:
-    r = await client.post(f"{C}/channels", json={"name": "sales"} | body, headers=HDR)
-    assert r.status_code == 201, r.text
-    return r.json()
+from tests.conftest import HDR, login
+from tests.helpers.chat import C, _channel, _send, _team
 
 
 async def _actions(action: str) -> list[AuditLog]:
@@ -221,10 +206,6 @@ async def test_last_owner_leaving_hands_over_and_last_person_archives(client):
 
 
 # ---------- Day 2: messages ----------
-
-
-async def _send(client, cid: int, body: str, **extra):
-    return await client.post(f"{C}/channels/{cid}/messages", json={"body": body} | extra, headers=HDR)
 
 
 async def _unread(client, cid: int) -> int:

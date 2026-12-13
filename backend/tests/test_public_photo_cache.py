@@ -6,7 +6,7 @@ import pytest
 from app.core.storage import StorageError, storage
 from app.services import file_service
 from tests.conftest import HDR, signed_in
-from tests.test_files import PDF, PNG, _upload
+from tests.helpers.files import PDF, PNG, _upload
 
 
 def _webp() -> tuple[str, bytes, str]:

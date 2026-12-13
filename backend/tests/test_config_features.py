@@ -4,8 +4,8 @@ import pytest
 
 from app.core.config import ini, ini_models
 from tests.conftest import HDR, login, make_user, signed_in
-from tests.test_chat import _channel, _send, _team
-from tests.test_complaints import GOOD
+from tests.helpers.chat import _channel, _send, _team
+from tests.helpers.complaints import GOOD
 
 NEW_FILES = ("chat", "leads", "attendance", "notifications", "boards", "analytics")
 

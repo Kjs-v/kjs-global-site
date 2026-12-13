@@ -1,20 +1,7 @@
 """Production refuses to start with laptop settings (default secret, localhost URLs...)."""
 
-from app.core.config import Settings, production_problems
-
-GOOD = dict(
-    APP_ENV="production",
-    SECRET_KEY="x" * 48,
-    DATABASE_URL="postgresql+asyncpg://kjs:real-password@db:5432/kjs",
-    PUBLIC_BASE_URL="https://www.kjsindia.com",
-    ALLOWED_ORIGINS="https://www.kjsindia.com",
-    STORAGE_DRIVER="local",
-)
-
-
-def make(**overrides) -> Settings:
-    # _env_file=None: ignore the developer's .env so the test only sees these values
-    return Settings(_env_file=None, **{**GOOD, **overrides})
+from app.core.config import production_problems
+from tests.helpers.production_checks import make
 
 
 def test_good_production_settings_pass():

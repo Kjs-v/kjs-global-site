@@ -3,6 +3,7 @@
 import pytest
 
 from tests.conftest import HDR, login, make_user, signed_in
+from tests.helpers.complaints import GOOD, PNG
 
 
 @pytest.fixture(autouse=True)
@@ -13,16 +14,6 @@ def tickets_off(monkeypatch):
 
     monkeypatch.setenv("KJS__MODULES__TICKETS", "off")
     ini.reload_now()
-
-
-PNG = ("screen.png", b"\x89PNG\r\n\x1a\n..IEND\xaeB`\x82", "image/png")
-GOOD = {
-    "kind": "bug",
-    "title": "Import button does nothing",
-    "description": "I picked an Excel file with ten rows and pressed Import, but nothing happened "
-    "and no message was shown on the screen.",
-    "page_path": "/employee/internal-leads",
-}
 
 
 async def _file(client, **change):

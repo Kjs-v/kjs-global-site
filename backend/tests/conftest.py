@@ -32,6 +32,9 @@ os.environ.update(
 )
 
 import pytest  # noqa: E402
+
+# helpers moved out of test files keep pytest's detailed assert messages
+pytest.register_assert_rewrite("tests.helpers")
 from httpx import ASGITransport, AsyncClient  # noqa: E402
 from sqlalchemy import text  # noqa: E402
 

@@ -1,6 +1,6 @@
 """The bell: requests that need an answer, and copies of employees' notifications for admins (Team activity)."""
 
-from datetime import date, datetime, timedelta, timezone
+from datetime import datetime, timedelta, timezone
 
 import pytest
 from sqlalchemy import select, update
@@ -22,6 +22,7 @@ from app.services.attendance import regularization
 from app.services.auth import approvals
 from app.services.leads import work
 from tests.conftest import HDR, login, make_user
+from tests.helpers.admin_bell import MONDAY, _signup
 
 BELL = "/api/v1/employee/notifications"
 
@@ -60,9 +61,6 @@ async def _do(fn, user, *args, **kw):
 
 def _in(*users):
     return sorted(u.id for u in users)
-
-
-MONDAY = date(2026, 12, 7)
 
 
 # ---------- Requests that need an answer ----------
@@ -145,15 +143,6 @@ async def test_attendance_hidden_from_staff_rings_only_admins(team, monkeypatch)
     ini.reload_now()
     await _do(leave_service.request_leave, team["me"], "sick", MONDAY, MONDAY, "x")
     assert await _ids("leave.request") == _in(team["a"], team["b"])
-
-
-async def _signup(monkeypatch, email="new@x.test", name="New Person"):
-    async def claims(*a, **k):
-        return {"uid": f"uid-{email}", "email": email, "email_verified": True, "auth_time": 1}
-
-    monkeypatch.setattr(auth_service, "_claims", claims)
-    async with AsyncSessionLocal() as db:
-        return await auth_service.signup(db, "t" * 30, name, "", "hash")
 
 
 async def test_a_sign_up_rings_the_approvers_once(team, monkeypatch):
@@ -366,7 +355,7 @@ async def test_the_confirmation_time_reaches_the_portal(client, team):
 
 
 async def test_board_copies_name_people_once_per_event(client, team):
-    from tests.test_board_people import B, _create_as_plain_owner, _team
+    from tests.helpers.board_people import B, _create_as_plain_owner, _team
 
     ids = await _team()
     await _create_as_plain_owner(client, ids)
@@ -388,7 +377,7 @@ async def test_board_copies_name_people_once_per_event(client, team):
 
 async def test_a_batch_is_copied(client, team):
     from app.services.assign import pool
-    from tests.test_assign import _boss, _import, _uid
+    from tests.helpers.assign import _boss, _import, _uid
 
     await _boss(client)
     await _import(client)
@@ -535,8 +524,8 @@ async def test_a_sign_up_from_before_firebase_rings_once_when_linked(team):
 
 
 async def test_a_plan_edit_with_many_new_people_is_one_copy(client, team):
-    from tests.test_board_people import B, _team
-    from tests.test_board_plan import _board, keep, plan
+    from tests.helpers.board_people import B, _team
+    from tests.helpers.board_plan import _board, keep, plan
 
     ids = await _team()
     blending, packing = await _board(client, ids)

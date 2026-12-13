@@ -7,7 +7,7 @@ from app.core.database import AsyncSessionLocal
 from app.core.deps import visitor_keys
 from app.models.content import KokoChat
 from app.services import content_service
-from tests.test_koko_history import CHAT, HDR, sent  # noqa: F401 - `sent` is a fixture
+from tests.helpers.koko_history import CHAT, HDR, sent  # noqa: F401 - `sent` is a fixture
 
 HOME = {"x-forwarded-for": "203.0.113.7"}
 CAFE = {"x-forwarded-for": "198.51.100.20"}

@@ -4,7 +4,7 @@ import os
 import time
 
 from app.core.config import ini
-from tests.test_config import config_dir, write  # noqa: F401 (fixture)
+from tests.helpers.config import config_dir, write  # noqa: F401 (fixture)
 
 
 def write_bytes(path, data: bytes):

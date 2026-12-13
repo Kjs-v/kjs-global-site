@@ -12,7 +12,8 @@ from app.models.breaks import Break
 from app.services import attendance_service as att
 from app.services import break_service as br
 from tests.conftest import make_user
-from tests.test_breaks_monitoring import DAY, _do, _events, _kinds, _laptop, _valid, ist
+from tests.helpers.breaks_monitoring import DAY, _do, _events, _kinds, _laptop, _valid
+from tests.helpers.clock import ist
 
 
 @pytest.fixture(autouse=True)

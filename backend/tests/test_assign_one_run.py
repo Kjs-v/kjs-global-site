@@ -7,7 +7,7 @@ from app.models.audit import AuditLog
 from app.models.batch import Batch
 from app.models.user import User
 from tests.conftest import HDR, make_user
-from tests.test_job_fixes import MORE, _setup
+from tests.helpers.job_fixes import MORE, _setup
 
 CSV4 = (
     "Company,Email,Category\nAl Noor,omar@alnoor.ae,coffee\nLagos Foods,ada@lagos.ng,coffee\n"

@@ -1,7 +1,7 @@
 """Break minutes in the attendance views and the export, and reminders for a break nobody ended."""
 
 import asyncio
-from datetime import date, datetime, timedelta
+from datetime import date, timedelta
 
 import pytest
 from openpyxl import load_workbook
@@ -18,12 +18,9 @@ from app.services import attendance_service as att
 from app.services import break_service as br
 from app.services.attendance import export as attendance_export
 from tests.conftest import make_user
+from tests.helpers.clock import ist
 
 DAY, NEXT = "2026-10-26", "2026-10-27"
-
-
-def ist(d: str, hhmm: str) -> datetime:
-    return att.to_utc(date.fromisoformat(d), hhmm)
 
 
 async def _user(email="e@kjsindia.com", role="employee", **fields) -> User:

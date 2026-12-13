@@ -2,8 +2,8 @@
 The phone is required (Nov 2026): empty or missing is refused. Every form that takes a phone uses the same check."""
 
 from tests.conftest import HDR, id_token, signed_in
-from tests.test_content import PARTNER
-from tests.test_public import LEAD
+from tests.helpers.content import PARTNER
+from tests.helpers.public import LEAD
 
 GOOD = ["+91 98765 43210", "+971 50-123-4567", "+44 (020) 7946 0958", "9876543210"]
 BAD = ["call me", "+91 98765x43210", "12345", "+1 2345 6789 0123 4567"]
