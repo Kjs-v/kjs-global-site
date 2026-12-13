@@ -57,13 +57,12 @@ async def test_contacts_group_by_phone_or_email(client):
         client, name="Sara", phone="+1 98765 43210", email="sara@x.com"
     )  # same last 10 digits, other country
     await login(client, "a@kjs.in")
-    rows = (await client.get("/api/v1/employee/contacts")).json()
-    assert len(rows) == 2
-    omar = next(r for r in rows if r["name"] == "Omar")
-    assert (omar["total"], omar["active"], omar["inactive"]) == (3, 3, 0)
-    assert omar["email"] == "omar@alnoor.ae"  # taken from an older enquiry when the newest has none
-    d = (await client.get(f"/api/v1/employee/contacts/{omar['lead_id']}")).json()
-    assert len(d["enquiries"]) == 3  # the contact page agrees with the list
+    leads = (await client.get("/api/v1/employee/leads")).json()  # newest first
+    omar = next(r for r in leads if r["name"] == "Omar")
+    sara = next(r for r in leads if r["name"] == "Sara")
+    d = (await client.get(f"/api/v1/employee/contacts/{omar['id']}")).json()
+    assert len(d["enquiries"]) == 3  # all three of Omar's enquiries are one person
+    assert len((await client.get(f"/api/v1/employee/contacts/{sara['id']}")).json()["enquiries"]) == 1
 
 
 async def test_contacts_closed_count_and_detail(client):
@@ -76,10 +75,9 @@ async def test_contacts_closed_count_and_detail(client):
         f"/api/v1/employee/leads/{first}", json={"status": "closed", "outcome": "spam"}, headers=HDR
     )
     assert r.status_code == 204
-    row = (await client.get("/api/v1/employee/contacts")).json()[0]
-    assert (row["active"], row["inactive"], row["total"]) == (1, 1, 2)
     d = (await client.get(f"/api/v1/employee/contacts/{first}")).json()
     assert d["lead"]["id"] == first and len(d["enquiries"]) == 2
+    assert sorted(e["status"] for e in d["enquiries"]) == ["closed", "new"]  # one open, one closed
 
 
 async def test_contacts_hide_other_peoples_leads(client):
@@ -92,16 +90,14 @@ async def test_contacts_hide_other_peoples_leads(client):
         await db.commit()
         lead_id = lead.id
     await login(client, "a@kjs.in")
-    assert (await client.get("/api/v1/employee/contacts")).json() == []
     assert (await client.get(f"/api/v1/employee/contacts/{lead_id}")).status_code == 404
     await make_user("boss@kjs.in", role="admin")
     await login(client, "boss@kjs.in")  # leads.view_all sees everyone's
-    assert len((await client.get("/api/v1/employee/contacts")).json()) == 1
+    assert (await client.get(f"/api/v1/employee/contacts/{lead_id}")).status_code == 200
 
 
 async def test_contacts_need_login(client):
     # leads.view is an employee default (it can't be taken away), so the forbidden caller is a logged-out one
-    assert (await client.get("/api/v1/employee/contacts")).status_code == 401
     assert (await client.get("/api/v1/employee/contacts/1")).status_code == 401
 
 
@@ -131,8 +127,8 @@ async def test_admin_lead_list_filters_by_source(client):
     await make_user("boss@kjs.in", role="admin")
     await _web_lead(client)
     await login(client, "boss@kjs.in")
-    assert len((await client.get("/api/v1/admin/leads?source=enquiry_form")).json()) == 1
-    assert (await client.get("/api/v1/admin/leads?source=koko")).json() == []
+    assert len((await client.get("/api/v1/employee/leads?source=enquiry_form")).json()) == 1
+    assert (await client.get("/api/v1/employee/leads?source=koko")).json() == []
 
 
 # ---------- Tasks on a lead ----------

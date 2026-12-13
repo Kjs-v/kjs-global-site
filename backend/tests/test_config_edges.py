@@ -21,28 +21,28 @@ def test_a_file_saved_with_a_bom_still_applies(config_dir):
 
 def test_a_file_not_in_utf8_spoils_only_itself(config_dir):
     write(config_dir / "app.ini", "[app]\njobs_enabled = false\n")
-    write_bytes(config_dir / "sla.ini", "[sla]\n; caf\xe9\nrespond_minutes = 15\n".encode("cp1252"))
+    write_bytes(config_dir / "leads.ini", "[leads]\n; caf\xe9\nhub_page_size = 50\n".encode("cp1252"))
     c = ini.reload_now()
     assert c.app.jobs_enabled is False  # the good file still applied
-    assert c.sla.respond_minutes == 20  # the unreadable one: defaults on the first load
+    assert c.leads.hub_page_size == 100  # the unreadable one: defaults on the first load
 
 
 def test_a_duplicate_section_or_percent_sign_spoils_only_itself(config_dir):
     write(config_dir / "app.ini", "[app]\njobs_enabled = false\n")
-    write(config_dir / "sla.ini", "[sla]\nrespond_minutes = 15\n[sla]\nresolve_minutes = 90\n")
+    write(config_dir / "leads.ini", "[leads]\nhub_page_size = 50\n[leads]\nassign_max = 900\n")
     write(config_dir / "koko.ini", "[koko]\ndaily_limit = 15%\n")
     c = ini.reload_now()
-    assert c.app.jobs_enabled is False and c.sla.respond_minutes == 20
+    assert c.app.jobs_enabled is False and c.leads.hub_page_size == 100
 
 
 def test_env_problems_names_odd_keys(config_dir, monkeypatch):
-    for k in ("KJS__SLA", "KJS__NOPE__X", "KJS__SLA__RESPOND_MINUTES__X", "KJS____"):
+    for k in ("KJS__LEADS", "KJS__NOPE__X", "KJS__LEADS__HUB_PAGE_SIZE__X", "KJS____"):
         monkeypatch.setenv(k, "1")
-    monkeypatch.setenv("KJS__SLA__RESPOND_MINUTES", "-5")
+    monkeypatch.setenv("KJS__LEADS__HUB_PAGE_SIZE", "-5")
     problems = ini.env_problems()
-    for k in ("KJS__SLA:", "KJS__NOPE__X", "KJS__SLA__RESPOND_MINUTES__X", "KJS____"):
+    for k in ("KJS__LEADS:", "KJS__NOPE__X", "KJS__LEADS__HUB_PAGE_SIZE__X", "KJS____"):
         assert any(p.startswith(k) for p in problems), k
-    assert any("sla.ini" in p and "respond_minutes" in p for p in problems)
+    assert any("leads.ini" in p and "hub_page_size" in p for p in problems)
 
 
 def test_a_log_line_written_while_loading_does_not_hang():

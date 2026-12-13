@@ -226,7 +226,7 @@ async def test_notification_links_to_hidden_areas_are_dropped(client, modules):
 def test_area_of_link():
     assert area_of_link("/employee/order-boards/ABC1") == "order_boards"
     assert area_of_link("/admin/order-boards") == "order_boards"
-    assert area_of_link("/admin/holidays?year=2026") is None  # always on: lead SLA needs holidays
+    assert area_of_link("/admin/holidays?year=2026") is None  # always on: ticket and board deadlines need holidays
     assert area_of_link("/employee/order-boardsX") is None  # whole page names only
     assert area_of_link("/employee/contacts/3") is None  # leads: always on
     assert link_for(User(role="employee"), "") == ""
@@ -236,8 +236,8 @@ def test_jobs_stop_only_when_off(modules):
     modules(order_boards="admin", batches="off")
     assert should_run("board_alerts", working=True)  # admin: admins can test it fully
     assert not should_run("auto_assign", working=True)
-    assert should_run("sla_check", working=True)  # no area: always runs
-    assert not should_run("sla_check", working=False)  # job hours still apply
+    assert should_run("leads_take_back", working=True)  # no area: always runs
+    assert not should_run("leads_take_back", working=False)  # job hours still apply
     assert should_run("send_emails", working=False)  # any-time job
 
 
@@ -255,12 +255,11 @@ ALWAYS_ON = (
     "/api/v1/admin/protected-permissions",  # plan F: the super admin's list (roles.manage)
     "/api/v1/admin/jobs",  # Settings > Background jobs: settings have no area switch (jobs.manage)
     "/api/v1/admin/users",
-    "/api/v1/admin/leads",
-    "/api/v1/admin/sla",
+    "/api/v1/admin/leads",  # assigning one lead (leads.view_all)
     "/api/v1/admin/approvals",
     "/api/v1/admin/config",
     "/api/v1/admin/job-titles",  # part of Manage employees (always on)
-    "/api/v1/admin/holidays",  # lead SLA deadlines skip holidays, so not behind attendance
+    "/api/v1/admin/holidays",  # ticket and board deadlines skip holidays, so not behind attendance
     "/api/v1/complaints",  # "Report a problem": every staff member, every page
 )
 
@@ -350,7 +349,7 @@ async def test_chat_live_connection_closes_when_chat_is_hidden(modules):
 
 
 async def test_holidays_work_with_attendance_off(client, modules):
-    """Lead SLA deadlines skip holidays, so the list stays editable when attendance is switched off."""
+    """Ticket reminders and board deadlines skip holidays, so the list stays editable when attendance is off."""
     modules(attendance="off", batches="off", monitoring="off", breaks="off", people="off")
     await make_user("admin@kjsindia.com", role="admin")
     await login(client, "admin@kjsindia.com")

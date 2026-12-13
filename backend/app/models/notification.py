@@ -19,7 +19,7 @@ class Notification(Base, TimestampMixin):
     )
 
     user_id: Mapped[int] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), index=True)
-    kind: Mapped[str] = mapped_column(String(40))  # lead.sla_breach, lead.assigned, board.alert, …
+    kind: Mapped[str] = mapped_column(String(40))  # lead.assigned, board.alert, … (old rows: lead.sla_breach)
     title: Mapped[str] = mapped_column(String(200))
     body: Mapped[str] = mapped_column(Text, default="")
     link: Mapped[str] = mapped_column(String(255), default="")

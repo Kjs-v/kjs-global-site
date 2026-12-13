@@ -4,15 +4,13 @@
 export type NeedItem = { key: string; label: string; count: number; more: boolean; href: string; tone: 'bad' | 'warn' | 'info' };
 
 export function needsYou(n: {
-  overdueLeads: number | null; overdueFull?: boolean; // full = the first page was full: there may be more
-  approvals: number | null; newLeads: number | null;
+  approvals: number | null; newLeads: number | null; // leads have no timers (tickets do): no "overdue" item
 }, links: { leads: string; approvals: string }): NeedItem[] {
   const out: NeedItem[] = [];
   const add = (key: string, count: number | null, one: string, many: string, href: string, tone: NeedItem['tone'], more = false) => {
     if (!count || count < 0) return;
     out.push({ key, count, more, href, tone, label: count === 1 ? one : many });
   };
-  add('overdue', n.overdueLeads, 'lead is overdue', 'leads are overdue', `${links.leads}?sla=overdue`, 'bad', !!n.overdueFull);
   add('approvals', n.approvals, 'thing waits for your approval', 'things wait for your approval', links.approvals, 'warn');
   add('new', n.newLeads, 'new lead not contacted yet', 'new leads not contacted yet', `${links.leads}?status=new`, 'info');
   return out;

@@ -110,7 +110,7 @@ async def test_gated_action_creates_lead_with_its_source(client):
     assert (await client.post("/api/v1/public/leads", json=body, headers=HDR)).status_code == 201
     await make_user("admin@kjsindia.com", role="admin")
     await login(client, "admin@kjsindia.com")
-    assert (await client.get("/api/v1/admin/leads")).json()[0]["source"] == "price_sheet"
+    assert (await client.get("/api/v1/employee/leads")).json()[0]["source"] == "price_sheet"
 
 
 async def test_profile_and_password(client):
@@ -148,10 +148,11 @@ async def test_analytics_alerts_config_for_admin_only(client):
     await make_user("admin@kjsindia.com", role="admin")
     await login(client, "admin@kjsindia.com")
     a = (await client.get("/api/v1/admin/analytics")).json()
-    assert len(a["leads_per_week"]) == 8 and len(a["attendance"]) == 14 and a["sla"]["answered"] == 0
+    assert len(a["leads_per_week"]) == 8 and len(a["attendance"]) == 14 and "sla" not in a
     assert (await client.get("/api/v1/admin/alerts")).json()["rules"]["board_thresholds"] == [50, 85, 100]
     cfgs = {c["key"]: c for c in (await client.get("/api/v1/admin/config")).json()}
-    assert cfgs["sla.respond_minutes"]["source"] == "ini" and cfgs["sla.respond_minutes"]["value"] == 20
+    assert cfgs["leads.hub_page_size"]["source"] == "ini" and cfgs["leads.hub_page_size"]["value"] == 100
+    assert not any(k.startswith("sla.") for k in cfgs)  # lead timers are gone
 
 
 async def test_edit_and_hide_product(client):

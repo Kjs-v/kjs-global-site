@@ -2,7 +2,9 @@
 one or more people (one ticket each); download as Excel.
 
 Rules (decided by Vineet, 11-12 Dec 2026):
-- Only people with `leads.assign` (protected) open it; `leads.download` (protected) for the Excel. No PIN yet.
+- Everyone with `leads.view` reads the list (13 Dec): `leads.assign` or `leads.view_all` see every buyer and the
+  imported records; others see only buyers whose visible enquiries are theirs or unassigned, and no records.
+  Giving and the people list need `leads.assign` (protected); the Excel also `leads.download` (protected). No PIN yet.
 - Only UNUSED rows are given: an enquiry still unassigned, open and with no outcome; a record the auto-assign could
   give (_giveable). Rows already with someone are skipped and counted, never moved.
 - Split: a number per person, or evenly turn by turn when none is typed.
@@ -55,6 +57,18 @@ PERSON = lead_person_service.PERSON
 
 
 # ---------- The one list ----------
+def sees_all(user: User) -> bool:
+    perms = effective_permissions(user)
+    return "leads.assign" in perms or "leads.view_all" in perms
+
+
+def _mine(user: User):
+    """The enquiries this person may see (None = all): like the other lead lists, their own + unassigned ones."""
+    if sees_all(user):
+        return None
+    return or_(Lead.assigned_to == user.id, Lead.assigned_to.is_(None))
+
+
 def _like(v: str) -> str:
     return "%" + v.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_") + "%"
 
@@ -134,26 +148,30 @@ def _no_matching_lead():
 _ACTIVE = select(User.id).where(User.status == "active").scalar_subquery()  # holders who can still work a buyer
 
 
-def _people_q(f: dict):
+def _people_q(f: dict, user: User):
     """One row per buyer (person). A buyer is listed when any of their enquiries matches the filters (state aside);
     the state is the buyer's: with someone (an open enquiry is held), closed (nothing open), else unassigned (and
     givable when one is free). The row shows the newest enquiry; `n` = how many enquiries the buyer sent."""
+    mine = _mine(user)
     matching = (
         _leads_q({**f, "state": None, "person": None}).with_only_columns(PERSON).distinct()
     )
+    if mine is not None:
+        matching = matching.where(mine)
     if f.get("person"):
         matching = matching.where(Lead.assigned_to == f["person"])
     open_ = Lead.status != "closed"
     agg = (
         select(
             PERSON.label("pid"),
-            func.count().label("n"),
+            # What the row shows (count, date) only from enquiries this person may see; the state from all of them
+            (func.count().filter(mine) if mine is not None else func.count()).label("n"),
             func.count().filter(open_).label("open_n"),
             func.count().filter(and_(Lead.assigned_to.in_(_ACTIVE), open_)).label("held_n"),
             func.count().filter(and_(*_lead_free())).label("free_n"),
-            func.max(Lead.created_at).label("last_at"),
+            (func.max(Lead.created_at).filter(mine) if mine is not None else func.max(Lead.created_at)).label("last_at"),
         )
-        .group_by(PERSON)
+        .group_by(PERSON)  # every enquiry of the buyer: staff see the buyer's real state (with Priya), never "unassigned"
         .subquery()
     )
     if f.get("state") == "unassigned":
@@ -165,6 +183,8 @@ def _people_q(f: dict):
     else:
         state = true()
     newest = select(Lead.id).where(PERSON == agg.c.pid).order_by(Lead.created_at.desc(), Lead.id.desc()).limit(1)
+    if mine is not None:
+        newest = newest.where(mine)
     # Who has the buyer: the newest open enquiry with someone, else (all closed) the newest one that had someone
     holder = (
         select(Lead.assigned_to)
@@ -269,8 +289,8 @@ def _people_union(user: User, f: dict):
     """The page's list: one row per buyer, then the imported records (one row each), as one query."""
     parts = []
     if f.get("kind") in (None, "", "lead"):
-        parts.append(_people_q(f))
-    if f.get("kind") in (None, "", "record") and visible(user, "batches") and not f.get("source"):
+        parts.append(_people_q(f, user))
+    if f.get("kind") in (None, "", "record") and visible(user, "batches") and not f.get("source") and sees_all(user):
         parts.append(
             _records_q(f).where(_no_matching_lead()).add_columns(  # the download keeps every record
                 cast(null(), Integer).label("pid"), literal(1, Integer).label("n"), literal("", String).label("source")
@@ -314,8 +334,9 @@ def _row(r) -> dict:
 
 async def countries(db: AsyncSession, user: User) -> list[str]:
     """The country values as typed (free text: "UAE" and "United Arab Emirates" are two), for the filter."""
-    cols = [select(func.trim(Lead.country).label("c"))]
-    if visible(user, "batches"):
+    mine = _mine(user)
+    cols = [select(func.trim(Lead.country).label("c")).where(mine if mine is not None else true())]
+    if visible(user, "batches") and sees_all(user):  # staff never see the imported records
         cols.append(select(func.trim(BuyerRecord.country).label("c")))
     u = union_all(*cols).subquery()
     rows = await db.scalars(select(u.c.c).where(u.c.c != "").group_by(u.c.c).order_by(u.c.c).limit(500))

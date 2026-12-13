@@ -8,7 +8,7 @@ it runs each registered job once. Each job:
   goes (send_emails) must also be safe on its own (it is: SKIP LOCKED) (CR24.iv);
 - must be safe to run again (idempotent): it checks what's already done before acting.
 
-Add a job:  @job("sla_check")  async def sla_check(db): ...  and import its module in
+Add a job:  @job("send_emails")  async def send_emails(db): ...  and import its module in
 app/jobs/__init__.py. No Redis or Celery needed at our size. The first line of its docstring is what
 Settings > Background jobs shows about it.
 

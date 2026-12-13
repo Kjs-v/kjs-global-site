@@ -1,5 +1,5 @@
 """Job fixes (plan A): take-back after N working days, fresh records first, returned batches don't count,
-leave doesn't switch "receiving tasks" off, disabled people get no SLA bells, purge jobs."""
+leave doesn't switch "receiving tasks" off, purge jobs."""
 
 from datetime import datetime, time, timedelta, timezone
 
@@ -9,14 +9,12 @@ from sqlalchemy import select
 from app.core.config import ini
 from app.core.database import AsyncSessionLocal
 from app.models.batch import Batch, BuyerRecord
-from app.models.lead import Lead
 from app.models.notification import Notification
 from app.models.user import User
-from app.services import assign_service, lead_service
+from app.services import assign_service
 from app.services.attendance_service import local_day
 from app.services.calendar_service import CalendarService, holiday_set
 from tests.conftest import HDR, login, make_user
-from tests.test_leads_sla import _new_lead, ist, sla_20_60_10  # noqa: F401 (fixture)
 
 CSV = "Company,Email,Category\nAl Noor,omar@alnoor.ae,coffee\nLagos Foods,ada@lagos.ng,coffee\n"
 MORE = "Company,Email,Category\nDubai Mart,x@dm.ae,coffee\nCairo Beans,y@cb.eg,coffee\n"
@@ -163,20 +161,6 @@ async def test_leave_no_longer_switches_receiving_tasks_off(client):
         await db.commit()
         user = await db.get(User, a, populate_existing=True)
     assert user.is_available is True  # was switched off for good before (nothing switched it back on)
-
-
-async def test_disabled_owner_gets_no_sla_bell(client, sla_20_60_10):  # noqa: F811
-    await make_user("admin@kjsindia.com", role="admin")
-    await make_user("gone@kjsindia.com", status="disabled")
-    gone = await _uid("gone@kjsindia.com")
-    lead_id = await _new_lead(client, ist("2026-10-26", "10:00"))
-    async with AsyncSessionLocal() as db:
-        (await db.get(Lead, lead_id)).assigned_to = gone
-        await db.commit()
-        result = await lead_service.sla_check(db, now=ist("2026-10-26", "10:45"))
-        await db.commit()
-        told = (await db.scalars(select(Notification.user_id).where(Notification.kind == "lead.sla_breach"))).all()
-    assert result["escalated"] == 1 and told and gone not in told
 
 
 async def test_a_note_restarts_the_clock_but_never_keeps_a_record_for_good(client, take_back_3):

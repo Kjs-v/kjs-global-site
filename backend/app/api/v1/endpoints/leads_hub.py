@@ -10,13 +10,22 @@ from pydantic import BaseModel, Field
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.database import get_db
-from app.core.deps import require_permission
+from app.core.deps import current_user, require_permission
 from app.core.errors import AppError
 from app.core.permissions import effective_permissions
 from app.models.user import User
 from app.services import audit_service, leads_hub_service
 
 router = APIRouter()
+
+
+async def _reader(user: User = Depends(current_user)) -> User:
+    """Who may read the list: anyone who works leads (leads.view), sees them all (leads.view_all) or gives them out
+    (leads.assign, protected: it may be given to someone without leads.view). What each sees: the service."""
+    perms = effective_permissions(user)
+    if not perms & {"leads.view", "leads.assign", "leads.view_all"}:
+        raise AppError(403, "forbidden", "You don't have permission to do this.", {"needs": "leads.view"})
+    return user
 
 
 def _filters(
@@ -42,14 +51,14 @@ def _filters(
 async def listing(
     f: dict = Depends(_filters),
     offset: int = Query(0, ge=0),
-    user: User = Depends(require_permission("leads.assign")),
+    user: User = Depends(_reader),  # staff see their own + unassigned buyers only
     db: AsyncSession = Depends(get_db),
 ):
     return await leads_hub_service.listing(db, user, f, offset)
 
 
 @router.get("/countries")
-async def countries(user: User = Depends(require_permission("leads.assign")), db: AsyncSession = Depends(get_db)):
+async def countries(user: User = Depends(_reader), db: AsyncSession = Depends(get_db)):
     return await leads_hub_service.countries(db, user)
 
 

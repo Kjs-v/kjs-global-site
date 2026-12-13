@@ -5,9 +5,8 @@
 export { default as ExtraColumns } from './ExtraColumns';
 export { extraColumns, pickExtra } from './ExtraColumns';
 export type * from './ExtraColumns';
+export { default as AddLead } from './AddLead';
 export { default as ImportLeads } from './ImportLeads';
-export { default as LeadSourceList } from './LeadSourceList';
-export { useSourceLeads } from './LeadSourceList';
 export { DEFAULT_OUTCOMES, useOutcomes } from './outcomes';
 export type { Outcome } from './outcomes';
 export { default as LeadsTable } from './LeadsTable';

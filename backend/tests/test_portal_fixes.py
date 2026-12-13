@@ -195,53 +195,6 @@ async def test_closing_a_lead_trims_the_outcome_and_reopening_needs_none(client)
     assert (await client.patch(url, json={"status": "contacted"}, headers=HDR)).status_code == 204
 
 
-async def test_sla_breach_links_each_person_to_a_page_they_can_open(client, monkeypatch):
-    """Managers get All Enquiries; an owner without leads.view_all gets their own lead page; a manager who owns
-    the lead gets one notice for it, not two."""
-    from app.core.config import ini
-    from app.models.notification import Notification
-    from app.services import lead_service
-    from tests.test_leads_sla import ist
-
-    monkeypatch.setenv("KJS__SLA__RESPOND_MINUTES", "20")
-    monkeypatch.setenv("KJS__SLA__ESCALATE_AFTER_MINUTES", "10")
-    ini.reload_now()
-    try:
-        await make_user("admin@kjsindia.com", role="admin")
-        await make_user("e@kjsindia.com", permissions=["leads.view"])
-        for _ in range(2):
-            assert (
-                await client.post(
-                    "/api/v1/public/leads",
-                    json={
-                        "name": "Omar",
-                        "email": "omar@alnoor.ae",
-                        "consent": True,
-                        "phone": "+91 98765 43210",
-                    },
-                )
-            ).status_code == 201
-        admin, e = await _uid("admin@kjsindia.com"), await _uid("e@kjsindia.com")
-        async with AsyncSessionLocal() as db:
-            first, second = (await db.scalars(select(Lead).order_by(Lead.id))).all()
-            first.assigned_to, second.assigned_to = e, admin
-            first.created_at = second.created_at = ist("2026-10-26", "10:00")
-            await db.commit()
-            first_id = first.id
-            await lead_service.sla_check(db, now=ist("2026-10-26", "10:45"))
-            await db.commit()
-            rows = (
-                await db.scalars(select(Notification).where(Notification.kind == "lead.sla_breach"))
-            ).all()
-        got = sorted((n.user_id, n.link) for n in rows)
-        assert got == sorted(
-            [(admin, "/admin/leads"), (admin, "/admin/leads"), (e, f"/employee/contacts/{first_id}")]
-        )
-    finally:
-        monkeypatch.undo()
-        ini.reload_now()
-
-
 async def test_step_done_links_a_creator_without_boards_manage_to_the_employee_page(client):
     from app.models.notification import Notification
     from tests.test_board_people import B, _create_as_plain_owner, _team

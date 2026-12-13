@@ -46,10 +46,11 @@ async def _boss(client, *more):
     await login(client, BOSS)
 
 
-async def test_only_people_with_assign_leads_open_it(client):
+async def test_only_people_with_assign_leads_give(client):
     await make_user("e@kjsindia.com")
     await login(client, "e@kjsindia.com")
-    assert (await client.get(URL)).status_code == 403
+    assert (await client.get(URL)).status_code == 200  # staff read their own + unassigned (test_leads_staff.py)
+    assert (await client.get(f"{URL}/people")).status_code == 403
     assert (await client.post(f"{URL}/assign", json={"keys": ["lead:1"], "people": [{"user_id": 1}]}, headers=HDR)).status_code == 403
 
 

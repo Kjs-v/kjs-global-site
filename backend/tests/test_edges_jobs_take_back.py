@@ -133,7 +133,7 @@ async def _manager(client):
     await login(client, "ops@kjsindia.com")
 
 
-@pytest.mark.parametrize("name", ["SLA_CHECK", "sla-check", "a" * 61, "x;drop"])
+@pytest.mark.parametrize("name", ["AUTO_ASSIGN", "auto-assign", "a" * 61, "x;drop"])
 async def test_bad_job_names_are_refused_before_anything_runs(client, name):
     await _manager(client)
     r = await client.put(f"/api/v1/admin/jobs/{name}", json={"enabled": False}, headers=HDR)
@@ -143,7 +143,7 @@ async def test_bad_job_names_are_refused_before_anything_runs(client, name):
 @pytest.mark.parametrize("body", [{}, {"enabled": "maybe"}, {"enabled": None}, {"on": True}])
 async def test_switch_needs_a_real_yes_or_no(client, body):
     await _manager(client)
-    r = await client.put("/api/v1/admin/jobs/sla_check", json=body, headers=HDR)
+    r = await client.put("/api/v1/admin/jobs/auto_assign", json=body, headers=HDR)
     assert r.status_code == 422
 
 
@@ -151,7 +151,7 @@ async def test_switching_to_the_same_value_writes_no_audit_line(client):
     from app.models.audit import AuditLog
 
     await _manager(client)
-    await client.put("/api/v1/admin/jobs/sla_check", json={"enabled": True}, headers=HDR)  # already on
+    await client.put("/api/v1/admin/jobs/auto_assign", json={"enabled": True}, headers=HDR)  # already on
     async with AsyncSessionLocal() as db:
         n = len((await db.scalars(select(AuditLog).where(AuditLog.action == "job.switched"))).all())
     assert n == 0

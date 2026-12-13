@@ -1,5 +1,5 @@
 'use client';
-// E1 "My day" (Today): attendance + availability, task numbers, then leads to work on (with SLA timers).
+// E1 "My day" (Today): attendance + availability, task numbers, then leads to work on (deadlines are on tickets).
 // My activity (my laptop day) opens right here (?open=activity) with a × back, when monitoring is on for me.
 import Link from 'next/link';
 import { useRouter, useSearchParams } from 'next/navigation';

@@ -39,10 +39,10 @@ class Lead(Base, TimestampMixin):
     ip_hash: Mapped[str | None] = mapped_column(String(64))
     status: Mapped[str] = mapped_column(String(20), default="new", index=True)  # new | contacted | closed
     assigned_to: Mapped[int | None] = mapped_column(ForeignKey("users.id"))
-    # SLA (config/sla.ini): respond = first "contacted", resolve = "closed"
+    # First "contacted" and "closed" (the lead timeline shows them; leads have no timers any more)
     responded_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     resolved_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
-    # Set when a closed lead is opened again: its resolve timer counts from here, not from created_at (CR12, 0034)
+    # Set when a closed lead is opened again (CR12, 0034)
     reopened_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     outcome: Mapped[str] = mapped_column(String(40), default="")  # quote_sent, not_interested, …
     # Given from the leads page (plan E): still "new" take_back_days working days later -> unassigned again

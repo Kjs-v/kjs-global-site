@@ -185,11 +185,11 @@ function Top({ title, rows }: { title: string; rows: { name: string; minutes: nu
 function Work({ p }: { p: PersonDay }) {
   const w = p.work!;
   const rows: [string, number][] = [['Calls logged', w.calls], ['Emails logged', w.emails], ['Notes added', w.notes], ['Tasks finished', w.tasks_done],
-    ...(p.today ? [['Open leads', w.open_leads], ['Late leads', w.late_leads]] as [string, number][] : [])];
+    ...(p.today ? [['Open leads', w.open_leads]] as [string, number][] : [])];
   return (
     <Box title="Work in the CRM">
       <dl className="divide-y text-sm">
-        {rows.map(([k, v]) => <div key={k} className="flex justify-between px-4 py-2"><dt>{k}</dt><dd className={`font-semibold tabular-nums ${k === 'Late leads' && v ? 'text-red-700' : ''}`}>{v}</dd></div>)}
+        {rows.map(([k, v]) => <div key={k} className="flex justify-between px-4 py-2"><dt>{k}</dt><dd className="font-semibold tabular-nums">{v}</dd></div>)}
       </dl>
     </Box>
   );
@@ -315,7 +315,7 @@ function LeadsTasks({ p, lists }: { p: PersonDay; lists: NonNullable<PersonDay['
             <tbody className="divide-y">
               {lists.leads.map((l) => (
                 <tr key={`l${l.id}`}><td className="px-4 py-2">{l.name}</td><td className="px-2 py-2">Lead</td>
-                  <td className="px-2 py-2"><Pill value={l.status} /> {l.sla !== 'ok' && <Pill value={l.sla} label={l.sla_label} />}</td><td className="px-4 py-2">{fmtIST(l.updated_at)}</td></tr>
+                  <td className="px-2 py-2"><Pill value={l.status} /></td><td className="px-4 py-2">{fmtIST(l.updated_at)}</td></tr>
               ))}
               {lists.tasks.map((t) => (
                 <tr key={`t${t.id}`}><td className="px-4 py-2">{t.title}</td><td className="px-2 py-2">Task</td><td className="px-2 py-2"><Pill value={t.status} /></td>

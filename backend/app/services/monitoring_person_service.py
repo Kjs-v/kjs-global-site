@@ -23,7 +23,7 @@ from app.models.lead import Lead, LeadNote
 from app.models.task import Task
 from app.models.user import User
 from app.services import attendance_service as att
-from app.services import audit_service, break_service, lead_service
+from app.services import audit_service, break_service
 from app.services import monitoring_service as svc
 from app.services import monitoring_team_service as team_svc
 
@@ -162,21 +162,16 @@ async def _crm_events(
     return items
 
 
-LATE_FIRST = {"overdue": 0, "due_soon": 1}
-
-
 async def _leads_and_tasks(
     db: AsyncSession,
     u: User,
     t0: datetime,
     t1: datetime,
-    now: datetime,
     size: int,
     work: bool,
     see_tasks: bool,
 ) -> dict:
-    """Cut to `size` rows each: late leads and the longest untouched first, then tasks finished that day first."""
-    holidays = await att.holiday_set(db, now.year - 1, now.year + 1)
+    """Cut to `size` rows each: the longest untouched leads first, then tasks finished that day first."""
     leads = (
         (await db.scalars(select(Lead).where(Lead.assigned_to == u.id, Lead.status != "closed"))).all()
         if work
@@ -197,20 +192,10 @@ async def _leads_and_tasks(
         if see_tasks
         else []
     )
-    rows = []
-    for lead in leads:
-        s = lead_service.sla(lead, now, holidays)
-        rows.append(
-            {
-                "id": lead.id,
-                "name": lead.name,
-                "status": lead.status,
-                "sla": s["sla_state"],
-                "sla_label": s["sla_label"],
-                "updated_at": lead.updated_at,
-            }
-        )
-    rows.sort(key=lambda r: (LATE_FIRST.get(r["sla"], 2), r["updated_at"]))
+    rows = [
+        {"id": x.id, "name": x.name, "status": x.status, "updated_at": x.updated_at} for x in leads
+    ]
+    rows.sort(key=lambda r: r["updated_at"])  # longest untouched first: those need a nudge
     return {
         "more_leads": len(rows) > size,
         "more_tasks": len(tasks) > size,
@@ -265,7 +250,7 @@ async def person(db: AsyncSession, user: User, user_id: int, day: date, now: dat
     work = (await team_svc._work(db, [u.id], day, day == today, now))[u.id] if see_work else None
     week = await att.week(db, u.id, day, now) if see_attendance else None
     lists = (
-        await _leads_and_tasks(db, u, t0, t1, now, size, see_work, see_tasks)
+        await _leads_and_tasks(db, u, t0, t1, size, see_work, see_tasks)
         if see_work or see_tasks
         else None
     )

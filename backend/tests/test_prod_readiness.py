@@ -255,7 +255,7 @@ async def test_finished_batch_cannot_be_reopened(client):
 
 
 # ---------- Leads ----------
-async def test_lead_status_rules_keep_the_timers_right(client):
+async def test_lead_status_rules_keep_the_reply_and_closed_dates_right(client):
     await make_user("e@kjsindia.com")
     assert (
         await client.post(

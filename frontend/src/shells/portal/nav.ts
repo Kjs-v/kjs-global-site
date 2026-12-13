@@ -12,7 +12,7 @@ export type Perm = string | string[] | null;
 // or new (not yet contacted) leads: all, Koko's, internal. `monitoring` = unlock requests waiting and open alerts
 // (features/monitoring/monitoring.ts). (Approvals has no menu link: its count is on the dashboard and Today.)
 export type Badge = 'chat' | 'leads' | 'koko' | 'internal' | 'monitoring';
-/** A tab inside a page group (Leads: Leads · All Enquiries · Koko · Internal): its own page, permission and count. */
+/** A tab inside a page group (Employees: People · Team · Monitoring): its own page, permission and count. */
 export type Tab = { href: string; label: string; perm: Perm; badge?: Badge; alone?: string; icon?: IconName };
 // `alone` / `icon`: the menu link's name and icon when this is the only tab open to the person (default: the tab's
 // label, the link's icon)
@@ -25,6 +25,8 @@ export const allowed = (perm: Perm, mine: readonly string[]) =>
 
 export const APPROVE_PERMS = ['staff.approve', 'attendance.manage', 'files.approve'];
 const MONITORING_PERMS = ['monitoring.view', 'monitoring.approve'];
+/** Who reads the Leads page: works leads, sees them all, or gives them out (leads.assign may come alone). */
+const LEAD_PERMS = ['leads.view', 'leads.view_all', 'leads.assign'];
 
 /** Who may open each admin page: the start of its path and the permission it needs. A page's sub-pages
  *  (/admin/users/12) follow it; the longest match wins (/admin/settings/roles, not /admin/settings).
@@ -37,8 +39,9 @@ export const PAGES: { path: string; perm: Perm }[] = [
   { path: '/admin/monitoring', perm: MONITORING_PERMS },
   { path: '/admin/people', perm: ['people.view', 'people.manage'] },
   { path: '/admin/holidays', perm: 'calendar.edit' },
-  { path: '/admin/leads', perm: 'leads.view_all' },
-  { path: '/admin/leads-hub', perm: 'leads.assign' },
+  // Old lead lists (13 Dec): they only send people to /employee/leads, so anyone who works leads may open them
+  { path: '/admin/leads', perm: LEAD_PERMS },
+  { path: '/admin/leads-hub', perm: LEAD_PERMS },
   { path: '/admin/order-boards', perm: 'boards.manage' },
   { path: '/admin/auto-assign', perm: 'assign.manage' },
   { path: '/admin/products', perm: 'catalog.edit' },
@@ -64,17 +67,6 @@ const page = (path: string): Perm => {
   return p;
 };
 
-// The lead lists, as tabs at the top of Leads (Vineet, 7 Dec), each with its own count of new leads.
-// Leads = one row per person who enquired; All Enquiries = one row per enquiry, with owner + SLA (leads.view_all).
-export const LEAD_TABS: Tab[] = [
-  { href: '/employee/contacts', label: 'Leads', perm: 'leads.view', badge: 'leads' },
-  { href: '/admin/leads', label: 'All Enquiries', perm: page('/admin/leads') },
-  { href: '/admin/leads-hub', label: 'All leads', perm: page('/admin/leads-hub') },
-  { href: '/employee/koko-leads', label: 'Koko', perm: 'leads.view', badge: 'koko' },
-  { href: '/employee/internal-leads', label: 'Internal', perm: 'leads.view', badge: 'internal' },
-];
-
-// Attendance in My work (Vineet, 7 Dec): your own, and the team's for attendance.manage.
 export const ATTENDANCE_TABS: Tab[] = [
   { href: '/employee/attendance', label: 'Mine', perm: null, alone: 'Attendance' },
   { href: '/admin/team-attendance', label: 'Team', perm: page('/admin/team-attendance'), alone: 'Attendance' },
@@ -111,11 +103,11 @@ export const NAV: NavGroup[] = [
   },
   {
     // Same pages for admin and staff: leads.view_all sees everyone's leads, others their own + unassigned.
-    // Lead & Task (Vineet, 7 Dec): Leads holds the four lead lists as tabs (LEAD_TABS); Tasks & Track stays apart.
+    // Lead & Task: Leads is one page since 13 Dec (Vineet): every buyer, Website / Koko / Internal as a filter.
     group: 'Lead & Task',
     items: [
       // perm: any of its tabs' (navFor checks each tab; this only says the link needs at least one)
-      { href: '/employee/contacts', label: 'Leads', icon: 'contact', perm: anyOf(LEAD_TABS), badge: 'leads', tabs: LEAD_TABS },
+      { href: '/employee/leads', label: 'Leads', icon: 'contact', perm: LEAD_PERMS, badge: 'leads' },
       { href: '/employee/tasks', label: 'Tasks & Track', icon: 'tasks', perm: null },
     ],
   },

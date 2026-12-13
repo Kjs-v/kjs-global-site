@@ -8,7 +8,7 @@ import JobsAdmin from '@/features/jobs/JobsAdmin';
 export default function JobsPage() {
   return (
     <div className="space-y-6">
-      <PageTitle title="Background jobs" sub="What runs by itself: SLA alerts, auto-assign, emails, clean-ups. A value changed here beats the file; a server setting beats both.">
+      <PageTitle title="Background jobs" sub="What runs by itself: ticket reminders, auto-assign, emails, clean-ups. A value changed here beats the file; a server setting beats both.">
         <Link href="/admin/settings" className="btn-ghost">Config files</Link>
       </PageTitle>
       <JobsAdmin />
