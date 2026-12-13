@@ -15,7 +15,7 @@ from app.models.notification import Notification
 from app.models.order_board import BoardStep, OrderBoard
 from app.models.task import Task
 from app.models.user import User
-from app.services import board_service
+from app.services.board import planning as board_planning
 from app.services.calendar_service import holiday_set
 
 
@@ -86,7 +86,7 @@ async def summary(db: AsyncSession) -> dict:
     states: dict[str, int] = {}
     for b in boards:
         steps = list((await db.scalars(select(BoardStep).where(BoardStep.board_id == b.id))).all())
-        s = board_service.board_state(b, steps, today, holidays)
+        s = board_planning.board_state(b, steps, today, holidays)
         states[s] = states.get(s, 0) + 1
     finished = dict(
         (

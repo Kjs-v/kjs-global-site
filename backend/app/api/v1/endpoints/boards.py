@@ -1,6 +1,6 @@
 """Order boards. Create: `boards.manage`. View and update (checklists, files): everyone on the board.
 Mark a step done: its people (head included), the owner or `boards.manage`. People, step people,
-finish: the owner (who created it) or `boards.manage`. Rules in board_service.
+finish: the owner (who created it) or `boards.manage`. Rules in app/services/board/.
 Files: /files with owner_type=board, owner_id=<code>."""
 
 from datetime import date
@@ -15,6 +15,7 @@ from app.core.database import get_db
 from app.core.deps import current_user, require_permission
 from app.models.user import User
 from app.services import board_service
+from app.services.board import planning, run, view
 from app.services.calendar_service import holiday_set
 
 router = APIRouter()
@@ -89,7 +90,7 @@ async def boards(
     include_finished: bool = False, user: User = Depends(current_user), db: AsyncSession = Depends(get_db)
 ):
     """Managers see all boards; everyone else sees the boards they are a member of."""
-    return await board_service.list_boards(db, user, include_finished)
+    return await view.list_boards(db, user, include_finished)
 
 
 @router.post("", status_code=201)
@@ -98,7 +99,7 @@ async def create_board(
     user: User = Depends(require_permission("boards.manage")),
     db: AsyncSession = Depends(get_db),
 ):
-    return await board_service.create(db, user, data)
+    return await run.create(db, user, data)
 
 
 class PreviewIn(BaseModel):
@@ -118,13 +119,13 @@ async def preview_plan(data: PreviewIn, _: User = Depends(current_user), db: Asy
     """Planned step dates before saving (the create form and the plan editor show them live). Any
     logged-in staff: anyone on a board may edit its unlocked plan, and this only works out dates."""
     holidays = await holiday_set(db, data.start.year, data.deadline.year + 1)
-    plan, late = board_service.plan_steps(data.start, data.deadline, data.split_mode, data.sizes, holidays)
+    plan, late = planning.plan_steps(data.start, data.deadline, data.split_mode, data.sizes, holidays)
     return {"steps": [{"start": s, "end": e} for s, e in plan], "plan_late": late}
 
 
 @router.get("/{code}")
 async def board(code: str, user: User = Depends(current_user), db: AsyncSession = Depends(get_db)):
-    return await board_service.detail(db, user, code)
+    return await view.detail(db, user, code)
 
 
 @router.put("/{code}/plan")
@@ -160,7 +161,7 @@ async def board_history(
 async def step_done(
     code: str, step_id: int, user: User = Depends(current_user), db: AsyncSession = Depends(get_db)
 ):
-    return await board_service.complete_step(db, user, code, step_id)
+    return await run.complete_step(db, user, code, step_id)
 
 
 class CheckIn(BaseModel):
@@ -176,7 +177,7 @@ async def check(
     user: User = Depends(current_user),
     db: AsyncSession = Depends(get_db),
 ):
-    return await board_service.toggle_check(db, user, code, step_id, data.index, data.done)
+    return await run.toggle_check(db, user, code, step_id, data.index, data.done)
 
 
 class FinishIn(BaseModel):
@@ -187,7 +188,7 @@ class FinishIn(BaseModel):
 async def finish(
     code: str, data: FinishIn, user: User = Depends(current_user), db: AsyncSession = Depends(get_db)
 ):
-    return await board_service.finish(db, user, code, data.final_status)  # owner or boards.manage
+    return await run.finish(db, user, code, data.final_status)  # owner or boards.manage
 
 
 class PersonIn(BaseModel):
