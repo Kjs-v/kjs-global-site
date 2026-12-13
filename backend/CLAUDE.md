@@ -16,7 +16,7 @@ Project rules: `docs/prompt.md` section 3. This file: how to run and test.
    (`docs/memory.md` decision 38). Next free number: check `alembic/versions/` AND the open PRs.
 
 4. Layout: one feature = `models/<x>.py`, `services/<x>_service.py`, `api/v1/endpoints/<x>.py`,
-   `config/<x>.ini` (class in `app/core/config/ini.py`), `tests/test_<x>*.py`.
+   `config/<x>.ini` (class in `app/core/config/ini_models.py`, loader in `ini.py`), `tests/test_<x>*.py`.
 
 5. Config: read values with `cfg().<feature>.<key>` at the moment you use them (never copy into a module
    constant, or a live edit does nothing). Pydantic `Field(max_length=...)` is fixed at import: for a tunable
