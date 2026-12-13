@@ -6,7 +6,7 @@ import { Msg, PageTitle, Pill } from '@/shared/ui/ui';
 import { api, ApiFailure, upload } from '@/shared/lib/api';
 import { type Category } from '@/features/catalogue/api';
 import Loading from '@/shared/ui/Loading';
-import LoadError from '@/shared/ui/LoadError';
+import LoadError, { errorText } from '@/shared/ui/LoadError';
 import Spinner from '@/shared/ui/Spinner';
 
 type StaffRow = {
@@ -54,7 +54,7 @@ export default function AutoAssign() {
       form.reset();
       load();
     } catch (err) {
-      setMsg({ ok: false, text: err instanceof ApiFailure ? err.message : 'Import failed.' });
+      setMsg({ ok: false, text: errorText(err, 'Import failed.') });
     }
   }
 
@@ -103,7 +103,7 @@ export default function AutoAssign() {
       const p = await api<Plan>('/assign/preview', { method: 'POST', body: { people: onRun(rows) } });
       if (n === asked.current) setPlan(p);
     } catch (err) {
-      if (n === asked.current) setMsg({ ok: false, text: err instanceof ApiFailure ? err.message : 'Could not load the preview.' });
+      if (n === asked.current) setMsg({ ok: false, text: errorText(err, 'Could not load the preview.') });
     }
   };
   const runChanged = () => act('run', async () => {

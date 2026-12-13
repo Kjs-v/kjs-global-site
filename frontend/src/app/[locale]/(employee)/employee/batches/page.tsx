@@ -2,11 +2,11 @@
 // My batches: buyer records given to me automatically. Pick a result for each one (and a day, for "call back").
 import { useCallback, useEffect, useState } from 'react';
 import { fmtDay, PageTitle, Pill } from '@/shared/ui/ui';
-import { api, ApiFailure } from '@/shared/lib/api';
+import { api } from '@/shared/lib/api';
 import { type BatchInfo, type BuyerRecord, type CallBack } from '@/features/assign/api';
 import { useOutcomes } from '@/features/leads/outcomes';
 import Loading from '@/shared/ui/Loading';
-import LoadError from '@/shared/ui/LoadError';
+import LoadError, { errorText } from '@/shared/ui/LoadError';
 
 /** Today in India (the server's day), as YYYY-MM-DD, moved by `add` days. */
 function indiaDay(add = 0) {
@@ -95,7 +95,7 @@ function MakeLeads({ records, onDone }: { records: BuyerRecord[]; onDone: () => 
       await api(`/assign/records/${id}/make-lead`, { method: 'POST' });
       onDone();
     } catch (e) {
-      setErr(e instanceof ApiFailure ? e.message : 'Could not make the lead.');
+      setErr(errorText(e, 'Could not make the lead.'));
     } finally {
       setBusy(0);
     }
@@ -133,7 +133,7 @@ function RecordCard({ r, onDone, canUndo }: { r: BuyerRecord; onDone: () => void
       await api(`/assign/records/${r.id}`, { method: 'PATCH', body });
       onDone();
     } catch (e) {
-      setErr(e instanceof ApiFailure ? e.message : 'Could not save.');
+      setErr(errorText(e, 'Could not save.'));
     } finally {
       setBusy(false);
     }
@@ -146,7 +146,7 @@ function RecordCard({ r, onDone, canUndo }: { r: BuyerRecord; onDone: () => void
       await api(`/assign/records/${r.id}/make-lead`, { method: 'POST' });
       onDone();
     } catch (e) {
-      setErr(e instanceof ApiFailure ? e.message : 'Could not make the lead.');
+      setErr(errorText(e, 'Could not make the lead.'));
     } finally {
       setBusy(false);
     }

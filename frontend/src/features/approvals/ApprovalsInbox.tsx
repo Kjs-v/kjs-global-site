@@ -10,11 +10,11 @@ import { useMe } from '@/shared/lib/me';
 import { useToast } from '@/shared/ui/Toast';
 import { approvalsChanged } from '@/shared/lib/portal-session';
 import { Button, buttonClass, EmptyState, fmtDay, fmtIST, PageTitle, Segmented } from '@/shared/ui/ui';
-import { api, ApiFailure, type StoredFile } from '@/shared/lib/api';
+import { api, type StoredFile } from '@/shared/lib/api';
 import { type Regularization } from '@/features/attendance/api';
 import { useOnUpdate } from '@/shared/lib/updates';
 import Loading from '@/shared/ui/Loading';
-import LoadError from '@/shared/ui/LoadError';
+import LoadError, { errorText } from '@/shared/ui/LoadError';
 import { fullAccess } from '@/shared/lib/can';
 
 type Inbox = {
@@ -60,7 +60,7 @@ export default function ApprovalsInbox() {
       approvalsChanged();
       load();
     } catch (e) {
-      setErr(e instanceof ApiFailure ? e.message : 'Could not save.');
+      setErr(errorText(e, 'Could not save.'));
     }
   }
 

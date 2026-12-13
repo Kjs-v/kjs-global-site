@@ -4,8 +4,8 @@
 // replies in the visitor's language.
 import { useCallback, useEffect, useState } from 'react';
 import { EmptyState, fmtIST, Msg, PageTitle, Pill } from '@/shared/ui/ui';
-import { api, ApiFailure } from '@/shared/lib/api';
-import LoadError from '@/shared/ui/LoadError';
+import { api } from '@/shared/lib/api';
+import LoadError, { errorText } from '@/shared/ui/LoadError';
 
 type TextRow = { key: string; label: string; value: string; changed: boolean };
 type Chat = { id: number; page: string; messages: { role: string; content: string }[]; suggested_enquiry: boolean; updated_at: string };
@@ -37,7 +37,7 @@ export default function KokoAdmin() {
       setMsg({ ok: true, text: value === null ? 'Back to the original facts file.' : 'Saved. Koko uses the new facts from the next message.' });
       load();
     } catch (e) {
-      setMsg({ ok: false, text: e instanceof ApiFailure ? e.message : 'Could not save.' });
+      setMsg({ ok: false, text: errorText(e, 'Could not save.') });
     }
   }
 

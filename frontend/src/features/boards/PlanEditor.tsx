@@ -4,7 +4,8 @@
 // preview shows them before saving. Running and done steps stay first and can't be removed; only steps
 // that haven't started can be moved or removed. Anyone on the board while unlocked; the owner when locked.
 import { useEffect, useMemo, useState } from 'react';
-import { api, ApiFailure, type Colleague } from '@/shared/lib/api';
+import { api, type Colleague } from '@/shared/lib/api';
+import { errorText } from '@/shared/ui/LoadError';
 import { type Board } from './api';
 import { fmtDay, Pill } from '@/shared/ui/ui';
 import Spinner from '@/shared/ui/Spinner';
@@ -50,7 +51,7 @@ export default function PlanEditor({ b, staff, onSave, onClose }: {
     const t = setTimeout(() => {
       api<Preview>('/boards/preview', { method: 'POST', safeToRepeat: true, body: { start, deadline, split_mode: mode, sizes: steps.map((s) => s.size) } }) // only works out dates
         .then((p) => { if (!stale) setPreview(p); })
-        .catch((e) => { if (!stale) { setPreview(null); setPreviewErr(e instanceof ApiFailure ? e.message : ''); } });
+        .catch((e) => { if (!stale) { setPreview(null); setPreviewErr(errorText(e, '')); } });
     }, 300);
     return () => { stale = true; clearTimeout(t); };
     // eslint-disable-next-line react-hooks/exhaustive-deps -- `sizes` stands for the step sizes

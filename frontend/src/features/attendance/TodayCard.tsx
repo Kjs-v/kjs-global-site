@@ -1,12 +1,12 @@
 'use client';
 // Top of "My day" and the attendance page: check in / out + "receiving tasks" switch.
 import { useEffect, useState } from 'react';
-import { api, ApiFailure } from '@/shared/lib/api';
+import { api } from '@/shared/lib/api';
 import { useLoad } from '@/shared/lib/use-load';
 import { type Today } from './api';
 import { Pill } from '@/shared/ui/ui';
 import Loading from '@/shared/ui/Loading';
-import LoadError from '@/shared/ui/LoadError';
+import LoadError, { errorText } from '@/shared/ui/LoadError';
 
 export default function TodayCard({
   onChange,
@@ -53,7 +53,7 @@ export default function TodayCard({
       else setT((cur) => (cur ? { ...cur, ...res } : cur));
       onChange?.();
     } catch (e) {
-      setErr(e instanceof ApiFailure ? e.message : 'Something went wrong.');
+      setErr(errorText(e, 'Something went wrong.'));
     } finally {
       setBusy(false);
     }

@@ -4,10 +4,10 @@
 // Preview: click a file to see it beside the list (half the width on a computer, below it on a phone),
 // or full screen (Esc closes). Download is always there too.
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { api, ApiFailure, upload, type StoredFile } from '@/shared/lib/api';
+import { api, upload, type StoredFile } from '@/shared/lib/api';
 import { downloadUrl } from '@/shared/lib/preview';
 import FilePreview from '@/shared/ui/FilePreview';
-import LoadError from '@/shared/ui/LoadError';
+import LoadError, { errorText } from '@/shared/ui/LoadError';
 import { fmtIST, Pill } from './ui';
 import Spinner from '@/shared/ui/Spinner';
 
@@ -38,7 +38,7 @@ export async function uploadFiles(ownerType: string, ownerId: string, files: Fil
       try {
         await uploadOne(ownerType, ownerId, file, isPublic);
       } catch (x) {
-        failed.push(`${file.name}: ${x instanceof ApiFailure ? x.message : 'Upload failed.'}`);
+        failed.push(`${file.name}: ${errorText(x, 'Upload failed.')}`);
       }
     }
   }
@@ -119,7 +119,7 @@ export default function FileList({ ownerType, ownerId, canUpload = true, canRequ
       await api(`/files/${f.id}/delete-request`, { method: 'POST', body: { reason } });
       load();
     } catch (x) {
-      setErr(x instanceof ApiFailure ? x.message : 'Could not send.');
+      setErr(errorText(x, 'Could not send.'));
     }
   }
 
@@ -130,7 +130,7 @@ export default function FileList({ ownerType, ownerId, canUpload = true, canRequ
       await api(`/files/${f.id}/delete-decision`, { method: 'POST', body: { approve } });
       load();
     } catch (x) {
-      setErr(x instanceof ApiFailure ? x.message : 'Could not save.');
+      setErr(errorText(x, 'Could not save.'));
     }
   }
 

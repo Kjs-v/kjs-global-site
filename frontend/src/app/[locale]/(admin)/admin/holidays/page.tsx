@@ -3,9 +3,9 @@
 import { useCallback, useEffect, useState } from 'react';
 import { useToast } from '@/shared/ui/Toast';
 import { Button, Msg, PageTitle, fmtDay } from '@/shared/ui/ui';
-import { api, ApiFailure } from '@/shared/lib/api';
+import { api } from '@/shared/lib/api';
 import { type Holiday } from '@/features/attendance/api';
-import LoadError from '@/shared/ui/LoadError';
+import LoadError, { errorText } from '@/shared/ui/LoadError';
 
 export default function HolidaysPage() {
   const [year, setYear] = useState(new Date().getFullYear());
@@ -33,7 +33,7 @@ export default function HolidaysPage() {
       form.reset();
       load();
     } catch (err) {
-      setMsg({ ok: false, text: err instanceof ApiFailure ? err.message : 'Could not save.' });
+      setMsg({ ok: false, text: errorText(err, 'Could not save.') });
     }
   }
 

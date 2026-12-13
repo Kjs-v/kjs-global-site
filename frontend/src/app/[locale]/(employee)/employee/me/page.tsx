@@ -10,7 +10,7 @@ import { PhoneInput } from '@/shared/ui/CountryPicker';
 import { api, ApiFailure } from '@/shared/lib/api';
 import Loading from '@/shared/ui/Loading';
 import PasswordInput from '@/shared/ui/PasswordInput';
-import LoadError from '@/shared/ui/LoadError';
+import LoadError, { errorText } from '@/shared/ui/LoadError';
 import { firebaseAuth, firebaseMessage, isWrongPassword, leaveFirebase } from '@/shared/lib/firebase';
 import { FirebaseError } from 'firebase/app';
 import { signInWithEmailAndPassword, updatePassword } from 'firebase/auth';
@@ -44,7 +44,7 @@ export default function ProfilePage() {
       setPhotoVersion((n) => n + 1);
       setPhotoMsg({ ok: true, text: 'Photo updated.' });
     } catch (err) {
-      setPhotoMsg({ ok: false, text: err instanceof ApiFailure ? err.message : 'Could not upload the photo.' });
+      setPhotoMsg({ ok: false, text: errorText(err, 'Could not upload the photo.') });
     }
     e.target.value = '';
   }
@@ -65,7 +65,7 @@ export default function ProfilePage() {
       }));
       setMsg({ ok: true, text: 'Saved.' });
     } catch (err) {
-      setMsg({ ok: false, text: err instanceof ApiFailure ? err.message : 'Could not save.' });
+      setMsg({ ok: false, text: errorText(err, 'Could not save.') });
     }
   }
 

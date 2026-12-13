@@ -2,10 +2,10 @@
 // A board's History tab (order boards PR 3): who changed what and when, newest first, grouped by day
 // (India time). Read only: the lines come from the audit log, which nobody can edit or delete.
 import { useCallback, useEffect, useState } from 'react';
-import { api, ApiFailure } from '@/shared/lib/api';
+import { api } from '@/shared/lib/api';
 import { type BoardHistory as History, type BoardHistoryItem } from './api';
 import Loading from '@/shared/ui/Loading';
-import LoadError from '@/shared/ui/LoadError';
+import LoadError, { errorText } from '@/shared/ui/LoadError';
 
 /** The colour dot in front of a line: what kind of change it was. */
 function dot(action: string): string {
@@ -50,7 +50,7 @@ export default function BoardHistory({ code, version }: { code: string; version:
       });
       if (beforeId || first) setMore(h.more); // "older lines exist" comes from the oldest page
     } catch (e) {
-      setErr(e instanceof ApiFailure ? e.message : 'Could not load the history.');
+      setErr(errorText(e, 'Could not load the history.'));
     } finally {
       setBusy(false);
     }

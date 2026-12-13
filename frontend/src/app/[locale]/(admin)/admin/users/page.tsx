@@ -17,9 +17,9 @@ import DataTable, { type RowAction } from '@/shared/ui/DataTable';
 import { useMe } from '@/shared/lib/me';
 import { useToast } from '@/shared/ui/Toast';
 import { buttonClass, Chip, PageTitle, Segmented } from '@/shared/ui/ui';
-import { api, ApiFailure } from '@/shared/lib/api';
+import { api } from '@/shared/lib/api';
 import { type StaffUser } from '@/features/users/api';
-import LoadError from '@/shared/ui/LoadError';
+import LoadError, { errorText } from '@/shared/ui/LoadError';
 import { fullAccess, mayOpenDay } from '@/shared/lib/can';
 import { canSee } from '@/shared/lib/modules';
 import { withFrom } from '@/shared/lib/safe-url';
@@ -119,7 +119,7 @@ function Users() {
       toast(`${u.name} is ${status === 'disabled' ? 'disabled' : 'enabled again'}`);
       load();
     } catch (e) {
-      toast(e instanceof ApiFailure ? e.message : 'Could not change it. Please try again.', 'error');
+      toast(errorText(e, 'Could not change it. Please try again.'), 'error');
     }
   }
 

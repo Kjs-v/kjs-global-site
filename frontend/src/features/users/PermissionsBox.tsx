@@ -3,7 +3,8 @@
 // checks it too). Saved with its own button; it applies on the person's next click, no log out needed.
 // "See and work on leads" (leads.view) is always on. /admin/users/<id>#permissions opens the page at this box.
 import { useEffect, useRef, useState } from 'react';
-import { api, ApiFailure } from '@/shared/lib/api';
+import { api } from '@/shared/lib/api';
+import { errorText } from '@/shared/ui/LoadError';
 import { type StaffUser } from './api';
 import type { Perm } from '@/features/approvals/ApproveCard';
 import { useToast } from '@/shared/ui/Toast';
@@ -36,7 +37,7 @@ export default function PermissionsBox({ user, onSaved }: { user: StaffUser; onS
       onSaved(u);
       toast(`Saved. ${user.name.split(' ')[0]}'s new permissions apply on their next click`);
     } catch (e) {
-      setErr(e instanceof ApiFailure ? e.message : 'Could not save. Please try again.');
+      setErr(errorText(e, 'Could not save. Please try again.'));
     } finally {
       setBusy(false);
     }

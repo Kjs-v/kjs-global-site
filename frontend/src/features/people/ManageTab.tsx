@@ -4,7 +4,7 @@
 // server checks every rule again (never yourself, only people below you, no reporting loops).
 import { useState } from 'react';
 import PersonPicker from '@/shared/ui/PersonPicker';
-import { ApiFailure } from '@/shared/lib/api';
+import { errorText } from '@/shared/ui/LoadError';
 import { useToast } from '@/shared/ui/Toast';
 import Spinner from '@/shared/ui/Spinner';
 import { type Brief, type Overview, place, removePerson, restorePerson, setAccess } from './api';
@@ -12,7 +12,7 @@ import { below, matches } from './hierarchy';
 import { Avatar, tone } from './parts';
 
 function failText(e: unknown): string {
-  return e instanceof ApiFailure ? e.message : 'Could not save. Please try again.';
+  return errorText(e, 'Could not save. Please try again.');
 }
 
 function DeptSelect({ value, departments, onChange, label, disabled }: {

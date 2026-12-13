@@ -2,14 +2,14 @@
 // Leads list on "My day": my own leads and unassigned ones. Leads have no timers: tickets carry the deadlines.
 // Logging a call or email marks a new lead "contacted".
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { api, ApiFailure, type Colleague } from '@/shared/lib/api';
+import { api, type Colleague } from '@/shared/lib/api';
 import { useLoad } from '@/shared/lib/use-load';
 import { leadPages, type Lead, type LeadNote } from './api';
 import { useOnUpdate } from '@/shared/lib/updates';
 import { useMe } from '@/shared/lib/me';
 import { EmptyState, fmtIST, Pill, Segmented } from '@/shared/ui/ui';
 import Loading from '@/shared/ui/Loading';
-import LoadError from '@/shared/ui/LoadError';
+import LoadError, { errorText } from '@/shared/ui/LoadError';
 import { leadSummary } from './lead-summary';
 import { useOutcomes } from './outcomes';
 
@@ -124,7 +124,7 @@ function LeadActions({ lead, staff, onDone }: { lead: Lead; staff: Colleague[]; 
       onDone();
       return true;
     } catch (e) {
-      setErr(e instanceof ApiFailure ? e.message : 'Could not save.');
+      setErr(errorText(e, 'Could not save.'));
       return false;
     } finally {
       setBusy(false);

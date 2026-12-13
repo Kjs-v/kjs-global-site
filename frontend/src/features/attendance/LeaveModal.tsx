@@ -1,6 +1,7 @@
 'use client';
 // Apply Leave: the attendance page's leave form (moved from the page as is).
-import { api, ApiFailure } from '@/shared/lib/api';
+import { api } from '@/shared/lib/api';
+import { errorText } from '@/shared/ui/LoadError';
 import FormModal from './FormModal';
 
 export type PageMsg = { ok: boolean; text: string } | null;
@@ -35,7 +36,7 @@ export default function LeaveModal({
       onClose();
       onSaved();
     } catch (err) {
-      setMsg({ ok: false, text: err instanceof ApiFailure ? err.message : 'Could not submit leave.' });
+      setMsg({ ok: false, text: errorText(err, 'Could not submit leave.') });
     }
   }
 

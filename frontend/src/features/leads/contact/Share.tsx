@@ -1,8 +1,8 @@
 'use client';
 import { useState } from 'react';
 import { useMe } from '@/shared/lib/me';
-import LoadError from '@/shared/ui/LoadError';
-import { api, ApiFailure, type Colleague } from '@/shared/lib/api';
+import LoadError, { errorText } from '@/shared/ui/LoadError';
+import { api, type Colleague } from '@/shared/lib/api';
 import { useLoad } from '@/shared/lib/use-load';
 import { type Lead } from '../api';
 
@@ -18,7 +18,7 @@ export default function Share({ lead, onDone }: { lead: Lead; onDone: () => void
       await api(all ? `/admin/leads/${lead.id}/assign` : `/employee/leads/${lead.id}/handover`, { method: 'POST', body: { user_id: Number(userId) } });
       onDone();
     } catch (e) {
-      setErr(e instanceof ApiFailure ? e.message : 'Could not share the lead.');
+      setErr(errorText(e, 'Could not share the lead.'));
     }
   }
   return (

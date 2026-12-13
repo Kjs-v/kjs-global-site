@@ -3,9 +3,9 @@
 // trusted admin ("Give protected permissions") may give or take away. Protecting one takes it from nobody. Two are
 // always protected. The server checks everything again; its message is shown as it is.
 import { useCallback, useEffect, useState } from 'react';
-import { api, ApiFailure } from '@/shared/lib/api';
+import { api } from '@/shared/lib/api';
 import Loading from '@/shared/ui/Loading';
-import LoadError from '@/shared/ui/LoadError';
+import LoadError, { errorText } from '@/shared/ui/LoadError';
 import { Card, Chip, Switch } from '@/shared/ui/ui';
 import { useToast } from '@/shared/ui/Toast';
 
@@ -27,7 +27,7 @@ export default function ProtectedAdmin() {
     setBusy(r.key);
     api<ProtectedRow[]>(`/admin/protected-permissions/${r.key}`, { method: 'PUT', body: { protected: on } })
       .then((next) => { setRows(next); toast(on ? `"${r.label}" is now protected.` : `"${r.label}" is no longer protected.`); })
-      .catch((e) => toast(e instanceof ApiFailure ? e.message : 'Could not save it.', 'error'))
+      .catch((e) => toast(errorText(e, 'Could not save it.'), 'error'))
       .finally(() => setBusy(null));
   };
   return (

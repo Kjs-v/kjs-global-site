@@ -4,7 +4,8 @@
 // With tickets on it raises a ticket (the type, project, severity and people set in Settings > Ticket settings);
 // the screenshot goes on the ticket's Files. With tickets off it is saved as a complaint, as before.
 import { useEffect, useRef, useState } from 'react';
-import { api, ApiFailure } from '@/shared/lib/api';
+import { api } from '@/shared/lib/api';
+import { errorText } from '@/shared/ui/LoadError';
 import Spinner from '@/shared/ui/Spinner';
 import { uploadOne } from '@/shared/ui/FileList';
 import { Icon } from '@/shared/ui/icons';
@@ -68,7 +69,7 @@ export default function ReportProblem() {
       toast(saved.ticket ? `Thanks! Your report is ticket ${saved.label} in Tasks & Track.` : 'Thanks! Your report was sent to the developers.');
       setOpen(false);
     } catch (x) {
-      const why = x instanceof ApiFailure ? x.message : 'Something went wrong.';
+      const why = errorText(x, 'Something went wrong.');
       if (saved) {
         // The report is saved; only the screenshot failed. Don't let them send it twice.
         toast(`Your report was sent, but the screenshot was not: ${why}`, 'error');

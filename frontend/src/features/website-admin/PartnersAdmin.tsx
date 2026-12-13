@@ -2,10 +2,10 @@
 // Admin > Website > Partners: partner applications from the website, approve or reject.
 import { useCallback, useEffect, useState } from 'react';
 import { fmtIST, Pill } from '@/shared/ui/ui';
-import { api, ApiFailure } from '@/shared/lib/api';
+import { api } from '@/shared/lib/api';
 import { partnerLabel } from '@/features/partners/partners';
 import Loading from '@/shared/ui/Loading';
-import LoadError from '@/shared/ui/LoadError';
+import LoadError, { errorText } from '@/shared/ui/LoadError';
 import { useToast } from '@/shared/ui/Toast';
 
 export type Partner = { id: number; name: string; company: string; partner_type: string; country: string; email: string; phone: string; message: string; status: string; created_at: string };
@@ -33,7 +33,7 @@ export default function Partners({ onCount }: { onCount: (n: number) => void }) 
       await api(`/content/partners/${p.id}/status`, { method: 'POST', body: { status } });
       load();
     } catch (e) {
-      toast(e instanceof ApiFailure ? e.message : 'Could not save. Please try again.', 'error');
+      toast(errorText(e, 'Could not save. Please try again.'), 'error');
     }
   }
   if (loadErr) return <LoadError error={loadErr} onRetry={load} />;

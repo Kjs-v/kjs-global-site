@@ -1,7 +1,8 @@
 'use client';
 // Activity log: who changed what, and when. Codes and details in plain words (shared/lib/plain-words), never JSON.
 import { useEffect, useState } from 'react';
-import { api, ApiFailure } from '@/shared/lib/api';
+import { api } from '@/shared/lib/api';
+import { errorText } from '@/shared/ui/LoadError';
 import { actionWords, detailWords, words } from '@/shared/lib/plain-words';
 import { EmptyState, PageTitle } from '@/shared/ui/ui';
 import Loading from '@/shared/ui/Loading';
@@ -13,7 +14,7 @@ export default function AuditPage() {
   const [error, setError] = useState('');
 
   useEffect(() => {
-    api<Row[]>('/admin/audit?limit=200').then(setRows).catch((e) => setError(e instanceof ApiFailure ? e.message : 'Could not load.'));
+    api<Row[]>('/admin/audit?limit=200').then(setRows).catch((e) => setError(errorText(e, 'Could not load.')));
   }, []);
 
   return (
