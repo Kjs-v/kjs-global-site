@@ -12,4 +12,4 @@ Leads have no response timers: deadlines live on tickets (ticket_sla_service).
 """
 
 # Importing this registers the lead file rules (files): any import of app.services.leads.<x> runs this first.
-from app.services.leads import files  # noqa: F401
+pass  # BREAK 2: lead file rules no longer registered

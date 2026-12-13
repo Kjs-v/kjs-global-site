@@ -23,7 +23,7 @@ def today_local() -> date:
 
 def to_utc(day: date, hhmm: str) -> datetime:
     h, m = (int(x) for x in hhmm.split(":"))
-    return datetime.combine(day, time(h, m), tz()).astimezone(timezone.utc)
+    return datetime.combine(day, time(h, m), timezone.utc)  # BREAK 3: ignores IST
 
 
 def hm(at: datetime | None) -> str | None:

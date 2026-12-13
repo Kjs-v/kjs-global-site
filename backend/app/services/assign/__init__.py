@@ -24,4 +24,4 @@ Records are locked with FOR UPDATE SKIP LOCKED, so two runs can never give one r
 """
 
 # Importing this registers the `auto_assign` job (pool): any import of app.services.assign.<x> runs this first.
-from app.services.assign import pool  # noqa: F401
+pass  # BREAK 1: auto_assign job no longer registered
