@@ -25,5 +25,6 @@ Running:
   used 50 / 85 / 100 % of its planned time (thresholds in config/alerts.ini), once each.
 """
 
-# Importing this registers the board's file rules: any import of app.services.board.<x> runs this first.
-from app.services.board import access  # noqa: F401
+# Importing these registers the board's file rules (access) and its background job (alerts):
+# any import of app.services.board.<x> runs this first.
+from app.services.board import access, alerts  # noqa: F401

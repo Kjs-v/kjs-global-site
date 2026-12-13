@@ -12,7 +12,7 @@ from app.models.notification import Notification
 from app.models.order_board import BoardStep
 from app.models.user import User
 from app.services.board import planning
-from app.services.board_service import board_alerts
+from app.services.board.alerts import board_alerts
 from tests.conftest import HDR, login, make_user
 from tests.test_tickets_list import tickets_of
 
