@@ -88,6 +88,9 @@ async def test_me_sends_the_portal_limits(client, monkeypatch):
         "ticket_min_description_words": 5,
         "ticket_body_max": 5000,
         "ticket_reason_max": 500,
+        "ticket_panel_width": 70,
+        "ticket_panel_width_min": 40,
+        "ticket_panel_width_max": 95,
     }
     _set(monkeypatch, "chat__body_max", 500)
     assert (await client.get("/api/v1/auth/me")).json()["limits"]["chat_body_max"] == 500

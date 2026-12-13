@@ -2644,3 +2644,37 @@ test('tickets list: breaking cases for the helpers', () => {
   // A status list with no New: the query keeps whatever is asked (old links), the server answers empty
   assert.deepEqual(new URLSearchParams(tk.ticketQuery({ ...tk.EMPTY_FILTER, status: ['New'] })).getAll('status'), ['New']);
 });
+
+test('tickets panel: widths from the config, made safe', () => {
+  assert.deepEqual(tk.panelWidths({ ticket_panel_width: 70, ticket_panel_width_min: 40, ticket_panel_width_max: 95 }), { min: 40, max: 95, start: 70 });
+  assert.deepEqual(tk.panelWidths(undefined), { min: 40, max: 95, start: 70 }); // an older server: the defaults
+  assert.deepEqual(tk.panelWidths({ ticket_panel_width: 10, ticket_panel_width_min: -5, ticket_panel_width_max: 500 }), { min: 30, max: 100, start: 30 });
+  assert.deepEqual(tk.panelWidths({ ticket_panel_width: 70, ticket_panel_width_min: 90, ticket_panel_width_max: 50 }), { min: 90, max: 90, start: 90 }); // out of order: never min > max
+  assert.deepEqual(tk.panelWidths({ ticket_panel_width: NaN, ticket_panel_width_min: Infinity }), { min: 40, max: 95, start: 70 });
+  const w = { min: 40, max: 95, start: 70 };
+  assert.equal(tk.clampWidth(55.6, w), 56);
+  assert.equal(tk.clampWidth(10, w), 40);
+  assert.equal(tk.clampWidth(120, w), 95);
+  assert.equal(tk.clampWidth('62', w), 62); // a width kept in the browser (text)
+  for (const bad of [null, undefined, '', 'wide', NaN, {}, [], '  ']) assert.equal(tk.clampWidth(bad, w), 70);
+  assert.equal(tk.widthAt(300, 1000), 70);
+  assert.equal(tk.widthAt(0, 1000), 100);
+  assert.equal(tk.widthAt(1200, 1000), -20); // past the right edge: clampWidth makes it the smallest
+  assert.equal(tk.widthAt(10, 0), 100); // no screen width: never a division by zero
+});
+
+test('tickets: one SLA answer for the list and the panel', () => {
+  const now = Date.parse('2026-12-13T10:00:00Z');
+  const at = (h) => new Date(now + h * 3600000).toISOString();
+  const base = { response_due: at(2), resolution_due: at(20), first_response_at: null, done_at: null };
+  assert.deepEqual(tk.ticketSla(base, now).response, { state: 'due', text: 'Due in 2h', due: at(2) });
+  // Closed by the raiser with no reply from anyone else: "No reply", never "Met on time"
+  assert.deepEqual(tk.ticketSla({ ...base, done_at: at(-1) }, now).response, { state: 'none', text: 'No reply', due: at(2) });
+  // Reopened (done_at gone) with still no reply: the clock runs again, not "Met"
+  assert.equal(tk.ticketSla({ ...base, response_due: at(-5) }, now).response.text, 'Late by 5h');
+  assert.equal(tk.ticketSla({ ...base, first_response_at: at(1) }, now).response.state, 'met');
+  assert.equal(tk.ticketSla({ ...base, done_at: at(-1) }, now).resolution.state, 'met');
+  // No SLA for this severity, or a broken date: no cell
+  assert.deepEqual(tk.ticketSla({ ...base, response_due: null, resolution_due: null, done_at: at(0) }, now), { response: null, resolution: null });
+  assert.equal(tk.ticketSla({ ...base, response_due: 'junk', done_at: at(0) }, now).response, null);
+});

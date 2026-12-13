@@ -3,7 +3,7 @@
 // past SLA, unassigned, mine), status tabs with All, search, From / To as calendar buttons, one Filters button with
 // the active filters as chips, and a sortable table: no Title column (the title shows when the row is pointed at
 // and in the panel), Response and Resolution SLA, assignees as two-letter circles. All words can be renamed by the
-// super admin (word()); the lists (statuses, severities, types, projects) are the super admin's too.
+// super admin (word()); "Assign to me" is in the panel. The lists (statuses, severities, types, projects) are the super admin's too.
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { useSearchParams } from 'next/navigation';
 import { api, type Colleague } from '@/shared/lib/api';
@@ -12,11 +12,11 @@ import { Button, Chip, fmtIST, PageTitle } from '@/shared/ui/ui';
 import Loading from '@/shared/ui/Loading';
 import LoadError from '@/shared/ui/LoadError';
 import NewTicket from './NewTicket';
-import ReasonDialog from './ReasonDialog';
+import SlaText from './SlaText';
 import TicketPanel from './TicketPanel';
 import {
-  EMPTY_FILTER, initials, isDone, nextSort, slaCell, ticketQuery, word,
-  type Ticket, type TicketFilter, type TicketPage, type TicketSettings,
+  EMPTY_FILTER, initials, isDone, nextSort, ticketQuery, ticketSla, word,
+  type TicketFilter, type TicketPage, type TicketSettings,
 } from './tickets';
 
 const COLUMNS: [string, string][] = [
@@ -31,8 +31,6 @@ const SEARCH = <svg width="18" height="18" viewBox="0 0 24 24" fill="none" strok
 const CROSS = <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18" /></svg>;
 const ARROW = <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" aria-hidden="true"><path d="M9 6l6 6-6 6" /></svg>;
 
-const SLA_TEXT = { met: 'text-emerald-700', breached: 'text-red-700', due: 'text-amber-700' } as const;
-
 function ticketId(raw: string | null): number | null {
   const v = Number(raw);
   return raw && Number.isInteger(v) && v > 0 && v < 2 ** 31 ? v : null;
@@ -44,17 +42,6 @@ function dayText(iso: string): string {
   return new Date(Date.UTC(y, m - 1, d)).toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric', timeZone: 'UTC' });
 }
 
-function SlaCell({ due, end }: { due: string | null; end: string | null }) {
-  const c = slaCell(due, end);
-  if (!c || !due) return <span className="text-slate-400">—</span>;
-  return (
-    <>
-      <div className={`font-semibold ${SLA_TEXT[c.state]}`}>{c.text}</div>
-      <div className="mt-0.5 text-xs text-slate-500">{fmtIST(due)}</div>
-    </>
-  );
-}
-
 export default function TicketList() {
   const me = useMe();
   const [settings, setSettings] = useState<TicketSettings | null>(null);
@@ -64,7 +51,6 @@ export default function TicketList() {
   const [search, setSearch] = useState('');
   const [loadErr, setLoadErr] = useState<unknown>(null);
   const [creating, setCreating] = useState(false);
-  const [taking, setTaking] = useState<Ticket | null>(null);
   // One small box open at a time: a date (From / To) or the filters
   const [pop, setPop] = useState<'from' | 'to' | 'filters' | null>(null);
   const popRef = useRef<HTMLDivElement>(null);
@@ -305,9 +291,9 @@ export default function TicketList() {
                   )}
                   {data.items.map((t) => {
                     const done = isDone(settings, t.status);
-                    const mine = t.assignees.some((p) => p.id === me.id);
                     const p1 = settings.severities.find((s) => s.key === t.severity)?.p1;
                     const more = t.assignees.length - SHOWN_PEOPLE;
+                    const sla = ticketSla(t);
                     return (
                       // title: the ticket's title shows when the row is pointed at (no Title column)
                       <tr key={t.id} title={t.title} onClick={() => setOpenId(t.id)} className="group cursor-pointer border-t border-slate-100 transition hover:bg-amber-50/60">
@@ -339,22 +325,14 @@ export default function TicketList() {
                             </div>
                           ) : <span className="text-[13px] font-medium text-amber-700">{w('No one yet')}</span>}
                         </td>
-                        <td className="whitespace-nowrap px-2 py-3.5">
-                          {/* Only a reply from someone other than the raiser meets it (the server's rule), never closing it */}
-                          {!t.first_response_at && t.done_at && t.response_due
-                            ? <><div className="font-semibold text-slate-500">No reply</div><div className="mt-0.5 text-xs text-slate-500">{fmtIST(t.response_due)}</div></>
-                            : <SlaCell due={t.response_due} end={t.first_response_at} />}
-                        </td>
-                        <td className="whitespace-nowrap px-2 py-3.5"><SlaCell due={t.resolution_due} end={t.done_at} /></td>
+                        <td className="whitespace-nowrap px-2 py-3.5"><SlaText cell={sla.response} /></td>
+                        <td className="whitespace-nowrap px-2 py-3.5"><SlaText cell={sla.resolution} /></td>
                         <td className="min-w-[7.5rem] px-2 py-3.5 text-[13px]">
                           <div className="whitespace-nowrap text-slate-700">{fmtIST(t.created_at)}</div>
                           {t.created_by && <div className="text-slate-500">by {t.created_by.name}</div>}
                         </td>
                         <td className="whitespace-nowrap px-4 py-3.5 text-right">
-                          <div className="flex items-center justify-end gap-2">
-                            {!mine && !done && <Button size="sm" onClick={(e) => { e.stopPropagation(); setTaking(t); }}>{w('Take it')}</Button>}
-                            <span aria-hidden className="inline-flex h-8 w-8 items-center justify-center rounded-lg border border-slate-200 text-slate-400 transition group-hover:border-amber-300 group-hover:text-amber-700">{ARROW}</span>
-                          </div>
+                          <span aria-hidden className="inline-flex h-8 w-8 items-center justify-center rounded-lg border border-slate-200 text-slate-400 transition group-hover:border-amber-300 group-hover:text-amber-700">{ARROW}</span>
                         </td>
                       </tr>
                     );
@@ -381,14 +359,6 @@ export default function TicketList() {
       {creating && (
         <NewTicket settings={settings} people={people} onClose={() => setCreating(false)}
           onDone={(t) => { setCreating(false); setNote(`${t.label} raised.`); load(); setOpenId(t.id); }} />
-      )}
-      {taking && (
-        <ReasonDialog title={`${w('Take it')}: ${taking.label}`} action={w('Take it')} onClose={() => setTaking(null)}
-          onSend={async (reason) => {
-            await api(`/tickets/${taking.id}/take`, { method: 'POST', body: { reason } });
-            setNote(`${taking.label} is now yours too.`);
-            load();
-          }} />
       )}
     </div>
   );

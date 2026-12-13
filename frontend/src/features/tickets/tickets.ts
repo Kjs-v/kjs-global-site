@@ -218,3 +218,41 @@ export function slaCell(due: string | null, end: string | null, now = Date.now()
   if (state === 'breached') return { state, text: `Late by ${spanText(late)}` };
   return { state, text: `Due in ${spanText(-late)}` };
 }
+
+// ---------- Panel (Tasks & Track redesign, 13 Dec 2026) ----------
+
+/** The panel's widths from config/tickets.ini (sent with /auth/me), made safe: whole numbers 30 to 100 in order. */
+export function panelWidths(limits?: { ticket_panel_width?: number; ticket_panel_width_min?: number; ticket_panel_width_max?: number }) {
+  const n = (v: unknown, d: number) => (typeof v === 'number' && Number.isFinite(v) ? Math.min(100, Math.max(30, Math.round(v))) : d);
+  const min = n(limits?.ticket_panel_width_min, 40);
+  const max = Math.max(min, n(limits?.ticket_panel_width_max, 95));
+  return { min, max, start: Math.min(max, Math.max(min, n(limits?.ticket_panel_width, 70))) };
+}
+
+/** A width kept between the smallest and largest; anything not a number gives the opening width. */
+export function clampWidth(v: unknown, w: { min: number; max: number; start: number }): number {
+  const x = typeof v === 'number' ? v : typeof v === 'string' && v.trim() ? Number(v) : NaN;
+  return Number.isFinite(x) ? Math.min(w.max, Math.max(w.min, Math.round(x))) : w.start;
+}
+
+/** Dragging the panel's left edge: the pointer's place on the screen as the panel's width (parts of 100). */
+export function widthAt(clientX: number, screenWidth: number): number {
+  return screenWidth > 0 ? ((screenWidth - clientX) / screenWidth) * 100 : 100;
+}
+
+export type SlaCell = { state: 'met' | 'breached' | 'due' | 'none'; text: string; due: string };
+/** Both SLA cells of a ticket, the same in the list and the panel. Response: only a reply from someone other than
+ *  the raiser meets it (the server's rule); a ticket done with no reply says "No reply", never "Met". */
+export function ticketSla(
+  t: Pick<Ticket, 'response_due' | 'resolution_due' | 'first_response_at' | 'done_at'>, now = Date.now(),
+): { response: SlaCell | null; resolution: SlaCell | null } {
+  const cell = (due: string | null, end: string | null): SlaCell | null => {
+    const c = slaCell(due, end, now);
+    return c && due ? { ...c, due } : null;
+  };
+  const noReply = !t.first_response_at && t.done_at && t.response_due && !Number.isNaN(Date.parse(t.response_due));
+  return {
+    response: noReply ? { state: 'none', text: 'No reply', due: t.response_due as string } : cell(t.response_due, t.first_response_at),
+    resolution: cell(t.resolution_due, t.done_at),
+  };
+}
