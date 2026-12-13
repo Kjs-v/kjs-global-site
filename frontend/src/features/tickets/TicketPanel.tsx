@@ -179,7 +179,11 @@ export default function TicketPanel({ id, settings, people, onChanged, onClose, 
     <div className="fixed inset-0 z-40 flex justify-end">
       {/* The whole page behind it, blurred; a click on it closes the panel */}
       <div aria-hidden className={`absolute inset-0 bg-slate-900/40 backdrop-blur-md ${lessMotion() ? '' : 'transition-opacity duration-200'} ${shown ? 'opacity-100' : 'opacity-0'}`}
-        onMouseDown={() => !pending && !dialog && close()} />
+        onMouseDown={() => {
+          if (pending || dialog) return;
+          if (statusMenu) setStatusMenu(false); // like Escape: the menu first, the panel with the next click
+          else close();
+        }} />
       <aside role="dialog" aria-modal="true" aria-label={t ? `${t.label} ${t.title}` : 'Ticket'}
         style={{ '--pw': `${full ? 100 : width}%` } as React.CSSProperties}
         className={`relative flex h-full w-full flex-col bg-white shadow-2xl md:w-[var(--pw)] ${slide} ${shown ? 'translate-x-0' : 'translate-x-full'}`}>
