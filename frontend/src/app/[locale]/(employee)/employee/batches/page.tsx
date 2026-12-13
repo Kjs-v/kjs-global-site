@@ -34,6 +34,8 @@ export default function MyBatches() {
   const open = batches.find((b) => b.status === 'open');
   const past = batches.filter((b) => b.status !== 'open');
   const due = callBacks.filter((c) => c.due);
+  // Worked records of finished batches that aren't a lead yet: "Make a lead" stays possible after the batch closes
+  const toLead = past.flatMap((b) => b.records).filter((r) => r.status === 'done' && !r.lead_id && r.result);
   const later = callBacks.filter((c) => !c.due);
 
   return (
@@ -64,6 +66,7 @@ export default function MyBatches() {
           {later.map((r) => <RecordCard key={r.id} r={r} onDone={load} canUndo={false} />)}
         </section>
       )}
+      {toLead.length > 0 && <MakeLeads records={toLead} onDone={load} />}
       {past.length > 0 && (
         <section className="space-y-2">
           <h2 className="text-lg font-bold">Finished</h2>
@@ -73,6 +76,44 @@ export default function MyBatches() {
         </section>
       )}
     </div>
+  );
+}
+
+/** Finished records with a worked result (someone answered): one click makes each a lead of mine. */
+function MakeLeads({ records, onDone }: { records: BuyerRecord[]; onDone: () => void }) {
+  const outcomes = useOutcomes();
+  const [err, setErr] = useState('');
+  const [busy, setBusy] = useState(0);
+  const label = (k: string) => outcomes.find((o) => o.key === k);
+  const rows = records.filter((r) => label(r.result)?.kind === 'worked' && r.result !== 'no_reply');
+  if (!rows.length) return null;
+
+  async function make(id: number) {
+    setErr('');
+    setBusy(id);
+    try {
+      await api(`/assign/records/${id}/make-lead`, { method: 'POST' });
+      onDone();
+    } catch (e) {
+      setErr(e instanceof ApiFailure ? e.message : 'Could not make the lead.');
+    } finally {
+      setBusy(0);
+    }
+  }
+
+  return (
+    <section className="space-y-2">
+      <h2 className="text-lg font-bold">Worked, not a lead yet</h2>
+      <div className="card divide-y text-sm">
+        {rows.map((r) => (
+          <div key={r.id} className="flex items-center justify-between gap-3 p-3">
+            <span><span className="font-semibold">{r.company}</span><span className="text-slate-500"> · {label(r.result)?.label}{r.outcome && ` · ${r.outcome}`}</span></span>
+            <button onClick={() => make(r.id)} disabled={busy !== 0} className="btn-ghost shrink-0">Make a lead</button>
+          </div>
+        ))}
+      </div>
+      {err && <p className="text-sm text-red-700">{err}</p>}
+    </section>
   );
 }
 
@@ -98,7 +139,21 @@ function RecordCard({ r, onDone, canUndo }: { r: BuyerRecord; onDone: () => void
     }
   }
 
+  async function makeLead() {
+    setErr('');
+    setBusy(true);
+    try {
+      await api(`/assign/records/${r.id}/make-lead`, { method: 'POST' });
+      onDone();
+    } catch (e) {
+      setErr(e instanceof ApiFailure ? e.message : 'Could not make the lead.');
+    } finally {
+      setBusy(false);
+    }
+  }
+
   function saveResult() {
+    if (r.lead_id) return save({ status: r.status, outcome }); // a lead now: only its note changes
     if (!result) return setErr('Pick a result first.');
     if (result === 'call_back' && !day) return setErr('Pick the day to call back.');
     // The server sets the status from the result; "done" is only what the form needs to send
@@ -123,15 +178,19 @@ function RecordCard({ r, onDone, canUndo }: { r: BuyerRecord; onDone: () => void
       </div>
       {r.notes && <p className="whitespace-pre-line text-sm text-slate-600">{r.notes}</p>}
       <div className="flex flex-wrap gap-2">
-        <select value={result} onChange={(e) => setResult(e.target.value)} className="input w-auto" aria-label="Result">
+        <select value={result} onChange={(e) => setResult(e.target.value)} disabled={!!r.lead_id} title={r.lead_id ? 'A lead now: only the note can change' : undefined} className="input w-auto" aria-label="Result">
           <option value="">Result…</option>
           {outcomes.map((o) => <option key={o.key} value={o.key}>{o.label}</option>)}
         </select>
-        {result === 'call_back' && (
+        {result === 'call_back' && !r.lead_id && (
           <input type="date" value={day} min={indiaDay(1)} onChange={(e) => setDay(e.target.value)} className="input w-auto" aria-label="Call back on" />
         )}
         <input value={outcome} onChange={(e) => setOutcome(e.target.value)} maxLength={300} placeholder="Note: e.g. emailed catalogue, wants samples" className="input min-w-[14rem] flex-1" />
         <button onClick={saveResult} disabled={busy} className="btn-dark">Save</button>
+        {!r.lead_id && (r.status === 'done' || r.status === 'call_back') && r.result !== 'no_reply' && outcomes.find((o) => o.key === r.result)?.kind === 'worked' && (
+          <button onClick={makeLead} disabled={busy} className="btn-ghost">Make a lead</button>
+        )}
+        {r.lead_id && <span className="self-center text-sm text-slate-500">Lead #{r.lead_id}</span>}
         {canUndo && finished && (
           <button onClick={() => save({ status: 'assigned', outcome })} disabled={busy} className="btn-ghost">Undo</button>
         )}

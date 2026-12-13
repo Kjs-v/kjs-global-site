@@ -383,7 +383,7 @@ async def contact_detail(db: AsyncSession, user: User, lead_id: int) -> dict:
     return {"lead": this, "enquiries": rows}
 
 
-def _internal_lead(user: User, data: InternalLeadIn, category_id: int | None) -> Lead:
+def new_internal_lead(user: User, data: InternalLeadIn, category_id: int | None) -> Lead:
     """A new internal lead (not yet in the database), the same for one typed in and one imported."""
     return Lead(
         source="internal",
@@ -431,7 +431,7 @@ async def create_internal(db: AsyncSession, user: User, data: InternalLeadFormIn
     category_id = None
     if data.category_slug:
         category_id = await db.scalar(select(Category.id).where(Category.slug == data.category_slug))
-    lead = _internal_lead(user, data, category_id)
+    lead = new_internal_lead(user, data, category_id)
     db.add(lead)
     await db.flush()
     audit_service.record(
@@ -543,7 +543,7 @@ async def import_leads(
         cat_ids = dict(
             (await db.execute(select(Category.slug, Category.id).where(Category.slug.in_(slugs)))).all()
         )
-    leads = [_internal_lead(user, r, cat_ids.get(r.category_slug)) for r in rows]
+    leads = [new_internal_lead(user, r, cat_ids.get(r.category_slug)) for r in rows]
     db.add_all(leads)
     await db.flush()
     for lead in leads:

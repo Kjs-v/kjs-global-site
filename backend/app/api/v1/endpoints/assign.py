@@ -86,6 +86,14 @@ async def update_record(
     )
 
 
+@router.post("/records/{record_id}/make-lead", status_code=201)
+async def make_lead(
+    record_id: int, user: User = Depends(require_permission("leads.view")), db: AsyncSession = Depends(get_db)
+):
+    """A worked record becomes an internal lead of the person who worked it."""
+    return await assign_service.make_lead(db, user, record_id)
+
+
 @router.get("/my-call-backs")
 async def my_call_backs(user: User = Depends(current_user), db: AsyncSession = Depends(get_db)):
     return await assign_service.my_call_backs(db, user)
