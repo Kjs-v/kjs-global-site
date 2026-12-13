@@ -1,8 +1,8 @@
 'use client';
 // Light / Dark switch on the Profile page (config/portal.ini theme_toggle). The choice is saved on the person's
 // account (PATCH /auth/profile theme), so it follows them to every browser; the page changes at once.
-// Hidden while theme_toggle is off (everyone then sees light).
-import { useState } from 'react';
+// Hidden unless both theme_toggle and new_look are on (the dark colours exist only in the new look).
+import { useState, useSyncExternalStore } from 'react';
 import { api } from '@/shared/lib/api';
 import { useMe } from '@/shared/lib/me';
 import { accountEpoch, rememberAccount } from '@/shared/lib/portal-session';
@@ -11,23 +11,28 @@ import { applyPortalTheme, PORTAL_DARK } from './theme';
 const SUN = <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden="true"><circle cx="12" cy="12" r="4" /><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4" /></svg>;
 const MOON = <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden="true"><path d="M21 12.8A9 9 0 1 1 11.2 3a7 7 0 0 0 9.8 9.8z" /></svg>;
 
+// The switch shows what the page really is: PortalShell may change it after this switch appears (a newer
+// /auth/me answer), so it watches the <html> class instead of keeping its own copy.
+function watchPage(onChange: () => void) {
+  const o = new MutationObserver(onChange);
+  o.observe(document.documentElement, { attributes: true, attributeFilter: ['class'] });
+  return () => o.disconnect();
+}
+const pageIsDark = () => document.documentElement.classList.contains(PORTAL_DARK);
+
 export default function ThemeSwitch() {
   const me = useMe();
-  // The page itself is the truth (it may have changed since this account was loaded). The Profile page only draws
-  // once its data has loaded in the browser, so `document` is there; the fallback is for safety only.
-  const [dark, setDark] = useState(() =>
-    typeof document === 'undefined' ? me.theme === 'dark' : document.documentElement.classList.contains(PORTAL_DARK));
+  const dark = useSyncExternalStore(watchPage, pageIsDark, () => me.theme === 'dark');
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState('');
 
-  if (!me.theme_toggle) return null;
+  if (!me.theme_toggle || !me.new_look) return null;
 
   async function pick(next: boolean) {
     if (next === dark || busy) return;
     setErr('');
     setBusy(true);
     applyPortalTheme(next); // at once: the save happens behind it
-    setDark(next);
     try {
       const theme = next ? 'dark' : 'light';
       await api('/auth/profile', { method: 'PATCH', body: { theme } });
@@ -35,7 +40,6 @@ export default function ThemeSwitch() {
       rememberAccount({ ...me, theme }, accountEpoch());
     } catch {
       applyPortalTheme(!next); // not saved: back to what the account still says
-      setDark(!next);
       setErr('Could not save the theme. Check your connection and try again.');
     } finally {
       setBusy(false);

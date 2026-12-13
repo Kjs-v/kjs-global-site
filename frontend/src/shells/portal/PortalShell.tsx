@@ -127,7 +127,8 @@ export default function PortalShell({ children, requirePerm }: { children: React
   // Light or dark (config/portal.ini theme_toggle, the account's users.theme): the account decides, the page follows.
   // Only when the account's answer CHANGES (the values, not the object), so an answer that was already on its way
   // when the person flipped the switch on their Profile can't flip the page back.
-  const dark = status.state === 'ready' && Boolean(status.me.theme_toggle) && status.me.theme === 'dark';
+  // The dark colours exist only in the new look (tokens.css, globals.css), so both switches must be on
+  const dark = status.state === 'ready' && Boolean(status.me.new_look && status.me.theme_toggle) && status.me.theme === 'dark';
   const known = status.state === 'ready';
   useEffect(() => {
     if (known) applyPortalTheme(dark);

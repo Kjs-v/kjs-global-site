@@ -153,3 +153,7 @@ html.portal-dark body:has(.portal-new) :is(.text-amber-600, .text-amber-700, .te
 html.portal-dark body:has(.portal-new) :is(.text-emerald-600, .text-emerald-700, .text-emerald-800, .text-emerald-900, .text-green-700, .text-teal-700, .text-\[\#067647\]) { color: #6ee7b7; }
 html.portal-dark body:has(.portal-new) :is(.text-sky-600, .text-sky-700, .text-sky-800, .text-sky-900, .text-blue-600, .text-blue-700, .text-blue-800, .text-indigo-700, .text-indigo-800, .text-\[\#3538cd\]) { color: #93c5fd; }
 html.portal-dark body:has(.portal-new) :is(.text-violet-700, .text-violet-800) { color: #c4b5fd; }
+/* Gold and amber fills stay bright in dark mode, so the words on them stay dark (the light-text rules above would
+   make them unreadable). Last, so it wins over those rules (same weight). */
+html.portal-dark body:has(.portal-new) :is(.btn-gold, .bg-gold, .bg-gold-light, .bg-portal-gold, .bg-portal-gold-2, .from-portal-gold-2, .newlook\:from-portal-gold-2, .bg-amber-300, .bg-amber-400, .bg-yellow-400),
+html.portal-dark body:has(.portal-new) :is(.btn-gold, .bg-gold, .bg-gold-light, .bg-portal-gold, .bg-portal-gold-2, .from-portal-gold-2, .newlook\:from-portal-gold-2, .bg-amber-300, .bg-amber-400, .bg-yellow-400) :is(.text-ink, .text-slate-900, .text-slate-800, .text-portal-ink) { color: #0b1220; }
