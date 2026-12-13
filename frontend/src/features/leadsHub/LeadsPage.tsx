@@ -31,6 +31,8 @@ export default function LeadsPage() {
   const canGive = perms.includes('leads.assign');
   const canDownload = canGive && perms.includes('leads.download');
   const staff = !canGive && !perms.includes('leads.view_all');
+  const works = perms.includes('leads.view'); // adds leads and opens them (the lead endpoints need leads.view)
+  const seesAll = perms.includes('leads.view_all');
   const outcomes = useOutcomes();
   const updates = useUpdates(me.id);
   const router = useRouter();
@@ -46,6 +48,8 @@ export default function LeadsPage() {
   const [picked, setPicked] = useState<Set<string>>(new Set());
   const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null);
   const [panel, setPanel] = useState<Panel>(null);
+  const [atQs, setAtQs] = useState(qs);
+  if (qs !== atQs) { setAtQs(qs); setOffset(0); setPicked(new Set()); } // the filters changed (menu link, Back): page 1
 
   const asked = useRef(0); // only the newest request may fill the list (a slow older search must not)
   const [reloads, setReloads] = useState(0);
@@ -112,8 +116,8 @@ export default function LeadsPage() {
         </div>
         <div className="flex flex-wrap gap-2">
           {canDownload && <Download f={f} total={page?.total ?? 0} />}
-          <button type="button" onClick={() => setPanel('import')} className="btn-ghost h-10">Import</button>
-          <button type="button" onClick={() => setPanel('add')} className="btn-dark h-10">+ Add lead</button>
+          {works && <button type="button" onClick={() => setPanel('import')} className="btn-ghost h-10">Import</button>}
+          {works && <button type="button" onClick={() => setPanel('add')} className="btn-dark h-10">+ Add lead</button>}
         </div>
       </div>
 
@@ -146,7 +150,8 @@ export default function LeadsPage() {
         <div className="border-t">
           {err ? <div className="p-4"><LoadError error={err} onRetry={load} /></div>
             : !page ? <Loading />
-              : <LeadsList rows={page.rows} picked={picked} onTick={tick} canTick={canGive} label={label} />}
+              : <LeadsList rows={page.rows} picked={picked} onTick={tick} canTick={canGive} label={label}
+                  canOpen={(r) => works && (seesAll || r.person_id === null || r.person_id === me.id)} />}
         </div>
         {page && page.total > 0 && (
           <div className="flex items-center justify-between gap-3 border-t p-3 text-sm text-slate-600">

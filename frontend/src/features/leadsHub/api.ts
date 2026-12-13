@@ -45,7 +45,11 @@ export function filtersFrom(q: URLSearchParams): HubFilters {
     if (k === 'order') f.order = v === 'old' ? 'old' : 'new';
     else if (k === 'source') f.source = SOURCES.some(([s]) => s === v) ? v : '';
     else if (k === 'date_from' || k === 'date_to') f[k] = /^\d{4}-\d{2}-\d{2}$/.test(v) ? v : '';
-    else f[k] = v.slice(0, 100);
+    else if (k === 'state') f.state = ['unassigned', 'assigned', 'closed'].includes(v) ? v : '';
+    else if (k === 'kind') f.kind = ['lead', 'record'].includes(v) ? v : '';
+    else if (k === 'person') f.person = /^[1-9]\d{0,9}$/.test(v) ? v : '';
+    else if (k === 'q') f.q = v.slice(0, 100);
+    else f[k] = v.slice(0, 80); // category, country, result: the server takes at most 80 (40 for a result)
   }
   return f;
 }

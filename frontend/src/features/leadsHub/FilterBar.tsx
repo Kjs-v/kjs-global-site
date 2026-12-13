@@ -1,7 +1,7 @@
 'use client';
 // The Leads page's one filter bar: search, state and "More filters" (a small panel with the rest). Every filter in
 // use shows as a chip with an ×, plus "Clear all". The page keeps the filters in its address.
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import type { Category } from '@/features/catalogue/api';
 import type { Outcome } from '@/features/leads/outcomes';
 import { type HubFilters, type HubPerson, MORE, moreInUse, NO_FILTERS } from './api';
@@ -18,6 +18,16 @@ export default function FilterBar({ f, set, setMany, clear, cats, countries, peo
   records: boolean; // the Kind filter (imported records) only for someone who sees them
 }) {
   const [open, setOpen] = useState(false);
+  // The search box types into its own state and reaches the address after a short pause: typed straight into the
+  // address, a fast typist loses letters (the address updates later than the next key) and every key loads the list
+  const [text, setText] = useState(f.q);
+  const [seen, setSeen] = useState(f.q);
+  if (f.q !== seen) { setSeen(f.q); setText(f.q); } // changed from outside (Clear all, Back): show it
+  useEffect(() => {
+    if (text === f.q) return;
+    const t = setTimeout(() => set('q', text), 350);
+    return () => clearTimeout(t);
+  }, [text, f.q, set]);
   const n = moreInUse(f);
   const outcomeLabel = (k: string) => outcomes.find((o) => o.key === k)?.label ?? k.replace(/_/g, ' ');
   // The chips: what each filter in use says, in words
@@ -41,7 +51,7 @@ export default function FilterBar({ f, set, setMany, clear, cats, countries, peo
       <div className="flex flex-wrap items-center gap-2">
         <label className="flex min-w-[12rem] flex-1 items-center gap-2 rounded-lg border border-slate-300 bg-white px-3">
           <svg aria-hidden viewBox="0 0 24 24" className="h-4 w-4 shrink-0 text-slate-500" fill="none" stroke="currentColor" strokeWidth="2"><circle cx="11" cy="11" r="7" /><path d="m20 20-3.5-3.5" /></svg>
-          <input type="search" value={f.q} onChange={(e) => set('q', e.target.value)} maxLength={100}
+          <input type="search" value={text} onChange={(e) => setText(e.target.value)} maxLength={100}
             placeholder="Search name, company, email, phone" aria-label="Search" className="h-10 w-full bg-transparent text-sm outline-none" />
         </label>
         {staff ? (
@@ -71,7 +81,7 @@ export default function FilterBar({ f, set, setMany, clear, cats, countries, peo
               <option value="">Any country</option>{countries.map((c) => <option key={c} value={c}>{c}</option>)}
             </select>
           </label>
-          {!staff && (
+          {!staff && people.length > 0 && (
             <label className={field}>With
               <select value={f.person} onChange={(e) => set('person', e.target.value)} className="input">
                 <option value="">Anyone</option>{people.map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}

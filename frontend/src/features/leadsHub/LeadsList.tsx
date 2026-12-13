@@ -21,9 +21,10 @@ const SOURCE: Record<string, [string, string]> = {
 };
 const sourceOf = (r: HubRow): [string, string] => (r.kind === 'record' ? SOURCE.record : SOURCE[r.source] ?? ['Website', 'text-sky-800']);
 
-export default function LeadsList({ rows, picked, onTick, canTick, label }: {
+export default function LeadsList({ rows, picked, onTick, canTick, label, canOpen }: {
   rows: HubRow[]; picked: Set<string>; onTick: (keys: string[], on: boolean) => void; canTick: boolean;
   label: (k: string) => string; // an outcome key in words
+  canOpen: (r: HubRow) => boolean; // may this person open the lead page (never a link to a refused page)
 }) {
   if (rows.length === 0) return <p className="p-10 text-center text-slate-500">Nothing matches these filters.</p>;
   const allTicked = rows.every((r) => picked.has(r.key));
@@ -52,7 +53,7 @@ export default function LeadsList({ rows, picked, onTick, canTick, label }: {
                     <td className="p-3"><input type="checkbox" checked={picked.has(r.key)} onChange={(e) => onTick([r.key], e.target.checked)} aria-label={`Tick ${r.name}`} /></td>
                   )}
                   <td className="p-3">
-                    <Name r={r} />
+                    <Name r={r} link={canOpen(r)} />
                     <span className="block text-xs text-slate-600">
                       {r.company && r.company !== r.name ? `${r.company} · ` : ''}<span className={`font-semibold ${srcLook}`}>{src}</span>
                       {r.enquiries > 1 && ` · ${r.enquiries} enquiries`}
@@ -78,7 +79,7 @@ export default function LeadsList({ rows, picked, onTick, canTick, label }: {
             <li key={r.key} className={`flex gap-3 rounded-xl border bg-white p-3 ${picked.has(r.key) ? 'border-ink ring-1 ring-ink' : 'border-slate-200'}`}>
               {canTick && <input type="checkbox" checked={picked.has(r.key)} onChange={(e) => onTick([r.key], e.target.checked)} aria-label={`Tick ${r.name}`} className="mt-1 h-5 w-5" />}
               <div className="min-w-0 flex-1 space-y-1.5">
-                <div className="flex justify-between gap-2"><Name r={r} /><span className="shrink-0 text-xs text-slate-600">{fmtDay(r.created_at.slice(0, 10))}</span></div>
+                <div className="flex justify-between gap-2"><Name r={r} link={canOpen(r)} /><span className="shrink-0 text-xs text-slate-600">{fmtDay(r.created_at.slice(0, 10))}</span></div>
                 <p className="truncate text-sm text-slate-600">{[r.company !== r.name && r.company, r.category, r.country].filter(Boolean).join(' · ')}{r.enquiries > 1 && ` · ${r.enquiries} enquiries`}</p>
                 <div className="flex flex-wrap items-center gap-2 text-xs">
                   <span className={`rounded-full px-2.5 py-0.5 font-semibold ${STATE_LOOK[st]}`}>{r.result ? label(r.result) : st}</span>
@@ -95,8 +96,8 @@ export default function LeadsList({ rows, picked, onTick, canTick, label }: {
 }
 
 /** A buyer's name opens their newest enquiry; an imported record has no lead page (it is worked in My batches). */
-function Name({ r }: { r: HubRow }) {
-  return r.kind === 'lead'
+function Name({ r, link }: { r: HubRow; link: boolean }) {
+  return r.kind === 'lead' && link
     ? <Link href={`/employee/contacts/${r.id}`} className="font-semibold text-sky-800 hover:underline">{r.name}</Link>
     : <span className="font-semibold">{r.name}</span>;
 }
