@@ -15,5 +15,5 @@ One subheading per task. Moved into the shared docs after the PR merges (see `do
   `/auth/me` then confirms (PortalShell). Log out puts the page back to light for the next person.
 - Tests: `backend/tests/test_portal_theme.py` (save, keep per account, refuse anything but light/dark, 401 without a
   session, the database check, audit row, switch live).
-- Not done yet: looking at every portal page in dark mode in a browser (charts, chat and the ticket panel are the
-  most likely to need a small fix).
+- Every light background class in the portal has a dark rule (scanned; `frontend/tests/portal-dark.test.mjs` fails if a
+  new one is added without a dark rule). Still to do: a look at the pages in a browser once deployed.
