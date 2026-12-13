@@ -949,6 +949,9 @@ async def update_record(
         )
         batch.status = "done" if worked or batch.no_replies else "returned"
         await _batch_over(db, batch, user, "Every record has a result.")
+    from app.services import leads_hub_service  # here: it imports this module
+
+    await leads_hub_service.close_finished(db, user, await leads_hub_service.tickets_of(db, record_id=r.id))
     audit_service.record(
         db,
         actor=user,

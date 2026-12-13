@@ -716,6 +716,12 @@ async def set_status(db: AsyncSession, user: User, lead_id: int, status: str, ou
     )
     if outcome:
         db.add(LeadNote(lead_id=lead.id, user_id=user.id, kind="outcome", text=outcome))
+    if status != "new":
+        lead.handed_warned_on = None  # answered: the leads page's take-back is over for it
+    from app.services import leads_hub_service  # here: it imports this module
+
+    await db.flush()
+    await leads_hub_service.close_finished(db, user, await leads_hub_service.tickets_of(db, lead_id=lead.id))
     await db.commit()
 
 
@@ -787,6 +793,7 @@ async def assign(db: AsyncSession, user: User, lead_id: int, to_user_id: int) ->
         raise AppError(422, "bad_user", f"{target.name} can't work on leads.")
     before = lead.assigned_to
     lead.assigned_to = target.id
+    lead.handed_at = lead.handed_warned_on = None  # handed over by hand: the leads page's take-back clock stops
     db.add(LeadNote(lead_id=lead.id, user_id=user.id, kind="handover", text=f"Assigned to {target.name}"))
     audit_service.record(
         db,

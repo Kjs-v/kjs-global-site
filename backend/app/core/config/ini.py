@@ -226,6 +226,9 @@ class LeadsIni(BaseModel):
     import_max_rows: int = Field(500, ge=1, le=5000)  # bulk import: each row becomes a lead
     employee_page_size: int = Field(200, ge=50, le=1000)  # leads per page for an employee (own + unassigned)
     admin_page_size: int = Field(500, ge=50, le=2000)  # leads per page in All Enquiries (leads.view_all)
+    hub_page_size: int = Field(100, ge=20, le=500)  # rows per page on the leads page (plan E)
+    assign_max: int = Field(500, ge=10, le=2000)  # most leads given in one go from the leads page
+    download_max_rows: int = Field(20000, ge=100, le=100000)  # most rows in one Excel download
 
 
 class AttendanceIni(BaseModel):

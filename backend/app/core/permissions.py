@@ -36,7 +36,7 @@ PERMISSIONS: dict[str, str] = {
     "jobs.manage": "Background jobs: switch each one on or off, run it now, see how it last ran",
     # Plan E / F (11 Dec): given person by person (protected); nobody has them until they are given
     "leads.assign": "Assign leads and records to people from the leads page (raises a ticket for each)",
-    "leads.download": "Download lead data as Excel (asks for the Mailing PIN)",
+    "leads.download": "Download lead data as Excel (a PIN is coming later)",
     "permissions.give_protected": "Give and remove protected permissions (a trusted admin; the super admin gives it)",
 }
 
