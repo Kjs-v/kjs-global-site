@@ -629,7 +629,7 @@ async def take_back_leads(db: AsyncSession, now: datetime) -> dict:
         mine_q = select(Lead).where(PERSON == pid, Lead.assigned_to == uid, Lead.status != "closed").order_by(Lead.id)
         group = (await db.scalars(mine_q.with_for_update(skip_locked=True))).all()
         total = await db.scalar(select(func.count()).select_from(mine_q.subquery()))
-        if len(group) != total or not group or any(x.status != "new" for x in group)  # BROKEN ON PURPOSE:
+        if len(group) != total or not group or any(x.status != "new" for x in group):  # BROKEN ON PURPOSE
             # one is being saved, the colleague answered the buyer, or one was never on the clock (their own typed-in
             # lead, a hand-over): nothing goes back
             continue
