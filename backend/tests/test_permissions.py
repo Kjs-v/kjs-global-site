@@ -10,6 +10,7 @@ ROUTES = [
     ("get", "/api/v1/admin/users", "staff.approve", None),
     ("get", "/api/v1/admin/permissions", "staff.approve", None),
     ("get", "/api/v1/admin/audit", "audit.view", None),
+    ("get", "/api/v1/admin/audit/page", "audit.view", None),
     ("post", "/api/v1/admin/products", "catalog.edit", {"category_slug": "coffee", "name": "Test Coffee"}),
     ("get", "/api/v1/employee/leads", "leads.view", None),
 ]

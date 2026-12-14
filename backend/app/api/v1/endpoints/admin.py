@@ -346,6 +346,22 @@ async def audit(
     return list(rows.all())
 
 
+class AuditPageOut(BaseModel):
+    rows: list[AuditOut]
+    total: int  # all entries, for the page numbers
+    page: int
+    page_size: int  # config/audit.ini
+
+
+@router.get("/audit/page", response_model=AuditPageOut, dependencies=area("audit"))
+async def audit_page(
+    page: int = Query(1, ge=1, le=1_000_000),
+    _: User = Depends(require_permission("audit.view")),
+    db: AsyncSession = Depends(get_db),
+):
+    return await audit_service.page(db, page)
+
+
 class HolidayIn(BaseModel):
     day: date
     name: str = Field(min_length=2, max_length=100)  # "a" is not a holiday name (TC-SET-08)

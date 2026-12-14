@@ -574,6 +574,10 @@ class ModulesIni(BaseModel):
         return self
 
 
+class AuditIni(BaseModel):
+    page_size: int = Field(10, ge=5, le=100)  # log entries per page on the Activity log (/admin/audit)
+
+
 class PortalIni(BaseModel):
     """The staff portal's look (portal.ini). Display only: safe to send to the browser (/auth/me)."""
 
@@ -611,6 +615,7 @@ class Config(BaseModel):
     breaks: BreaksIni = BreaksIni()
     people: PeopleIni = PeopleIni()
     portal: PortalIni = PortalIni()
+    audit: AuditIni = AuditIni()
 
     # The values the rules below read, per file (_validate puts these back to their last good values when a
     # rule fails because one of these files is bad; a rule is never waived)
