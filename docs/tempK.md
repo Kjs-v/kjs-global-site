@@ -32,3 +32,16 @@ One subheading per task. Moved into the shared docs after the PR merges (see `do
   live online/offline with 2 tabs, break push, preview cut, deleted preview); notices.test.mjs (initials,
   colours, search, times).
 - Not done: backend tests not run here (no Docker); no look in a browser. Same limit as live chat: one API process.
+
+## Chat PR 2: typing and emoji reactions (14 Dec 2026, branch feat/chat-typing-reactions, on top of PR 1)
+- Migration 0062 (was 0061 until main took that number): chat_reactions (message, person, emoji; unique). Run `alembic upgrade head` after merging.
+- Reactions: POST /chat/messages/{id}/reactions {emoji}, DELETE ...?emoji= (services/chat_reactions.py). Anyone in
+  the chat; outsider = 404; deleted message / archived chat = 409; emoji only (no letters, digits, spaces; max 16
+  chars); reaction_kinds_max kinds per message; reactions_per_minute per person; live `reaction` event; listed
+  with messages as [{emoji, user_ids}]. Quick picker: 👍 ❤️ 😂 😮 😢 🙏 (PR 3 adds the full list).
+- Typing: the page sends {"type": "typing", "channel_id"} over the WebSocket, at most once per typing_send_seconds;
+  the server checks membership, keeps the same pace, pushes `typing` to the others; shown typing_show_seconds
+  (or until their message comes). Hard stop MAX_TYPING_FRAMES = 60 per 30 s (chat_hub.py, not ini: security).
+- MessagePane.tsx split (it was near 400 lines): MessageRow.tsx, Composer.tsx, ChatDetails.tsx (pure move).
+- Tests: backend/tests/test_chat_reactions_typing.py; notices.test.mjs (pruneTyping, typingText, reactedBy).
+- Not done: backend tests not run here (no Docker); no look in a browser.

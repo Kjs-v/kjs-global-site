@@ -34,3 +34,36 @@ export function whenShort(iso: string, now: Date = new Date()): string {
   if (day(at) === day(new Date(now.getTime() - 86_400_000))) return 'Yesterday';
   return at.toLocaleDateString('en-IN', { day: 'numeric', month: 'short', timeZone: 'Asia/Kolkata' });
 }
+
+// ---------- "typing…" ----------
+/** channel id -> person id -> until when (ms) we show them typing. */
+export type TypingMap = Record<number, Record<number, number>>;
+
+/** Drop everyone whose time is up (and chats nobody types in). The same object when nothing changed. */
+export function pruneTyping(map: TypingMap, now: number): TypingMap {
+  let changed = false;
+  const out: TypingMap = {};
+  for (const [cid, people] of Object.entries(map)) {
+    const left = Object.fromEntries(Object.entries(people).filter(([, until]) => until > now));
+    if (Object.keys(left).length !== Object.keys(people).length) changed = true;
+    if (Object.keys(left).length) out[Number(cid)] = left;
+  }
+  return changed ? out : map;
+}
+
+/** "Ravi is typing…", "Ravi and Asha are typing…", "3 people are typing…" ('' = nobody). First names only. */
+export function typingText(names: string[]): string {
+  const first = names.map((n) => n.trim().split(/\s+/)[0]).filter(Boolean);
+  if (first.length === 0) return '';
+  if (first.length === 1) return `${first[0]} is typing…`;
+  if (first.length === 2) return `${first[0]} and ${first[1]} are typing…`;
+  return `${first.length} people are typing…`;
+}
+
+// ---------- Reactions ----------
+/** "You, Ravi and Asha" for a reaction's tooltip. Someone no longer in the chat is "someone". */
+export function reactedBy(userIds: number[], meId: number, people: { id: number; name: string }[]): string {
+  const names = userIds.map((id) => (id === meId ? 'You' : people.find((p) => p.id === id)?.name.split(' ')[0] ?? 'someone'));
+  if (names.length <= 1) return names[0] ?? '';
+  return `${names.slice(0, -1).join(', ')} and ${names[names.length - 1]}`;
+}

@@ -77,6 +77,9 @@ async def presence(db: AsyncSession, user: User) -> dict:
     return {
         "states": {str(i): _state(i, on_break) for i in ids},
         "refresh_seconds": cfg().chat.presence_refresh_seconds,
+        # For "typing…" (chat_typing.py): how often the page may send, and how long the others show it
+        "typing_send_seconds": cfg().chat.typing_send_seconds,
+        "typing_show_seconds": cfg().chat.typing_show_seconds,
     }
 
 

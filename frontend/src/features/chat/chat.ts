@@ -1,7 +1,7 @@
 'use client';
 // KJS Chat: types (mirror backend/app/services/chat_service.py), the live connection, and the sidebar's
 // unread count. Plan and rules: docs/tempV.md, "KJS Chat".
-import { useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { api } from '@/shared/lib/api';
 import { pokeUpdates } from '@/shared/lib/updates';
 import type { Presence } from './people';
@@ -20,7 +20,9 @@ export type ChatLast = { text: string; at: string; sender_id: number; sender_nam
 export type ChatMessage = {
   id: number; channel_id: number; sender_id: number; sender_name: string; body: string; mentions: number[];
   deleted: boolean; edited_at: string | null; created_at: string;
+  reactions?: ChatReaction[]; // from GET messages and live events; a message just sent has none yet
 };
+export type ChatReaction = { emoji: string; user_ids: number[] }; // oldest emoji first
 export type ChatPage = { messages: ChatMessage[]; has_more: boolean };
 export type ChatEvent =
   | { type: 'hello'; user_id: number }
@@ -29,7 +31,9 @@ export type ChatEvent =
   | { type: 'message.deleted'; channel_id: number; message_id: number }
   | { type: 'read'; channel_id: number; message_id: number }
   | { type: 'channel.changed'; channel_id: number }
-  | { type: 'presence'; user_id: number; state: Presence };
+  | { type: 'presence'; user_id: number; state: Presence }
+  | { type: 'typing'; channel_id: number; user_id: number }
+  | { type: 'reaction'; channel_id: number; message_id: number; reactions: ChatReaction[] };
 
 export const BODY_MAX = 4000; // fallback only: the real limit is me.limits.chat_body_max (config/chat.ini)
 
@@ -74,13 +78,17 @@ const LOGGED_OUT = 4401; // the API's "log in again" close code: don't reconnect
 
 type SocketState = 'connecting' | 'live' | 'offline' | 'logged_out';
 
+export type ChatSocket = { state: SocketState; send: (data: object) => void };
+
 /** One live connection while the chat page is open.
  *  onEvent: every event from the server. onConnect: called EVERY time the connection opens, the first time
  *  too, so the page can fetch what it missed: a message saved while the page was loading, or while the
- *  first attempt was failing, is never pushed (PR #55 review). Drops reconnect after 1, 2, 4… up to 30 s. */
-export function useChatSocket(onEvent: (e: ChatEvent) => void, onConnect: () => void): SocketState {
+ *  first attempt was failing, is never pushed (PR #55 review). Drops reconnect after 1, 2, 4… up to 30 s.
+ *  send: a small signal to the server (only "typing" today); dropped quietly while not connected. */
+export function useChatSocket(onEvent: (e: ChatEvent) => void, onConnect: () => void): ChatSocket {
   const [state, setState] = useState<SocketState>('connecting');
   const handlers = useRef({ onEvent, onConnect });
+  const live = useRef<WebSocket | null>(null);
   handlers.current = { onEvent, onConnect }; // always the newest versions, without reconnecting
 
   useEffect(() => {
@@ -92,6 +100,7 @@ export function useChatSocket(onEvent: (e: ChatEvent) => void, onConnect: () => 
     const open = () => {
       setState('connecting');
       ws = new WebSocket(chatSocketUrl());
+      live.current = ws;
       ws.onopen = () => {
         setState('live');
         wait = 1000;
@@ -120,7 +129,10 @@ export function useChatSocket(onEvent: (e: ChatEvent) => void, onConnect: () => 
       ws?.close();
     };
   }, []);
-  return state;
+  const send = useCallback((data: object) => {
+    if (live.current?.readyState === WebSocket.OPEN) live.current.send(JSON.stringify(data));
+  }, []);
+  return { state, send };
 }
 
 // ---------- The sidebar's unread number ----------
