@@ -9,7 +9,7 @@ copies these too.
 - Morning: shift, tickets due by tonight (and how many are already late), new leads, approvals waiting.
   Admins also: who is on leave today, leave requests waiting.
 - Evening: hours worked today, days this week with no punch-out, open tickets.
-  Admins also: who didn't punch in today (day shifts only; night shifts start later).
+  Admins also: who didn't punch in today (only people whose shift has already started).
 Each line only when it applies to the person (tickets only for someone who can see Tickets, and so on).
 """
 
@@ -35,7 +35,7 @@ from app.services import (
     updates_service,
 )
 from app.services.calendar_service import CalendarService, holiday_set
-from app.services.monitoring_link.shift_math import _is_night, _shift_end, _shift_start
+from app.services.monitoring_link.shift_math import _shift_end, _shift_start
 from app.services.reminder_service import attendance_users, on_leave, sent_once
 
 SEND_WINDOW = timedelta(hours=3)
@@ -112,7 +112,7 @@ async def _evening(db: AsyncSession, u: User, now: datetime, today: date, worker
 
 
 async def _team(
-    db: AsyncSession, which: str, today: date, workers: list[User], away: set, shifts: dict
+    db: AsyncSession, which: str, today: date, now: datetime, workers: list[User], away: set, shifts: dict
 ) -> list[str]:
     """The admins' extra lines."""
     if which == "morning":
@@ -137,7 +137,8 @@ async def _team(
         if u.role != "admin"
         and (u.id, today) not in away
         and u.id not in came
-        and not _is_night(shifts.get(u.shift_id))
+        and _shift_start(today, shifts.get(u.shift_id))
+        <= now  # a later shift (19:00, a night shift) hasn't begun
     ]
     return [f"Didn't punch in today: {_names(missing)}"] if missing else []
 
@@ -164,7 +165,7 @@ async def daily_summary(db: AsyncSession, now: datetime | None = None) -> dict:
     away = await on_leave(db, list(people), {today})
     shifts = {s.id: s for s in (await db.scalars(select(Shift))).all()}
     for which in due:
-        team = await _team(db, which, today, workers, away, shifts) if admins else []
+        team = await _team(db, which, today, now, workers, away, shifts) if admins else []
         build = _morning if which == "morning" else _evening
         for u in people.values():
             if (u.id, today) in away or not await sent_once(db, u.id, f"summary_{which}:{today.isoformat()}"):
