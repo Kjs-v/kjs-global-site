@@ -18,7 +18,7 @@ from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.clock import local_day, to_utc, tz
-from app.core.modules import visible
+from app.core.modules import require_visible, visible
 from app.core.permissions import effective_permissions
 from app.core.rate_limit import chat_send_limiter
 from app.models.attendance import Attendance
@@ -201,6 +201,9 @@ async def ask(db: AsyncSession, user: User, ch: ChatChannel, me: ChatMember, bod
     from app.services.bot_service import message_out
     from app.services.chat_messages import _clean_body, _msg_out
 
+    require_visible(
+        user, "bot"
+    )  # switched off (or admins only): the bot doesn't answer, like any hidden area
     body = _clean_body(body)
     chat_send_limiter.check(
         f"user:{user.id}", "You're sending messages too fast. Wait a moment and try again."

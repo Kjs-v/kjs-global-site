@@ -150,3 +150,62 @@ async def test_leads_lists_my_new_leads_and_needs_leads_view():
     assert await _answer("ravi@kjsindia.com", "/leads", now) == "New leads on you: 1\nAcme Buyer (Acme)"
     await make_user("noleads@kjsindia.com", permissions=["calendar.edit"])
     assert await _answer("noleads@kjsindia.com", "/leads", now) == bot_commands.NOT_FOR_YOU
+
+
+# ---------- Tried to break it ----------
+
+
+async def test_no_answers_when_the_bot_is_switched_off(client, monkeypatch):
+    ids = await _team("ravi")
+    await login(client, "ravi@kjsindia.com")
+    cid = await _bot_chat_of(client, ids["ravi"])
+    monkeypatch.setenv("KJS__MODULES__BOT", "admin")  # admins only: ravi is an employee
+    ini.reload_now()
+    r = await client.post(f"{C}/channels/{cid}/messages", json={"body": "/help"}, headers=HDR)
+    assert r.status_code == 404 and r.json()["code"] == "module_off"
+
+
+async def test_empty_or_too_long_text_is_refused(client, monkeypatch):
+    ids = await _team("ravi")
+    await login(client, "ravi@kjsindia.com")
+    cid = await _bot_chat_of(client, ids["ravi"])
+    assert (
+        await client.post(f"{C}/channels/{cid}/messages", json={"body": "   "}, headers=HDR)
+    ).status_code == 422
+    monkeypatch.setenv("KJS__CHAT__BODY_MAX", "100")
+    ini.reload_now()
+    r = await client.post(f"{C}/channels/{cid}/messages", json={"body": "/help " + "x" * 200}, headers=HDR)
+    assert r.status_code == 422
+
+
+async def test_leave_across_new_year_counts_only_this_years_days():
+    ids = await _team("ravi")
+    async with AsyncSessionLocal() as db:
+        db.add(
+            LeaveRequest(
+                user_id=ids["ravi"],
+                leave_type="casual",
+                start_date=date(2026, 12, 30),
+                end_date=date(2027, 1, 2),
+                reason="x",
+                status="approved",
+            )
+        )
+        await db.commit()
+    text = await _answer("ravi@kjsindia.com", "/leaves", ist("2027-01-04", "10:00"))
+    assert text.startswith(
+        "Leave taken this year: 2 working days"
+    )  # only 1 Jan (Fri) and 2 Jan (Sat) of 2027
+
+
+async def test_hours_on_monday_morning_before_punching_is_zero_not_an_error():
+    await _team("ravi")
+    text = await _answer("ravi@kjsindia.com", "/hours", ist("2026-10-26", "08:00"))
+    assert text == "Hours this week:\nMon 0 h\nTotal: 0 h"
+
+
+async def test_a_command_with_extra_words_still_works_and_a_slash_alone_does_not():
+    await _team("ravi")
+    now = ist("2026-10-26", "10:00")
+    assert (await _answer("ravi@kjsindia.com", "/help please", now)).startswith("Commands:")
+    assert (await _answer("ravi@kjsindia.com", "/", now)) == "I only know a few commands. Try /help"
