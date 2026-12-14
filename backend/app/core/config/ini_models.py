@@ -540,7 +540,7 @@ class ModulesIni(BaseModel):
     people: ModuleLevel = "off"  # the Employees window on the attendance page. Off when the line is missing.
     tickets: ModuleLevel = "off"  # Tasks & Track (tickets) and Ticket settings. Off when the line is missing.
     bot: ModuleLevel = (
-        "off"  # KJS Bot: notifications copied into a chat of your own (needs chat). Off if missing.
+        "off"  # KJS Bot: a chat of your own with your notifications; nothing while chat is hidden. Off if missing.
     )
 
     @field_validator("*", mode="before")
