@@ -4,7 +4,7 @@
 backend/app/core/config/ini.py 1152
 backend/app/core/config/ini_models.py 632
 backend/app/services/attendance_service.py 914
-backend/app/services/ticket_service.py 885
+backend/app/services/ticket_service.py 882
 backend/app/seed_catalogue.py 784
 backend/app/services/chat_service.py 585
 backend/app/services/role_service.py 572
@@ -13,4 +13,4 @@ backend/app/services/monitoring_person_service.py 481
 backend/app/services/ticket_sla_service.py 463
 backend/app/services/monitoring_service.py 452
 frontend/src/features/boards/BoardDetail.tsx 441
-backend/app/api/v1/endpoints/tickets.py 439
+backend/app/api/v1/endpoints/tickets.py 437

@@ -116,7 +116,7 @@ export default function TicketSettingsPage() {
         <Button size="sm" onClick={() => set({ terms: [...d.terms, ['', '']] })}>+ Rename a word</Button>
       </Section>
 
-      <Section title="Statuses" hint="The first one is what a new ticket gets. Finished = the SLA clock stops and the ticket leaves the open counts. A status tickets use can't be removed or change Finished.">
+      <Section title="Statuses" hint="The first one is what a new ticket gets; moving a ticket out of it counts as responded. Finished = the SLA clock stops and the ticket leaves the open counts. Pauses SLA = the resolution clock is paused while a ticket is in it (e.g. On hold). A status tickets use can't be removed or change Finished or Pauses SLA.">
         {d.statuses.map((s, i) => (
           <div key={i} className="flex flex-wrap items-center gap-3">
             <input className={input} aria-label="Status name" value={s.key} maxLength={60}
@@ -124,6 +124,10 @@ export default function TicketSettingsPage() {
             <label className="flex items-center gap-1 text-sm">
               <input type="checkbox" checked={!!s.done} onChange={(e) => set({ statuses: d.statuses.map((x, j) => (j === i ? { ...x, done: e.target.checked } : x)) })} />
               Finished
+            </label>
+            <label className="flex items-center gap-1 text-sm">
+              <input type="checkbox" checked={!!s.pause} onChange={(e) => set({ statuses: d.statuses.map((x, j) => (j === i ? { ...x, pause: e.target.checked } : x)) })} />
+              Pauses SLA
             </label>
             <RowTools label={s.key} onUp={() => set({ statuses: moveItem(d.statuses, i, -1) })} onDown={() => set({ statuses: moveItem(d.statuses, i, 1) })}
               onRemove={() => set({ statuses: d.statuses.filter((_, j) => j !== i) })} />

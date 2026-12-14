@@ -45,6 +45,17 @@ One subheading per task. Moved into the shared docs after the PR merges (see `do
   lib.test.mjs (panelWidths, clampWidth, widthAt).
 - Not done: a look in a browser.
 
+## On hold pauses the SLA (14 Dec 2026, branch fix/ticket-sla-hold-pause)
+- From a Report a problem on Tasks & Track: the timer didn't stop On hold. Agreed: resolution SLA pauses, display
+  unchanged, tickets only, pause starts from today (no time back for holds before the migration).
+- Statuses get a "Pauses SLA" tick (On hold, Waiting for reply on); first status can't pause, a finished one drops it,
+  can't flip while tickets use it. tickets.sla_paused_at = on hold since; leaving keeps paused_since on the status row
+  so clock() gives the time back. Already late when put on hold: stays late. Leaving Open = responded (anyone).
+- Migration 0061: column, flags on the saved settings, tickets on hold now pause from now, open tickets that left Open
+  get first_response_at. Tests: backend/tests/test_tickets_sla_pause.py (11).
+- Review fixes: decimal SLA hours in the migration (cast), a severity change on hold splits the pause (counts from
+  then, no jump), auto-close from On hold gives the hold time back, a late ticket on hold pauses once on time.
+
 ## Activity log in pages + "Read more" (14 Dec 2026, branch feat/audit-pages)
 - Asked by Kunal's ticket #11 ("decrease the content shown, add page numbers 1, 2, 3...n").
 - New config/audit.ini: page_size = 10 (5 to 100), AuditIni in ini_models.py. No migration.

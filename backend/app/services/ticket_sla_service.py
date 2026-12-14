@@ -24,6 +24,7 @@ from app.models.calendar import Holiday
 from app.models.ticket import Ticket, TicketAssignee, TicketEvent
 from app.models.user import User
 from app.services import audit_service, notification_service, ticket_service, ticket_settings_service
+from app.services.ticket_pause_service import give_back
 
 ROBOT_REASON_ASSIGN = "Nobody took it for {m} minutes: given to the person with the fewest open tickets"
 ROBOT_REASON_ESCALATE = "Past its resolution time ({h} h)"
@@ -269,19 +270,18 @@ def clock(
     urgent never gives more time: the deadline is the earlier of the old one and the raise + the new hours (a Low
     ticket raised to High just before it is late stays due when it was). A severity with no resolve time has no
     deadline. The anchor (deadline - the hours) is what sla_from saves; an escalation before it belongs to an
-    earlier deadline."""
-    start = created_at
-    seen = [(created_at, severity)]
+    earlier deadline. A finished pause gives its time back (ticket_pause_service.give_back)."""
+    start, seen = created_at, [(created_at, severity)]
 
     def fresh() -> datetime | None:
-        if severity not in hours:
+        if (h := hours.get(severity)) is None:
             return None
-        h = hours[severity]
         return min(at for at, s in seen if s in hours and hours[s] <= h) + timedelta(hours=h)
 
     deadline = fresh()
     for kind, detail, at in rows:
         to = (detail or {}).get("to")
+        seen, start, deadline = give_back(detail, at, seen, start, deadline, hours, severity)
         if kind == "severity":
             was, was_deadline = severity, deadline
             severity = to
@@ -318,8 +318,8 @@ def _is_due(t, evs: list, hours: dict, done: list[str], now: datetime) -> bool:
     the System since sla_from (detail.system, not a NULL actor: a deleted person's tick has one too). Not
     "escalated = false": an early manual tick must not stop the managers hearing; a ticket escalated and then raised
     to a stricter severity has a new sla_from and can escalate again."""
-    if t.status in done or t.severity not in hours:
-        return False
+    if t.status in done or t.severity not in hours or t.sla_paused_at is not None:
+        return False  # on hold (and not late when it went on hold): the clock isn't running
     anchor = t.sla_from or t.created_at
     if anchor + timedelta(hours=hours[t.severity]) >= now:
         return False
@@ -365,7 +365,7 @@ async def escalate(db: AsyncSession, settings: dict, now: datetime) -> int:
     q = select(Ticket).where(
         Ticket.deleted_at.is_(None),
         Ticket.severity.in_(list(hours)),
-        ticket_service._due(settings, "resolve_hours") < now,
+        ticket_service._due(settings, "resolve_hours", now) < now,
         ~already_escalated,
     )
     if done:
