@@ -220,3 +220,11 @@ async def test_a_bad_bot_setting_is_refused():
     for bad in ({"keep_days": 1}, {"max_age_hours": 0}, {"batch": 5}):
         with pytest.raises(ValidationError):
             BotIni(**bad)
+
+
+async def test_switching_chat_off_alone_is_accepted_and_the_bot_then_does_nothing(monkeypatch):
+    ids = await _team("ravi")
+    monkeypatch.setenv("KJS__MODULES__CHAT", "off")  # bot stays "on": the file must not be refused
+    assert ini.reload_now().modules.chat == "off"
+    await _notify(ids["ravi"])
+    assert await _copy() == {"copied": 0, "left_out": 1}

@@ -510,7 +510,6 @@ MODULE_NEEDS = {
     "monitoring": ("attendance",),  # insights: a tab on Reports
     "breaks": ("attendance",),
     "people": ("attendance",),
-    "bot": ("chat",),
 }  # people: in the attendance page's bar
 
 
