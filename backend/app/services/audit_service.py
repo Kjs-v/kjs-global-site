@@ -1,5 +1,7 @@
+from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.core.config.ini import cfg
 from app.models.audit import AuditLog
 from app.models.user import User
 
@@ -31,3 +33,13 @@ def record(
             ip_hash=ip_hash,
         )
     )
+
+
+async def page(db: AsyncSession, number: int) -> dict:
+    """One page of the Activity log, newest first. Page size: config/audit.ini.
+    A page past the end comes back empty (with the real total), so the screen can step back."""
+    size = cfg().audit.page_size
+    total = await db.scalar(select(func.count()).select_from(AuditLog)) or 0
+    newest_first = select(AuditLog).order_by(AuditLog.id.desc())
+    rows = await db.scalars(newest_first.limit(size).offset((number - 1) * size))
+    return {"rows": list(rows.all()), "total": total, "page": number, "page_size": size}
