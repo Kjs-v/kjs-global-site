@@ -190,7 +190,7 @@ async def test_a_request_in_the_bot_chat_carries_its_buttons_and_says_who_decide
     )
     assert r.status_code == 200
     m = next(x for x in await _bot_messages(client) if x["meta"]["kind"] == "leave.request")
-    assert m["meta"]["done"] == "Approved by boss"  # names are the email start in tests
+    assert m["meta"]["done"] == f"Approved by {await _name('boss@kjsindia.com')}"
     again = await client.post(
         f"/api/v1/attendance/leaves/approvals/{leave_id}", json={"approve": False}, headers=HDR
     )
@@ -325,22 +325,21 @@ async def test_deciding_one_request_never_marks_another(client):
     by_id = {
         m["meta"]["action"]["id"]: m["meta"] for m in await _bot_messages(client) if m["meta"].get("action")
     }
-    assert by_id[first]["done"] == "Rejected by boss"
+    assert by_id[first]["done"] == f"Rejected by {await _name('boss@kjsindia.com')}"
     assert "done" not in by_id[second]  # its buttons stay
 
 
-async def test_the_requester_can_not_approve_their_own_request_from_the_bot(client):
+async def test_a_manager_can_not_approve_their_own_request_from_the_bot(client):
+    # The page's rule: someone with attendance.manage who isn't an admin needs someone else to approve their leave
     from tests.conftest import make_user
 
-    await make_user("boss@kjsindia.com", role="admin")
-    await make_user("boss2@kjsindia.com", role="admin")
-    await login(client, "boss@kjsindia.com")
-    r = await client.post("/api/v1/attendance/leaves", json=LEAVE, headers=HDR)
-    leave_id = r.json()["id"]
+    await make_user("lead@kjsindia.com", permissions=["leads.view", "attendance.manage"])
+    await login(client, "lead@kjsindia.com")
+    leave_id = (await client.post("/api/v1/attendance/leaves", json=LEAVE, headers=HDR)).json()["id"]
     r = await client.post(
         f"/api/v1/attendance/leaves/approvals/{leave_id}", json={"approve": True}, headers=HDR
     )
-    assert r.status_code == 403  # the page shows the server's message
+    assert r.status_code == 403 and r.json()["code"] == "own_request"  # the page shows the server's message
 
 
 async def test_a_reader_who_cant_open_the_request_gets_no_buttons(client, monkeypatch):
@@ -358,3 +357,18 @@ async def test_a_reader_who_cant_open_the_request_gets_no_buttons(client, monkey
     await login(client, "boss@kjsindia.com")
     m = next(x for x in await _bot_messages(client) if x["meta"]["kind"] == "leave.request")
     assert m["meta"]["link"] == ""  # the page then hides the buttons (BotActions needs a link)
+
+
+async def test_switching_chat_off_alone_is_accepted_and_the_bot_then_does_nothing(monkeypatch):
+    ids = await _team("ravi")
+    monkeypatch.setenv("KJS__MODULES__CHAT", "off")  # bot stays "on": the file must not be refused
+    assert ini.reload_now().modules.chat == "off"
+    await _notify(ids["ravi"])
+    assert await _copy() == {"copied": 0, "left_out": 1}
+
+
+async def _name(email: str) -> str:
+    from app.models.user import User
+
+    async with AsyncSessionLocal() as db:
+        return await db.scalar(select(User.name).where(User.email == email))

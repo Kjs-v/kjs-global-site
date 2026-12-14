@@ -1,5 +1,5 @@
 """KJS Bot (mine.md, B1): every notification is also posted in the person's own "KJS Bot" chat, so they can read it
-again after the bell is cleared. Switch: modules.ini `bot` (needs chat). Settings: config/bot.ini.
+again after the bell is cleared. Switch: modules.ini `bot` (does nothing while chat is hidden). Settings: config/bot.ini.
 
 - One bot chat per person: chat_channels kind "bot", dm_key "bot:<user id>", that person its only member, muted
   when it is made (the bell already counts the notification; the chat badge shouldn't count it twice).

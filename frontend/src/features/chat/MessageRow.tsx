@@ -9,11 +9,8 @@ import { errorText } from '@/shared/ui/LoadError';
 import Avatar from './Avatar';
 import { ReactButton, ReactionChips } from './Reactions';
 import MessageFiles from './MessageFiles';
-<<<<<<< HEAD
 import BotActions from './BotActions';
-=======
 import { portalLink } from './botLink';
->>>>>>> feat/bot-history
 
 const timeOf = (iso: string) => new Date(iso).toLocaleTimeString('en-IN', { hour: '2-digit', minute: '2-digit', timeZone: 'Asia/Kolkata' });
 
