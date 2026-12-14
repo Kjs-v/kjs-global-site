@@ -2,7 +2,7 @@
 # They may shrink but never grow. Remove a line when its file gets to 400 or under (the check says when).
 # Format: <path> <lines>. Do not add new files here: split them instead.
 backend/app/core/config/ini.py 1152
-backend/app/core/config/ini_models.py 632
+backend/app/core/config/ini_models.py 609
 backend/app/services/attendance_service.py 914
 backend/app/services/ticket_service.py 882
 backend/app/seed_catalogue.py 784

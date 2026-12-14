@@ -174,3 +174,49 @@ test('a confirmation stays long enough to read, never for ever', () => {
 test('a silent browser extension is urgent, like monitoring that looks switched off; another browser is not', () => {
   assert.deepEqual(['extension.silent', 'agent.tampered', 'browser.other'].map((k) => isUrgent({ kind: `monitoring.${k}` })), [true, true, false]);
 });
+
+// ---------- A mention gets attention: which new @mentions ring (features/notifications/attention.ts) ----------
+const { createAttention, isMention, mentionTitle } = await load('attention');
+const att = (over = {}) => ({ id: 1, kind: 'chat.mention', title: 't', body: '', link: '', read: false, created_at: '', ...over });
+function rungMemory() { const had = new Set(); return { claim: (id) => (had.has(id) ? false : (had.add(id), true)) }; }
+
+test('attention: only mentions ring, and only ones that came while the tab was open', () => {
+  assert.ok(isMention({ kind: 'chat.mention' }) && isMention({ kind: 'ticket.mention' }));
+  assert.ok(!isMention({ kind: 'leave.decided' }));
+  const a = createAttention(rungMemory());
+  assert.deepEqual(a.update([att({ id: 5 })]), { ring: false, waiting: 0 }); // already there at login: quiet
+  assert.deepEqual(a.update([att({ id: 5 }), att({ id: 6, kind: 'leave.decided' })]), { ring: false, waiting: 0 });
+  assert.deepEqual(a.update([att({ id: 5 }), att({ id: 7, kind: 'ticket.mention' })]), { ring: true, waiting: 1 });
+  assert.deepEqual(a.update([att({ id: 5 }), att({ id: 7, kind: 'ticket.mention' })]), { ring: false, waiting: 1 }); // once
+});
+
+test('attention: a mention from a muted chat stays quiet (no chime, no shaking bell)', () => {
+  const a = createAttention(rungMemory());
+  a.update([]);
+  assert.deepEqual(a.update([att({ id: 9, quiet: true })]), { ring: false, waiting: 0 });
+});
+
+test('attention: two tabs of one browser ring once, but both show it waiting', () => {
+  const shared = rungMemory();
+  const tab1 = createAttention(shared), tab2 = createAttention(shared);
+  tab1.update([]); tab2.update([]);
+  assert.deepEqual(tab1.update([att({ id: 3 })]), { ring: true, waiting: 1 });
+  assert.deepEqual(tab2.update([att({ id: 3 })]), { ring: false, waiting: 1 });
+});
+
+test('attention: it stops waiting when the bell is opened or the mention is read elsewhere', () => {
+  const a = createAttention(rungMemory());
+  a.update([]);
+  a.update([att({ id: 3 }), att({ id: 4 })]);
+  assert.equal(a.update([att({ id: 4 })]).waiting, 1); // 3 was read in another tab
+  assert.deepEqual(a.opened(), { ring: false, waiting: 0 });
+  assert.equal(a.update([att({ id: 4 })]).waiting, 0); // opened: 4 doesn't come back
+});
+
+test('attention: a mention older than the first list never rings (a full list hides older ones)', () => {
+  const a = createAttention(rungMemory());
+  const full = Array.from({ length: 30 }, (_, i) => att({ id: 100 + i, kind: 'x.y' }));
+  a.update(full);
+  assert.deepEqual(a.update([...full.slice(1), att({ id: 50 })]), { ring: false, waiting: 0 });
+  assert.equal(mentionTitle(2), '(2) You were mentioned');
+});

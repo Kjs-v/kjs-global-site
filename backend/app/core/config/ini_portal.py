@@ -1,9 +1,9 @@
-"""The staff portal's own pages: the shape of config/portal.ini and config/audit.ini.
+"""The staff portal's own pages: the shape of config/portal.ini, config/audit.ini and config/notifications.ini.
 
 Kept apart from ini_models.py (on the file-size allow-list, it may not grow); Config there uses these classes.
 """
 
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, field_validator
 
 
 class AuditIni(BaseModel):
@@ -19,3 +19,43 @@ class PortalIni(BaseModel):
     # true = each person can pick light or dark colours on their Profile page (saved on their account);
     # false = everyone sees light. Off when the line is missing, like new_look.
     theme_toggle: bool = False
+
+
+class NotificationsIni(BaseModel):
+    email_attempts: int = Field(3, ge=1, le=10)  # tries before an email is marked failed
+    email_time_budget_seconds: int = Field(
+        120, ge=10, le=280
+    )  # per run, so SLA and alert jobs aren't held up
+    admin_gets_all: bool = True  # admins get a copy of employees' notifications (the bell's Team activity)
+    admin_copy_days: int = Field(30, ge=7, le=365)  # such copies are deleted after this
+    confirm_seconds: int = Field(
+        5, ge=2, le=30
+    )  # "Saved." and other confirmations go away after this (long ones a bit later)
+    popup_max: int = Field(3, ge=0, le=5)  # pop-ups for new notifications on screen at once (0 = no pop-ups)
+    popup_seconds: int = Field(8, ge=3, le=60)  # an ordinary pop-up goes away after this
+    stuck_retry_minutes: int = Field(15, ge=5, le=1440)  # an email left "sending" by a crash is retried after
+
+    # Mentions (chat, ticket comments) get attention: a hidden tab still checks, a chime, a shaking bell
+    hidden_check_seconds: int = Field(
+        60, ge=0, le=600
+    )  # a tab you don't look at checks this often (0 = never)
+    mention_sound: bool = True  # a short chime when someone @mentions you (not from a chat you muted)
+    bell_shake_seconds: int = Field(
+        15, ge=0, le=300
+    )  # the bell shakes this often until opened (0 = no shake)
+
+    @field_validator("hidden_check_seconds")
+    @classmethod
+    def _not_faster_than_in_front(cls, v: int) -> int:
+        if 0 < v < 30:
+            raise ValueError(
+                "hidden_check_seconds must be 0 (off) or 30 to 600: a hidden tab never checks more often than one in front"
+            )
+        return v
+
+    @field_validator("bell_shake_seconds")
+    @classmethod
+    def _shake_not_too_often(cls, v: int) -> int:
+        if 0 < v < 5:
+            raise ValueError("bell_shake_seconds must be 0 (off) or 5 to 300")
+        return v

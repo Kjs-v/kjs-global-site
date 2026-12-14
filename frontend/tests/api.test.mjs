@@ -187,6 +187,45 @@ test('updates: checks every 30 s, and only while the tab is in front', async () 
   assert.equal(env.calls, 3);
 });
 
+test('updates: a hidden tab checks every hidden_check_seconds (60 s = every second tick), never when 0', async () => {
+  let clock = 0;
+  const env = fakeEnv(Array(10).fill(counters(0)));
+  env.now = () => clock;
+  const s = createUpdatesStore(env);
+  s.subscribe(() => {});
+  assert.equal(env.calls, 1);
+  env.visible = false;
+  const tick = (ms) => { clock += ms; env.timers[0].fn(); };
+  tick(30_000);
+  assert.equal(env.calls, 1); // off by default
+  s.setHiddenEvery(60_000);
+  tick(30_000);
+  assert.equal(env.calls, 2); // 60 s since the last check
+  tick(30_000);
+  assert.equal(env.calls, 2);
+  tick(30_000);
+  assert.equal(env.calls, 3);
+});
+
+test('updates: after "not logged in" (401) a hidden tab stops asking; looking at it again starts over', async () => {
+  let clock = 0;
+  const env = fakeEnv([counters(0), Promise.reject(Object.assign(new Error('401'), { status: 401 })), counters(1)]);
+  env.now = () => clock;
+  const s = createUpdatesStore(env);
+  s.setHiddenEvery(60_000);
+  s.subscribe(() => {});
+  env.visible = false;
+  const tick = (ms) => { clock += ms; env.timers[0].fn(); };
+  tick(60_000);
+  await settle();
+  assert.equal(env.calls, 2); // this one said 401
+  tick(60_000); tick(60_000);
+  assert.equal(env.calls, 2); // hidden: no more asking
+  env.visible = true;
+  s.onVisible();
+  assert.equal(env.calls, 3);
+});
+
 test('updates: listeners hear only real changes; a failed check changes nothing', async () => {
   const env = fakeEnv([counters(2), counters(2), 'fail', counters(3)]);
   const s = createUpdatesStore(env);
