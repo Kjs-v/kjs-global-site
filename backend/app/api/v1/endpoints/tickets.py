@@ -54,25 +54,22 @@ class _Strict(BaseModel):
     model_config = {"extra": "forbid"}
 
 
-class StatusIn(_Strict):
+class TypeIn(_Strict):  # every list item has a key; the others add their own fields
     key: Name
+
+
+class StatusIn(TypeIn):
     done: StrictBool = False
     pause: StrictBool = False
 
 
-class SeverityIn(_Strict):
-    key: Name
+class SeverityIn(TypeIn):
     respond_hours: Hours | None
     resolve_hours: Hours | None
     p1: StrictBool = False
 
 
-class TypeIn(_Strict):
-    key: Name
-
-
-class ProjectIn(_Strict):
-    key: Name
+class ProjectIn(TypeIn):
     subs: list[Name] = Field(default=[], max_length=200)
 
 

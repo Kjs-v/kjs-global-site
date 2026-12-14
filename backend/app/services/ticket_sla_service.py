@@ -24,6 +24,7 @@ from app.models.calendar import Holiday
 from app.models.ticket import Ticket, TicketAssignee, TicketEvent
 from app.models.user import User
 from app.services import audit_service, notification_service, ticket_service, ticket_settings_service
+from app.services.ticket_pause_service import give_back
 
 ROBOT_REASON_ASSIGN = "Nobody took it for {m} minutes: given to the person with the fewest open tickets"
 ROBOT_REASON_ESCALATE = "Past its resolution time ({h} h)"
@@ -269,32 +270,18 @@ def clock(
     urgent never gives more time: the deadline is the earlier of the old one and the raise + the new hours (a Low
     ticket raised to High just before it is late stays due when it was). A severity with no resolve time has no
     deadline. The anchor (deadline - the hours) is what sla_from saves; an escalation before it belongs to an
-    earlier deadline.
-
-    A finished pause gives its time back: the row that ends it carries detail.paused_since (a status row leaving On
-    hold, or a severity row changed while on hold, which ends the pause and starts a new one at that moment). The
-    deadline and every moment before the pause move on by its length. A pause still going on is not in the rows:
-    the caller adds it (ticket_service.paused_for)."""
-    start = created_at
-    seen = [(created_at, severity)]
+    earlier deadline. A finished pause gives its time back (ticket_pause_service.give_back)."""
+    start, seen = created_at, [(created_at, severity)]
 
     def fresh() -> datetime | None:
-        if severity not in hours:
+        if (h := hours.get(severity)) is None:
             return None
-        h = hours[severity]
         return min(at for at, s in seen if s in hours and hours[s] <= h) + timedelta(hours=h)
 
     deadline = fresh()
     for kind, detail, at in rows:
         to = (detail or {}).get("to")
-        since = _paused_since(detail)
-        if since is not None and since < at:  # first the pause this row ends, then the row itself
-            gap = at - since
-            seen = [(a + gap if a < since else at, s) for a, s in seen]
-            start = start + gap if start < since else start
-            if deadline is not None:
-                moved = fresh()
-                deadline = min(deadline + gap, moved) if moved is not None else deadline + gap
+        seen, start, deadline = give_back(detail, at, seen, start, deadline, hours, severity)
         if kind == "severity":
             was, was_deadline = severity, deadline
             severity = to
@@ -312,16 +299,6 @@ def clock(
     if deadline is None:
         return None, start
     return deadline, deadline - timedelta(hours=hours[severity])
-
-
-def _paused_since(detail) -> datetime | None:
-    """When the pause this status row ends began (None: the row ends no pause, or the value is unreadable)."""
-    v = (detail or {}).get("paused_since") if isinstance(detail, dict) else None
-    try:
-        at = datetime.fromisoformat(v) if isinstance(v, str) else None
-    except ValueError:
-        return None
-    return at if at is not None and at.tzinfo is not None else None
 
 
 async def _clock_rows(db: AsyncSession, ids: list[int]) -> dict[int, list]:

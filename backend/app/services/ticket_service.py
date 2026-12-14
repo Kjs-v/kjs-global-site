@@ -2,9 +2,8 @@
 
 Everyone logged in sees every ticket and may work on it. Status, severity, type and project are keys from the super
 admin's lists (ticket_settings_service). SLA hours count every hour: response is due `respond_hours` after the ticket
-was raised (met by the first reply of someone other than the raiser, or by the ticket leaving Open), resolution
-`resolve_hours` after (met when it reaches a "done" status). The resolution clock pauses while the ticket is in a
-status marked "pause" (On hold): that time is added to its deadline.
+was raised (met by the first reply of someone other than the raiser, or leaving Open), resolution `resolve_hours`
+after (met when it reaches a "done" status; paused On hold: ticket_pause_service).
 
 Every change asks "Why?": the reason is saved with the change in ticket_events (the Activity tab).
 """
@@ -20,7 +19,7 @@ from app.core.errors import AppError
 from app.core.modules import visible
 from app.models.ticket import Ticket, TicketAssignee, TicketEvent
 from app.models.user import User
-from app.services import audit_service, notification_service, ticket_settings_service
+from app.services import audit_service, notification_service, ticket_pause_service, ticket_settings_service
 
 SORTS = (
     "number",
@@ -46,10 +45,6 @@ def _keys(settings: dict, name: str) -> list[str]:
 
 def _done_keys(settings: dict) -> list[str]:
     return [x["key"] for x in settings["statuses"] if x.get("done")]
-
-
-def _pause_keys(settings: dict) -> list[str]:
-    return [x["key"] for x in settings["statuses"] if x.get("pause")]
 
 
 def _hours(settings: dict, which: str) -> dict[str, float]:
@@ -121,7 +116,6 @@ async def _out(db: AsyncSession, tickets: list[Ticket], settings: dict) -> list[
     )
     respond, resolve = _hours(settings, "respond_hours"), _hours(settings, "resolve_hours")
     prefix = settings["prefix"]
-    now = datetime.now(timezone.utc)
     out = []
     for t in tickets:
         r_h, s_h = (
@@ -153,7 +147,9 @@ async def _out(db: AsyncSession, tickets: list[Ticket], settings: dict) -> list[
                 "first_response_at": t.first_response_at,
                 "done_at": t.done_at,
                 "response_due": t.created_at + timedelta(hours=r_h) if r_h is not None else None,
-                "resolution_due": (t.sla_from or t.created_at) + timedelta(hours=s_h) + paused_for(t, now)
+                "resolution_due": (t.sla_from or t.created_at)
+                + timedelta(hours=s_h)
+                + ticket_pause_service.paused_for(t)
                 if s_h is not None
                 else None,
             }
@@ -161,22 +157,11 @@ async def _out(db: AsyncSession, tickets: list[Ticket], settings: dict) -> list[
     return out
 
 
-def paused_for(t: Ticket, now: datetime) -> timedelta:
-    """How long the ticket has been on hold so far (0 if it isn't): its resolution deadline moves on by this."""
-    return max(now - t.sla_paused_at, timedelta(0)) if t.sla_paused_at else timedelta(0)
-
-
 def _due(settings: dict, which: str, now: datetime):
     """The start + this severity's SLA hours, as SQL (for sorting and the breached count). The resolution clock
-    starts at sla_from (moved on reopen, a stricter severity or a finished pause), plus the time on hold so far; the
-    response clock at created_at."""
+    starts at sla_from (moved on reopen or a stricter severity), the response clock at created_at."""
     hours = _hours(settings, which)
-    start = (
-        func.coalesce(Ticket.sla_from, Ticket.created_at)
-        + func.coalesce(func.greatest(literal(now) - Ticket.sla_paused_at, timedelta(0)), timedelta(0))
-        if which == "resolve_hours"
-        else Ticket.created_at
-    )
+    start = ticket_pause_service.resolve_start(now) if which == "resolve_hours" else Ticket.created_at
     if not hours:
         return start
     return case(
@@ -215,8 +200,7 @@ async def list_tickets(
     settings = await ticket_settings_service.get_settings(db)
     size = max(1, min(size, cfg().tickets.page_size_max))
     page = max(1, page)
-    done = _done_keys(settings)
-    now = datetime.now(timezone.utc)
+    done, now = _done_keys(settings), datetime.now(timezone.utc)
     has_people = exists().where(TicketAssignee.ticket_id == Ticket.id)
 
     # Postgres text has no NUL: take it out of the filter values
@@ -482,29 +466,9 @@ async def _assignee_ids(db: AsyncSession, ticket_id: int) -> list[int]:
 
 def responded(t: Ticket, user: User, now: datetime) -> None:
     """The response SLA is met by the first action of someone other than the raiser (a change, Take it, and from
-    step 4 a comment), or by the ticket leaving the first status (Open), whoever moves it (left_first)."""
+    step 4 a comment)."""
     if t.first_response_at is None and user.id != t.created_by:
         t.first_response_at = now
-
-
-def left_first(t: Ticket, was: str, settings: dict, now: datetime) -> None:
-    """A ticket moved out of the first status (Open) to any other has been responded to."""
-    first = settings["statuses"][0]["key"] if settings["statuses"] else None
-    if t.first_response_at is None and was == first and t.status != first:
-        t.first_response_at = now
-
-
-def end_pause(t: Ticket, event: TicketEvent, settings: dict, split: bool = False) -> bool:
-    """The pause ends at this row: the ticket leaves its paused statuses (a status row), or its severity changes
-    while on hold (split=True: the severity row ends this pause and update_ticket starts a new one at once, so the
-    new severity counts from now). The row keeps when the pause began (detail.paused_since), so the SLA clock
-    (ticket_sla_service.clock) gives that time back, now and whenever it is worked out again. Call before the row
-    is added (a JSON detail changed after that is not saved). True: a pause ended (work the clock out again)."""
-    if t.sla_paused_at is None or (not split and t.status in _pause_keys(settings)):
-        return False
-    event.detail = {**event.detail, "paused_since": t.sla_paused_at.isoformat()}
-    t.sla_paused_at = None
-    return True
 
 
 def may_reopen(user: User, t: Ticket) -> bool:
@@ -581,8 +545,6 @@ async def update_ticket(
             t.done_at = now
         elif t.status not in done:
             t.done_at = None
-        left_first(t, before["status"], settings, now)
-        end_pause(t, next(e for e in events if e.kind == "status"), settings)
     if adding or removing:
         for uid in adding:
             db.add(TicketAssignee(ticket_id=t.id, user_id=uid, assigned_by=user.id))
@@ -603,8 +565,7 @@ async def update_ticket(
         )
     if not events:
         raise AppError(422, "nothing_changed", "Nothing changed.")
-    if before["severity"] != t.severity and t.status in _pause_keys(settings):
-        end_pause(t, next(e for e in events if e.kind == "severity"), settings, split=True)
+    ticket_pause_service.on_change(t, before, events, settings, now)
     for e in events:
         db.add(e)
     t.updated_at = now
@@ -624,14 +585,7 @@ async def update_ticket(
 
     if before["status"] != t.status or before["severity"] != t.severity:
         await ticket_sla_service.set_clock(db, t, settings)
-    clock_moved = before["status"] != t.status or before["severity"] != t.severity
-    if clock_moved and t.status in _pause_keys(settings) and t.sla_paused_at is None:
-        # On hold (just put there, its severity just changed, or late until a lower severity): the clock pauses from
-        # now, unless it is late (a late ticket stays late)
-        h = _hours(settings, "resolve_hours").get(t.severity)
-        if h is None or (t.sla_from or t.created_at) + timedelta(hours=h) > now:
-            # The database's time, as the Activity row that will end the pause gets (one clock for both ends)
-            t.sla_paused_at = await db.scalar(select(func.now()))
+    await ticket_pause_service.start_pause(db, t, before, settings, now)
 
     p1 = ticket_sla_service.p1_keys(settings)
     # Becoming an open P1 (raised to P1 while open, or reopened as P1) alerts once per incident (see p1_sent)
@@ -801,21 +755,14 @@ async def work_people(
     for t in tickets:
         people = await _assignee_ids(db, t.id)
         if close and done:
-            e = TicketEvent(
+            row = TicketEvent(
                 ticket_id=t.id,
                 actor_id=user.id,
                 kind="status",
                 detail={"from": t.status, "to": done[0]},
                 reason=why,
             )
-            was, t.status, t.done_at, t.updated_at = t.status, done[0], now, now
-            left_first(t, was, s, now)
-            ended = end_pause(t, e, s)
-            db.add(e)
-            if ended:  # the time on hold is given back (the deadline it is judged against moves on)
-                from app.services import ticket_sla_service  # here: it imports this module
-
-                await ticket_sla_service.set_clock(db, t, s)
+            await ticket_pause_service.close(db, t, row, s, now)
             changed += 1
             continue
         live = set(await db.scalars(select(User.id).where(User.id.in_(list(add)), User.status == "active")))
@@ -924,19 +871,12 @@ async def close_work(db: AsyncSession, user: User | None, ticket_id: int, why: s
     if t is None or not done or t.status in done:
         return False
     now = datetime.now(timezone.utc)
-    e = TicketEvent(
+    row = TicketEvent(
         ticket_id=t.id,
         actor_id=user.id if user else None,
         kind="status",
         detail={"from": t.status, "to": done[0]} | ({} if user else {"system": True}),
         reason=why,
     )
-    was, t.status, t.done_at, t.updated_at = t.status, done[0], now, now
-    left_first(t, was, s, now)
-    ended = end_pause(t, e, s)
-    db.add(e)
-    if ended:  # the time on hold is given back (the deadline it is judged against moves on)
-        from app.services import ticket_sla_service  # here: it imports this module
-
-        await ticket_sla_service.set_clock(db, t, s)
+    await ticket_pause_service.close(db, t, row, s, now)
     return True
