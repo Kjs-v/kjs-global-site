@@ -11,7 +11,8 @@ from app.core.errors import AppError
 from app.models.notification import Notification
 from app.models.order_board import BoardStep
 from app.models.user import User
-from app.services import board_service as svc
+from app.services.board import planning
+from app.services.board.alerts import board_alerts
 from tests.conftest import HDR, login, make_user
 from tests.test_tickets_list import tickets_of
 
@@ -20,7 +21,7 @@ MON, SAT = date(2026, 10, 26), date(2026, 10, 31)
 
 def test_percent_plan_fills_exactly_to_deadline():
     # Mon 26 Oct – Sat 7 Nov = 12 working days (Sunday skipped)
-    plan, late = svc.plan_steps(MON, date(2026, 11, 7), "percent", [25, 50, 25], set())
+    plan, late = planning.plan_steps(MON, date(2026, 11, 7), "percent", [25, 50, 25], set())
     assert plan == [
         (date(2026, 10, 26), date(2026, 10, 28)),
         (date(2026, 10, 29), date(2026, 11, 4)),
@@ -30,31 +31,33 @@ def test_percent_plan_fills_exactly_to_deadline():
 
 
 def test_percent_plan_skips_holidays_and_must_add_to_100():
-    plan, _ = svc.plan_steps(MON, SAT, "percent", [50, 50], {date(2026, 10, 27)})  # 5 working days: 2 + 3
+    plan, _ = planning.plan_steps(
+        MON, SAT, "percent", [50, 50], {date(2026, 10, 27)}
+    )  # 5 working days: 2 + 3
     assert plan == [(date(2026, 10, 26), date(2026, 10, 28)), (date(2026, 10, 29), date(2026, 10, 31))]
     with pytest.raises(AppError):
-        svc.plan_steps(MON, SAT, "percent", [50, 40], set())
+        planning.plan_steps(MON, SAT, "percent", [50, 40], set())
 
 
 def test_days_plan_can_run_past_deadline():
-    plan, late = svc.plan_steps(MON, SAT, "days", [4, 4], set())
+    plan, late = planning.plan_steps(MON, SAT, "days", [4, 4], set())
     assert plan[1] == (date(2026, 10, 30), date(2026, 11, 3)) and late is True  # Sunday 1 Nov skipped
 
 
 def test_used_pct():
     step = BoardStep(status="active", planned_start=MON, planned_end=date(2026, 10, 29))  # 4 working days
-    assert svc.used_pct(step, date(2026, 10, 25), set()) == 0  # not started
-    assert svc.used_pct(step, MON, set()) == 0  # first day: nothing used yet
-    assert svc.used_pct(step, date(2026, 10, 27), set()) == 25  # Monday is over
-    assert svc.used_pct(step, date(2026, 10, 29), set()) == 75  # last day is still available
-    assert svc.used_pct(step, date(2026, 10, 30), set()) == 100  # day after the end: out of time
-    assert svc.used_pct(step, date(2026, 10, 31), set()) > 100
+    assert planning.used_pct(step, date(2026, 10, 25), set()) == 0  # not started
+    assert planning.used_pct(step, MON, set()) == 0  # first day: nothing used yet
+    assert planning.used_pct(step, date(2026, 10, 27), set()) == 25  # Monday is over
+    assert planning.used_pct(step, date(2026, 10, 29), set()) == 75  # last day is still available
+    assert planning.used_pct(step, date(2026, 10, 30), set()) == 100  # day after the end: out of time
+    assert planning.used_pct(step, date(2026, 10, 31), set()) > 100
 
 
 def test_one_day_step_is_not_late_on_its_day():
     step = BoardStep(status="active", planned_start=MON, planned_end=MON)
-    assert svc.used_pct(step, MON, set()) == 0
-    assert svc.used_pct(step, date(2026, 10, 27), set()) == 100
+    assert planning.used_pct(step, MON, set()) == 0
+    assert planning.used_pct(step, date(2026, 10, 27), set()) == 100
 
 
 async def _ids(*emails) -> list[int]:
@@ -175,7 +178,7 @@ async def test_alerts_once_per_threshold(client):
             date(2026, 10, 28),
             date(2026, 10, 30),
         ):
-            results.append((await svc.board_alerts(db, today=day))["alerts"])
+            results.append((await board_alerts(db, today=day))["alerts"])
             await db.commit()
         alerts = (
             await db.scalars(select(Notification.title).where(Notification.kind == "board.alert"))

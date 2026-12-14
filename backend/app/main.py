@@ -16,7 +16,7 @@ from app.core.logs import RequestContextMiddleware, setup_logging
 from app.jobs import runner
 from app.services import (  # noqa: F401  (importing them registers their background jobs)
     assign_service,
-    board_service,
+    board,
     config_override_service,
     file_service,
     jobs_service,
