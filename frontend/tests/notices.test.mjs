@@ -248,3 +248,11 @@ test('chat emoji: groups are filled, no repeats inside a group, no digits (the s
     for (const e of g.emojis) assert.ok(!/[\p{L}\p{N}\s]/u.test(e), `${g.key}: ${e}`);
   }
 });
+
+test('chat profile: phone numbers become tel: links, spaces and dashes dropped', () => {
+  assert.equal(chatPeople.telHref('+91 98765-43210'), 'tel:+919876543210');
+  assert.equal(chatPeople.telHref('022 2345 6789'), 'tel:02223456789');
+  assert.equal(chatPeople.telHref('  '), null);
+  assert.equal(chatPeople.telHref('+'), null);
+  assert.equal(chatPeople.telHref('ask HR'), null);
+});

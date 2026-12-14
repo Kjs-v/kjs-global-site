@@ -18,7 +18,15 @@ from app.core.deps import current_user, origin_allowed, ws_user
 from app.core.errors import AppError
 from app.core.modules import visible_by_id
 from app.models.user import User
-from app.services import chat_hub, chat_messages, chat_reactions, chat_service, chat_sidebar, chat_typing
+from app.services import (
+    chat_hub,
+    chat_messages,
+    chat_people,
+    chat_reactions,
+    chat_service,
+    chat_sidebar,
+    chat_typing,
+)
 
 log = logging.getLogger(__name__)
 router = APIRouter()
@@ -72,6 +80,12 @@ class ReactionIn(BaseModel):
 @router.get("/channels")
 async def my_channels(user: User = Depends(current_user), db: AsyncSession = Depends(get_db)):
     return await chat_sidebar.with_last_message(db, await chat_service.my_channels(db, user))
+
+
+@router.get("/people/{user_id}")
+async def person(user_id: int, _: User = Depends(current_user), db: AsyncSession = Depends(get_db)):
+    """A colleague's work details for the profile panel (chat_people.py says exactly which)."""
+    return await chat_people.profile(db, user_id)
 
 
 @router.get("/presence")

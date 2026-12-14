@@ -7,8 +7,9 @@ import Avatar from './Avatar';
 import type { Presence } from './people';
 
 /** People in the chat: add people, leave, archive (what you may do depends on the chat; the API checks too). */
-export default function Details({ me, chat, people, presence, onChanged }: {
+export default function Details({ me, chat, people, presence, onChanged, onPerson }: {
   me: Me; chat: ChatChannel; people: ChatPerson[]; presence: Record<number, Presence>; onChanged: () => void;
+  onPerson: (userId: number) => void;
 }) {
   const [colleagues, setColleagues] = useState<Colleague[]>([]);
   const [add, setAdd] = useState('');
@@ -36,8 +37,10 @@ export default function Details({ me, chat, people, presence, onChanged }: {
       <ul className="flex flex-wrap gap-1">
         {people.map((p) => (
           <li key={p.id} className="flex items-center gap-1.5 rounded-full border bg-white py-0.5 pl-0.5 pr-2 text-xs">
-            <Avatar id={p.id} name={p.name} size="sm" presence={p.id === me.id ? undefined : presence[p.id]} />
-            {p.name}{p.role === 'owner' && <span className="text-slate-400"> · owner</span>}
+            <button type="button" onClick={() => onPerson(p.id)} className="flex items-center gap-1.5 hover:underline">
+              <Avatar id={p.id} name={p.name} size="sm" presence={p.id === me.id ? undefined : presence[p.id]} />
+              {p.name}
+            </button>{p.role === 'owner' && <span className="text-slate-400"> · owner</span>}
             {owner && p.id !== me.id && !chat.archived && (
               <button type="button" aria-label={`Remove ${p.name}`} onClick={() => act(() => api(`/chat/channels/${chat.id}/members/${p.id}`, { method: 'DELETE' }))} className="ml-1 text-slate-400 hover:text-red-600">✕</button>
             )}

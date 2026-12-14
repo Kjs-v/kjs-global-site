@@ -67,3 +67,10 @@ export function reactedBy(userIds: number[], meId: number, people: { id: number;
   if (names.length <= 1) return names[0] ?? '';
   return `${names.slice(0, -1).join(', ')} and ${names[names.length - 1]}`;
 }
+
+// ---------- Profile panel ----------
+/** A phone number as a tel: link ("+91 98765-43210" -> "tel:+919876543210"); null when no digits are left. */
+export function telHref(phone: string): string | null {
+  const digits = phone.trim().replace(/(?!^\+)[^\d]/g, '').replace(/^\+?$/, '');
+  return /\d/.test(digits) ? `tel:${digits}` : null;
+}

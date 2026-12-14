@@ -11,6 +11,7 @@ import { useMe } from '@/shared/lib/me';
 import ChatList from './ChatList';
 import MessagePane from './MessagePane';
 import NewChat from './NewChat';
+import ProfilePanel from './ProfilePanel';
 import { usePresence } from './usePresence';
 import { useTyping } from './useTyping';
 import Loading from '@/shared/ui/Loading';
@@ -60,6 +61,7 @@ function ChatPageInner() {
   const [hasMore, setHasMore] = useState(false);
   const [openErr, setOpenErr] = useState<unknown>(null);
   const [newChat, setNewChat] = useState(false);
+  const [profileId, setProfileId] = useState<number | null>(null); // the person whose profile is open
   const { states: presence, load: loadPresence, set: setPresence, typing: typingTimes } = usePresence(); // the status dots
   const { map: typingMap, heard: heardTyping, stopped: stoppedTyping } = useTyping(typingTimes.show);
   const toast = useToast();
@@ -281,6 +283,7 @@ function ChatPageInner() {
   const newChatDone = useCallback((c: ChatChannel) => { setNewChat(false); loadChats(); select(c.id); }, [loadChats, select]);
   // "Start a chat" in the search results: opens (or finds) the DM with that person
   const openDm = useCallback((userId: number) => {
+    setProfileId(null);
     api<ChatChannel>(`/chat/dm/${userId}`, { method: 'POST' }).then(newChatDone)
       .catch((e) => toast(errorText(e, 'Could not start the chat.'), 'error'));
   }, [newChatDone, toast]);
@@ -290,7 +293,7 @@ function ChatPageInner() {
 
   return (
     // Fills the screen under the portal header (2.75rem; 3.5rem in the new look) and the page padding (1rem / 2rem each side)
-    <div className="card flex h-[calc(100dvh-2.75rem-2rem)] overflow-hidden md:h-[calc(100dvh-2.75rem-4rem)] newlook:h-[calc(100dvh-3.5rem-2rem)] newlook:md:h-[calc(100dvh-3.5rem-4rem)]">
+    <div className="card relative flex h-[calc(100dvh-2.75rem-2rem)] overflow-hidden md:h-[calc(100dvh-2.75rem-4rem)] newlook:h-[calc(100dvh-3.5rem-2rem)] newlook:md:h-[calc(100dvh-3.5rem-4rem)]">
       <aside className={`w-full shrink-0 border-r bg-stone-50 md:block md:w-80 ${activeId ? 'hidden' : 'block'}`}>
         <ChatList
           chats={chats} activeId={activeId} meId={me.id} presence={presence} typingIn={typingIds}
@@ -311,12 +314,18 @@ function ChatPageInner() {
         {active && (
           <MessagePane
             me={me} chat={active} people={people} messages={messages} hasMore={hasMore} presence={presence}
-            typing={typingIds(active.id)} onTyping={typed}
+            typing={typingIds(active.id)} onTyping={typed} onPerson={setProfileId}
             loadOlder={loadOlder} onSend={send} onChanged={changed} onBack={() => select(null)}
             onChatChanged={() => { loadChats(); loadDetails(active.id).catch(() => select(null)); }}
           />
         )}
       </section>
+      {profileId !== null && (
+        <ProfilePanel
+          key={profileId} userId={profileId} meId={me.id} presence={presence[profileId]}
+          onClose={() => setProfileId(null)} onMessage={openDm} onPerson={setProfileId}
+        />
+      )}
       {newChat && (
         <NewChat meId={me.id} onClose={closeNewChat} onDone={newChatDone} />
       )}

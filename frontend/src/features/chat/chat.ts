@@ -26,6 +26,11 @@ export type ChatMessage = {
 };
 export type ChatReaction = { emoji: string; user_ids: number[] }; // oldest emoji first
 export type ChatPage = { messages: ChatMessage[]; has_more: boolean };
+/** A colleague's work details for the profile panel (GET /chat/people/{id}; exactly these, nothing more). */
+export type ChatProfile = {
+  id: number; name: string; job_title: string; department: string; manager: { id: number; name: string } | null;
+  email: string; phone: string; employee_code: string; photo_file_id: number | null;
+};
 export type ChatEvent =
   | { type: 'hello'; user_id: number }
   | { type: 'ping' }
