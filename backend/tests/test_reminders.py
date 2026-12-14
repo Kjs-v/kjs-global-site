@@ -220,7 +220,7 @@ async def test_two_runs_at_the_same_moment_send_one_reminder():
 async def test_a_deactivated_person_is_never_reminded():
     u = await _user("gone@kjsindia.com")
     async with AsyncSessionLocal() as db:
-        (await db.get(User, u.id)).status = "inactive"
+        (await db.get(User, u.id)).status = "disabled"
         await db.commit()
     assert await _run(MON, "10:05") == {"punch_in": 0, "punch_out": 0}
 
