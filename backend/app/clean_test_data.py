@@ -60,6 +60,7 @@ EMPTIED = (
     "board_people",
     "board_steps",
     "order_boards",
+    "chat_reactions",  # point at chat messages
     "chat_messages",
     "chat_members",
     "chat_channels",

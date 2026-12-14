@@ -11,6 +11,7 @@ import { Icon } from '@/shared/ui/icons';
 
 type Props = {
   chats: ChatChannel[]; activeId: number | null; meId: number; presence: Record<number, Presence>;
+  typingIn: (channelId: number) => number[]; // who is typing there now
   onSelect: (id: number) => void; onNew: () => void; onOpenDm: (userId: number) => void;
 };
 
@@ -22,8 +23,8 @@ function preview(c: ChatChannel, meId: number): { text: string; italic: boolean 
   return { text: who + last.text, italic: false };
 }
 
-function Row({ c, active, meId, presence, onSelect }: {
-  c: ChatChannel; active: boolean; meId: number; presence?: Presence; onSelect: (id: number) => void;
+function Row({ c, active, meId, presence, typing, onSelect }: {
+  c: ChatChannel; active: boolean; meId: number; presence?: Presence; typing: boolean; onSelect: (id: number) => void;
 }) {
   const unread = c.unread ?? 0;
   const bold = unread > 0 && !c.muted;
@@ -44,9 +45,13 @@ function Row({ c, active, meId, presence, onSelect }: {
           {c.last && <span className={`shrink-0 text-[11px] ${bold ? 'font-semibold text-red-600' : 'text-slate-400'}`}>{whenShort(c.last.at)}</span>}
         </span>
         <span className="flex items-center gap-2">
-          <span className={`flex-1 truncate text-xs ${p.italic ? 'italic text-slate-400' : bold ? 'font-medium text-slate-700' : 'text-slate-500'}`}>
-            {c.archived ? 'Archived' : p.text}
-          </span>
+          {typing ? (
+            <span className="flex-1 truncate text-xs italic text-emerald-600">typing…</span>
+          ) : (
+            <span className={`flex-1 truncate text-xs ${p.italic ? 'italic text-slate-400' : bold ? 'font-medium text-slate-700' : 'text-slate-500'}`}>
+              {c.archived ? 'Archived' : p.text}
+            </span>
+          )}
           {c.muted && <span className="text-[10px] text-slate-400" title="Muted">🔕</span>}
           {unread > 0 && (
             <span className={`min-w-[20px] rounded-full px-1.5 text-center text-[11px] font-bold leading-5 ${c.muted ? 'bg-stone-200 text-slate-600' : 'bg-red-600 text-white'}`}>
@@ -69,7 +74,7 @@ function Section({ title, children }: { title: string; children: ReactNode }) {
   );
 }
 
-export default function ChatList({ chats, activeId, meId, presence, onSelect, onNew, onOpenDm }: Props) {
+export default function ChatList({ chats, activeId, meId, presence, typingIn, onSelect, onNew, onOpenDm }: Props) {
   const [query, setQuery] = useState('');
   const [colleagues, setColleagues] = useState<Colleague[] | null>(null);
   const loadColleagues = () => {
@@ -83,7 +88,8 @@ export default function ChatList({ chats, activeId, meId, presence, onSelect, on
   const haveDm = new Set(chats.filter((c) => c.kind === 'dm' && c.dm_user).map((c) => c.dm_user!.id));
   const newPeople = q ? (colleagues ?? []).filter((p) => p.id !== meId && !haveDm.has(p.id) && matches(q, p.name)).slice(0, 8) : [];
   const row = (c: ChatChannel) => (
-    <Row key={c.id} c={c} active={c.id === activeId} meId={meId} presence={c.dm_user ? presence[c.dm_user.id] : undefined} onSelect={onSelect} />
+    <Row key={c.id} c={c} active={c.id === activeId} meId={meId} presence={c.dm_user ? presence[c.dm_user.id] : undefined}
+      typing={typingIn(c.id).length > 0} onSelect={onSelect} />
   );
 
   return (

@@ -207,3 +207,21 @@ test('chat people: list times are the time today, Yesterday, else the date (IST)
   // 13 Dec 19:00 UTC is already 14 Dec 00:30 in IST: today, so a time
   assert.match(chatPeople.whenShort('2026-12-13T19:00:00Z', now), /^12:30\s?am$/i);
 });
+
+test('chat typing: who is shown typing, and when it stops', () => {
+  const map = { 4: { 1: 5000, 2: 900 }, 9: { 3: 800 } };
+  assert.deepEqual(chatPeople.pruneTyping(map, 1000), { 4: { 1: 5000 } }); // times up: gone, empty chats too
+  const still = { 4: { 1: 5000 } };
+  assert.equal(chatPeople.pruneTyping(still, 1000), still); // nothing changed: the same object (no redraw)
+  assert.equal(chatPeople.typingText([]), '');
+  assert.equal(chatPeople.typingText(['Ravi Kumar']), 'Ravi is typing…');
+  assert.equal(chatPeople.typingText(['Ravi Kumar', 'Asha']), 'Ravi and Asha are typing…');
+  assert.equal(chatPeople.typingText(['A', 'B', 'C']), '3 people are typing…');
+});
+
+test('chat reactions: who reacted, in words', () => {
+  const people = [{ id: 1, name: 'Ravi Kumar' }, { id: 2, name: 'Asha' }];
+  assert.equal(chatPeople.reactedBy([9], 9, people), 'You');
+  assert.equal(chatPeople.reactedBy([9, 1], 9, people), 'You and Ravi');
+  assert.equal(chatPeople.reactedBy([1, 2, 7], 9, people), 'Ravi, Asha and someone'); // 7 left the chat
+});

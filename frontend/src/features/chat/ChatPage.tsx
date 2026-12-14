@@ -12,6 +12,7 @@ import ChatList from './ChatList';
 import MessagePane from './MessagePane';
 import NewChat from './NewChat';
 import { usePresence } from './usePresence';
+import { useTyping } from './useTyping';
 import Loading from '@/shared/ui/Loading';
 import LoadError, { errorText } from '@/shared/ui/LoadError';
 import { useToast } from '@/shared/ui/Toast';
@@ -25,14 +26,15 @@ import {
 /** Replace by id, only if it's on screen. For edits and deletes: an edit of an older message that isn't
  *  loaded must not be added (it would jump to the top and break "load older": PR #55 review). */
 function replace(list: ChatMessage[], m: ChatMessage): ChatMessage[] {
-  return list.some((x) => x.id === m.id) ? list.map((x) => (x.id === m.id ? m : x)) : list;
+  // An edit event carries no reactions: keep the ones on screen
+  return list.some((x) => x.id === m.id) ? list.map((x) => (x.id === m.id ? { ...m, reactions: m.reactions ?? x.reactions } : x)) : list;
 }
 
 /** Add or replace by id, oldest first (the same message can come from our POST and the live event).
  *  For NEW messages only; edits use replace(). */
 function upsert(list: ChatMessage[], m: ChatMessage): ChatMessage[] {
   const i = list.findIndex((x) => x.id === m.id);
-  if (i >= 0) return list.map((x) => (x.id === m.id ? m : x));
+  if (i >= 0) return list.map((x) => (x.id === m.id ? { ...m, reactions: m.reactions ?? x.reactions } : x));
   return [...list, m].sort((a, b) => a.id - b.id);
 }
 /** The chat list's last-message line, from a live or just-sent message (the list cuts it to fit). */
@@ -57,7 +59,8 @@ function ChatPageInner() {
   const [hasMore, setHasMore] = useState(false);
   const [openErr, setOpenErr] = useState<unknown>(null);
   const [newChat, setNewChat] = useState(false);
-  const { states: presence, load: loadPresence, set: setPresence } = usePresence(); // the status dots
+  const { states: presence, load: loadPresence, set: setPresence, typing: typingTimes } = usePresence(); // the status dots
+  const { map: typingMap, heard: heardTyping, stopped: stoppedTyping } = useTyping(typingTimes.show);
   const toast = useToast();
 
   // The newest values, for the live-event handler (it is set up once)
@@ -146,6 +149,7 @@ function ChatPageInner() {
       case 'message.new': {
         const m = e.message;
         const here = e.channel_id === activeRef.current;
+        stoppedTyping(e.channel_id, m.sender_id); // their message is here: no longer "typing…"
         if (here) setMessages((list) => upsert(list, m));
         if (!chatsRef.current?.some((c) => c.id === e.channel_id)) {
           soon('chats'); // a chat I was just added to
@@ -176,6 +180,14 @@ function ChatPageInner() {
         soon('chats');
         soon('unread');
         break;
+      case 'typing':
+        if (e.user_id !== me.id) heardTyping(e.channel_id, e.user_id);
+        break;
+      case 'reaction':
+        if (e.channel_id === activeRef.current) {
+          setMessages((list) => list.map((x) => (x.id === e.message_id ? { ...x, reactions: e.reactions } : x)));
+        }
+        break;
       case 'presence':
         setPresence(e.user_id, e.state);
         break;
@@ -189,7 +201,7 @@ function ChatPageInner() {
         }
         break;
     }
-  }, [me.id, soon, loadDetails, select, setPresence, loadPresence]);
+  }, [me.id, soon, loadDetails, select, setPresence, loadPresence, heardTyping, stoppedTyping]);
 
   // Every time the connection opens (the first time too): fetch what may have been missed
   const onConnect = useCallback(() => {
@@ -222,7 +234,17 @@ function ChatPageInner() {
       .catch(() => undefined);
   }, [soon, me.limits?.chat_page_max, loadPresence]);
 
-  const socket = useChatSocket(onEvent, onConnect);
+  const { state: socket, send: sendSignal } = useChatSocket(onEvent, onConnect);
+  // "typing…": tell the others at most once per typing_send_seconds per chat (the server keeps the same pace)
+  const lastTyped = useRef<Record<number, number>>({});
+  const typed = useCallback(() => {
+    const id = activeRef.current;
+    const now = Date.now();
+    if (!id || now - (lastTyped.current[id] ?? 0) < typingTimes.send * 1000) return;
+    lastTyped.current[id] = now;
+    sendSignal({ type: 'typing', channel_id: id });
+  }, [sendSignal, typingTimes.send]);
+  const typingIds = (channelId: number) => Object.keys(typingMap[channelId] ?? {}).map(Number);
   // Without a live connection (on Vercel, until server push), the portal's 30-second check notices new
   // messages: when the newest message in my chats changes (muted chats too; my own reads don't move it),
   // catch up the same way as after a reconnect.
@@ -242,6 +264,7 @@ function ChatPageInner() {
     const id = activeRef.current;
     if (!id) return;
     const m = await api<ChatMessage>(`/chat/channels/${id}/messages`, { method: 'POST', body: { body, mention_ids: mentionIds } });
+    lastTyped.current[id] = 0; // the next message's typing is told at once
     if (activeRef.current === id) setMessages((list) => upsert(list, m));
     setChats((cs) => cs?.map((c) => (c.id === id ? { ...c, last_message_id: m.id, last: lastOf(m) } : c)) ?? cs);
   }, []);
@@ -269,7 +292,7 @@ function ChatPageInner() {
     <div className="card flex h-[calc(100dvh-2.75rem-2rem)] overflow-hidden md:h-[calc(100dvh-2.75rem-4rem)] newlook:h-[calc(100dvh-3.5rem-2rem)] newlook:md:h-[calc(100dvh-3.5rem-4rem)]">
       <aside className={`w-full shrink-0 border-r bg-stone-50 md:block md:w-80 ${activeId ? 'hidden' : 'block'}`}>
         <ChatList
-          chats={chats} activeId={activeId} meId={me.id} presence={presence}
+          chats={chats} activeId={activeId} meId={me.id} presence={presence} typingIn={typingIds}
           onSelect={select} onNew={() => setNewChat(true)} onOpenDm={openDm}
         />
       </aside>
@@ -287,6 +310,7 @@ function ChatPageInner() {
         {active && (
           <MessagePane
             me={me} chat={active} people={people} messages={messages} hasMore={hasMore} presence={presence}
+            typing={typingIds(active.id)} onTyping={typed}
             loadOlder={loadOlder} onSend={send} onChanged={changed} onBack={() => select(null)}
             onChatChanged={() => { loadChats(); loadDetails(active.id).catch(() => select(null)); }}
           />
