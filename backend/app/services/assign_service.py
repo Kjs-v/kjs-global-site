@@ -34,6 +34,7 @@ from app.core import modules
 from app.core.clock import local_day, to_utc, tz
 from app.core.config.ini import cfg
 from app.core.errors import AppError
+from app.core.lookup import get_or_404
 from app.core.outcomes import KEYS as OUTCOME_KEYS
 from app.core.outcomes import WASTE
 from app.jobs.runner import job
@@ -1170,9 +1171,7 @@ async def set_categories(db: AsyncSession, actor: User, user_id: int, categories
     valid = set((await db.scalars(select(Category.slug))).all())
     if set(categories) - valid:
         raise AppError(422, "bad_category", "Unknown category.", {"unknown": sorted(set(categories) - valid)})
-    u = await db.get(User, user_id)
-    if u is None:
-        raise AppError(404, "not_found", "User not found.")
+    u = await get_or_404(db, User, user_id, "User not found.")
     before = list(u.categories or [])
     u.categories = sorted(set(categories))
     audit_service.record(

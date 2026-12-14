@@ -5,6 +5,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.config.ini import cfg
 from app.core.errors import AppError
+from app.core.lookup import get_or_404
 from app.core.permissions import effective_permissions
 from app.models.catalog import Category, Product
 from app.models.file import StoredFile
@@ -172,9 +173,7 @@ async def set_category_active(
     """The Show/Hide switch. Changes only is_active; the audit row goes in the same transaction.
     The row is locked while it is read, so two admins switching at once can't log a change that wasn't made.
     The reply is built before the commit: if that fails, the switch and its audit row roll back together."""
-    c = await db.get(Category, category_id, with_for_update=True)
-    if c is None:
-        raise AppError(404, "not_found", "Category not found.")
+    c = await get_or_404(db, Category, category_id, "Category not found.", with_for_update=True)
     before = c.is_active
     c.is_active = is_active
     audit_service.record(
@@ -272,9 +271,7 @@ async def create_product(db: AsyncSession, actor: User, data: ProductIn) -> Prod
 async def update_product(db: AsyncSession, actor: User, product_id: int, changes: dict) -> ProductOut:
     """Edit a product: only the fields in `changes` (the ones the client sent); the rest stay as they are.
     The slug (web address) stays the same so links and files keep working."""
-    p = await db.get(Product, product_id)
-    if p is None:
-        raise AppError(404, "not_found", "Product not found.")
+    p = await get_or_404(db, Product, product_id, "Product not found.")
     if "category_slug" in changes:
         category = await get_category(db, changes.pop("category_slug"), include_hidden=True)
         changes["category_id"] = category.id

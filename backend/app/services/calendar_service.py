@@ -6,6 +6,7 @@ from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.errors import AppError
+from app.core.lookup import get_or_404
 from app.models.calendar import Holiday
 from app.models.user import User
 from app.services import audit_service
@@ -76,9 +77,7 @@ async def add_holiday(db: AsyncSession, actor: User, day: date, name: str) -> Ho
 
 
 async def remove_holiday(db: AsyncSession, actor: User, holiday_id: int) -> None:
-    h = await db.get(Holiday, holiday_id)
-    if h is None:
-        raise AppError(404, "not_found", "Holiday not found.")
+    h = await get_or_404(db, Holiday, holiday_id, "Holiday not found.")
     audit_service.record(
         db,
         actor=actor,

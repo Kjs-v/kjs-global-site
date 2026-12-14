@@ -10,6 +10,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.config.ini import cfg
 from app.core.errors import AppError
+from app.core.lookup import get_or_404
 from app.core.permissions import effective_permissions
 from app.models.hero import HeroStat
 from app.models.user import User
@@ -124,9 +125,7 @@ async def save_stat(db: AsyncSession, user: User, stat_id: int | None, data: dic
 
 
 async def delete_stat(db: AsyncSession, user: User, stat_id: int) -> None:
-    s = await db.get(HeroStat, stat_id)
-    if s is None:
-        raise AppError(404, "not_found", "Number not found.")
+    s = await get_or_404(db, HeroStat, stat_id, "Number not found.")
     audit_service.record(
         db,
         actor=user,

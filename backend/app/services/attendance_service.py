@@ -15,6 +15,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.core.clock import hm, local_day, to_utc, today_local, tz  # noqa: F401 (also used as attendance_service.x)
 from app.core.config.ini import cfg
 from app.core.errors import AppError
+from app.core.lookup import get_or_404
 from app.models.attendance import Attendance, AttendancePunch, Regularization
 from app.models.shift import Shift
 from app.models.user import AvailabilityLog, User
@@ -437,9 +438,9 @@ async def list_regularizations(
 
 async def decide(db: AsyncSession, approver: User, reg_id: int, approve: bool) -> dict:
     # Locked: if two approvers click at the same moment, the second sees "already decided"
-    reg = await db.get(Regularization, reg_id, with_for_update=True, populate_existing=True)
-    if reg is None:
-        raise AppError(404, "not_found", "Request not found.")
+    reg = await get_or_404(
+        db, Regularization, reg_id, "Request not found.", with_for_update=True, populate_existing=True
+    )
     if reg.status != "pending":
         raise AppError(409, "already_decided", f"This request was already {reg.status}.")
     if reg.user_id == approver.id and approver.role != "admin":
