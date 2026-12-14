@@ -239,9 +239,11 @@ async def test_chat_mentions_and_unlock_answers_are_never_copied(team):
     assert await _rows(copies=True) == []
     import inspect
 
-    from app.services import chat_service
+    from app.services import chat_messages, chat_service
 
-    assert "copy_to_admins" not in inspect.getsource(chat_service)
+    # chat mentions (chat_messages.py since the split) and the rest of chat never copy to admins
+    for module in (chat_service, chat_messages):
+        assert "copy_to_admins" not in inspect.getsource(module)
 
 
 async def test_copies_can_be_switched_off(team, monkeypatch):

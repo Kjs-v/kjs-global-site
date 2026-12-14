@@ -220,7 +220,7 @@ test('package-lock: every package comes from registry.npmjs.org; no SheetJS', ()
 });
 
 // ---------- Reporting To search (shared/lib/people.ts) ----------
-const { matchPeople, enterPick } = await load('people');
+const { matchPeople, enterPick } = await load('shared/lib/people'); // a path: features/chat has a people.ts too
 
 test('matchPeople: finds by name or employee code, any case; starts-with first; at most 8', () => {
   const people = [

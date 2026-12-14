@@ -174,3 +174,85 @@ test('a confirmation stays long enough to read, never for ever', () => {
 test('a silent browser extension is urgent, like monitoring that looks switched off; another browser is not', () => {
   assert.deepEqual(['extension.silent', 'agent.tampered', 'browser.other'].map((k) => isUrgent({ kind: `monitoring.${k}` })), [true, true, false]);
 });
+
+// ---------- chat: initials, colours, search and times in the chat list (features/chat/people.ts) ----------
+const chatPeople = await load('features/chat/people');
+
+test('chat people: initials from first and last word, two letters for one word, never empty', () => {
+  assert.equal(chatPeople.initials('Vineet Pandey'), 'VP');
+  assert.equal(chatPeople.initials('  Kunal  Kumar Chaudhary '), 'KC');
+  assert.equal(chatPeople.initials('asha'), 'AS');
+  assert.equal(chatPeople.initials('TECHNICAL TEAM'), 'TT');
+  assert.equal(chatPeople.initials('   '), '?');
+});
+
+test('chat people: the same person always gets the same colour', () => {
+  assert.equal(chatPeople.avatarColour(7), chatPeople.avatarColour(7));
+  assert.notEqual(chatPeople.avatarColour(1), chatPeople.avatarColour(2));
+});
+
+test('chat people: search finds every typed word anywhere, ignoring case and accents', () => {
+  assert.ok(chatPeople.matches('vin pan', 'Vineet Pandey'));
+  assert.ok(chatPeople.matches('PANDEY', 'Vineet Pandey'));
+  assert.ok(chatPeople.matches('jose', 'José Ramos'));
+  assert.ok(chatPeople.matches('', 'anyone'));
+  assert.ok(!chatPeople.matches('vin dev', 'Vineet Pandey'));
+});
+
+test('chat people: list times are the time today, Yesterday, else the date (IST)', () => {
+  const now = new Date('2026-12-14T09:30:00Z'); // 3:00 pm IST, Monday 14 Dec
+  assert.match(chatPeople.whenShort('2026-12-14T04:00:00Z', now), /^09:30\s?am$/i);
+  assert.equal(chatPeople.whenShort('2026-12-13T10:00:00Z', now), 'Yesterday');
+  assert.equal(chatPeople.whenShort('2026-12-07T10:00:00Z', now), '7 Dec');
+  // 13 Dec 19:00 UTC is already 14 Dec 00:30 in IST: today, so a time
+  assert.match(chatPeople.whenShort('2026-12-13T19:00:00Z', now), /^12:30\s?am$/i);
+});
+
+test('chat typing: who is shown typing, and when it stops', () => {
+  const map = { 4: { 1: 5000, 2: 900 }, 9: { 3: 800 } };
+  assert.deepEqual(chatPeople.pruneTyping(map, 1000), { 4: { 1: 5000 } }); // times up: gone, empty chats too
+  const still = { 4: { 1: 5000 } };
+  assert.equal(chatPeople.pruneTyping(still, 1000), still); // nothing changed: the same object (no redraw)
+  assert.equal(chatPeople.typingText([]), '');
+  assert.equal(chatPeople.typingText(['Ravi Kumar']), 'Ravi is typing…');
+  assert.equal(chatPeople.typingText(['Ravi Kumar', 'Asha']), 'Ravi and Asha are typing…');
+  assert.equal(chatPeople.typingText(['A', 'B', 'C']), '3 people are typing…');
+});
+
+test('chat reactions: who reacted, in words', () => {
+  const people = [{ id: 1, name: 'Ravi Kumar' }, { id: 2, name: 'Asha' }];
+  assert.equal(chatPeople.reactedBy([9], 9, people), 'You');
+  assert.equal(chatPeople.reactedBy([9, 1], 9, people), 'You and Ravi');
+  assert.equal(chatPeople.reactedBy([1, 2, 7], 9, people), 'Ravi, Asha and someone'); // 7 left the chat
+});
+
+// ---------- chat: files in messages (features/chat/files.ts) and the emoji list (features/chat/emoji.ts) ----------
+const chatFiles = await load('features/chat/files');
+const chatEmoji = await load('features/chat/emoji');
+
+test('chat files: pictures shown inside the chat, sizes and the list line', () => {
+  assert.ok(chatFiles.isPicture({ content_type: 'image/gif' }));
+  assert.ok(!chatFiles.isPicture({ content_type: 'image/heic' })); // most browsers can't show it
+  assert.ok(!chatFiles.isPicture({ content_type: 'application/pdf' }));
+  assert.equal(chatFiles.sizeText(532), '532 B');
+  assert.equal(chatFiles.sizeText(14_500), '14 KB');
+  assert.equal(chatFiles.sizeText(2_400_000), '2.3 MB');
+  assert.equal(chatFiles.filesText(1, 'photo.png'), '📎 photo.png');
+  assert.equal(chatFiles.filesText(3), '📎 3 files');
+});
+
+test('chat emoji: groups are filled, no repeats inside a group, no digits (the server refuses them)', () => {
+  for (const g of chatEmoji.EMOJI_GROUPS) {
+    assert.ok(g.emojis.length >= 20, g.key);
+    assert.equal(new Set(g.emojis).size, g.emojis.length, g.key);
+    for (const e of g.emojis) assert.ok(!/[\p{L}\p{N}\s]/u.test(e), `${g.key}: ${e}`);
+  }
+});
+
+test('chat profile: phone numbers become tel: links, spaces and dashes dropped', () => {
+  assert.equal(chatPeople.telHref('+91 98765-43210'), 'tel:+919876543210');
+  assert.equal(chatPeople.telHref('022 2345 6789'), 'tel:02223456789');
+  assert.equal(chatPeople.telHref('  '), null);
+  assert.equal(chatPeople.telHref('+'), null);
+  assert.equal(chatPeople.telHref('ask HR'), null);
+});
