@@ -2,6 +2,7 @@
 Rules live in app/services/chat_service.py."""
 
 import asyncio
+import json
 import logging
 import time
 from typing import Literal
@@ -17,7 +18,15 @@ from app.core.deps import current_user, origin_allowed, ws_user
 from app.core.errors import AppError
 from app.core.modules import visible_by_id
 from app.models.user import User
-from app.services import chat_hub, chat_service
+from app.services import (
+    chat_hub,
+    chat_messages,
+    chat_people,
+    chat_reactions,
+    chat_service,
+    chat_sidebar,
+    chat_typing,
+)
 
 log = logging.getLogger(__name__)
 router = APIRouter()
@@ -41,8 +50,11 @@ class ChannelPatch(BaseModel):
 
 
 class MessageIn(BaseModel):
-    body: str = Field(min_length=1, max_length=20000)  # plain text; the page never shows it as HTML
+    body: str = Field(default="", max_length=20000)  # plain text; never shown as HTML. Empty only with files
     mention_ids: list[int] = Field(default_factory=list, max_length=50)
+    file_ids: list[int] = Field(
+        default_factory=list, max_length=20
+    )  # sending only (chat_files.py); edits ignore it
 
     @field_validator("body")
     @classmethod
@@ -61,9 +73,25 @@ class MembersIn(BaseModel):
     user_ids: list[int] = Field(min_length=1, max_length=200)
 
 
+class ReactionIn(BaseModel):
+    emoji: str = Field(min_length=1, max_length=chat_reactions.EMOJI_MAX)
+
+
 @router.get("/channels")
 async def my_channels(user: User = Depends(current_user), db: AsyncSession = Depends(get_db)):
-    return await chat_service.my_channels(db, user)
+    return await chat_sidebar.with_last_message(db, await chat_service.my_channels(db, user))
+
+
+@router.get("/people/{user_id}")
+async def person(user_id: int, _: User = Depends(current_user), db: AsyncSession = Depends(get_db)):
+    """A colleague's work details for the profile panel (chat_people.py says exactly which)."""
+    return await chat_people.profile(db, user_id)
+
+
+@router.get("/presence")
+async def presence(user: User = Depends(current_user), db: AsyncSession = Depends(get_db)):
+    """Who is online, on a break or offline, among the people who share a chat with me (chat_sidebar.py)."""
+    return await chat_sidebar.presence(db, user)
 
 
 @router.post("/channels", status_code=201)
@@ -145,28 +173,60 @@ async def list_messages(
         # Catch-up after a dropped connection: a tab opened before page_max was lowered still asks for the
         # old number. Cap it (has_more tells the page to ask again) instead of losing the missed messages.
         limit = page_max
-    return await chat_service.list_messages(db, user, channel_id, before=before, after=after, limit=limit)
+    page = await chat_messages.list_messages(db, user, channel_id, before=before, after=after, limit=limit)
+    return page | {"messages": await chat_reactions.attach(db, page["messages"])}
 
 
 @router.post("/channels/{channel_id}/messages", status_code=201)
 async def send_message(
     channel_id: int, data: MessageIn, user: User = Depends(current_user), db: AsyncSession = Depends(get_db)
 ):
-    return await chat_service.send_message(db, user, channel_id, data.body, data.mention_ids)
+    return await chat_messages.send_message(db, user, channel_id, data.body, data.mention_ids, data.file_ids)
 
 
 @router.patch("/messages/{message_id}")
 async def edit_message(
     message_id: int, data: MessageIn, user: User = Depends(current_user), db: AsyncSession = Depends(get_db)
 ):
-    return await chat_service.edit_message(db, user, message_id, data.body, data.mention_ids)
+    return await chat_messages.edit_message(db, user, message_id, data.body, data.mention_ids)
 
 
 @router.delete("/messages/{message_id}", status_code=204)
 async def delete_message(
     message_id: int, user: User = Depends(current_user), db: AsyncSession = Depends(get_db)
 ):
-    await chat_service.delete_message(db, user, message_id)
+    await chat_messages.delete_message(db, user, message_id)
+
+
+@router.post("/messages/{message_id}/reactions")
+async def add_reaction(
+    message_id: int, data: ReactionIn, user: User = Depends(current_user), db: AsyncSession = Depends(get_db)
+):
+    """Add my emoji to a message (anyone in the chat). Adding it twice changes nothing."""
+    return {"reactions": await chat_reactions.add(db, user, message_id, data.emoji)}
+
+
+@router.delete("/messages/{message_id}/reactions")
+async def remove_reaction(
+    message_id: int,
+    emoji: str = Query(min_length=1, max_length=chat_reactions.EMOJI_MAX),
+    user: User = Depends(current_user),
+    db: AsyncSession = Depends(get_db),
+):
+    """Take my emoji off a message."""
+    return {"reactions": await chat_reactions.remove(db, user, message_id, emoji)}
+
+
+def _frame(msg: dict) -> dict | None:
+    """A text frame from the page as JSON, or None (binary, too long, not JSON, not an object)."""
+    text = msg.get("text")
+    if not isinstance(text, str) or len(text) > 200:
+        return None
+    try:
+        data = json.loads(text)
+    except ValueError:
+        return None
+    return data if isinstance(data, dict) else None
 
 
 @router.post("/channels/{channel_id}/read", status_code=204)
@@ -176,7 +236,7 @@ async def mark_read(
     user: User = Depends(current_user),
     db: AsyncSession = Depends(get_db),
 ):
-    await chat_service.mark_read(db, user, channel_id, data.message_id if data else None)
+    await chat_messages.mark_read(db, user, channel_id, data.message_id if data else None)
 
 
 # ---------- Live push (day 3) ----------
@@ -188,9 +248,9 @@ async def chat_socket(websocket: WebSocket):
     3. Every PING_SECONDS, by the clock: check the session again (logout, expiry, disabled), then send
        a ping. By the clock, not "after PING_SECONDS of silence": otherwise a client that keeps sending
        something would never be re-checked and would keep getting messages after logout (PR #55 review).
-    4. The browser has nothing to send (sending uses POST). More than MAX_FRAMES frames between two
-       checks = something is wrong: closed. NOTE for phase 3 ("typing…"): the page will then send
-       frames, so raise MAX_FRAMES (or count only unknown frames) when building it."""
+    4. The page sends only typing signals ({"type": "typing", "channel_id": N}, chat_typing.py); messages use POST.
+       More than MAX_TYPING_FRAMES typing signals, or MAX_FRAMES other frames, between two checks = something is
+       wrong: closed."""
     if not origin_allowed(websocket.headers.get("origin")):
         await websocket.close(code=1008)
         return
@@ -204,11 +264,15 @@ async def chat_socket(websocket: WebSocket):
         await websocket.close(code=chat_hub.CLOSE_MODULE_OFF)
         return
 
+    first_tab = not chat_hub.hub.online(user_id)
     chat_hub.hub.add(user_id, websocket)
+    if first_tab:
+        await chat_sidebar.announce(user_id)  # the green dot, for the people I chat with
     try:
         await websocket.send_json({"type": "hello", "user_id": user_id})
         next_check = time.monotonic() + chat_hub.PING_SECONDS
-        frames = 0  # sent by the browser since the last check
+        frames = 0  # unknown frames sent by the browser since the last check
+        typing_frames = 0
         while True:
             left = next_check - time.monotonic()
             if left <= 0:
@@ -220,16 +284,25 @@ async def chat_socket(websocket: WebSocket):
                     return
                 await websocket.send_json({"type": "ping"})
                 next_check = time.monotonic() + chat_hub.PING_SECONDS
-                frames = 0
+                frames = typing_frames = 0
                 continue
             try:
-                # This only notices when the browser goes away. receive(), not receive_text(): anything
-                # the browser sends (text or binary) is ignored.
+                # receive(), not receive_text(): binary or odd frames must not crash the handler. Typing
+                # signals are passed on; anything else only counts toward MAX_FRAMES.
                 msg = await asyncio.wait_for(websocket.receive(), timeout=left)
             except asyncio.TimeoutError:
                 continue  # time for the check (top of the loop)
             if msg["type"] == "websocket.disconnect":
                 return
+            frame = _frame(msg)
+            if frame is not None and frame.get("type") == "typing":
+                typing_frames += 1
+                if typing_frames > chat_hub.MAX_TYPING_FRAMES:
+                    log.warning("chat.socket_flood", extra={"user": user_id, "what": "typing"})
+                    await websocket.close(code=1008)
+                    return
+                await chat_typing.typing(user_id, frame)
+                continue
             frames += 1
             if frames > chat_hub.MAX_FRAMES:
                 log.warning("chat.socket_flood", extra={"user": user_id})
@@ -242,3 +315,6 @@ async def chat_socket(websocket: WebSocket):
         log.info("chat.socket_already_closed", extra={"user": user_id, "error": str(e)[:120]})
     finally:
         chat_hub.hub.remove(user_id, websocket)
+        # My last tab closed: the grey dot. Not awaited (see announce_later): this handler may be cancelled now.
+        if not chat_hub.hub.online(user_id):
+            chat_sidebar.announce_later(user_id)
