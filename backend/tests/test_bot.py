@@ -149,3 +149,74 @@ def test_skip_kinds_reads_prefixes_and_exact_names():
     c = ini.cfg().bot
     assert c.skipped("monitoring.extension.silent") and c.skipped("chat.mention")
     assert not c.skipped("chat.mentioned") and not c.skipped("leave.decided")
+
+
+# ---------- Tried to break it ----------
+
+
+async def test_two_copy_runs_at_the_same_moment_copy_once():
+    import asyncio
+
+    ids = await _team("ravi")
+    for i in range(5):
+        await _notify(ids["ravi"], title=f"n{i}")
+    outs = await asyncio.gather(_copy(), _copy())
+    assert sum(o["copied"] for o in outs) == 5
+    async with AsyncSessionLocal() as db:
+        assert len((await db.scalars(select(ChatMessage))).all()) == 5
+        assert len((await db.scalars(select(ChatChannel).where(ChatChannel.kind == "bot"))).all()) == 1
+
+
+async def test_a_disabled_person_gets_nothing_and_someone_elses_chat_never_shows_mine(client):
+    ids = await _team("ravi", "meena")
+    async with AsyncSessionLocal() as db:
+        from app.models.user import User
+
+        (await db.get(User, ids["meena"])).status = "disabled"
+        await db.commit()
+    await _notify(ids["meena"])
+    await _notify(ids["ravi"])
+    assert await _copy() == {"copied": 1, "left_out": 1}
+    await login(client, "ravi@kjsindia.com")
+    bots = [c for c in (await client.get(f"{C}/channels", headers=HDR)).json() if c["kind"] == "bot"]
+    assert len(bots) == 1  # only my own
+
+
+async def test_switching_the_bot_on_after_a_while_does_not_flood_the_chat(monkeypatch):
+    ids = await _team("ravi")
+    monkeypatch.setenv("KJS__MODULES__BOT", "off")
+    ini.reload_now()
+    from app.jobs import runner
+
+    assert runner.should_run("bot_copy", True) is False  # off: the job doesn't run at all
+    for i in range(3):
+        await _notify(ids["ravi"], title=f"while off {i}")
+    async with AsyncSessionLocal() as db:
+        await db.execute(
+            update(Notification).values(created_at=datetime.now(timezone.utc) - timedelta(days=3))
+        )
+        await db.commit()
+    monkeypatch.setenv("KJS__MODULES__BOT", "on")
+    ini.reload_now()
+    assert await _copy() == {"copied": 0, "left_out": 3}
+
+
+async def test_text_that_looks_like_html_stays_plain_text(client):
+    ids = await _team("ravi")
+    await _notify(ids["ravi"], title='<img src=x onerror="alert(1)">')
+    await _copy()
+    await login(client, "ravi@kjsindia.com")
+    cid = (await _bot_chat(client))["id"]
+    m = (await client.get(f"{C}/channels/{cid}/messages", headers=HDR)).json()["messages"][0]
+    assert m["body"] == '<img src=x onerror="alert(1)">'  # stored as text; the page shows it as text (React)
+
+
+async def test_a_bad_bot_setting_is_refused():
+    import pytest
+    from pydantic import ValidationError
+
+    from app.core.config.ini_portal import BotIni
+
+    for bad in ({"keep_days": 1}, {"max_age_hours": 0}, {"batch": 5}):
+        with pytest.raises(ValidationError):
+            BotIni(**bad)
