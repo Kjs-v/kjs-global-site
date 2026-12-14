@@ -16,6 +16,7 @@ from app.models.notification import Notification
 from app.models.user import User
 from app.services import attendance_service as att
 from app.services import break_service as br
+from app.services.attendance import export as attendance_export
 from tests.conftest import make_user
 
 DAY, NEXT = "2026-10-26", "2026-10-27"
@@ -75,7 +76,9 @@ async def test_minutes_in_week_month_and_export_and_hours_unchanged():
         w = await att.week(db, u.id, date.fromisoformat(DAY), now=ist(DAY, "19:00"))
         m = await att.month(db, u.id, 2026, 10, now=ist(DAY, "19:00"))
         x = load_workbook(
-            await att.export_excel(db, date.fromisoformat(DAY), date.fromisoformat(NEXT), user_id=u.id)
+            await attendance_export.export_excel(
+                db, date.fromisoformat(DAY), date.fromisoformat(NEXT), user_id=u.id
+            )
         )
     by_day = {str(d["day"]): d for d in w["days"]}
     assert (by_day[DAY]["break_minutes"], by_day[DAY]["hours"]) == (60, 9.0)

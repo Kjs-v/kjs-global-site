@@ -19,6 +19,7 @@ from app.models.shift import Shift
 from app.models.user import User
 from app.services import attendance_service as att
 from app.services import monitoring_link_service as svc
+from app.services.attendance import regularization
 from tests.conftest import HDR, login, make_user
 
 KEY = "k" * 40
@@ -92,7 +93,7 @@ async def _approve_fix(u: User, day: str, check_in: str, check_out: str | None):
         db.add(reg)
         await db.commit()
         boss = await db.scalar(select(User).where(User.email == "boss@kjsindia.com"))
-        return await att.decide(db, boss, reg.id, True)
+        return await regularization.decide(db, boss, reg.id, True)
 
 
 async def _auto_out(now: datetime) -> dict:

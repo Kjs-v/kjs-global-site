@@ -15,6 +15,8 @@ from app.core.modules import area
 from app.models.user import User
 from app.services import attendance_service as svc
 from app.services import break_service, calendar_service, leave_service, shift_service
+from app.services.attendance import export as attendance_export
+from app.services.attendance import regularization
 
 router = APIRouter()
 HHMM = r"^([01]\d|2[0-3]):[0-5]\d$"
@@ -108,13 +110,15 @@ class RegularizeIn(BaseModel):
 async def request_regularization(
     data: RegularizeIn, user: User = Depends(current_user), db: AsyncSession = Depends(get_db)
 ):
-    reg = await svc.request_regularization(db, user, data.day, data.check_in, data.check_out, data.reason)
-    return svc.reg_out(reg, user.name)
+    reg = await regularization.request_regularization(
+        db, user, data.day, data.check_in, data.check_out, data.reason
+    )
+    return regularization.reg_out(reg, user.name)
 
 
 @router.get("/regularizations")
 async def my_regularizations(user: User = Depends(current_user), db: AsyncSession = Depends(get_db)):
-    return await svc.list_regularizations(db, user_id=user.id)
+    return await regularization.list_regularizations(db, user_id=user.id)
 
 
 # ---------- Leave Management ----------
@@ -248,7 +252,7 @@ async def pending_regularizations(
     _: User = Depends(require_permission("attendance.manage")),
     db: AsyncSession = Depends(get_db),
 ):
-    return await svc.list_regularizations(db, status=status)
+    return await regularization.list_regularizations(db, status=status)
 
 
 class DecideIn(BaseModel):
@@ -262,7 +266,7 @@ async def decide(
     user: User = Depends(require_permission("attendance.manage")),
     db: AsyncSession = Depends(get_db),
 ):
-    return await svc.decide(db, user, reg_id, data.approve)
+    return await regularization.decide(db, user, reg_id, data.approve)
 
 
 @router.get("/leaves/approvals")
@@ -299,7 +303,9 @@ async def export_attendance(
     _: User = Depends(require_permission("attendance.manage")),
     db: AsyncSession = Depends(get_db),
 ):
-    stream = await svc.export_excel(db, start_date, end_date, user_id=user_id, status_filter=status)
+    stream = await attendance_export.export_excel(
+        db, start_date, end_date, user_id=user_id, status_filter=status
+    )
     filename = f"KJS_Attendance_{start_date}_{end_date}.xlsx"
     encoded_filename = urllib.parse.quote(filename)
     headers = {

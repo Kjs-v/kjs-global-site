@@ -18,6 +18,7 @@ from app.models.user import User
 from app.services import attendance_service as att
 from app.services import break_service as br
 from app.services import monitoring_link_service as svc
+from app.services.attendance import regularization
 from tests.conftest import make_user
 
 KEY = "k" * 40
@@ -88,7 +89,7 @@ async def _fix(u: User, check_in: str, check_out: str | None):
         db.add(reg)
         await db.commit()
         boss = await db.scalar(select(User).where(User.email == "boss@kjsindia.com"))
-        await att.decide(db, boss, reg.id, True)
+        await regularization.decide(db, boss, reg.id, True)
 
 
 def _sessions(events) -> list[dict]:

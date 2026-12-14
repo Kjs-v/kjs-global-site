@@ -17,6 +17,7 @@ from app.models.file import StoredFile
 from app.models.notification import Notification
 from app.models.user import User
 from app.services import attendance_service, file_service, leave_service, notification_service
+from app.services.attendance import regularization
 from tests.conftest import HDR, login, make_user
 from tests.test_admin_bell import MONDAY, _signup
 from tests.test_board_people import _create_as_plain_owner, _team
@@ -114,7 +115,7 @@ async def test_a_sign_up_rings_every_sign_up_approver_once(people, monkeypatch):
 async def test_a_missed_punch_rings_every_attendance_approver_once(people):
     p = people
     await _do(
-        attendance_service.request_regularization,
+        regularization.request_regularization,
         p["me"],
         attendance_service.today_local() - timedelta(days=1),
         "09:30",
@@ -143,7 +144,7 @@ async def test_an_approver_asking_for_themselves_is_not_rung(people):
     p = people
     await _do(leave_service.request_leave, p["all3"], "sick", MONDAY, MONDAY, "x")
     await _do(
-        attendance_service.request_regularization,
+        regularization.request_regularization,
         p["boss"],
         attendance_service.today_local() - timedelta(days=1),
         "09:30",
@@ -164,7 +165,7 @@ async def test_attendance_switched_off_rings_nobody_for_leaves_or_punches(people
     p = people
     await _do(leave_service.request_leave, p["me"], "sick", MONDAY, MONDAY, "x")
     await _do(
-        attendance_service.request_regularization,
+        regularization.request_regularization,
         p["me"],
         attendance_service.today_local() - timedelta(days=1),
         "09:30",

@@ -7,6 +7,7 @@ from sqlalchemy import select
 from app.core.database import AsyncSessionLocal
 from app.models.user import User
 from app.services import attendance_service as svc
+from app.services.attendance import regularization
 from tests.conftest import HDR, login, make_user
 
 
@@ -446,7 +447,7 @@ async def _approve_fix(u: User, day: str, check_in: str, check_out: str | None):
         db.add(reg)
         await db.commit()
         boss = await db.scalar(select(User).where(User.email == "boss@kjsindia.com"))
-        return await svc.decide(db, boss, reg.id, True)
+        return await regularization.decide(db, boss, reg.id, True)
 
 
 async def test_a_fix_keeps_the_break_and_the_old_total_in_the_audit():
