@@ -14,9 +14,12 @@ EXPECTED_JOBS = {
     "monitoring_auto_out",
     "monitoring_events_purge",
     "notification_copies_purge",
+    "punch_reminders",
     "purge_deleted_files",
     "send_emails",
+    "sent_once_purge",
     "site_events_cleanup",
+    "ticket_due_reminders",
     "ticket_watch",
 }
 
