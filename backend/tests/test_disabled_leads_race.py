@@ -11,7 +11,7 @@ from app.models.user import User
 from app.services import auth_service
 from app.services.leads import work
 from tests.conftest import make_user
-from tests.test_disabled_leads import _lead
+from tests.helpers.disabled_leads import _lead
 
 
 async def _ids():

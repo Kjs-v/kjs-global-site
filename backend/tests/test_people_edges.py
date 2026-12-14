@@ -6,8 +6,8 @@ from datetime import datetime, timezone
 import pytest
 
 from tests.conftest import HDR, login
-from tests.test_people import AFTER, by_id, edit, seen_by
-from tests.test_people_manage import ADMIN, DIVYA, POOJA, emp, get, team
+from tests.helpers.people import AFTER, by_id, edit, seen_by
+from tests.helpers.people_manage import ADMIN, DIVYA, POOJA, emp, get, team
 
 URL = "/api/v1/people"
 

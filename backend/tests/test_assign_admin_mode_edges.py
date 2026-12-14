@@ -2,7 +2,7 @@
 
 from app.core.config import ini
 from tests.conftest import HDR, login, make_user, signed_in
-from tests.test_assign import _import, _uid
+from tests.helpers.assign import _import, _uid
 
 
 async def _plan(client, monkeypatch, level: str) -> tuple[list[int], int, int]:

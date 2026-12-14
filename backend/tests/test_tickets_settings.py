@@ -7,30 +7,9 @@ from sqlalchemy import select
 from app.core.database import AsyncSessionLocal
 from app.models.audit import AuditLog
 from tests.conftest import HDR, login, make_user
-from tests.test_tickets_foundation import person
-from tests.test_tickets_list import T, raise_, uid
-
-S = f"{T}/settings"
-
-
-async def boss(client) -> dict:
-    await person("tech@kjsindia.com", "Super admin")
-    await login(client, "tech@kjsindia.com")
-    return (await client.get(S)).json()
-
-
-def body(cur: dict, **change) -> dict:
-    keep = ("version", "prefix", "terms", "statuses", "severities", "types", "projects", "hidden_tabs")
-    out = {k: cur[k] for k in keep} | {
-        "auto_assign": cur["auto_assign"],
-        "p1_alert_user_ids": cur["p1_alert_user_ids"],
-        "report": cur["report"],
-    }
-    return out | change
-
-
-async def save(client, data: dict):
-    return await client.put(S, json=data, headers=HDR)
+from tests.helpers.tickets_foundation import person
+from tests.helpers.tickets_list import T, raise_, uid
+from tests.helpers.tickets_settings import S, body, boss, save
 
 
 async def test_only_the_super_admin_saves(client):

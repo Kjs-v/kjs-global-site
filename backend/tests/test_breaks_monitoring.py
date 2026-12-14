@@ -13,7 +13,6 @@ from app.core.database import AsyncSessionLocal
 from app.core.errors import AppError
 from app.models.attendance import Regularization
 from app.models.breaks import Break
-from app.models.monitoring_link import AttendanceEvent
 from app.models.user import User
 from app.services import attendance_service as att
 from app.services import break_service as br
@@ -21,44 +20,19 @@ from app.services import monitoring_link_service as svc
 from app.services.attendance import regularization
 from app.services.monitoring_link import feed
 from tests.conftest import make_user
+from tests.helpers.breaks_monitoring import DAY, NEXT, _do, _events, _kinds, _laptop, _sessions, _valid
+from tests.helpers.clock import ist
+from tests.helpers.monitoring import KEY
 
-KEY = "k" * 40
-DAY, NEXT = "2026-10-26", "2026-10-27"
 SEC = timedelta(seconds=1)
-
-
-def ist(d: str, hhmm: str) -> datetime:
-    return att.to_utc(date.fromisoformat(d), hhmm)
 
 
 AUTO = ist(DAY, "18:30") + timedelta(minutes=60)  # default shift end + auto_out_grace_minutes
 
 
-async def _do(u: User, fn, d: str, hhmm: str, plus: int = 0):
-    async with AsyncSessionLocal() as db:
-        return await fn(db, await db.merge(u), now=ist(d, hhmm) + timedelta(seconds=plus))
-
-
 async def _auto_out(now: datetime) -> dict:
     async with AsyncSessionLocal() as db:
         return await svc.auto_out(db, now=now)
-
-
-async def _events(u: User) -> list[AttendanceEvent]:
-    async with AsyncSessionLocal() as db:
-        return list(
-            (
-                await db.scalars(
-                    select(AttendanceEvent)
-                    .where(AttendanceEvent.user_id == u.id)
-                    .order_by(AttendanceEvent.at, AttendanceEvent.id)
-                )
-            ).all()
-        )
-
-
-async def _kinds(u: User) -> list[str]:
-    return [e.event for e in await _events(u)]
 
 
 async def _breaks(u: User) -> list[tuple]:
@@ -85,52 +59,6 @@ async def _fix(u: User, check_in: str, check_out: str | None):
         await db.commit()
         boss = await db.scalar(select(User).where(User.email == "boss@kjsindia.com"))
         await regularization.decide(db, boss, reg.id, True)
-
-
-def _sessions(events) -> list[dict]:
-    """crm_sync.apply_changes of the monitoring server: sessions with their breaks."""
-    out: list[dict] = []
-    for e in sorted(events, key=lambda x: x.at):
-        s = next((x for x in reversed(out) if x["out"] is None and x["in"] <= e.at), None)
-        open_br = next((b for b in s["breaks"] if b[1] is None), None) if s else None
-        if e.event == "punch_in" and s is None:
-            out.append({"in": e.at, "out": None, "breaks": []})
-        elif e.event == "punch_out" and s:
-            if open_br:
-                open_br[1] = e.at
-            s["out"] = e.at
-        elif e.event == "break_start" and s and not open_br:
-            s["breaks"].append([e.at, None])
-        elif e.event == "break_end" and open_br:
-            open_br[1] = e.at
-    return out
-
-
-def _laptop(events, at: datetime) -> str:
-    s = next(
-        (x for x in reversed(_sessions(events)) if x["in"] <= at and (x["out"] is None or x["out"] > at)),
-        None,
-    )
-    if s is None:
-        return "OFF_DUTY"
-    return "BREAK" if any(b[0] <= at and (b[1] is None or b[1] > at) for b in s["breaks"]) else "WORKING"
-
-
-def _valid(events) -> bool:
-    """in -> (break_start -> break_end)* -> out, times always forward, and monitoring ignores none of them."""
-    after = {
-        None: {"punch_in"},
-        "punch_in": {"punch_out", "break_start"},
-        "break_start": {"break_end", "punch_out"},
-        "break_end": {"break_start", "punch_out"},
-        "punch_out": {"punch_in"},
-    }
-    prev = None
-    for e in events:
-        if e.event not in after[prev and prev.event] or (prev and e.at <= prev.at):
-            return False
-        prev = e
-    return True
 
 
 # ---------- Normal use ----------

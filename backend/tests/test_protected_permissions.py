@@ -10,7 +10,7 @@ from app.models.audit import AuditLog
 from app.models.role import Role
 from app.models.user import User
 from tests.conftest import HDR, login
-from tests.test_roles import ADMIN, SUPER, person
+from tests.helpers.roles import ADMIN, SUPER, person
 
 TRUSTED, EMP = "trusted@kjsindia.com", "emp@kjsindia.com"
 MAIN = sorted(ADMIN_BASE | {"permissions.give_protected", "jobs.manage"})  # "Main admin": no leads.assign

@@ -10,7 +10,7 @@ from app.models.batch import BuyerRecord
 from app.models.lead import Lead
 from app.services.assign import pool, reclaim
 from tests.conftest import HDR, login, signed_in
-from tests.test_job_fixes import _setup
+from tests.helpers.job_fixes import _setup
 
 CSV = (
     "Company,Contact,Email,Phone,Category,Notes\n"
@@ -204,7 +204,7 @@ async def test_a_lead_record_cant_be_undone_or_sent_back(client):
 async def test_a_call_back_made_a_lead_leaves_the_call_back_flow(client):
     from datetime import timedelta
 
-    from tests.test_call_back import _noon, _work
+    from tests.helpers.call_back import _noon, _work
 
     _, first, _ = await _worked(client)
     day = _work(1)
@@ -227,7 +227,7 @@ async def test_a_call_back_made_a_lead_leaves_the_call_back_flow(client):
 
 
 async def test_a_call_back_lead_keeps_its_place_on_any_save(client):
-    from tests.test_call_back import _work
+    from tests.helpers.call_back import _work
 
     _, first, _ = await _worked(client)
     url = f"/api/v1/assign/records/{first['id']}"
@@ -256,7 +256,7 @@ async def test_a_call_back_lead_keeps_its_place_on_any_save(client):
 
 
 async def test_a_lead_note_saves_without_a_day(client):
-    from tests.test_call_back import _work
+    from tests.helpers.call_back import _work
 
     _, first, _ = await _worked(client)
     url = f"/api/v1/assign/records/{first['id']}"

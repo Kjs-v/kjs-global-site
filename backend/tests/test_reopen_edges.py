@@ -3,7 +3,8 @@
 from app.core.database import AsyncSessionLocal
 from app.models.lead import Lead
 from tests.conftest import HDR, login, make_user, signed_in
-from tests.test_leads_work import _new_lead, ist
+from tests.helpers.clock import ist
+from tests.helpers.leads_work import _new_lead
 
 
 async def _setup(client):

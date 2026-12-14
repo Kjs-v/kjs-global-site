@@ -8,7 +8,7 @@ from sqlalchemy import select
 from app.core.database import AsyncSessionLocal
 from app.models.ticket import Ticket, TicketLink
 from tests.conftest import HDR, signed_in
-from tests.test_tickets_list import T, raise_
+from tests.helpers.tickets_list import T, raise_
 
 
 async def link(client, a, ref, kind="blocks"):

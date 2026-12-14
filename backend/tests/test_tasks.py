@@ -1,27 +1,7 @@
 """Tasks: own tasks, giving tasks needs tasks.assign, status/outcome, filters, privacy."""
 
 from tests.conftest import HDR, login, make_user, signed_in
-
-
-async def _old_task(email: str, title: str, due: str | None = None, **kw) -> int:
-    """A task made before tickets (new work raises tickets): the old list still shows and finishes it."""
-    from datetime import datetime
-
-    from app.core.database import AsyncSessionLocal
-    from app.services import task_service
-    from tests.test_tickets_list import uid
-
-    async with AsyncSessionLocal() as db:
-        t = task_service.add(
-            db,
-            assignee_id=await uid(email),
-            title=title,
-            source=kw.pop("source", "own"),
-            due_at=datetime.fromisoformat(due) if due else None,
-            **kw,
-        )
-        await db.commit()
-        return t.id
+from tests.helpers.tasks import _old_task
 
 
 async def test_a_new_task_is_a_ticket(client):

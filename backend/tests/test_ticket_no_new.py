@@ -276,7 +276,7 @@ async def test_a_new_marked_done_keeps_its_tickets_finished():
 async def test_a_saved_lower_case_open_is_used_not_doubled(client):
     """A super admin saved "open": no second "Open" is added (the settings page would refuse every save then), and
     the New tickets move to "open" exactly as saved."""
-    from tests.test_tickets_settings import body, boss, save
+    from tests.helpers.tickets_settings import body, boss, save
 
     tid = await _add("New")
     await _statuses([{"key": "New"}, {"key": "open"}, {"key": "Closed", "done": True}])

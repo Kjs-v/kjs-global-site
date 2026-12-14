@@ -19,8 +19,8 @@ from app.models.user import User
 from app.services import attendance_service, file_service, leave_service, notification_service
 from app.services.attendance import regularization
 from tests.conftest import HDR, login, make_user
-from tests.test_admin_bell import MONDAY, _signup
-from tests.test_board_people import _create_as_plain_owner, _team
+from tests.helpers.admin_bell import MONDAY, _signup
+from tests.helpers.board_people import _create_as_plain_owner, _team
 
 # nav.ts PAGES (the admin pages a bell can open): path -> any one of these permissions opens it
 PAGES = {

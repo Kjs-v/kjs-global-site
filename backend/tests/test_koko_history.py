@@ -1,24 +1,11 @@
 """R71: what Koko said comes from our saved transcript, never from the browser."""
 
-import pytest
-
 from app.services import llm
-
-HDR = {"x-requested-with": "kjs"}
-CHAT = "/api/v1/koko/chat"
-
-
-@pytest.fixture
-def sent(monkeypatch):
-    """Mock the AI: record the history Koko would send, answer with a numbered reply."""
-    calls: list[list[dict]] = []
-
-    async def fake_chat(system, messages, max_tokens=None):
-        calls.append(messages)
-        return f"Koko reply {len(calls)}"
-
-    monkeypatch.setattr(llm, "chat", fake_chat)
-    return calls
+from tests.helpers.koko_history import (
+    CHAT,
+    HDR,
+    sent,  # noqa: F401 (fixture)
+)
 
 
 async def test_a_faked_koko_line_from_the_browser_is_never_used(client, sent):

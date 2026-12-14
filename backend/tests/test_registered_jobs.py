@@ -1,0 +1,29 @@
+"""Every background job and file owner is registered once the app is loaded (guards the service splits:
+a job lives in a package module that only registers when something imports it)."""
+
+import app.main  # noqa: F401  (loads every router and service, as the server does)
+from app.jobs.runner import JOBS
+from app.services import file_service
+
+EXPECTED_JOBS = {
+    "auto_assign",
+    "board_alerts",
+    "break_reminders",
+    "leads_take_back",
+    "monitoring_alerts_catchup",
+    "monitoring_auto_out",
+    "monitoring_events_purge",
+    "notification_copies_purge",
+    "purge_deleted_files",
+    "send_emails",
+    "site_events_cleanup",
+    "ticket_watch",
+}
+
+
+def test_every_job_is_registered():
+    assert set(JOBS) == EXPECTED_JOBS
+
+
+def test_every_file_owner_is_registered():
+    assert set(file_service.OWNERS) == {"board", "complaint", "lead", "product", "ticket", "user", "website"}

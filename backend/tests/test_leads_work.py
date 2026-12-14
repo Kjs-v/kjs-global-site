@@ -1,37 +1,15 @@
 """Working a lead: notes, close, hand-over, assign, bells. (No lead timers: tickets carry the deadlines.)"""
 
-from datetime import date, datetime
-
 from sqlalchemy import select
 
 from app.core.database import AsyncSessionLocal
 from app.jobs.runner import run_job
 from app.models.lead import Lead
 from app.models.user import User
-from app.services.attendance_service import to_utc
 from app.services.leads import overview
 from tests.conftest import HDR, login, make_user, signed_in
-
-ENQ = {
-    "name": "Omar",
-    "email": "omar@alnoor.ae",
-    "consent": True,
-    "phone": "+91 98765 43210",
-    "message": "Need 3-in-1 sticks",
-}
-
-
-def ist(d: str, hhmm: str) -> datetime:
-    return to_utc(date.fromisoformat(d), hhmm)
-
-
-async def _new_lead(client, created_at: datetime) -> int:
-    assert (await client.post("/api/v1/public/leads", json=ENQ, headers=HDR)).status_code == 201
-    async with AsyncSessionLocal() as db:
-        lead = await db.scalar(select(Lead).order_by(Lead.id.desc()))
-        lead.created_at = created_at
-        await db.commit()
-        return lead.id
+from tests.helpers.clock import ist
+from tests.helpers.leads_work import _new_lead
 
 
 async def _user_id(email: str) -> int:

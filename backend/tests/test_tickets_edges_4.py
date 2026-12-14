@@ -8,9 +8,9 @@ from app.core.database import AsyncSessionLocal
 from app.models.complaint import Complaint
 from app.models.ticket import Ticket
 from tests.conftest import HDR, signed_in
-from tests.test_complaints import GOOD
-from tests.test_tickets_list import T, raise_
-from tests.test_tickets_settings import S, body, boss, save
+from tests.helpers.complaints import GOOD
+from tests.helpers.tickets_list import T, raise_
+from tests.helpers.tickets_settings import S, body, boss, save
 
 
 async def test_huge_and_odd_settings_bodies_are_422_never_500(client):

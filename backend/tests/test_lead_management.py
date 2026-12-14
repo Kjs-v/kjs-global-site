@@ -140,7 +140,7 @@ async def test_lead_tasks(client):
     assert r.status_code == 201, r.text  # a ticket for me, naming only the lead's number
     assert r.json()["source"] == "lead" and r.json()["page_path"] == f"/employee/contacts/{lead_id}"
     assert f"lead #{lead_id}" in r.json()["description"]
-    from tests.test_tickets_list import tickets_of
+    from tests.helpers.tickets_list import tickets_of
 
     assert await tickets_of("a@kjs.in") == [("Send samples", "Open")]
 

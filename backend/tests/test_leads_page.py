@@ -2,7 +2,7 @@
 and reminders run on the ticket now, not on the lead."""
 
 from tests.conftest import HDR, login, make_user
-from tests.test_leads_person import HUB, _boss, _uid, _web
+from tests.helpers.leads_person import HUB, _boss, _uid, _web
 
 
 async def test_the_lead_page_lists_its_tickets_open_first(client):

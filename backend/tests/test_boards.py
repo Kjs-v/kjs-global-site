@@ -10,11 +10,11 @@ from app.core.database import AsyncSessionLocal
 from app.core.errors import AppError
 from app.models.notification import Notification
 from app.models.order_board import BoardStep
-from app.models.user import User
 from app.services.board import planning
 from app.services.board.alerts import board_alerts
 from tests.conftest import HDR, login, make_user, signed_in
-from tests.test_tickets_list import tickets_of
+from tests.helpers.boards import _ids, board_body
+from tests.helpers.tickets_list import tickets_of
 
 MON, SAT = date(2026, 10, 26), date(2026, 10, 31)
 
@@ -58,36 +58,6 @@ def test_one_day_step_is_not_late_on_its_day():
     step = BoardStep(status="active", planned_start=MON, planned_end=MON)
     assert planning.used_pct(step, MON, set()) == 0
     assert planning.used_pct(step, date(2026, 10, 27), set()) == 100
-
-
-async def _ids(*emails) -> list[int]:
-    async with AsyncSessionLocal() as db:
-        return [await db.scalar(select(User.id).where(User.email == e)) for e in emails]
-
-
-def board_body(packer: int, blender: int, start="2026-10-26", deadline="2026-11-07") -> dict:
-    return {
-        "code": "abc117-3",
-        "name": "3-in-1 sticks",
-        "client": "Al Noor Trading",
-        "start": start,
-        "deadline": deadline,
-        "steps": [
-            {
-                "name": "Blending",
-                "percent": 50,
-                "member_ids": [blender],
-                "task_templates": ["Weigh raw materials", "QC sample"],
-                "checklist": ["Batch record signed"],
-            },
-            {
-                "name": "Packing",
-                "percent": 50,
-                "member_ids": [packer],
-                "task_templates": ["Pack 100k sticks"],
-            },
-        ],
-    }
 
 
 async def test_board_flow(client):

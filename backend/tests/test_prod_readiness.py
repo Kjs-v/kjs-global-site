@@ -16,7 +16,7 @@ from app.models.lead import Lead
 from app.models.user import User
 from app.services import attendance_service, auth_service, notification_service
 from tests.conftest import HDR, id_token, login, make_user, real_png, signed_in
-from tests.test_boards import _ids, board_body
+from tests.helpers.boards import _ids, board_body
 
 
 async def _id(email: str) -> int:
@@ -144,7 +144,7 @@ async def test_readiness_fails_when_jobs_stop(client):
 
 
 def test_production_refuses_unsafe_cors():
-    from tests.test_production_checks import make
+    from tests.helpers.production_checks import make
 
     assert production_problems(make(ALLOWED_ORIGINS="https://www.kjsindia.com")) == []
     for bad in ("*", "http://www.kjsindia.com", "https://www.kjsindia.com,*"):
@@ -229,7 +229,7 @@ async def test_reimporting_a_list_skips_known_buyers(client):
 
 async def test_finished_batch_cannot_be_reopened(client):
     from app.services.assign import pool
-    from tests.test_assign import _import, _uid
+    from tests.helpers.assign import _import, _uid
 
     await signed_in(client, "boss@kjsindia.com", permissions=["leads.view", "assign.manage"])
     await _import(client)
@@ -292,7 +292,7 @@ async def test_board_finishes_once_and_closes_its_tickets(client):
         "/api/v1/boards/ABC117-3/finish", json={"final_status": "Delivered"}, headers=HDR
     )
     assert again.status_code == 409
-    from tests.test_tickets_list import tickets_of
+    from tests.helpers.tickets_list import tickets_of
 
     statuses = [s for _, s in await tickets_of(source="board")]
     assert statuses and set(statuses) == {"Resolved"}  # the first finished status
@@ -407,7 +407,7 @@ async def test_task_dates_need_a_time_zone_and_fields_cant_be_nulled(client):
             "/api/v1/tasks", json={"title": "Call Omar", "due_at": "2026-10-27T10:00:00Z"}, headers=HDR
         )
     ).status_code == 201  # a ticket now; an old task can still be changed:
-    from tests.test_tasks import _old_task
+    from tests.helpers.tasks import _old_task
 
     t = {"id": await _old_task("e@kjsindia.com", "Call Omar", "2026-10-27T10:00:00+00:00")}
     assert (

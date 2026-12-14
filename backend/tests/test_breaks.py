@@ -1,7 +1,7 @@
 """Breaks: saved, closed when forgotten, and nobody can get stuck on one. Most tests try to break it on purpose."""
 
 import asyncio
-from datetime import date, datetime, time, timedelta
+from datetime import date, time, timedelta
 
 import pytest
 from sqlalchemy import select
@@ -17,13 +17,10 @@ from app.models.user import User
 from app.services import attendance_service as att
 from app.services import break_service as br
 from tests.conftest import HDR, make_user, signed_in
+from tests.helpers.clock import ist
 
 DAY, NEXT = "2026-10-26", "2026-10-27"  # Monday, Tuesday
 START, END = "/api/v1/attendance/break/start", "/api/v1/attendance/break/end"
-
-
-def ist(d: str, hhmm: str) -> datetime:
-    return att.to_utc(date.fromisoformat(d), hhmm)
 
 
 async def _do(u: User, fn, d: str, hhmm: str, plus: int = 0):

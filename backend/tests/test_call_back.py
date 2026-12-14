@@ -1,7 +1,7 @@
 """Plan C, step 2: "call back" with a date. The record waits with its person, the bell rings on the day, and with
 no outcome take_back_days working days later it goes to someone else."""
 
-from datetime import datetime, time, timedelta, timezone
+from datetime import datetime, timedelta, timezone
 
 from sqlalchemy import select
 
@@ -9,25 +9,9 @@ from app.core.database import AsyncSessionLocal
 from app.models.batch import Batch, BuyerRecord
 from app.models.notification import Notification
 from app.services.assign import pool, reclaim, work
-from app.services.attendance_service import local_day, tz
 from tests.conftest import HDR, login, signed_in
-from tests.test_job_fixes import _setup, take_back_3  # noqa: F401 (fixture)
-
-
-def _today():
-    return local_day(datetime.now(timezone.utc))
-
-
-def _work(n, back=False):
-    """A working (non-Sunday) day n days from today; back=True looks earlier instead (to stay under a limit)."""
-    d = _today() + timedelta(days=n)
-    while d.weekday() == 6:
-        d += timedelta(days=-1 if back else 1)
-    return d
-
-
-def _noon(day):
-    return datetime.combine(day, time(12, 0), tzinfo=tz()).astimezone(timezone.utc)
+from tests.helpers.call_back import _noon, _today, _work
+from tests.helpers.job_fixes import _setup, take_back_3  # noqa: F401 (fixture)
 
 
 async def _two(client, email="a@kjsindia.com"):

@@ -11,29 +11,11 @@ from app.models.assignment import AssignmentItem
 from app.models.lead import Lead, LeadNote
 from app.models.ticket import Ticket
 from app.models.user import User
-from app.schemas.lead import LeadIn
 from app.services import lead_person_service
-from app.services.leads import intake
 from app.services.leads_hub import take_back
 from tests.conftest import HDR, login, make_user, signed_in
-from tests.test_job_fixes import _at, _setup, take_back_3  # noqa: F401 (fixture)
-
-HUB = "/api/v1/admin/leads-hub"
-BOSS = "boss2@kjsindia.com"
-PHONE = "+971 50 123 4821"
-
-
-async def _uid(email):
-    async with AsyncSessionLocal() as db:
-        return await db.scalar(select(User.id).where(User.email == email))
-
-
-async def _web(name="Sara", phone=PHONE, email=None, source="enquiry_form") -> int:
-    """A website enquiry, saved the way the site saves it (so it is tied to its buyer)."""
-    async with AsyncSessionLocal() as db:
-        data = LeadIn(name=name, phone=phone, email=email, consent=True, source=source)
-        lead = await intake.create(db, data, ip_hash=None, rate_key=f"t-{datetime.now().timestamp()}-{name}")
-        return lead.id
+from tests.helpers.job_fixes import _at, _setup, take_back_3  # noqa: F401 (fixture)
+from tests.helpers.leads_person import BOSS, HUB, PHONE, _boss, _uid, _web
 
 
 async def _lead(lead_id) -> Lead:
@@ -46,10 +28,6 @@ async def _give(lead_id, email):
         x = await db.get(Lead, lead_id)
         x.assigned_to = await _uid(email)
         await db.commit()
-
-
-async def _boss(client):
-    await signed_in(client, BOSS, permissions=["leads.view", "leads.view_all", "leads.assign"])
 
 
 async def test_same_phone_or_email_is_one_row(client):

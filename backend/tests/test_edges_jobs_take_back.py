@@ -15,7 +15,7 @@ from app.services.assign import pool, reclaim
 from app.services.attendance_service import local_day
 from app.services.calendar_service import CalendarService
 from tests.conftest import HDR, login, signed_in
-from tests.test_job_fixes import _at, _setup, take_back_3  # noqa: F401 (fixture)
+from tests.helpers.job_fixes import _at, _setup, take_back_3  # noqa: F401 (fixture)
 
 
 def _noon(day) -> datetime:

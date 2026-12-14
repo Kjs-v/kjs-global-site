@@ -17,7 +17,7 @@ from app.models.ticket import Ticket
 from app.models.user import User
 from app.services.leads_hub import take_back
 from tests.conftest import HDR, login, make_user, signed_in
-from tests.test_job_fixes import _at, _setup, take_back_3  # noqa: F401 (fixture)
+from tests.helpers.job_fixes import _at, _setup, take_back_3  # noqa: F401 (fixture)
 
 URL = "/api/v1/admin/leads-hub"
 BOSS = "hub@kjsindia.com"

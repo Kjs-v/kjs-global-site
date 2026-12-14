@@ -9,10 +9,7 @@ from app.models.user import User
 from app.services import attendance_service as svc
 from app.services.attendance import regularization
 from tests.conftest import HDR, login, make_user, signed_in
-
-
-def ist(d: str, hhmm: str) -> datetime:
-    return svc.to_utc(date.fromisoformat(d), hhmm)
+from tests.helpers.clock import ist
 
 
 def test_punch_status_without_late_penalty():
