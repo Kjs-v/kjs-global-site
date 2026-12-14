@@ -34,12 +34,6 @@ def ist(d: str, hhmm: str) -> datetime:
 AUTO = ist(DAY, "18:30") + timedelta(minutes=60)  # default shift end + auto_out_grace_minutes
 
 
-async def _user(email="e@kjsindia.com") -> User:
-    await make_user(email)
-    async with AsyncSessionLocal() as db:
-        return await db.scalar(select(User).where(User.email == email))
-
-
 async def _do(u: User, fn, d: str, hhmm: str, plus: int = 0):
     async with AsyncSessionLocal() as db:
         return await fn(db, await db.merge(u), now=ist(d, hhmm) + timedelta(seconds=plus))
@@ -141,7 +135,7 @@ def _valid(events) -> bool:
 
 # ---------- Normal use ----------
 async def test_a_break_pauses_the_laptop_and_ending_it_resumes():
-    u = await _user()
+    u = await make_user("e@kjsindia.com")
     await _do(u, att.check_in, DAY, "09:30")
     await _do(u, br.start, DAY, "13:00")
     await _do(u, br.end, DAY, "13:45")
@@ -162,7 +156,7 @@ async def test_a_break_pauses_the_laptop_and_ending_it_resumes():
 
 
 async def test_check_out_during_a_break():
-    u = await _user()
+    u = await make_user("e@kjsindia.com")
     await _do(u, att.check_in, DAY, "09:30")
     await _do(u, br.start, DAY, "13:00")
     await _do(u, att.check_out, DAY, "13:30")
@@ -173,7 +167,7 @@ async def test_check_out_during_a_break():
 
 # ---------- Forgotten check-out (the reason this needs care) ----------
 async def test_forgot_check_out_after_a_break_is_not_tracked_overnight():
-    u = await _user()
+    u = await make_user("e@kjsindia.com")
     await _do(u, att.check_in, DAY, "09:30")
     await _do(u, br.start, DAY, "13:00")
     await _do(u, br.end, DAY, "13:45")
@@ -184,7 +178,7 @@ async def test_forgot_check_out_after_a_break_is_not_tracked_overnight():
 
 
 async def test_forgot_check_out_during_a_break_ends_the_break_too():
-    u = await _user()
+    u = await make_user("e@kjsindia.com")
     await _do(u, att.check_in, DAY, "09:30")
     await _do(u, br.start, DAY, "18:00")
     assert (await _auto_out(ist(DAY, "20:00")))["closed"] == 1
@@ -195,7 +189,7 @@ async def test_forgot_check_out_during_a_break_ends_the_break_too():
 
 @pytest.mark.parametrize("ended", [True, False])
 async def test_next_day_is_tracked_even_when_auto_out_never_ran(ended):
-    u = await _user()
+    u = await make_user("e@kjsindia.com")
     await _do(u, att.check_in, DAY, "09:30")
     await _do(u, br.start, DAY, "13:00")
     if ended:
@@ -208,7 +202,7 @@ async def test_next_day_is_tracked_even_when_auto_out_never_ran(ended):
 
 async def test_auto_out_is_worked_out_from_the_check_in_not_the_break():
     """A break at 18:40 (after shift end) must not turn into "overtime from 18:40"."""
-    u = await _user()
+    u = await make_user("e@kjsindia.com")
     await _do(u, att.check_in, DAY, "09:30")
     await _do(u, br.start, DAY, "18:40")
     await _do(u, br.end, DAY, "18:50")
@@ -217,7 +211,7 @@ async def test_auto_out_is_worked_out_from_the_check_in_not_the_break():
 
 
 async def test_the_next_check_in_closes_from_the_check_in_not_the_break():
-    u = await _user()
+    u = await make_user("e@kjsindia.com")
     await _do(u, att.check_in, DAY, "09:30")
     await _do(u, br.start, DAY, "18:40")
     await _do(u, br.end, DAY, "18:50")
@@ -227,7 +221,7 @@ async def test_the_next_check_in_closes_from_the_check_in_not_the_break():
 
 
 async def test_a_break_event_after_the_planned_time_keeps_the_order():
-    u = await _user()
+    u = await make_user("e@kjsindia.com")
     await _do(u, att.check_in, DAY, "09:30")
     await _do(u, br.start, DAY, "19:20")
     await _do(u, br.end, DAY, "19:29")
@@ -238,7 +232,7 @@ async def test_a_break_event_after_the_planned_time_keeps_the_order():
 
 
 async def test_a_break_after_auto_out_is_saved_but_not_sent():
-    u = await _user()
+    u = await make_user("e@kjsindia.com")
     await _do(u, att.check_in, DAY, "09:30")
     await _auto_out(ist(DAY, "19:31"))
     await _do(u, br.start, DAY, "20:00")  # still checked in in the CRM
@@ -249,7 +243,7 @@ async def test_a_break_after_auto_out_is_saved_but_not_sent():
 
 
 async def test_ending_a_forgotten_break_next_morning_does_not_start_monitoring_again():
-    u = await _user()
+    u = await make_user("e@kjsindia.com")
     await _do(u, att.check_in, DAY, "09:30")
     await _do(u, br.start, DAY, "13:00")
     await _do(u, br.end, NEXT, "09:00")  # auto-out never ran, not checked in today
@@ -261,7 +255,7 @@ async def test_ending_a_forgotten_break_next_morning_does_not_start_monitoring_a
 
 # ---------- Regularization ----------
 async def test_a_fix_before_a_sent_break_closes_just_after_it():
-    u = await _user()
+    u = await make_user("e@kjsindia.com")
     await _do(u, att.check_in, DAY, "09:30")
     await _do(u, br.start, DAY, "17:00")
     await _fix(u, "09:30", "16:00")  # says they left at 16:00
@@ -272,7 +266,7 @@ async def test_a_fix_before_a_sent_break_closes_just_after_it():
 
 
 async def test_a_fix_leaves_saved_break_times_alone():
-    u = await _user()
+    u = await make_user("e@kjsindia.com")
     await _do(u, att.check_in, DAY, "09:30")
     await _do(u, br.start, DAY, "10:00")
     await _do(u, br.end, DAY, "10:30")
@@ -287,7 +281,7 @@ async def test_a_fix_leaves_saved_break_times_alone():
 
 
 async def test_a_fix_of_the_check_in_only_keeps_an_open_break_open():
-    u = await _user()
+    u = await make_user("e@kjsindia.com")
     await _do(u, att.check_in, DAY, "09:30")
     await _do(u, br.start, DAY, "13:00")
     await _fix(u, "09:00", None)
@@ -295,7 +289,7 @@ async def test_a_fix_of_the_check_in_only_keeps_an_open_break_open():
 
 
 async def test_a_fix_for_a_day_already_closed_changes_no_events():
-    u = await _user()
+    u = await make_user("e@kjsindia.com")
     await _do(u, att.check_in, DAY, "09:30")
     await _do(u, br.start, DAY, "13:00")
     await _do(u, br.end, DAY, "13:45")
@@ -308,7 +302,7 @@ async def test_a_fix_for_a_day_already_closed_changes_no_events():
 # ---------- The feed ----------
 async def test_a_monitoring_server_that_starts_mid_break_learns_it(client, monkeypatch):
     monkeypatch.setattr(settings, "MONITORING_FEED_KEY", KEY)
-    u = await _user()
+    u = await make_user("e@kjsindia.com")
     now = datetime.now(timezone.utc)
     async with AsyncSessionLocal() as db:
         me = await db.merge(u)
@@ -328,7 +322,7 @@ async def test_a_monitoring_server_that_starts_mid_break_learns_it(client, monke
 
 
 async def test_the_feed_never_lists_earlier_sessions_or_other_peoples_closed_ones():
-    u, other = await _user(), await _user("o@kjsindia.com")
+    u, other = await make_user("e@kjsindia.com"), await make_user("o@kjsindia.com")
     now = datetime.now(timezone.utc)
     async with AsyncSessionLocal() as db:
         for fn, mins, who in (
@@ -348,7 +342,7 @@ async def test_the_feed_never_lists_earlier_sessions_or_other_peoples_closed_one
 
 
 async def test_a_refused_break_sends_nothing():
-    u = await _user()
+    u = await make_user("e@kjsindia.com")
     await _do(u, att.check_in, DAY, "09:30")
     await _do(u, br.start, DAY, "13:00")
     with pytest.raises(AppError):
@@ -362,7 +356,7 @@ async def test_a_refused_break_sends_nothing():
 @pytest.mark.parametrize("n", range(5))
 async def test_auto_out_and_a_click_at_once(n):
     """No deadlock, and whoever wins, the order stays valid and nobody is left tracked."""
-    u = await _user()
+    u = await make_user("e@kjsindia.com")
     await _do(u, att.check_in, DAY, "09:30")
     await _do(u, br.start, DAY, "18:00")
     click = (br.end, att.check_out)[n % 2]
@@ -383,7 +377,7 @@ async def test_auto_out_and_a_click_at_once(n):
 
 
 async def test_start_and_end_clicks_in_the_same_second_keep_the_order():
-    u = await _user()
+    u = await make_user("e@kjsindia.com")
     await _do(u, att.check_in, DAY, "09:30")
     await _do(u, br.start, DAY, "09:30")  # the same second as the check-in
     await _do(u, att.check_out, DAY, "09:30")
@@ -395,7 +389,7 @@ async def test_start_and_end_clicks_in_the_same_second_keep_the_order():
 # ---------- Anything, in any order ----------
 @pytest.mark.parametrize("seed", range(12))
 async def test_random_days_always_stay_valid(seed):
-    rnd, u = random.Random(seed), await _user()
+    rnd, u = random.Random(seed), await make_user("e@kjsindia.com")
     t = ist(DAY, "08:00")
     for _ in range(25):
         t += timedelta(minutes=rnd.choice([0, 1, 7, 40, 200]), seconds=rnd.randint(0, 9))
@@ -418,7 +412,7 @@ async def test_random_days_always_stay_valid(seed):
 # ---------- Found by the code review ----------
 async def test_review_a_fix_with_a_check_out_later_today_does_not_leave_the_laptop_paused(monkeypatch):
     """The fix closes the CRM day early, but the person is still at work: ending the break must resume tracking."""
-    u = await _user()
+    u = await make_user("e@kjsindia.com")
     now = ist(DAY, "14:00")
     await _do(u, att.check_in, DAY, "09:30")
     await _do(u, br.start, DAY, "13:45")
@@ -441,7 +435,7 @@ async def _do_future_fix(u: User, check_out: str, now: datetime, monkeypatch):
 
 
 async def test_review_a_mistyped_check_in_never_traps_anyone_on_a_break():
-    u = await _user()
+    u = await make_user("e@kjsindia.com")
     await _do(u, att.check_in, DAY, "09:30")
     await _do(u, br.start, DAY, "13:00")
     await _fix(u, "19:00", None)  # meant 09:00
@@ -450,7 +444,7 @@ async def test_review_a_mistyped_check_in_never_traps_anyone_on_a_break():
 
 
 async def test_review_a_wrong_fix_never_destroys_the_real_break_times():
-    u = await _user()
+    u = await make_user("e@kjsindia.com")
     await _do(u, att.check_in, DAY, "09:30")
     await _do(u, br.start, DAY, "17:00")
     await _do(u, br.end, DAY, "17:30")
@@ -463,7 +457,7 @@ async def test_review_a_wrong_fix_never_destroys_the_real_break_times():
 async def test_review_a_fix_that_closes_a_break_is_audited():
     from app.models.audit import AuditLog
 
-    u = await _user()
+    u = await make_user("e@kjsindia.com")
     await _do(u, att.check_in, DAY, "09:30")
     await _do(u, br.start, DAY, "13:00")
     await _fix(u, "09:30", "14:00")
@@ -473,7 +467,7 @@ async def test_review_a_fix_that_closes_a_break_is_audited():
 
 
 async def test_review_a_late_break_is_not_cut_to_one_second_by_auto_out():
-    u = await _user()
+    u = await make_user("e@kjsindia.com")
     await _do(u, att.check_in, DAY, "09:30")
     await _do(u, br.start, DAY, "19:30", plus=5)  # working late; auto-out (19:30) runs half a minute later
     await _auto_out(ist(DAY, "19:30") + timedelta(seconds=30))
@@ -483,7 +477,7 @@ async def test_review_a_late_break_is_not_cut_to_one_second_by_auto_out():
 
 
 async def test_review_a_forgotten_break_is_not_shown_as_running_next_morning():
-    u = await _user()
+    u = await make_user("e@kjsindia.com")
     await _do(u, att.check_in, DAY, "09:30")
     await _do(u, br.start, DAY, "13:00")
     assert (await _do(u, att.today, NEXT, "09:00"))["on_break_since"] is None
@@ -493,7 +487,7 @@ async def test_review_a_break_before_a_second_check_in_is_not_stretched():
     """Same attendance row, a later check-in: the forgotten break ends at the check-out after it, not at the new one."""
     from app.models.attendance import AttendancePunch
 
-    u = await _user()
+    u = await make_user("e@kjsindia.com")
     await _do(u, att.check_in, DAY, "09:30")
     await _do(u, br.start, DAY, "11:00")
     async with AsyncSessionLocal() as db:  # a check-out written without closing the break (old code running)
@@ -513,7 +507,7 @@ async def test_review_a_break_before_a_second_check_in_is_not_stretched():
 
 
 async def test_review_a_second_break_inserted_at_the_same_moment_is_a_409_not_a_500(monkeypatch):
-    u = await _user()
+    u = await make_user("e@kjsindia.com")
     await _do(u, att.check_in, DAY, "09:30")
     await _do(u, br.start, DAY, "13:00")
 
@@ -531,7 +525,7 @@ async def _refused_start(u: User) -> str:
 
 
 async def test_review2_ending_a_forgotten_break_late_that_night_does_not_start_tracking():
-    u = await _user()
+    u = await make_user("e@kjsindia.com")
     await _do(u, att.check_in, DAY, "09:30")
     await _do(u, br.start, DAY, "13:00")
     await _do(u, br.end, DAY, "23:50")  # jobs were off: auto-out never ran
@@ -540,7 +534,7 @@ async def test_review2_ending_a_forgotten_break_late_that_night_does_not_start_t
 
 
 async def test_review2_a_second_fix_never_closes_the_break_without_telling_monitoring(monkeypatch):
-    u = await _user()
+    u = await make_user("e@kjsindia.com")
     await _do(u, att.check_in, DAY, "09:30")
     await _do(u, br.start, DAY, "13:45")
     with monkeypatch.context() as m:
@@ -554,7 +548,7 @@ async def test_review2_a_second_fix_never_closes_the_break_without_telling_monit
 
 
 async def test_review2_a_mistyped_check_in_does_not_stretch_a_forgotten_break():
-    u = await _user()
+    u = await make_user("e@kjsindia.com")
     await _do(u, att.check_in, DAY, "09:30")
     await _do(u, br.start, DAY, "13:00")
     await _fix(u, "19:00", None)  # meant 09:00

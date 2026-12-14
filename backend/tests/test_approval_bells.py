@@ -29,35 +29,25 @@ PAGES = {
 }
 
 
-async def _user(email, status="active", **fields):
-    await make_user(email, **{k: v for k, v in fields.items() if k in ("role", "permissions")})
-    async with AsyncSessionLocal() as db:
-        u = await db.scalar(select(User).where(User.email == email))
-        u.status = status
-        await db.commit()
-        await db.refresh(u)
-        return u
-
-
 @pytest.fixture
 async def people(client):
     """Who holds which approval permission, plus people who must never be rung."""
     return {
-        "admin": await _user("admin1@kjsindia.com", role="admin"),
-        "hr": await _user("hr@kjsindia.com", permissions=["staff.approve"]),
-        "boss": await _user("boss@kjsindia.com", permissions=["attendance.manage"]),
-        "files": await _user("files@kjsindia.com", permissions=["files.approve"]),
-        "all3": await _user(
+        "admin": await make_user("admin1@kjsindia.com", role="admin"),
+        "hr": await make_user("hr@kjsindia.com", permissions=["staff.approve"]),
+        "boss": await make_user("boss@kjsindia.com", permissions=["attendance.manage"]),
+        "files": await make_user("files@kjsindia.com", permissions=["files.approve"]),
+        "all3": await make_user(
             "all3@kjsindia.com", permissions=["staff.approve", "attendance.manage", "files.approve"]
         ),
-        "me": await _user("me@kjsindia.com", permissions=["leads.view"]),
+        "me": await make_user("me@kjsindia.com", permissions=["leads.view"]),
         # Holds everything, but must not be rung: switched off, and a sign-up still waiting
-        "off": await _user(
+        "off": await make_user(
             "off@kjsindia.com",
             status="disabled",
             permissions=["staff.approve", "attendance.manage", "files.approve"],
         ),
-        "waiting": await _user(
+        "waiting": await make_user(
             "waiting@kjsindia.com",
             status="pending",
             permissions=["staff.approve", "attendance.manage", "files.approve"],
@@ -289,8 +279,8 @@ async def test_a_board_file_delete_skips_approvers_who_cant_see_order_boards(cli
     """files.approve holders are rung only for files of an area open to them; admins still are."""
     ids = await _team()
     await _create_as_plain_owner(client, ids)
-    admin = await _user("boss-admin@kjsindia.com", role="admin")
-    files = await _user("files2@kjsindia.com", permissions=["files.approve"])
+    admin = await make_user("boss-admin@kjsindia.com", role="admin")
+    files = await make_user("files2@kjsindia.com", permissions=["files.approve"])
     monkeypatch.setenv("KJS__MODULES__ORDER_BOARDS", "admin")
     ini.reload_now()
     async with AsyncSessionLocal() as db:

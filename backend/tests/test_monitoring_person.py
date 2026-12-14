@@ -18,7 +18,7 @@ from app.services import break_service
 from app.services import monitoring_link_service as link
 from app.services import monitoring_person_service as svc
 from tests.conftest import login, make_user
-from tests.test_monitoring_team import NOON, _admin, _in, _person
+from tests.test_monitoring_team import NOON, _in, _person
 
 SHOT = "3f0c2b1e-0000-4000-8000-000000000001"
 OPEN = {
@@ -106,7 +106,7 @@ async def _day(user, target, day=None):
 
 
 async def test_an_admin_sees_the_whole_day(mon):
-    admin, me = await _admin(), await _person("me@kjsindia.com")
+    admin, me = await make_user("admin@kjsindia.com", role="admin"), await _person("me@kjsindia.com")
     await _in(me)
     mon.spans = [_span(60, 40), _span(40, 20, idle=True)]
     d = await _day(admin, me)
@@ -120,7 +120,7 @@ async def test_an_admin_sees_the_whole_day(mon):
 
 
 async def test_the_timeline_joins_everything_newest_first(mon):
-    admin, me = await _admin(), await _person("me@kjsindia.com")
+    admin, me = await make_user("admin@kjsindia.com", role="admin"), await _person("me@kjsindia.com")
     await _in(me, 3)
     async with AsyncSessionLocal() as db:
         u = await db.merge(me)
@@ -174,7 +174,7 @@ async def test_the_timeline_joins_everything_newest_first(mon):
 
 
 async def test_the_timeline_page_size_comes_from_the_config(mon, monkeypatch):
-    admin, me = await _admin(), await _person("me@kjsindia.com")
+    admin, me = await make_user("admin@kjsindia.com", role="admin"), await _person("me@kjsindia.com")
     assert (await _day(admin, me))["timeline_page_size"] == 10
     monkeypatch.setenv("KJS__MONITORING_LINK__TIMELINE_PAGE_SIZE", "25")
     ini.reload_now()
@@ -182,7 +182,7 @@ async def test_the_timeline_page_size_comes_from_the_config(mon, monkeypatch):
 
 
 async def test_sites_and_apps_are_separate_lines(mon):
-    admin, me = await _admin(), await _person("me@kjsindia.com")
+    admin, me = await make_user("admin@kjsindia.com", role="admin"), await _person("me@kjsindia.com")
     mon.spans = [
         _span(60, 40, "chrome.exe"),
         _span(60, 50, source="web", domain="a.com"),
@@ -194,7 +194,7 @@ async def test_sites_and_apps_are_separate_lines(mon):
 
 
 async def test_chats_are_never_shown(mon):
-    admin, me = await _admin(), await _person("me@kjsindia.com")
+    admin, me = await make_user("admin@kjsindia.com", role="admin"), await _person("me@kjsindia.com")
     async with AsyncSessionLocal() as db:
         ch = ChatChannel(kind="channel", name="general", created_by=me.id)
         db.add(ch)
@@ -230,7 +230,7 @@ async def test_a_manager_sees_only_their_people_and_only_allowed_parts(mon):
     "status, known, expect", [(0, True, "down"), (500, True, "down"), (404, True, "down"), (404, False, "ok")]
 )
 async def test_without_the_monitoring_server_our_part_still_shows(mon, status, known, expect):
-    admin, me = await _admin(), await _person("me@kjsindia.com")
+    admin, me = await make_user("admin@kjsindia.com", role="admin"), await _person("me@kjsindia.com")
     await _in(me)
     mon.status = status
     if not known:  # its own words; any other 404 (an old version, a proxy) is not "no laptop"
@@ -258,7 +258,7 @@ async def test_without_the_monitoring_server_our_part_still_shows(mon, status, k
     ],
 )
 async def test_an_answer_that_is_not_ours_never_breaks_the_page(mon, monkeypatch, body):
-    admin, me = await _admin(), await _person("me@kjsindia.com")
+    admin, me = await make_user("admin@kjsindia.com", role="admin"), await _person("me@kjsindia.com")
     monkeypatch.setattr(
         link,
         "_client",
@@ -300,7 +300,7 @@ async def test_tasks_need_their_own_permission(mon):
 
 
 async def test_a_long_list_keeps_the_longest_untouched_lead_and_says_it_was_cut(mon, monkeypatch):
-    admin, me = await _admin(), await _person("me@kjsindia.com")
+    admin, me = await make_user("admin@kjsindia.com", role="admin"), await _person("me@kjsindia.com")
     monkeypatch.setenv("KJS__MONITORING_LINK__PERSON_LIST_SIZE", "10")
     ini.reload_now()
     old = NOON - timedelta(days=90)
@@ -343,7 +343,7 @@ async def test_a_long_list_keeps_the_longest_untouched_lead_and_says_it_was_cut(
 
 
 async def test_a_night_shifts_break_is_on_the_day_it_happened(mon):
-    admin, me = await _admin(), await _person("me@kjsindia.com")
+    admin, me = await make_user("admin@kjsindia.com", role="admin"), await _person("me@kjsindia.com")
     day = att.today_local()
     start = att.to_utc(day, "02:00")
     async with AsyncSessionLocal() as db:
@@ -357,7 +357,7 @@ async def test_a_night_shifts_break_is_on_the_day_it_happened(mon):
 
 
 async def test_a_break_running_over_midnight_is_on_todays_bar(mon):
-    admin, me = await _admin(), await _person("me@kjsindia.com")
+    admin, me = await make_user("admin@kjsindia.com", role="admin"), await _person("me@kjsindia.com")
     day = att.today_local()
     start, now = att.to_utc(day - timedelta(days=1), "23:50"), att.to_utc(day, "00:20")
     async with AsyncSessionLocal() as db:
@@ -370,7 +370,7 @@ async def test_a_break_running_over_midnight_is_on_todays_bar(mon):
 
 
 async def test_a_break_forgotten_days_ago_is_not_on_todays_bar(mon):
-    admin, me = await _admin(), await _person("me@kjsindia.com")
+    admin, me = await make_user("admin@kjsindia.com", role="admin"), await _person("me@kjsindia.com")
     day = att.today_local()
     async with AsyncSessionLocal() as db:
         u = await db.merge(me)
@@ -519,7 +519,7 @@ async def test_a_search_with_a_nul_is_answered(client, mon):
 
 
 async def test_two_laptops_at_once_are_not_used_twice(mon):
-    admin, me = await _admin(), await _person("me@kjsindia.com")
+    admin, me = await make_user("admin@kjsindia.com", role="admin"), await _person("me@kjsindia.com")
     mon.spans = [_span(60, 0), _span(60, 0), _span(50, 30)]
     (one,) = [i for i in (await _day(admin, me))["timeline"] if i["from"] == "laptop"]
     assert (one["seconds"], one["minutes"]) == (3600, 60)

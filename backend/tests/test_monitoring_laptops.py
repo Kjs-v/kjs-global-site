@@ -9,7 +9,6 @@ from sqlalchemy import select
 from app.core.config import ini, settings
 from app.core.database import AsyncSessionLocal
 from app.models.audit import AuditLog
-from app.models.user import User
 from app.services import monitoring_link_service as link
 from tests.conftest import login, make_user
 from tests.test_monitoring_team import _person
@@ -60,10 +59,9 @@ def mon(monkeypatch):
 
 
 async def _admin_in(client) -> int:
-    await make_user("admin@kjsindia.com", role="admin")
+    admin = await make_user("admin@kjsindia.com", role="admin")
     await login(client, "admin@kjsindia.com")
-    async with AsyncSessionLocal() as db:
-        return await db.scalar(select(User.id).where(User.email == "admin@kjsindia.com"))
+    return admin.id
 
 
 async def _log():
