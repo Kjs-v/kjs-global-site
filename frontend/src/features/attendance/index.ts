@@ -15,3 +15,8 @@ export { default as ListView } from './views/ListView';
 export { default as TabularView } from './views/TabularView';
 export { default as CalendarView } from './views/CalendarView';
 export { default as OvertimeView } from './views/OvertimeView';
+export { default as LeavesView } from './views/LeavesView';
+export { default as RegularizationView } from './views/RegularizationView';
+export { default as ReportsView } from './views/ReportsView';
+export { default as ShiftsView } from './views/ShiftsView';
+export { default as AttendanceBottomBar } from './AttendanceBottomBar';
