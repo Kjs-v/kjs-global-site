@@ -630,7 +630,8 @@ async def update_ticket(
         # now, unless it is late (a late ticket stays late)
         h = _hours(settings, "resolve_hours").get(t.severity)
         if h is None or (t.sla_from or t.created_at) + timedelta(hours=h) > now:
-            t.sla_paused_at = now
+            # The database's time, as the Activity row that will end the pause gets (one clock for both ends)
+            t.sla_paused_at = await db.scalar(select(func.now()))
 
     p1 = ticket_sla_service.p1_keys(settings)
     # Becoming an open P1 (raised to P1 while open, or reopened as P1) alerts once per incident (see p1_sent)

@@ -92,9 +92,15 @@ def _filled(data: dict | None) -> dict:
         out[name] = _clean_list(out[name], name == "severities")
     # Exactly the shape the save takes back (only known fields, right kinds): a hand-edited row must never leave the
     # page unable to save
+    # Pause only on an unfinished status that isn't the first (as a save keeps it): a hand-edited row must never
+    # leave a closed ticket paused
     out["statuses"] = [
-        {"key": x["key"], "done": x.get("done") is True, "pause": x.get("pause") is True}
-        for x in out["statuses"]
+        {
+            "key": x["key"],
+            "done": x.get("done") is True,
+            "pause": x.get("pause") is True and x.get("done") is not True and i > 0,
+        }
+        for i, x in enumerate(out["statuses"])
     ]
     out["severities"] = [
         {

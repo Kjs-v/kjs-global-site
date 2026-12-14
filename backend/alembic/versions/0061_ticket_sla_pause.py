@@ -93,16 +93,18 @@ def upgrade() -> None:
         )
 
     if first:
-        # Responded when it first left Open (the oldest status row from Open); finished tickets keep their history
+        # Responded when it first left Open (the oldest status row from Open, or from New: the first status before
+        # 0060, whose rows kept "New"), also if it is back in Open now; finished tickets keep their history
+        left = (
+            "FROM ticket_events e WHERE e.ticket_id = t.id AND e.kind = 'status'"
+            " AND (e.detail->>'from' = :first OR lower(e.detail->>'from') = 'new')"
+        )
         bind.execute(
             sa.text(
-                "UPDATE tickets t SET first_response_at = ("
-                "  SELECT min(e.created_at) FROM ticket_events e"
-                "  WHERE e.ticket_id = t.id AND e.kind = 'status' AND e.detail->>'from' = :first"
-                ") WHERE t.first_response_at IS NULL AND t.deleted_at IS NULL AND t.status <> :first"
+                f"UPDATE tickets t SET first_response_at = (SELECT min(e.created_at) {left})"
+                " WHERE t.first_response_at IS NULL AND t.deleted_at IS NULL"
                 + (" AND t.status NOT IN :done" if done else "")
-                + " AND EXISTS (SELECT 1 FROM ticket_events e WHERE e.ticket_id = t.id AND e.kind = 'status'"
-                "  AND e.detail->>'from' = :first)"
+                + f" AND EXISTS (SELECT 1 {left})"
             ).bindparams(*([sa.bindparam("done", expanding=True)] if done else [])),
             {"first": first} | ({"done": done} if done else {}),
         )
