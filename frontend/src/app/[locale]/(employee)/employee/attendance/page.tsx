@@ -5,7 +5,8 @@ import { useCallback, useEffect, useMemo, useState } from 'react';
 import { addDays, fmtDay, Msg, Pill, todayIST } from '@/shared/ui/ui';
 import { api, ApiFailure } from '@/shared/lib/api';
 import { type Holiday, type LeaveRequest, type MonthView, type Regularization, type Shift, type Today, type Week } from '@/features/attendance/api';
-import { shiftMonth } from '@/features/attendance/time';
+import { elapsedToday, format12h, formatHoursHM, getMondayIST, round2, shiftMonth, weekRangeLabel } from '@/features/attendance/time';
+import TimelineBar from '@/features/attendance/TimelineBar';
 import { canStartBreak } from '@/features/breaks/breaks';
 import { BreakTimer } from '@/features/breaks/BreakTimer';
 import PageTabs from '@/shells/portal/PageTabs';
@@ -31,15 +32,6 @@ const SECTIONS: { id: ActiveNav; label: string }[] = [
   { id: 'reports', label: 'Reports' },
   { id: 'shifts', label: 'Shift Schedule' },
 ];
-
-function getMondayIST(isoDate?: string) {
-  const base = isoDate || todayIST();
-  const [y, m, d] = base.split('-').map(Number);
-  const dt = new Date(Date.UTC(y, m - 1, d));
-  const dayOfWeek = dt.getUTCDay(); // 0 is Sun, 1 is Mon...
-  const diffToMonday = dayOfWeek === 0 ? -6 : 1 - dayOfWeek;
-  return addDays(base, diffToMonday);
-}
 
 export default function AttendancePage() {
   const me = useMe();
@@ -153,66 +145,14 @@ export default function AttendancePage() {
   }
 
   // Week range string: "05-Jan-2026 - 11-Jan-2026"
-  const weekRangeStr = useMemo(() => {
-    const [y, m, d] = weekStart.split('-').map(Number);
-    const sDate = new Date(Date.UTC(y, m - 1, d));
-    const eDate = new Date(Date.UTC(y, m - 1, d + 6));
-    const fmt = (dt: Date) =>
-      `${String(dt.getUTCDate()).padStart(2, '0')}-${dt.toLocaleString('en-US', { month: 'short', timeZone: 'UTC' })}-${dt.getUTCFullYear()}`;
-    return `${fmt(sDate)} - ${fmt(eDate)}`;
-  }, [weekStart]);
+  const weekRangeStr = useMemo(() => weekRangeLabel(weekStart), [weekStart]);
 
   function shiftWeek(days: number) {
     setWeekStart((cur) => addDays(cur, days));
   }
 
   // Live elapsed time for today if checked in: updates every second (e.g. "00:45:20 Hrs")
-  const todayLiveElapsed = useMemo(() => {
-    if (!isCheckedIn || !todayData) return null;
-    let latestIn = todayData.check_in;
-    if (todayData.punches && todayData.punches.length > 0) {
-      const ins = todayData.punches.filter((p) => p.type === 'in');
-      if (ins.length > 0) latestIn = ins[ins.length - 1].time;
-    }
-    if (!latestIn) return null;
-
-    const parts = latestIn.split(':');
-    const inH = Number(parts[0]) || 0;
-    const inM = Number(parts[1]) || 0;
-    const now = new Date();
-    const istParts = now
-      .toLocaleTimeString('en-US', { timeZone: 'Asia/Kolkata', hour12: false })
-      .split(':');
-    const curH = Number(istParts[0]) || 0;
-    const curM = Number(istParts[1]) || 0;
-    const curS = Number(istParts[2]) || 0;
-
-    const totalCheckInSec = inH * 3600 + inM * 60;
-    const totalCurSec = curH * 3600 + curM * 60 + curS;
-    const activeSec = Math.max(0, totalCurSec - totalCheckInSec);
-
-    // Sum completed punches if multiple sessions exist
-    let priorSec = 0;
-    if (todayData.punches && todayData.punches.length > 1) {
-      let tempIn: number | null = null;
-      for (const p of todayData.punches) {
-        const [pH, pM] = p.time.split(':').map(Number);
-        const pSec = (pH || 0) * 3600 + (pM || 0) * 60;
-        if (p.type === 'in') {
-          tempIn = pSec;
-        } else if (p.type === 'out' && tempIn !== null) {
-          priorSec += Math.max(0, pSec - tempIn);
-          tempIn = null;
-        }
-      }
-    }
-
-    const totalSec = priorSec + activeSec;
-    const elapsedH = Math.floor(totalSec / 3600);
-    const elapsedM = Math.floor((totalSec % 3600) / 60);
-    const elapsedS = totalSec % 60;
-    return `${String(elapsedH).padStart(2, '0')}:${String(elapsedM).padStart(2, '0')}:${String(elapsedS).padStart(2, '0')} Hrs`;
-  }, [isCheckedIn, todayData, liveClock]);
+  const todayLiveElapsed = useMemo(() => elapsedToday(todayData, isCheckedIn), [isCheckedIn, todayData, liveClock]);
 
   async function handleApplyLeave(e: React.FormEvent<HTMLFormElement>) {
     e.preventDefault();
@@ -1014,112 +954,5 @@ export default function AttendancePage() {
         </div>
       )}
     </div>
-  );
-}
-
-/** Formats 24h "09:00" to "09:00 AM" */
-function format12h(timeStr: string) {
-  const [hStr, mStr] = timeStr.split(':');
-  let h = parseInt(hStr, 10);
-  const ampm = h >= 12 ? 'PM' : 'AM';
-  h = h % 12 || 12;
-  return `${String(h).padStart(2, '0')}:${mStr} ${ampm}`;
-}
-
-/** Formats float hours 6.5 -> "06:30" */
-function formatHoursHM(h: number) {
-  const totalMin = Math.round(h * 60);
-  const hrs = Math.floor(totalMin / 60);
-  const mins = totalMin % 60;
-  return `${String(hrs).padStart(2, '0')}:${String(mins).padStart(2, '0')}`;
-}
-
-function round2(n: number) {
-  return Math.round(n * 100) / 100;
-}
-
-/** The Timeline Graphic Bar matching the reference with start dot, green bar, and coral end dot */
-function TimelineBar({
-  checkIn,
-  checkOut,
-  isToday,
-  punches,
-}: {
-  checkIn: string;
-  checkOut: string | null;
-  isToday: boolean;
-  punches?: Array<{ type: string; time: string }>;
-}) {
-  const toPct = (t: string) => {
-    const parts = t.split(':');
-    const h = Number(parts[0]) || 0;
-    const m = Number(parts[1]) || 0;
-    // Base 08:00 to 20:00 (12 hours workday span)
-    const hoursFrom8 = h + m / 60 - 8;
-    return Math.min(96, Math.max(4, (hoursFrom8 / 12) * 92 + 4));
-  };
-
-  // Build sessions from punches if available
-  const sessions: Array<{ inTime: string; outTime: string | null; isInProgress: boolean }> = [];
-  if (punches && punches.length > 0) {
-    let curIn: string | null = null;
-    for (const p of punches) {
-      if (p.type === 'in') {
-        curIn = p.time;
-      } else if (p.type === 'out' && curIn) {
-        sessions.push({ inTime: curIn, outTime: p.time, isInProgress: false });
-        curIn = null;
-      }
-    }
-    if (curIn) {
-      sessions.push({ inTime: curIn, outTime: null, isInProgress: isToday });
-    }
-  }
-
-  if (sessions.length === 0) {
-    sessions.push({ inTime: checkIn, outTime: checkOut, isInProgress: !checkOut && isToday });
-  }
-
-  const nowIstStr = isToday
-    ? new Date().toLocaleTimeString('en-US', {
-        timeZone: 'Asia/Kolkata',
-        hour12: false,
-        hour: '2-digit',
-        minute: '2-digit',
-      })
-    : null;
-
-  return (
-    <>
-      {sessions.map((s, idx) => {
-        const left = toPct(s.inTime);
-        let right = left + 8;
-        if (s.outTime) {
-          right = toPct(s.outTime);
-        } else if (s.isInProgress && nowIstStr) {
-          right = Math.max(left + 6, toPct(nowIstStr));
-        }
-        const width = Math.max(3, right - left);
-
-        return (
-          <div
-            key={idx}
-            className="absolute h-[2px] bg-[#9FD8A3] flex items-center justify-between pointer-events-none"
-            style={{ left: `${left}%`, width: `${width}%` }}
-          >
-            {/* Green start dot */}
-            <span className="h-2 w-2 rounded-full bg-[#6BBF72] -ml-1 shrink-0 z-10" />
-
-            {/* Dashed line if currently in progress today */}
-            {s.isInProgress ? (
-              <span className="absolute inset-0 border-t-2 border-dashed border-[#52B35B]" />
-            ) : (
-              /* Coral/Red end dot */
-              <span className="h-2 w-2 rounded-full bg-[#E15B64] -mr-1 shrink-0 z-10" />
-            )}
-          </div>
-        );
-      })}
-    </>
   );
 }
