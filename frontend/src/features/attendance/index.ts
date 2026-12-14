@@ -11,6 +11,7 @@ export { useAttendance } from './useAttendance';
 export { useLiveClock } from './useLiveClock';
 export { default as AttendanceTopBar, type ActiveNav } from './AttendanceTopBar';
 export { default as PunchStrip } from './PunchStrip';
+export { default as TeamAttendance } from './TeamAttendance';
 export { default as ListView } from './views/ListView';
 export { default as TabularView } from './views/TabularView';
 export { default as CalendarView } from './views/CalendarView';
