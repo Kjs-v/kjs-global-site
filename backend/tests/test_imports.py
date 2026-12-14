@@ -14,6 +14,7 @@ MODULES = [
     "app.main",
     "app.jobs.runner",
     "app.services.auth_service",
+    "app.services.auth",
     "app.services.file_service",
     "app.services.board",
     "app.services.lead_service",

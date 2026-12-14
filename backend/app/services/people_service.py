@@ -30,6 +30,7 @@ from app.models.attendance import Attendance
 from app.models.shift import Shift
 from app.models.user import User
 from app.services import attendance_service, audit_service, auth_service, role_service
+from app.services.auth import staff as staff_service
 from app.services.calendar_service import holiday_set
 
 VIEW, MANAGE = "people.view", "people.manage"
@@ -138,7 +139,7 @@ async def place(db: AsyncSession, actor: User, user_id: int, dept=UNSET, manager
             if u.role != "admin":  # the top of the tree is an admin; everyone else reports to someone
                 raise AppError(422, "needs_manager", "Pick who this person reports to.")
         else:
-            boss = await auth_service.check_manager(db, u.id, manager_id)
+            boss = await staff_service.check_manager(db, u.id, manager_id)
             if boss.id not in await placed_now(db):
                 raise AppError(422, "manager_not_placed", f"Place {boss.name} in the hierarchy first.")
         u.reporting_to = manager_id
