@@ -1,4 +1,4 @@
-// Packs: the pure rules of the product page's pack picker (tests/lib.test.mjs checks them).
+// Packs: the pure rules of the product page's pack picker (tests/site-pages.test.mjs checks them).
 
 /** The icons we draw. Any other pack kind (a new one typed in Admin > Products) gets the plain box. */
 export type PackIcon = 'stick' | 'sachet' | 'jar' | 'pouch' | 'tin' | 'bag' | 'box';

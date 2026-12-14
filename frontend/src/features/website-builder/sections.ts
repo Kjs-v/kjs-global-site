@@ -1,4 +1,4 @@
-// Website builder: the page editor's rules (pure, so tests/lib.test.mjs checks them). The server checks the same
+// Website builder: the page editor's rules (pure, so tests/site-pages.test.mjs checks them). The server checks the same
 // rules again (backend site_builder_service.save_page): these only keep the screen honest before saving.
 
 export type SectionRow = { section: string; is_active: boolean };

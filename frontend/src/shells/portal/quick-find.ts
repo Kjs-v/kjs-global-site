@@ -1,5 +1,5 @@
 // Ctrl K quick find (QuickFind.tsx): every page this person may open, from the menu rules (navFor), and the
-// search over them. Plain functions (no React), unit-tested (tests/lib.test.mjs).
+// search over them. Plain functions (no React), unit-tested (tests/admin.test.mjs).
 import type { NavGroup } from './nav';
 
 export type Place = { href: string; label: string; group: string };

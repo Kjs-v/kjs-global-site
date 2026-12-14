@@ -1,4 +1,4 @@
-// Showcase: the pure rules of the new home page (tests/lib.test.mjs checks them).
+// Showcase: the pure rules of the new home page (tests/site-pages.test.mjs checks them).
 
 export type Logo = { name: string; logo: string | null };
 export type Stat = { number: string; label: string };
@@ -64,7 +64,7 @@ export function loopSeconds(seconds: unknown): number {
 /** The pack ring (PackCarousel): where pack `i` of `n` stands when the ring has turned `pos` packs. The ring always has
  *  RING_SLOTS places, however many packs there are: more packs wait their turn instead of crowding together (only
  *  those within RING_FAR places of the front show). x and y are -1..1; the front pack (distance 0) is lowest,
- *  biggest and on top. Pure, so tests/lib.test.mjs checks it. */
+ *  biggest and on top. Pure, so tests/site-pages.test.mjs checks it. */
 export const RING_SLOTS = 10;
 export const RING_FAR = 3.2;
 export function ringPlace(i: number, pos: number, n: number) {

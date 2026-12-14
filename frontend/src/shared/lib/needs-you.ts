@@ -1,5 +1,5 @@
 // Admin overview, "Needs you": the things waiting for this person, most urgent first. Plain function (no React),
-// unit-tested (tests/lib.test.mjs). A count the person may not see is null and never listed.
+// unit-tested (tests/admin.test.mjs). A count the person may not see is null and never listed.
 
 export type NeedItem = { key: string; label: string; count: number; more: boolean; href: string; tone: 'bad' | 'warn' | 'info' };
 

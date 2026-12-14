@@ -1,4 +1,4 @@
-// Which sections a page shows, in order (pure, so tests/lib.test.mjs checks it): the saved list, keeping only the
+// Which sections a page shows, in order (pure, so tests/site-pages.test.mjs checks it): the saved list, keeping only the
 // sections the page has a block for, each once.
 // - No list (API down, unknown page) or an empty one (the server never sends that): every block, its own order.
 // - A list where nothing has a block here yet (the admin kept on only a section this page doesn't offer yet): none.
@@ -11,7 +11,7 @@ export function orderBlocks(saved: string[] | undefined | null, blocks: Record<s
 }
 
 /** The client packs of one category (a category page, the products page's "Coffee we pack"). General packs (no
- *  category) aren't anyone's: they show on the home ring only. Pure, so tests/lib.test.mjs checks it. */
+ *  category) aren't anyone's: they show on the home ring only. Pure, so tests/site-pages.test.mjs checks it. */
 export function packsOf<T extends { category?: string | null }>(packs: T[] | null | undefined, slug: string): T[] {
   return Array.isArray(packs) ? packs.filter((p) => !!p && p.category === slug) : [];
 }

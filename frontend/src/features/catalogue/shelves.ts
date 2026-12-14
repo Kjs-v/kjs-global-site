@@ -1,4 +1,4 @@
-// The new website look's product pages (D6): products grouped by top-level category (pure, tests/lib.test.mjs).
+// The new website look's product pages (D6): products grouped by top-level category (pure, tests/site-pages.test.mjs).
 import { SITE_UI_FALLBACK } from '@/shared/lib/api';
 import type { Category, Product } from './api';
 

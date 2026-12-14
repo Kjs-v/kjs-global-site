@@ -1,4 +1,4 @@
-// Roles: the pure rules of Settings > Roles (tests/lib.test.mjs checks them).
+// Roles: the pure rules of Settings > Roles (tests/permissions.test.mjs checks them).
 
 export type PermissionRow = { key: string; label: string };
 

@@ -1,5 +1,5 @@
 // The order of the sidebar groups (My work, Admin, People, …), which each person can change by dragging.
-// Plain functions on lists of group names, so they are easy to test (tests/lib.test.mjs).
+// Plain functions on lists of group names, so they are easy to test (tests/permissions.test.mjs).
 
 /** `names` in the saved order. Names the saved order doesn't know (a group added later) go to the end,
  * in their default order. */

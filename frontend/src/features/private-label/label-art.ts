@@ -1,6 +1,6 @@
 // Private label: the labels of the 3D demo (the catalogue design, 7 Dec 2026), drawn on canvases that wrap the packs.
 // Three packs (stick pack, jar, tin), three steps (plain pack, label space, your brand). The same drawing is the
-// still picture without WebGL. The rules are pure (tests/lib.test.mjs checks them); the draw* functions only paint.
+// still picture without WebGL. The rules are pure (tests/site-pages.test.mjs checks them); the draw* functions only paint.
 
 /** The six label colours of the design. ink/accent are worked out from how light the colour is (labelInk). */
 export const LABEL_COLORS = [
