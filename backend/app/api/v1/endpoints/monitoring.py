@@ -9,6 +9,7 @@ from fastapi.responses import StreamingResponse
 from pydantic import BaseModel, Field
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.core.clock import today_local
 from app.core.config import settings
 from app.core.database import AsyncSessionLocal, get_db
 from app.core.deps import current_user, require_permission, session_user
@@ -20,7 +21,6 @@ from app.services import monitoring_person_service as person_svc
 from app.services import monitoring_report_service as report_svc
 from app.services import monitoring_service as svc
 from app.services import monitoring_team_service as team_svc
-from app.services.attendance_service import today_local
 
 router = APIRouter()  # mounted with area("monitoring")
 stream_router = APIRouter()  # no area dependency: that would hold a DB session for the whole stream
@@ -232,7 +232,7 @@ async def my_day(
     user: User = Depends(current_user),
     db: AsyncSession = Depends(get_db),
 ):
-    from app.services.attendance_service import today_local
+    from app.core.clock import today_local
 
     return await svc.daily(db, user, str(user.id), day or today_local())
 

@@ -17,12 +17,12 @@ from openpyxl.utils import get_column_letter
 from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.core.clock import to_utc, tz
 from app.core.config.ini import cfg
 from app.core.errors import AppError
 from app.core.outcomes import OUTCOMES
 from app.models.batch import Batch, BuyerRecord, RecordList
 from app.models.user import User
-from app.services.attendance_service import to_utc, tz
 
 HEADS = [
     "Company",
