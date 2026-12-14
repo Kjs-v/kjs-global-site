@@ -142,3 +142,67 @@ async def test_switched_off_or_moved(monkeypatch):
 
 def test_names_are_cut_after_ten():
     assert ds._names([f"p{i:02}" for i in range(12)]).endswith("p09 +2 more")
+
+
+# ---------- Tried to break it ----------
+
+
+async def test_someone_whose_shift_starts_later_is_not_called_absent():
+    from datetime import time
+
+    from app.models.shift import Shift
+
+    await make_user("boss@kjsindia.com", role="admin")
+    late = await _worker("late@kjsindia.com")
+    night = await _worker("night@kjsindia.com")
+    await _worker("day@kjsindia.com")
+    async with AsyncSessionLocal() as db:
+        s1 = Shift(name="Late", code="LATE", start_time=time(19, 0), end_time=time(23, 0))
+        s2 = Shift(name="Night", code="NGT", start_time=time(21, 0), end_time=time(5, 0), is_night_shift=True)
+        db.add_all([s1, s2])
+        await db.flush()
+        (await db.get(User, late.id)).shift_id = s1.id
+        (await db.get(User, night.id)).shift_id = s2.id
+        await db.commit()
+    await _run(MON, "18:31")
+    body = (await _summary("boss@kjsindia.com", "summary.evening")).body
+    assert "Didn't punch in today: day" in body
+    assert "late" not in body and "night" not in body
+
+
+async def test_two_runs_at_once_send_one_summary_each():
+    import asyncio
+
+    await _worker("e@kjsindia.com")
+    outs = await asyncio.gather(_run(MON, "09:31"), _run(MON, "09:31"))
+    assert sum(o["morning"] for o in outs) == 1
+
+
+async def test_a_bad_time_is_refused():
+    import pytest
+    from pydantic import ValidationError
+
+    from app.core.config.ini_attendance import RemindersIni
+
+    for bad in ("9:30", "24:00", "09.30", ""):
+        with pytest.raises(ValidationError):
+            RemindersIni(summary_morning_at=bad)
+
+
+async def test_an_admin_on_leave_gets_nothing_and_a_disabled_person_neither():
+    await make_user("boss@kjsindia.com", role="admin")
+    gone = await _worker("gone@kjsindia.com")
+    async with AsyncSessionLocal() as db:
+        db.add(
+            LeaveRequest(
+                user_id=await uid("boss@kjsindia.com"),
+                leave_type="casual",
+                start_date=date.fromisoformat(MON),
+                end_date=date.fromisoformat(MON),
+                reason="x",
+                status="approved",
+            )
+        )
+        (await db.get(User, gone.id)).status = "disabled"
+        await db.commit()
+    assert (await _run(MON, "09:31"))["morning"] == 0
