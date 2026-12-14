@@ -15,17 +15,18 @@ import { useMe } from '@/shared/lib/me';
 import { useToast } from '@/shared/ui/Toast';
 import Panel from '@/shared/ui/ClosablePanel';
 import StatTile from '@/shared/ui/StatTile';
-import { buttonClass, Card, Chip, EmptyState } from '@/shared/ui/ui';
+import { buttonClass, EmptyState } from '@/shared/ui/ui';
 import { Icon, type IconName } from '@/shared/ui/icons';
 import { api } from '@/shared/lib/api';
 import { canSee } from '@/shared/lib/modules';
 import Loading from '@/shared/ui/Loading';
 import LoadError from '@/shared/ui/LoadError';
-import { can, fullAccess, mayOpenDay } from '@/shared/lib/can';
+import { can, mayOpenDay } from '@/shared/lib/can';
 import { personLink } from '@/features/monitoring/person';
-import { ago, needsYou } from '@/shared/lib/needs-you';
-import { actionWords } from '@/shared/lib/plain-words';
-import { useNow } from '@/shared/lib/now';
+import { HERE } from '@/features/dashboard/here';
+import NeedsYou from '@/features/dashboard/NeedsYou';
+import RecentActivity from '@/features/dashboard/RecentActivity';
+import StaffTable from '@/features/dashboard/StaffTable';
 
 type Stats = {
   // null: this person can't see every lead (no leads.view_all), so the lead tiles are hidden
@@ -47,8 +48,6 @@ function todayLong() {
 
 /** "3 people" / "1 person", "5 new leads" / "1 new lead". */
 const plural = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`;
-
-const HERE = '/admin/dashboard';
 
 // useSearchParams needs a Suspense boundary
 export default function AdminDashboardPage() {
@@ -246,114 +245,6 @@ function AdminDashboard() {
         <h2 className="text-base font-bold text-portal-ink">Staff ({others.length})</h2>
         {staffTable(HERE)}
       </section>
-    </div>
-  );
-}
-
-/** "Needs you": approvals waiting, new leads not contacted, most urgent first (shared/lib/needs-you).
- * The counts come with the overview's numbers (/admin/stats), so they refresh with them; null (may not see every
- * lead) is left out, never shown as 0. */
-function NeedsYou({ waiting, newLeads, leadsHref }: { waiting: number; newLeads: number | null; leadsHref: string }) {
-  const items = needsYou({ approvals: waiting, newLeads },
-    { leads: leadsHref, approvals: `${HERE}?open=approvals` });
-  const dot = { bad: 'bg-red-500', warn: 'bg-amber-500', info: 'bg-sky-500' } as const;
-  return (
-    <Card title="Needs you" sub="What is waiting, most urgent first">
-      {items.length === 0 ? <p className="text-sm text-portal-muted">Nothing needs you right now.</p> : (
-        <ul className="divide-y divide-portal-line-soft">
-          {items.map((i) => (
-            <li key={i.key}>
-              <Link href={i.href} className="flex items-center gap-3 rounded-lg px-1 py-2.5 text-sm text-portal-text hover:bg-portal-bg">
-                <span aria-hidden className={`h-2 w-2 shrink-0 rounded-full ${dot[i.tone]}`} />
-                <b className="font-display text-base text-portal-ink">{i.count}{i.more ? '+' : ''}</b>
-                <span className="flex-1">{i.label}</span>
-                <span aria-hidden className="text-portal-muted">›</span>
-              </Link>
-            </li>
-          ))}
-        </ul>
-      )}
-    </Card>
-  );
-}
-
-type AuditRow = { id: number; at: string; actor_label: string; action: string };
-
-/** The latest changes (the Activity log's newest), in plain words. A failed load hides the box's list, not the page. */
-function RecentActivity() {
-  const [rows, setRows] = useState<AuditRow[] | null>(null);
-  const [failed, setFailed] = useState(false);
-  useEffect(() => {
-    api<AuditRow[]>('/admin/audit?limit=6').then(setRows).catch(() => setFailed(true));
-  }, []);
-  const now = useNow(60_000); // "5 min ago" moves on every minute
-  return (
-    <Card title="Recent activity" action={<Link href="/admin/audit" className="text-[13px] font-semibold text-portal-gold-text hover:underline">Activity log ›</Link>}>
-      {failed ? <p className="text-sm text-portal-muted">Could not load the latest changes.</p>
-        : rows === null ? <Loading />
-        : rows.length === 0 ? <p className="text-sm text-portal-muted">Nothing logged yet.</p> : (
-          <ol className="space-y-2.5">
-            {rows.map((r) => (
-              <li key={r.id} className="flex gap-3 text-sm">
-                <span aria-hidden className="mt-1.5 h-2 w-2 shrink-0 rounded-full bg-portal-gold" />
-                <div className="min-w-0 flex-1">
-                  <p className="text-portal-ink"><b className="font-semibold">{r.actor_label}</b> · {actionWords(r.action)}</p>
-                  <p className="text-xs text-portal-muted"><time dateTime={r.at}>{ago(r.at, now)}</time></p>
-                </div>
-              </li>
-            ))}
-          </ol>
-        )}
-    </Card>
-  );
-}
-
-type RoleInfo = Map<number, { name: string; permissions: string[] }>;
-
-const STATUS_TONE: Record<string, 'ok' | 'bad' | 'warn' | 'plain'> = { active: 'ok', disabled: 'bad', pending: 'warn' };
-
-/** Approved staff: name (opens their day when the viewer may see monitoring), email, role, permissions, status.
- * Permissions in plain words ("See all leads"), from the server's list; a code it doesn't know stays as it is. */
-function StaffTable({ rows, me, roleById, perms, personHref, from }: {
-  rows: User[]; me: ReturnType<typeof useMe>; roleById: RoleInfo; perms: Perm[];
-  personHref: (u: User, from: string) => string | null; from: string;
-}) {
-  const word = new Map(perms.map((p) => [p.key, p.label]));
-  return (
-    <div className="overflow-x-auto rounded-2xl border border-portal-line bg-portal-card shadow-portal">
-      <table className="w-full text-sm text-portal-text">
-        <thead className="border-b border-portal-line bg-[#fafbfc] text-left text-[11px] uppercase tracking-[0.06em] text-portal-muted">
-          <tr><th className="px-4 py-3">Name</th><th className="px-4 py-3">Email</th><th className="px-4 py-3">Role</th><th className="px-4 py-3">Permissions</th><th className="px-4 py-3">Status</th><th className="px-4 py-3"><span className="sr-only">Edit</span></th></tr>
-        </thead>
-        <tbody className="divide-y divide-portal-line-soft">
-          {rows.map((u) => (
-            <tr key={u.id} className="transition-colors hover:bg-[#fafbfd]">
-              <td className="px-4 py-3 font-semibold text-portal-ink">
-                {(() => {
-                  const href = personHref(u, from);
-                  return href ? <Link href={href} className="underline-offset-2 hover:underline">{u.name}</Link> : u.name;
-                })()}
-              </td>
-              <td className="px-4 py-3">{u.email}</td>
-              <td className="px-4 py-3">{(u.role_id != null && roleById.get(u.role_id)?.name) || u.role}</td>
-              {/* what the role gives plus their own extras (since roles, `permissions` are only the extras) */}
-              {/* One permission per line: some names have commas of their own ("Edit website text, offers and …") */}
-              <td className="min-w-[14rem] px-4 py-3 text-xs text-portal-muted">{u.role === 'admin' ? 'Everything' : (
-                <ul className="space-y-0.5">
-                  {[...new Set([...(u.role_id != null ? roleById.get(u.role_id)?.permissions ?? [] : []), ...u.permissions])].map((k) => <li key={k}>{word.get(k) ?? k}</li>)}
-                </ul>
-              )}</td>
-              <td className="px-4 py-3"><Chip tone={STATUS_TONE[u.status] ?? 'plain'}><span className="capitalize">{u.status}</span></Chip></td>
-              <td className="px-4 py-3 text-right">
-                {/* Staff are managed in one place: Manage employees (edit, permissions, disable / enable) */}
-                {fullAccess(me) && u.id !== me.id && (
-                  <Link href={`/admin/users/${u.id}`} className="text-xs font-semibold text-portal-gold-text hover:underline">Edit<span className="sr-only"> {u.name}</span></Link>
-                )}
-              </td>
-            </tr>
-          ))}
-        </tbody>
-      </table>
     </div>
   );
 }
