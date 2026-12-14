@@ -16,7 +16,7 @@ from sqlalchemy import delete, select, text
 from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.core.config import ini
+from app.core.config import ini, ini_models
 from app.core.database import AsyncSessionLocal
 from app.core.errors import AppError
 from app.jobs import runner
@@ -51,7 +51,7 @@ ALLOWED = {k for keys in JOB_KEYS.values() for k in keys}
 
 
 def _field(section: str, key: str):
-    return ini.Config.model_fields[section].annotation.model_fields[key]
+    return ini_models.Config.model_fields[section].annotation.model_fields[key]
 
 
 def _bounds(section: str, key: str) -> dict:
@@ -143,7 +143,7 @@ def _file_ok(section: str) -> None:
     """While the file itself has a mistake, its last good values (which may hold an old portal value) are in use: a
     change or a Reset here would not do what the page says. Fix the file first."""
     raw = ini._read_raw()  # the file on its own (a clash with a portal value is fine: Reset is how to fix it)
-    model = ini.Config.model_fields[section].annotation
+    model = ini_models.Config.model_fields[section].annotation
     try:
         broken = section in raw.get(ini.BROKEN, {})
         if not broken:
@@ -171,13 +171,15 @@ async def _one_at_a_time(db: AsyncSession) -> None:
 def _check(section: str, key: str, value: str) -> str:
     """The same checks as the ini file: this key's type and range, the rules of its file, the rules between files."""
     current = ini.cfg()
-    model = ini.Config.model_fields[section].annotation
+    model = ini_models.Config.model_fields[section].annotation
     try:
         new_section = model.model_validate({**getattr(current, section).model_dump(), key: value})
     except ValidationError as e:
         raise AppError(422, "bad_value", ini._reason(e, section)) from e
     try:
-        ini.Config(**{**{s: getattr(current, s) for s in ini.Config.model_fields}, section: new_section})
+        ini_models.Config(
+            **{**{s: getattr(current, s) for s in ini_models.Config.model_fields}, section: new_section}
+        )
     except ValidationError as e:
         raise AppError(422, "bad_value", ini._reason(e)) from e
     return str(getattr(new_section, key))  # its clean form: "017" is saved as "17"
@@ -191,13 +193,15 @@ def _check_reset(section: str, key: str) -> None:
     rest = {k: v for k, v in mine.items() if k != key}
     file_vals = raw.get(ini.FILE_ONLY, {}).get(section, {})
     env_vals = raw.get(ini.FROM_ENV, {}).get(section, {})
-    model = ini.Config.model_fields[section].annotation
+    model = ini_models.Config.model_fields[section].annotation
     current = ini.cfg()
 
     def fits(portal: dict) -> ValidationError | None:
         try:
             new_section = model.model_validate({**file_vals, **portal, **env_vals})
-            ini.Config(**{**{s: getattr(current, s) for s in ini.Config.model_fields}, section: new_section})
+            ini_models.Config(
+                **{**{s: getattr(current, s) for s in ini_models.Config.model_fields}, section: new_section}
+            )
         except ValidationError as e:
             return e
         return None

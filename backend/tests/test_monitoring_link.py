@@ -11,7 +11,7 @@ import httpx
 import pytest
 from sqlalchemy import select
 
-from app.core.config import ini, settings
+from app.core.config import ini, ini_models, settings
 from app.core.database import AsyncSessionLocal
 from app.models.monitoring_link import AttendanceEvent
 from app.models.notification import Notification
@@ -172,8 +172,8 @@ def test_module_needs_attendance():
     from pydantic import ValidationError
 
     with pytest.raises(ValidationError, match="monitoring = on needs attendance"):
-        ini.ModulesIni(attendance="admin", batches="off", monitoring="on")
-    assert ini.ModulesIni(attendance="admin", batches="off", monitoring="admin").monitoring == "admin"
+        ini_models.ModulesIni(attendance="admin", batches="off", monitoring="on")
+    assert ini_models.ModulesIni(attendance="admin", batches="off", monitoring="admin").monitoring == "admin"
 
 
 # ---------- Employees ----------

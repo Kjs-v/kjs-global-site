@@ -11,7 +11,8 @@ from pydantic import (
     model_validator,
 )
 
-from app.core.config.ini import KokoIni, cfg
+from app.core.config.ini import cfg
+from app.core.config.ini_models import KokoIni
 from app.schemas.common import Email, OneLine, RequiredPhone
 
 

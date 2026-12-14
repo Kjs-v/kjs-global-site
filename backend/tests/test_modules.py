@@ -12,7 +12,7 @@ from sqlalchemy import select
 from starlette.testclient import TestClient
 from starlette.websockets import WebSocketDisconnect
 
-from app.core.config import ini
+from app.core.config import ini, ini_models
 from app.core.database import AsyncSessionLocal
 from app.core.errors import AppError
 from app.core.modules import AREAS, area_of_link, link_for
@@ -327,7 +327,7 @@ async def test_lead_harvester_is_gone(client, modules):
     from pydantic import ValidationError
 
     with pytest.raises(ValidationError):  # modules.ini refuses unknown area names (extra="forbid")
-        ini.ModulesIni(lead_harvester="off")
+        ini_models.ModulesIni(lead_harvester="off")
     await make_user("admin@kjsindia.com", role="admin")
     await login(client, "admin@kjsindia.com")
     assert (await client.get("/api/v1/admin/harvest/sources")).status_code == 404

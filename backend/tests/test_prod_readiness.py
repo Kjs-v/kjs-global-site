@@ -9,7 +9,7 @@ from sqlalchemy import select, update
 
 from app.core import rate_limit
 from app.core.config import production_problems
-from app.core.config.ini import LoggingIni
+from app.core.config.ini_models import LoggingIni
 from app.core.database import AsyncSessionLocal
 from app.jobs import runner
 from app.models.lead import Lead

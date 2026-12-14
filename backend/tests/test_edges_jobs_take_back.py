@@ -7,7 +7,7 @@ from pydantic import ValidationError
 from sqlalchemy import select
 
 from app.core.config import ini
-from app.core.config.ini import AssignIni
+from app.core.config.ini_models import AssignIni
 from app.core.database import AsyncSessionLocal
 from app.models.batch import Batch, BuyerRecord
 from app.models.calendar import Holiday

@@ -3,11 +3,11 @@ with /auth/me, live, and refused when the three are out of order or out of range
 
 import pytest
 
-from app.core.config import ini
+from app.core.config import ini, ini_models
 from tests.conftest import login, make_user
 
 
-def _set(monkeypatch, key: str, value) -> ini.Config:
+def _set(monkeypatch, key: str, value) -> ini_models.Config:
     monkeypatch.setenv(f"KJS__TICKETS__{key.upper()}", str(value))
     return ini.reload_now()
 

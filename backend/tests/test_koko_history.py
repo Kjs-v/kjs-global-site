@@ -412,7 +412,7 @@ async def test_the_same_question_with_the_same_fixed_reply_is_still_saved_each_t
 
 
 def test_the_line_ceiling_matches_the_config_range():
-    from app.core.config.ini import KokoIni
+    from app.core.config.ini_models import KokoIni
     from app.schemas.lead import CHAT_LINE_CEILING, CHAT_LINES_CEILING
 
     def top(name):

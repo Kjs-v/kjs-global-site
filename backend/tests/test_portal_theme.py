@@ -4,7 +4,7 @@ config/portal.ini theme_toggle, sent to the browser in /auth/me."""
 import pytest
 from sqlalchemy import text
 
-from app.core.config import ini
+from app.core.config import ini, ini_models
 from app.core.database import engine
 from tests.conftest import HDR, login, make_user
 
@@ -15,7 +15,7 @@ async def _me(client):
 
 def test_the_code_default_is_off():
     # A missing line falls back to off: a broken file never shows a switch nobody planned
-    assert ini.PortalIni().theme_toggle is False
+    assert ini_models.PortalIni().theme_toggle is False
 
 
 async def test_everyone_starts_on_light(client):

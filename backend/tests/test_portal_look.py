@@ -2,7 +2,7 @@
 
 import pytest
 
-from app.core.config import ini
+from app.core.config import ini, ini_models
 from tests.conftest import login, make_user
 
 
@@ -10,7 +10,7 @@ def test_the_file_is_in_the_repo_and_the_code_default_is_off():
     # The file's own value can be true or false (it is the live switch); tests never depend on it.
     # A missing line falls back to the code default, which is off.
     assert (ini.CONFIG_DIR / "portal.ini").exists()
-    assert ini.PortalIni().new_look is False
+    assert ini_models.PortalIni().new_look is False
 
 
 async def test_me_says_whether_the_new_look_is_on(client, monkeypatch):

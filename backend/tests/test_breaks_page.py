@@ -7,7 +7,7 @@ import pytest
 from openpyxl import load_workbook
 from sqlalchemy import select
 
-from app.core.config import ini
+from app.core.config import ini, ini_models
 from app.core.database import AsyncSessionLocal
 from app.jobs import runner
 from app.models.attendance import Attendance
@@ -263,7 +263,7 @@ async def test_review_nobody_is_told_to_open_a_page_they_cannot_see(monkeypatch)
 @pytest.mark.parametrize("value", ["241", "480", "9", "0", "-1", "abc"])
 def test_review_reminder_times_that_could_never_fire_are_refused(value):
     with pytest.raises(ValueError):
-        ini.BreaksIni(manager_minutes=value)
+        ini_models.BreaksIni(manager_minutes=value)
 
 
 async def test_review_a_long_export_counts_every_part(monkeypatch):
