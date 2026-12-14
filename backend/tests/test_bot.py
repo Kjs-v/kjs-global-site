@@ -13,9 +13,13 @@ from tests.conftest import HDR, login
 from tests.helpers.chat import C, _team
 
 
-async def _notify(uid: int, kind: str = "leave.decided", title: str = "Your leave was approved", **kw) -> None:
+async def _notify(
+    uid: int, kind: str = "leave.decided", title: str = "Your leave was approved", **kw
+) -> None:
     async with AsyncSessionLocal() as db:
-        notification_service.notify(db, [uid], kind, title, kw.get("body", ""), kw.get("link", "/employee/attendance"))
+        notification_service.notify(
+            db, [uid], kind, title, kw.get("body", ""), kw.get("link", "/employee/attendance")
+        )
         await db.commit()
 
 
@@ -25,7 +29,9 @@ async def _copy() -> dict:
 
 
 async def _bot_chat(client) -> dict | None:
-    return next((c for c in (await client.get(f"{C}/channels", headers=HDR)).json() if c["kind"] == "bot"), None)
+    return next(
+        (c for c in (await client.get(f"{C}/channels", headers=HDR)).json() if c["kind"] == "bot"), None
+    )
 
 
 async def test_a_notification_appears_in_my_bot_chat_once(client):
@@ -56,7 +62,10 @@ async def test_one_bot_chat_per_person_and_never_someone_elses(client):
         assert len((await db.scalars(select(ChatChannel).where(ChatChannel.kind == "bot"))).all()) == 2
     await login(client, "ravi@kjsindia.com")
     chat = await _bot_chat(client)
-    bodies = [m["body"] for m in (await client.get(f"{C}/channels/{chat['id']}/messages", headers=HDR)).json()["messages"]]
+    bodies = [
+        m["body"]
+        for m in (await client.get(f"{C}/channels/{chat['id']}/messages", headers=HDR)).json()["messages"]
+    ]
     assert bodies == ["Your leave was approved", "Second"]
 
 
@@ -128,7 +137,9 @@ async def test_old_bot_messages_are_deleted_people_messages_stay(client):
     dm = (await client.post(f"{C}/dm/{ids['meena']}", headers=HDR)).json()["id"]
     await client.post(f"{C}/channels/{dm}/messages", json={"body": "hello"}, headers=HDR)
     async with AsyncSessionLocal() as db:
-        await db.execute(update(ChatMessage).values(created_at=datetime.now(timezone.utc) - timedelta(days=91)))
+        await db.execute(
+            update(ChatMessage).values(created_at=datetime.now(timezone.utc) - timedelta(days=91))
+        )
         await db.commit()
         assert (await bot_service.bot_purge(db))["deleted"] == 1
         assert [m.body for m in (await db.scalars(select(ChatMessage))).all()] == ["hello"]
