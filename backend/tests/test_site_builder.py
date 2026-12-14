@@ -15,7 +15,7 @@ from app.models.catalog import Category
 from app.models.file import StoredFile
 from app.models.site_builder import SiteSection
 from app.services import site_builder_service
-from tests.conftest import HDR, login, make_user
+from tests.conftest import HDR, signed_in
 
 BUILDER = "builder@kjsindia.com"
 ADMIN = "/api/v1/admin/site-builder"
@@ -34,8 +34,7 @@ def env(monkeypatch):
 
 
 async def _builder(client, perms=("leads.view", "website.layout")):
-    await make_user(BUILDER, permissions=list(perms))
-    await login(client, BUILDER)
+    await signed_in(client, BUILDER, permissions=list(perms))
 
 
 def _png() -> bytes:

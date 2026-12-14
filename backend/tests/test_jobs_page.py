@@ -9,7 +9,7 @@ from app.core.permissions import ADMIN_BASE
 from app.jobs import runner
 from app.models.audit import AuditLog
 from app.models.job_setting import JobSetting
-from tests.conftest import HDR, login, make_user
+from tests.conftest import HDR, login, make_user, signed_in
 
 CHEAP = "notification_copies_purge"  # quick, touches nothing in an empty test database
 
@@ -21,11 +21,6 @@ def jobs_on(monkeypatch):
     yield
     monkeypatch.undo()
     ini.reload_now()
-
-
-async def _manager(client):
-    await make_user("ops@kjsindia.com", permissions=["leads.view", "jobs.manage"])
-    await login(client, "ops@kjsindia.com")
 
 
 async def test_without_jobs_manage_everything_is_refused(client):
@@ -41,7 +36,7 @@ async def test_without_jobs_manage_everything_is_refused(client):
 
 
 async def test_lists_every_job(client):
-    await _manager(client)
+    await signed_in(client, "ops@kjsindia.com", permissions=["leads.view", "jobs.manage"])
     body = (await client.get("/api/v1/admin/jobs")).json()
     assert {j["name"] for j in body["jobs"]} == set(runner.JOBS)
     assert all(j["enabled"] for j in body["jobs"])  # no row = on
@@ -50,7 +45,7 @@ async def test_lists_every_job(client):
 
 
 async def test_switch_off_skips_it_in_the_loop_and_is_logged(client):
-    await _manager(client)
+    await signed_in(client, "ops@kjsindia.com", permissions=["leads.view", "jobs.manage"])
     r = await client.put(f"/api/v1/admin/jobs/{CHEAP}", json={"enabled": False}, headers=HDR)
     assert r.status_code == 200 and r.json() == {"name": CHEAP, "enabled": False}
     assert await runner.disabled_jobs() == {CHEAP}
@@ -62,7 +57,7 @@ async def test_switch_off_skips_it_in_the_loop_and_is_logged(client):
 
 
 async def test_unknown_job_is_404(client):
-    await _manager(client)
+    await signed_in(client, "ops@kjsindia.com", permissions=["leads.view", "jobs.manage"])
     assert (
         await client.put("/api/v1/admin/jobs/nope", json={"enabled": False}, headers=HDR)
     ).status_code == 404
@@ -73,7 +68,7 @@ async def test_run_now_refused_while_master_switch_is_off(client, monkeypatch):
     monkeypatch.setenv("KJS__APP__JOBS_ENABLED", "false")
     ini.reload_now()
     try:
-        await _manager(client)
+        await signed_in(client, "ops@kjsindia.com", permissions=["leads.view", "jobs.manage"])
         r = await client.post(f"/api/v1/admin/jobs/{CHEAP}/run", headers=HDR)
         assert r.status_code == 409 and r.json()["code"] == "jobs_off"
     finally:
@@ -84,13 +79,13 @@ async def test_run_now_refused_while_master_switch_is_off(client, monkeypatch):
 async def test_run_now_refused_when_its_area_is_off(client, jobs_on, monkeypatch):
     monkeypatch.setenv("KJS__MODULES__BATCHES", "off")
     ini.reload_now()
-    await _manager(client)
+    await signed_in(client, "ops@kjsindia.com", permissions=["leads.view", "jobs.manage"])
     r = await client.post("/api/v1/admin/jobs/auto_assign/run", headers=HDR)
     assert r.status_code == 409 and r.json()["code"] == "module_off"
 
 
 async def test_run_now_saves_how_it_went(client, jobs_on):
-    await _manager(client)
+    await signed_in(client, "ops@kjsindia.com", permissions=["leads.view", "jobs.manage"])
     r = await client.post(f"/api/v1/admin/jobs/{CHEAP}/run", headers=HDR)
     assert r.status_code == 202
     job = next(j for j in (await client.get("/api/v1/admin/jobs")).json()["jobs"] if j["name"] == CHEAP)
@@ -196,7 +191,7 @@ def test_jobs_manage_doesnt_let_you_give_a_role_equal_to_your_own():
 
 
 async def test_run_now_refused_while_the_job_is_switched_off(client, jobs_on):
-    await _manager(client)
+    await signed_in(client, "ops@kjsindia.com", permissions=["leads.view", "jobs.manage"])
     await client.put(f"/api/v1/admin/jobs/{CHEAP}", json={"enabled": False}, headers=HDR)
     r = await client.post(f"/api/v1/admin/jobs/{CHEAP}/run", headers=HDR)
     assert r.status_code == 409 and r.json()["code"] == "job_off"
@@ -245,7 +240,7 @@ async def test_a_second_run_now_while_the_first_is_going_is_refused(client, jobs
 
     from app.services import jobs_service
 
-    await _manager(client)
+    await signed_in(client, "ops@kjsindia.com", permissions=["leads.view", "jobs.manage"])
     pending = asyncio.get_running_loop().create_future()
     monkeypatch.setitem(jobs_service._running, CHEAP, pending)  # a click still going
     r = await client.post(f"/api/v1/admin/jobs/{CHEAP}/run", headers=HDR)

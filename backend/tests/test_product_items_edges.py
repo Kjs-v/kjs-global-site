@@ -1,6 +1,6 @@
 """Edge cases for R19 (products.items and migration 0036)."""
 
-from tests.conftest import HDR, login, make_user
+from tests.conftest import HDR, signed_in
 from tests.test_product_items import ITEM, _migration
 
 I1 = "• Item 801 (Hazelnut): 25 g, 24 pieces per box, 6 per case"
@@ -29,8 +29,7 @@ def test_text_after_the_items_stays():
 
 
 async def _staff(client):
-    await make_user("cat@kjsindia.com", permissions=["leads.view", "catalog.edit"])
-    await login(client, "cat@kjsindia.com")
+    await signed_in(client, "cat@kjsindia.com", permissions=["leads.view", "catalog.edit"])
     return (
         await client.post(
             "/api/v1/admin/products",
@@ -78,7 +77,6 @@ async def test_a_unicode_variant_is_kept(client):
 
 async def test_items_need_catalog_edit(client):
     p = await _staff(client)
-    await make_user("e@kjsindia.com", permissions=["leads.view"])
-    await login(client, "e@kjsindia.com")
+    await signed_in(client, "e@kjsindia.com", permissions=["leads.view"])
     r = await client.patch(f"/api/v1/admin/products/{p['id']}", headers=HDR, json={"items": []})
     assert r.status_code == 403

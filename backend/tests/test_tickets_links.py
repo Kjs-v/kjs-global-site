@@ -7,13 +7,8 @@ from sqlalchemy import select
 
 from app.core.database import AsyncSessionLocal
 from app.models.ticket import Ticket, TicketLink
-from tests.conftest import HDR, login, make_user
+from tests.conftest import HDR, signed_in
 from tests.test_tickets_list import T, raise_
-
-
-async def staff(client):
-    await make_user("e@kjsindia.com")
-    await login(client, "e@kjsindia.com")
 
 
 async def link(client, a, ref, kind="blocks"):
@@ -21,7 +16,7 @@ async def link(client, a, ref, kind="blocks"):
 
 
 async def test_a_link_shows_on_both_sides_the_right_way_round(client):
-    await staff(client)
+    await signed_in(client, "e@kjsindia.com")
     a, b = await raise_(client), await raise_(client)
     r = await link(client, a, b["label"])
     assert r.status_code == 201, r.text
@@ -34,7 +29,7 @@ async def test_a_link_shows_on_both_sides_the_right_way_round(client):
 
 
 async def test_link_by_number_any_spelling_and_refusals(client):
-    await staff(client)
+    await signed_in(client, "e@kjsindia.com")
     a, b = await raise_(client), await raise_(client)
     assert (await link(client, a, f" kjs-{b['number']} ", "relates")).status_code == 201
     assert (await link(client, a, str(b["number"]))).status_code == 409  # already linked
@@ -49,7 +44,7 @@ async def test_link_by_number_any_spelling_and_refusals(client):
 
 
 async def test_unlink_removes_both_sides(client):
-    await staff(client)
+    await signed_in(client, "e@kjsindia.com")
     a, b = await raise_(client), await raise_(client)
     await link(client, a, str(b["number"]))
     r = await client.delete(f"{T}/{b['id']}/links/{a['id']}", headers=HDR)  # from the other side
@@ -60,7 +55,7 @@ async def test_unlink_removes_both_sides(client):
 
 
 async def test_two_people_link_the_same_pair_at_once(client):
-    await staff(client)
+    await signed_in(client, "e@kjsindia.com")
     a, b = await raise_(client), await raise_(client)
     rs = await asyncio.gather(link(client, a, str(b["number"])), link(client, b, str(a["number"]), "relates"))
     assert sorted(r.status_code for r in rs) == [201, 409], [r.text for r in rs]
@@ -69,7 +64,7 @@ async def test_two_people_link_the_same_pair_at_once(client):
 
 
 async def test_a_deleted_ticket_drops_out_of_links(client):
-    await staff(client)
+    await signed_in(client, "e@kjsindia.com")
     a, b = await raise_(client), await raise_(client)
     await link(client, a, str(b["number"]))
     async with AsyncSessionLocal() as db:
@@ -80,7 +75,7 @@ async def test_a_deleted_ticket_drops_out_of_links(client):
 
 
 async def test_link_chat(client):
-    await staff(client)
+    await signed_in(client, "e@kjsindia.com")
     a = await raise_(client)
     url = f"{T}/{a['id']}/link-messages"
     assert (await client.post(url, json={"body": "  "}, headers=HDR)).status_code == 422
@@ -92,7 +87,7 @@ async def test_link_chat(client):
 
 
 async def test_sub_tickets(client):
-    await staff(client)
+    await signed_in(client, "e@kjsindia.com")
     parent = await raise_(client)
     r = await client.post(
         T,
@@ -134,7 +129,7 @@ async def test_logged_out(client):
 
 
 async def test_a_deleted_parent_is_not_offered_on_its_sub_tickets(client):
-    await staff(client)
+    await signed_in(client, "e@kjsindia.com")
     parent = await raise_(client)
     child = (
         await client.post(

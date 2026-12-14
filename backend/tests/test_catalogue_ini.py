@@ -12,7 +12,7 @@ from sqlalchemy import select
 from app.core.config import ini
 from app.core.database import AsyncSessionLocal
 from app.models.catalog import Category, Product
-from tests.conftest import HDR, login, make_user
+from tests.conftest import HDR, signed_in
 
 TODAY = {"confectionery": ["chocolate-bars", "wafers", "biscuits", "marshmallow-cakes"]}
 
@@ -137,8 +137,7 @@ async def test_a_tea_group_from_the_file_changes_count_list_menu_and_hiding(clie
     }
     assert prods == {"chai", "sencha"}
     # Hiding Tea hides Green tea too (and keeps its own switch)
-    await make_user("cat@kjsindia.com", permissions=["leads.view", "catalog.edit"])
-    await login(client, "cat@kjsindia.com")
+    await signed_in(client, "cat@kjsindia.com", permissions=["leads.view", "catalog.edit"])
     r = await client.patch(f"/api/v1/admin/categories/{cats['tea']}", json={"is_active": False}, headers=HDR)
     assert r.status_code == 200
     pub = await _public(client)
@@ -158,8 +157,7 @@ async def test_a_parent_that_does_not_exist_leaves_its_children_on_the_site(clie
         pub["green-tea"]["parent"] is None
     )  # no "teas" category: green-tea stays on the site, at the top level
     assert pub["tea"]["product_count"] == 1  # chai only: green-tea is not tea's child
-    await make_user("cat@kjsindia.com", permissions=["leads.view", "catalog.edit"])
-    await login(client, "cat@kjsindia.com")
+    await signed_in(client, "cat@kjsindia.com", permissions=["leads.view", "catalog.edit"])
     admin = {c["slug"]: c for c in (await client.get("/api/v1/admin/categories")).json()}
     assert admin["green-tea"]["parent"] is None and admin["green-tea"]["visible"] is True
 

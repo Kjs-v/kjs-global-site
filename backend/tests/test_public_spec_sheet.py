@@ -2,15 +2,14 @@
 Chrome's PDF viewer shows nothing for a PDF sent with "Content-Security-Policy: sandbox", so a real PDF goes
 without it (as the staff preview does); pictures and everything else stay sandboxed."""
 
-from tests.conftest import HDR, login, make_user, real_png
+from tests.conftest import HDR, login, real_png, signed_in
 from tests.test_files import PDF, _upload
 
 PNG = ("photo.png", real_png(), "image/png")  # a real picture: uploads are checked (#135)
 
 
 async def _public(client, file) -> int:
-    await make_user("cat@kjsindia.com", permissions=["leads.view", "catalog.edit"])
-    await login(client, "cat@kjsindia.com")
+    await signed_in(client, "cat@kjsindia.com", permissions=["leads.view", "catalog.edit"])
     p = (
         await client.post(
             "/api/v1/admin/products", json={"category_slug": "coffee", "name": "Spec Coffee"}, headers=HDR

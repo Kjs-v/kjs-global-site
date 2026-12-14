@@ -3,7 +3,7 @@ from datetime import date
 import pytest
 
 from app.services.calendar_service import CalendarService
-from tests.conftest import HDR, login, make_user
+from tests.conftest import HDR, signed_in
 
 SAT, SUN, MON = date(2026, 10, 17), date(2026, 10, 18), date(2026, 10, 19)
 DIWALI = date(2026, 11, 9)  # example holiday for the test only; real list comes from KJS (I4)
@@ -48,8 +48,7 @@ def test_working_days_between_one_week():
 
 
 async def test_admin_manages_holidays(client):
-    await make_user("admin@kjsindia.com", role="admin")
-    await login(client, "admin@kjsindia.com")
+    await signed_in(client, "admin@kjsindia.com", role="admin")
     r = await client.post(
         "/api/v1/admin/holidays", headers=HDR, json={"day": "2026-11-09", "name": "Test holiday"}
     )
@@ -64,7 +63,6 @@ async def test_admin_manages_holidays(client):
 
 
 async def test_employee_cannot_edit_holidays(client):
-    await make_user("e@kjsindia.com")
-    await login(client, "e@kjsindia.com")
+    await signed_in(client, "e@kjsindia.com")
     r = await client.post("/api/v1/admin/holidays", headers=HDR, json={"day": "2026-11-09", "name": "X"})
     assert r.status_code == 403

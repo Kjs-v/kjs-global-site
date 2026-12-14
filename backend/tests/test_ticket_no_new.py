@@ -12,7 +12,7 @@ from sqlalchemy import select
 from app.core.database import AsyncSessionLocal, engine
 from app.models.ticket import Ticket, TicketEvent, TicketSettings
 from app.services import ticket_settings_service
-from tests.conftest import HDR, login, make_user
+from tests.conftest import HDR, signed_in
 
 
 def _migration():
@@ -72,8 +72,7 @@ async def _status_of(tid: int) -> str:
 
 
 async def test_a_new_ticket_starts_open(client):
-    await make_user("e@kjsindia.com")
-    await login(client, "e@kjsindia.com")
+    await signed_in(client, "e@kjsindia.com")
     s = (await client.get("/api/v1/tickets/settings")).json()
     assert s["statuses"][0]["key"] == "Open" and "New" not in [x["key"] for x in s["statuses"]]
     body = {

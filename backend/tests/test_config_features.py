@@ -3,7 +3,7 @@
 import pytest
 
 from app.core.config import ini, ini_models
-from tests.conftest import HDR, login, make_user
+from tests.conftest import HDR, login, make_user, signed_in
 from tests.test_chat import _channel, _send, _team
 from tests.test_complaints import GOOD
 
@@ -107,8 +107,7 @@ async def test_chat_body_max_applies_live(client, monkeypatch):
 
 
 async def test_complaint_word_minimum_applies_live(client, monkeypatch):
-    await make_user("e@kjsindia.com")
-    await login(client, "e@kjsindia.com")
+    await signed_in(client, "e@kjsindia.com")
     _set(monkeypatch, "complaints__min_title_words", 6)
     r = await client.post("/api/v1/complaints", json=GOOD, headers=HDR)  # its title has 4 words
     assert r.status_code == 422 and "at least 6 words" in r.text
@@ -139,16 +138,14 @@ def test_board_message_names_the_configured_days(monkeypatch):
 
 
 async def test_analytics_sends_its_window_sizes(client, monkeypatch):
-    await make_user("admin@kjsindia.com", role="admin")
-    await login(client, "admin@kjsindia.com")
+    await signed_in(client, "admin@kjsindia.com", role="admin")
     _set(monkeypatch, "analytics__attendance_days", 7)
     a = (await client.get("/api/v1/admin/analytics")).json()
     assert a["attendance_days"] == 7 and len(a["attendance"]) == 7 and a["tasks_days"] == 30
 
 
 async def test_a_huge_lead_import_is_refused_before_its_rows_are_read(client, monkeypatch):
-    await make_user("e@kjsindia.com", permissions=["leads.view"])
-    await login(client, "e@kjsindia.com")
+    await signed_in(client, "e@kjsindia.com", permissions=["leads.view"])
     _set(monkeypatch, "leads__import_max_rows", 1)
     r = await client.post("/api/v1/employee/leads/import", json={"leads": [{}, {}]}, headers=HDR)
     # broken rows, but the count is checked first: one clear message, not one error per row
@@ -198,8 +195,7 @@ def test_a_lead_card_is_complete_whatever_the_preview_limit(monkeypatch):
 
 
 async def test_an_oversized_lead_file_is_refused_by_the_upload_route(client, monkeypatch):
-    await make_user("e@kjsindia.com", permissions=["leads.view"])
-    await login(client, "e@kjsindia.com")
+    await signed_in(client, "e@kjsindia.com", permissions=["leads.view"])
     _set(monkeypatch, "leads__file_max_mb", 1)
     big = b"Name,Phone\n" + b"Asha,+91 98765 43210\n" * 60_000  # about 1.3 MB
     r = await client.post(

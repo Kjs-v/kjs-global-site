@@ -4,7 +4,7 @@ from datetime import datetime, timezone
 
 from app.core.database import AsyncSessionLocal
 from app.models.lead import Lead
-from tests.conftest import login, make_user
+from tests.conftest import signed_in
 
 VIEW_ALL = ["leads.view", "staff.approve", "leads.view_all"]
 
@@ -27,8 +27,7 @@ async def _leads(*people: tuple[str, str]) -> None:
 
 
 async def _stats(client, email: str, perms: list[str] | None = VIEW_ALL, role: str = "employee"):
-    await make_user(email, permissions=perms, role=role)
-    await login(client, email)
+    await signed_in(client, email, permissions=perms, role=role)
     return await client.get("/api/v1/admin/stats")
 
 

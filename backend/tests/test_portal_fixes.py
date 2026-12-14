@@ -5,7 +5,7 @@ from sqlalchemy import select
 from app.core.database import AsyncSessionLocal
 from app.models.lead import Lead
 from app.models.user import User
-from tests.conftest import HDR, login, make_user
+from tests.conftest import HDR, login, make_user, signed_in
 
 
 async def _uid(email: str) -> int:
@@ -14,8 +14,7 @@ async def _uid(email: str) -> int:
 
 
 async def test_holiday_name_needs_two_letters(client):  # TC-SET-08
-    await make_user("admin@kjsindia.com", role="admin")
-    await login(client, "admin@kjsindia.com")
+    await signed_in(client, "admin@kjsindia.com", role="admin")
     r = await client.post("/api/v1/admin/holidays", json={"day": "2027-01-26", "name": " a "}, headers=HDR)
     assert r.status_code == 422
     r = await client.post(
@@ -25,8 +24,7 @@ async def test_holiday_name_needs_two_letters(client):  # TC-SET-08
 
 
 async def test_attendance_export_counts_both_days(client):  # TC-ATT-14
-    await make_user("admin@kjsindia.com", role="admin")
-    await login(client, "admin@kjsindia.com")
+    await signed_in(client, "admin@kjsindia.com", role="admin")
     ok = await client.get("/api/v1/attendance/export?start_date=2025-01-01&end_date=2026-01-01", headers=HDR)
     assert ok.status_code == 200  # 366 days
     r = await client.get("/api/v1/attendance/export?start_date=2025-01-01&end_date=2026-01-02", headers=HDR)
@@ -34,8 +32,7 @@ async def test_attendance_export_counts_both_days(client):  # TC-ATT-14
 
 
 async def test_profile_photo_must_be_a_picture(client):  # TC-PROF-06
-    await make_user("a@kjsindia.com")
-    await login(client, "a@kjsindia.com")
+    await signed_in(client, "a@kjsindia.com")
     me = await _uid("a@kjsindia.com")
     gif = b"GIF89a\x01\x00\x01\x00\x00\x00\x00;"
     r = await client.post(
@@ -78,8 +75,7 @@ async def test_holiday_name_edges(client):
 
     from app.models.calendar import Holiday
 
-    await make_user("admin@kjsindia.com", role="admin")
-    await login(client, "admin@kjsindia.com")
+    await signed_in(client, "admin@kjsindia.com", role="admin")
     url = "/api/v1/admin/holidays"
     for bad in ["   ", "", 7, None, "x" * 101]:
         r = await client.post(url, json={"day": "2027-03-01", "name": bad}, headers=HDR)
@@ -99,8 +95,7 @@ async def test_holiday_name_edges(client):
 
 
 async def test_attendance_export_one_day_and_reversed(client):
-    await make_user("admin@kjsindia.com", role="admin")
-    await login(client, "admin@kjsindia.com")
+    await signed_in(client, "admin@kjsindia.com", role="admin")
     assert (
         await client.get("/api/v1/attendance/export?start_date=2026-01-01&end_date=2026-01-01")
     ).status_code == 200
@@ -112,8 +107,7 @@ async def test_profile_photo_extension_case_and_no_extension(client):
     """.PNG (capital letters, as some phones name them) is a picture too; a PDF or a name with no extension is not."""
     from tests.test_files import PNG
 
-    await make_user("a@kjsindia.com")
-    await login(client, "a@kjsindia.com")
+    await signed_in(client, "a@kjsindia.com")
     me = await _uid("a@kjsindia.com")
     for name, ok in [("ME.PNG", True), ("me.pdf", False), ("me", False)]:
         body = PNG[1] if ok else b"%PDF-1.4 %%EOF"

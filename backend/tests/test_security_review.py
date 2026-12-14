@@ -10,7 +10,7 @@ from app.core.database import AsyncSessionLocal
 from app.core.deps import client_ip
 from app.models.notification import Notification
 from app.models.user import User
-from tests.conftest import HDR, id_token, login, make_user
+from tests.conftest import HDR, id_token, login, make_user, signed_in
 
 
 async def _id(email: str) -> int:
@@ -58,8 +58,7 @@ async def test_signup_is_rate_limited(client):
 
 # ---------- staff.approve is not admin ----------
 async def test_approver_cannot_give_themselves_permissions(client):
-    await make_user("hr@kjsindia.com", permissions=["leads.view", "staff.approve"])
-    await login(client, "hr@kjsindia.com")
+    await signed_in(client, "hr@kjsindia.com", permissions=["leads.view", "staff.approve"])
     me = await _id("hr@kjsindia.com")
     r = await client.post(
         f"/api/v1/admin/users/{me}/approve", json={"permissions": ["audit.view"]}, headers=HDR
@@ -87,8 +86,7 @@ async def test_approver_cannot_hand_out_more_than_they_have(client):
 
 async def test_approver_cannot_disable_an_admin(client):
     await make_user("boss@kjsindia.com", role="admin")
-    await make_user("hr@kjsindia.com", permissions=["leads.view", "staff.approve"])
-    await login(client, "hr@kjsindia.com")
+    await signed_in(client, "hr@kjsindia.com", permissions=["leads.view", "staff.approve"])
     boss = await _id("boss@kjsindia.com")
     r = await client.post(f"/api/v1/admin/users/{boss}/status", json={"status": "disabled"}, headers=HDR)
     assert r.status_code == 403
@@ -148,8 +146,7 @@ async def test_koko_history_must_start_with_the_visitor(client):
 
 
 async def test_excel_zip_bomb_is_refused(client):
-    await make_user("ops@kjsindia.com", permissions=["leads.view", "assign.manage"])
-    await login(client, "ops@kjsindia.com")
+    await signed_in(client, "ops@kjsindia.com", permissions=["leads.view", "assign.manage"])
     buf = io.BytesIO()
     with zipfile.ZipFile(buf, "w", zipfile.ZIP_DEFLATED) as z:
         z.writestr("xl/sharedStrings.xml", b"0" * (61 * 1024 * 1024))  # ~60 KB zipped, 61 MB unzipped
@@ -175,8 +172,7 @@ def test_only_private_networks_count_as_our_proxy():
 
 async def test_product_image_must_be_a_plain_local_path(client):
     # Next.js 16 breaks on "?" in image paths and crashes the product page on outside images.
-    await make_user("cat@kjsindia.com", permissions=["leads.view", "catalog.edit"])
-    await login(client, "cat@kjsindia.com")
+    await signed_in(client, "cat@kjsindia.com", permissions=["leads.view", "catalog.edit"])
     for bad in (
         "https://example.com/x.jpg",
         "//evil.example/x.jpg",

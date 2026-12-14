@@ -3,7 +3,7 @@
 import pytest
 
 from app.core.config import ini, ini_models
-from tests.conftest import login, make_user
+from tests.conftest import signed_in
 
 
 def test_the_file_is_in_the_repo_and_the_code_default_is_off():
@@ -14,8 +14,7 @@ def test_the_file_is_in_the_repo_and_the_code_default_is_off():
 
 
 async def test_me_says_whether_the_new_look_is_on(client, monkeypatch):
-    await make_user("asha@kjsindia.com", role="employee")
-    await login(client, "asha@kjsindia.com")
+    await signed_in(client, "asha@kjsindia.com", role="employee")
     monkeypatch.setenv("KJS__PORTAL__NEW_LOOK", "false")
     ini.reload_now()
     assert (await client.get("/api/v1/auth/me")).json()["new_look"] is False
@@ -44,8 +43,7 @@ async def test_me_without_a_session_is_refused_and_says_nothing_about_the_look(c
 
 @pytest.mark.parametrize("on", ["true", "True", "TRUE", "1", "yes", "on"])
 async def test_every_usual_way_of_writing_yes_switches_it_on(client, monkeypatch, on):
-    await make_user("ravi@kjsindia.com")
-    await login(client, "ravi@kjsindia.com")
+    await signed_in(client, "ravi@kjsindia.com")
     monkeypatch.setenv("KJS__PORTAL__NEW_LOOK", on)
     ini.reload_now()
     assert (await client.get("/api/v1/auth/me")).json()["new_look"] is True
@@ -80,6 +78,5 @@ async def test_admin_and_employee_get_the_same_answer(client, monkeypatch):
     monkeypatch.setenv("KJS__PORTAL__NEW_LOOK", "true")
     ini.reload_now()
     for email, role in (("boss@kjsindia.com", "admin"), ("asha@kjsindia.com", "employee")):
-        await make_user(email, role=role)
-        await login(client, email)
+        await signed_in(client, email, role=role)
         assert (await client.get("/api/v1/auth/me")).json()["new_look"] is True, role

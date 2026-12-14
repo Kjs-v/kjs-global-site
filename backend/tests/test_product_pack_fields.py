@@ -7,14 +7,9 @@ from sqlalchemy import update
 from app.core.config.ini import cfg
 from app.core.database import AsyncSessionLocal as SessionLocal
 from app.models.catalog import Product
-from tests.conftest import HDR, login, make_user
+from tests.conftest import HDR, signed_in
 
 FIELDS = ("blends", "bulk_sizes", "pack_kinds")
-
-
-async def _editor(client):
-    await make_user("cat@kjsindia.com", permissions=["leads.view", "catalog.edit"])
-    await login(client, "cat@kjsindia.com")
 
 
 async def _add(client, **extra):
@@ -28,7 +23,7 @@ async def _add(client, **extra):
 
 
 async def test_new_product_has_empty_lists_and_the_lists_are_saved_trimmed(client):
-    await _editor(client)
+    await signed_in(client, "cat@kjsindia.com", permissions=["leads.view", "catalog.edit"])
     p = await _add(client)
     assert [p[f] for f in FIELDS] == [[], [], []]
     p = await _add(
@@ -48,13 +43,13 @@ async def test_new_product_has_empty_lists_and_the_lists_are_saved_trimmed(clien
 
 
 async def test_a_pasted_no_break_space_is_a_plain_space(client):
-    await _editor(client)
+    await signed_in(client, "cat@kjsindia.com", permissions=["leads.view", "catalog.edit"])
     p = await _add(client, bulk_sizes=["25\u00a0kg bag", "\u202f1\u2009t tote\u00a0"])
     assert p["bulk_sizes"] == ["25 kg bag", "1 t tote"]
 
 
 async def test_an_edit_changes_only_the_list_sent(client):
-    await _editor(client)
+    await signed_in(client, "cat@kjsindia.com", permissions=["leads.view", "catalog.edit"])
     p = await _add(client, blends=["Classic"], pack_kinds=["Jar"])
     r = await client.patch(
         f"/api/v1/admin/products/{p['id']}", headers=HDR, json={"blends": ["Classic", "Gold"]}
@@ -92,7 +87,7 @@ async def test_a_wrong_list_is_refused_not_dropped(client, bad):
         bad = {"blends": ["x" * (limits.pack_word_max + 1)]}
     elif bad == "too many":
         bad = {"blends": [f"b{i}" for i in range(limits.pack_words_max + 1)]}
-    await _editor(client)
+    await signed_in(client, "cat@kjsindia.com", permissions=["leads.view", "catalog.edit"])
     p = await _add(client, blends=["Classic"])
     r = await client.patch(f"/api/v1/admin/products/{p['id']}", headers=HDR, json=bad)
     assert r.status_code == 422, (bad, r.text)
@@ -102,7 +97,7 @@ async def test_a_wrong_list_is_refused_not_dropped(client, bad):
 
 async def test_odd_stored_values_never_break_a_product(client):
     """A hand edit of the database (not a list, junk inside): the product still shows, junk skipped."""
-    await _editor(client)
+    await signed_in(client, "cat@kjsindia.com", permissions=["leads.view", "catalog.edit"])
     p = await _add(client)
     async with SessionLocal() as db:
         await db.execute(
@@ -120,7 +115,7 @@ async def test_odd_stored_values_never_break_a_product(client):
 async def test_a_stored_entry_a_save_would_refuse_is_not_shown(client):
     """Admin shows a list as one comma line: a stored "25 kg, 50 kg" would be split in two by the next save without
     the admin touching it. Such an entry (comma, "|", line break) is skipped when read, like other junk."""
-    await _editor(client)
+    await signed_in(client, "cat@kjsindia.com", permissions=["leads.view", "catalog.edit"])
     p = await _add(client, bulk_sizes=["25 kg bag"])
     async with SessionLocal() as db:
         await db.execute(
@@ -136,7 +131,7 @@ async def test_a_stored_entry_a_save_would_refuse_is_not_shown(client):
 async def test_the_limits_come_from_catalogue_ini(client, monkeypatch):
     from app.core.config import ini
 
-    await _editor(client)
+    await signed_in(client, "cat@kjsindia.com", permissions=["leads.view", "catalog.edit"])
     p = await _add(client)
     monkeypatch.setenv("KJS__CATALOGUE__PACK_WORDS_MAX", "2")
     monkeypatch.setenv("KJS__CATALOGUE__PACK_WORD_MAX", "10")
@@ -152,9 +147,8 @@ async def test_the_limits_come_from_catalogue_ini(client, monkeypatch):
 
 
 async def test_only_catalog_edit_can_change_them(client):
-    await _editor(client)
+    await signed_in(client, "cat@kjsindia.com", permissions=["leads.view", "catalog.edit"])
     p = await _add(client)
-    await make_user("sales@kjsindia.com", permissions=["leads.view"])
-    await login(client, "sales@kjsindia.com")
+    await signed_in(client, "sales@kjsindia.com", permissions=["leads.view"])
     r = await client.patch(f"/api/v1/admin/products/{p['id']}", headers=HDR, json={"blends": ["Hack"]})
     assert r.status_code == 403

@@ -16,7 +16,7 @@ from app.models.notification import Notification
 from app.models.ticket import Ticket
 from app.models.user import User
 from app.services.leads_hub import take_back
-from tests.conftest import HDR, login, make_user
+from tests.conftest import HDR, login, make_user, signed_in
 from tests.test_job_fixes import _at, _setup, take_back_3  # noqa: F401 (fixture)
 
 URL = "/api/v1/admin/leads-hub"
@@ -51,13 +51,11 @@ async def _leads(*names, country="UAE", status="new", **extra) -> list[int]:
 
 
 async def _boss(client, *more):
-    await make_user(BOSS, permissions=["leads.view", "leads.assign", *more])
-    await login(client, BOSS)
+    await signed_in(client, BOSS, permissions=["leads.view", "leads.assign", *more])
 
 
 async def test_only_people_with_assign_leads_give(client):
-    await make_user("e@kjsindia.com")
-    await login(client, "e@kjsindia.com")
+    await signed_in(client, "e@kjsindia.com")
     assert (
         await client.get(URL)
     ).status_code == 200  # staff read their own + unassigned (test_leads_staff.py)

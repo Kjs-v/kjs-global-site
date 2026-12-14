@@ -14,7 +14,7 @@ from app.models.calendar import Holiday
 from app.services.assign import pool, reclaim
 from app.services.attendance_service import local_day
 from app.services.calendar_service import CalendarService
-from tests.conftest import HDR, login, make_user
+from tests.conftest import HDR, login, signed_in
 from tests.test_job_fixes import _at, _setup, take_back_3  # noqa: F401 (fixture)
 
 
@@ -130,21 +130,16 @@ async def test_a_batch_finished_in_full_is_never_touched(client, take_back_3):
 
 
 # ---------- Background jobs page ----------
-async def _manager(client):
-    await make_user("ops@kjsindia.com", permissions=["leads.view", "jobs.manage"])
-    await login(client, "ops@kjsindia.com")
-
-
 @pytest.mark.parametrize("name", ["AUTO_ASSIGN", "auto-assign", "a" * 61, "x;drop"])
 async def test_bad_job_names_are_refused_before_anything_runs(client, name):
-    await _manager(client)
+    await signed_in(client, "ops@kjsindia.com", permissions=["leads.view", "jobs.manage"])
     r = await client.put(f"/api/v1/admin/jobs/{name}", json={"enabled": False}, headers=HDR)
     assert r.status_code in (404, 422)
 
 
 @pytest.mark.parametrize("body", [{}, {"enabled": "maybe"}, {"enabled": None}, {"on": True}])
 async def test_switch_needs_a_real_yes_or_no(client, body):
-    await _manager(client)
+    await signed_in(client, "ops@kjsindia.com", permissions=["leads.view", "jobs.manage"])
     r = await client.put("/api/v1/admin/jobs/auto_assign", json=body, headers=HDR)
     assert r.status_code == 422
 
@@ -152,7 +147,7 @@ async def test_switch_needs_a_real_yes_or_no(client, body):
 async def test_switching_to_the_same_value_writes_no_audit_line(client):
     from app.models.audit import AuditLog
 
-    await _manager(client)
+    await signed_in(client, "ops@kjsindia.com", permissions=["leads.view", "jobs.manage"])
     await client.put("/api/v1/admin/jobs/auto_assign", json={"enabled": True}, headers=HDR)  # already on
     async with AsyncSessionLocal() as db:
         n = len((await db.scalars(select(AuditLog).where(AuditLog.action == "job.switched"))).all())

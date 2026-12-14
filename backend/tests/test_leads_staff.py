@@ -10,7 +10,7 @@ from app.core.database import AsyncSessionLocal
 from app.models.lead import Lead
 from app.models.role import Role
 from app.models.user import User
-from tests.conftest import HDR, login, make_user
+from tests.conftest import HDR, login, make_user, signed_in
 from tests.test_job_fixes import _setup
 
 HUB = "/api/v1/admin/leads-hub"
@@ -58,16 +58,14 @@ async def test_staff_see_their_own_and_unassigned_buyers_only(client):
 
 async def test_staff_never_see_imported_records(client):
     await _setup(client, "a@kjsindia.com")  # 2 imported records
-    await make_user("ravi@kjsindia.com", permissions=["leads.view", "assign.manage"])
-    await login(client, "ravi@kjsindia.com")
+    await signed_in(client, "ravi@kjsindia.com", permissions=["leads.view", "assign.manage"])
     body = (await client.get(HUB)).json()
     assert body["total"] == 0 and all(r["kind"] == "lead" for r in body["rows"])
 
 
 async def test_staff_cannot_give_download_or_list_people(client):
     lid = await _lead("Free", "+91 90000 10004")
-    await make_user("ravi@kjsindia.com")
-    await login(client, "ravi@kjsindia.com")
+    await signed_in(client, "ravi@kjsindia.com")
     me = await _uid("ravi@kjsindia.com")
     r = await client.post(
         f"{HUB}/assign", json={"keys": [f"person:{lid}"], "people": [{"user_id": me}]}, headers=HDR
@@ -82,8 +80,7 @@ async def test_staff_cannot_give_download_or_list_people(client):
 async def test_admins_still_see_everyone(client):
     await make_user("priya@kjsindia.com")
     await _lead("Hers", "+91 90000 10005", owner="priya@kjsindia.com")
-    await make_user("boss3@kjsindia.com", permissions=["leads.view", "leads.view_all"])
-    await login(client, "boss3@kjsindia.com")
+    await signed_in(client, "boss3@kjsindia.com", permissions=["leads.view", "leads.view_all"])
     assert [r["name"] for r in (await client.get(HUB)).json()["rows"]] == ["Hers"]
 
 

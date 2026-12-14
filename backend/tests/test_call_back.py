@@ -10,7 +10,7 @@ from app.models.batch import Batch, BuyerRecord
 from app.models.notification import Notification
 from app.services.assign import pool, reclaim, work
 from app.services.attendance_service import local_day, tz
-from tests.conftest import HDR, login
+from tests.conftest import HDR, login, signed_in
 from tests.test_job_fixes import _setup, take_back_3  # noqa: F401 (fixture)
 
 
@@ -91,10 +91,8 @@ async def test_a_call_back_doesnt_keep_the_batch_open_and_stays_workable(client)
 async def test_someone_else_cant_touch_my_call_back(client):
     _, first, _ = await _two(client)
     await _call_back(client, first["id"], _work(2))
-    from tests.conftest import make_user
 
-    await make_user("b@kjsindia.com")
-    await login(client, "b@kjsindia.com")
+    await signed_in(client, "b@kjsindia.com")
     r = await client.patch(
         f"/api/v1/assign/records/{first['id']}",
         json={"status": "done", "outcome": "", "result": "spam"},

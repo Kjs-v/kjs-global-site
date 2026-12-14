@@ -6,7 +6,7 @@ from sqlalchemy import text
 
 from app.core.config import ini, ini_models
 from app.core.database import engine
-from tests.conftest import HDR, login, make_user
+from tests.conftest import HDR, login, make_user, signed_in
 
 
 async def _me(client):
@@ -19,15 +19,13 @@ def test_the_code_default_is_off():
 
 
 async def test_everyone_starts_on_light(client):
-    await make_user("asha@kjsindia.com")
-    await login(client, "asha@kjsindia.com")
+    await signed_in(client, "asha@kjsindia.com")
     assert (await _me(client))["theme"] == "light"
     assert (await client.get("/api/v1/auth/profile")).json()["theme"] == "light"
 
 
 async def test_i_can_pick_dark_and_back_and_it_is_kept_on_my_account(client):
-    await make_user("asha@kjsindia.com")
-    await login(client, "asha@kjsindia.com")
+    await signed_in(client, "asha@kjsindia.com")
     r = await client.patch("/api/v1/auth/profile", json={"theme": "dark"}, headers=HDR)
     assert r.status_code == 200 and r.json()["theme"] == "dark"
     assert (await _me(client))["theme"] == "dark"
@@ -39,8 +37,7 @@ async def test_i_can_pick_dark_and_back_and_it_is_kept_on_my_account(client):
 
 
 async def test_saving_the_theme_leaves_my_other_details_alone(client):
-    await make_user("asha@kjsindia.com")
-    await login(client, "asha@kjsindia.com")
+    await signed_in(client, "asha@kjsindia.com")
     before = (await client.get("/api/v1/auth/profile")).json()
     after = (await client.patch("/api/v1/auth/profile", json={"theme": "dark"}, headers=HDR)).json()
     assert {**before, "theme": "dark"} == after
@@ -56,8 +53,7 @@ async def test_my_choice_is_mine_only(client):
 
 
 async def test_me_says_whether_the_switch_is_on_live(client, monkeypatch):
-    await make_user("asha@kjsindia.com")
-    await login(client, "asha@kjsindia.com")
+    await signed_in(client, "asha@kjsindia.com")
     monkeypatch.setenv("KJS__PORTAL__THEME_TOGGLE", "false")
     ini.reload_now()
     assert (await _me(client))["theme_toggle"] is False
@@ -67,8 +63,7 @@ async def test_me_says_whether_the_switch_is_on_live(client, monkeypatch):
 
 
 async def test_admin_gets_it_too(client):
-    await make_user("boss@kjsindia.com", role="admin")
-    await login(client, "boss@kjsindia.com")
+    await signed_in(client, "boss@kjsindia.com", role="admin")
     assert (
         await client.patch("/api/v1/auth/profile", json={"theme": "dark"}, headers=HDR)
     ).status_code == 200
@@ -88,16 +83,14 @@ async def test_without_a_session_nothing_can_be_read_or_changed(client):
     "bad", ["Dark", "DARK", "blue", "", " dark", "dark ", "system", 1, True, ["dark"], {"x": 1}]
 )
 async def test_anything_but_light_or_dark_is_refused_and_nothing_changes(client, bad):
-    await make_user("asha@kjsindia.com")
-    await login(client, "asha@kjsindia.com")
+    await signed_in(client, "asha@kjsindia.com")
     r = await client.patch("/api/v1/auth/profile", json={"theme": bad}, headers=HDR)
     assert r.status_code == 422
     assert (await _me(client))["theme"] == "light"
 
 
 async def test_null_means_leave_it_as_it_is(client):
-    await make_user("asha@kjsindia.com")
-    await login(client, "asha@kjsindia.com")
+    await signed_in(client, "asha@kjsindia.com")
     await client.patch("/api/v1/auth/profile", json={"theme": "dark"}, headers=HDR)
     r = await client.patch("/api/v1/auth/profile", json={"theme": None}, headers=HDR)
     assert r.status_code == 200 and r.json()["theme"] == "dark"
@@ -111,8 +104,7 @@ async def test_the_database_refuses_an_unknown_theme_too(client):
 
 
 async def test_the_change_is_in_the_audit_log(client):
-    await make_user("asha@kjsindia.com")
-    await login(client, "asha@kjsindia.com")
+    await signed_in(client, "asha@kjsindia.com")
     await client.patch("/api/v1/auth/profile", json={"theme": "dark"}, headers=HDR)
     async with engine.begin() as conn:
         row = (

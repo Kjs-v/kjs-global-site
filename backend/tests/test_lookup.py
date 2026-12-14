@@ -7,7 +7,7 @@ from app.core.database import AsyncSessionLocal
 from app.core.errors import AppError
 from app.core.lookup import get_or_404
 from app.models.user import User
-from tests.conftest import HDR, login, make_user
+from tests.conftest import HDR, make_user, signed_in
 
 
 async def test_found_row_comes_back():
@@ -35,8 +35,7 @@ async def test_missing_row_is_404_not_found_with_the_message(ident):
 
 async def test_api_still_answers_404_with_the_same_body(client):
     # One converted path end to end: a holiday that doesn't exist (calendar_service.delete)
-    await make_user("root@kjsindia.com", role="admin")
-    await login(client, "root@kjsindia.com")
+    await signed_in(client, "root@kjsindia.com", role="admin")
     r = await client.delete("/api/v1/admin/holidays/999999", headers=HDR)
     assert r.status_code == 404
     assert (r.json()["code"], r.json()["message"]) == ("not_found", "Holiday not found.")

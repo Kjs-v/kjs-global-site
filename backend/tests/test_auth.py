@@ -1,7 +1,7 @@
 from sqlalchemy import text
 
 from app.core.database import engine
-from tests.conftest import HDR, id_token, login, make_user
+from tests.conftest import HDR, id_token, login, make_user, signed_in
 
 
 def signup_body(email: str, name: str = "Priya") -> dict:
@@ -76,8 +76,7 @@ async def test_unknown_permission_rejected(client):
 
 
 async def test_me_and_logout(client):
-    await make_user("e@kjsindia.com")
-    await login(client, "e@kjsindia.com")
+    await signed_in(client, "e@kjsindia.com")
     me = await client.get("/api/v1/auth/me")
     assert me.status_code == 200 and me.json()["role"] == "employee"
     assert (await client.post("/api/v1/auth/logout", headers=HDR)).status_code == 204

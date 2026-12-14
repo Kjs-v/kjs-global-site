@@ -9,7 +9,7 @@ from sqlalchemy import select
 from app.core.database import AsyncSessionLocal
 from app.models.lead import Lead
 from app.models.user import User
-from tests.conftest import HDR, login, make_user, real_png
+from tests.conftest import HDR, login, make_user, real_png, signed_in
 
 ENQ = {
     "name": "Omar",
@@ -118,8 +118,7 @@ async def test_internal_lead_is_mine_and_filterable(client):
 
 async def test_internal_lead_checks_input_and_login(client):
     assert (await client.post("/api/v1/employee/leads", json=INTERNAL, headers=HDR)).status_code == 401
-    await make_user("a@kjs.in")
-    await login(client, "a@kjs.in")
+    await signed_in(client, "a@kjs.in")
     assert (await client.post("/api/v1/employee/leads", json={"name": "R"}, headers=HDR)).status_code == 422
 
 
@@ -133,8 +132,7 @@ async def test_admin_lead_list_filters_by_source(client):
 
 # ---------- Tasks on a lead ----------
 async def test_lead_tasks(client):
-    await make_user("a@kjs.in")
-    await login(client, "a@kjs.in")
+    await signed_in(client, "a@kjs.in")
     lead_id = (await client.post("/api/v1/employee/leads", json=INTERNAL, headers=HDR)).json()["id"]
     r = await client.post(
         f"/api/v1/employee/leads/{lead_id}/tasks", json={"title": "Send samples"}, headers=HDR
@@ -149,8 +147,7 @@ async def test_lead_tasks(client):
 
 async def test_lead_tasks_forbidden_on_someone_elses_lead(client):
     await make_user("a@kjs.in")
-    await make_user("b@kjs.in")
-    await login(client, "b@kjs.in")
+    await signed_in(client, "b@kjs.in")
     lead_id = (await client.post("/api/v1/employee/leads", json=INTERNAL, headers=HDR)).json()["id"]
     await login(client, "a@kjs.in")
     assert (await client.get(f"/api/v1/employee/leads/{lead_id}/tasks")).status_code == 404
@@ -160,8 +157,7 @@ async def test_lead_tasks_forbidden_on_someone_elses_lead(client):
 
 # ---------- Files on a lead ----------
 async def test_lead_files_upload_list_download(client):
-    await make_user("a@kjs.in")
-    await login(client, "a@kjs.in")
+    await signed_in(client, "a@kjs.in")
     lead_id = (await client.post("/api/v1/employee/leads", json=INTERNAL, headers=HDR)).json()["id"]
     for f in [
         ("card.pdf", b"%PDF-1.4 card %%EOF", "application/pdf"),
@@ -182,8 +178,7 @@ async def test_lead_files_upload_list_download(client):
 
 async def test_lead_files_forbidden_on_someone_elses_lead(client):
     await make_user("a@kjs.in")
-    await make_user("b@kjs.in")
-    await login(client, "b@kjs.in")
+    await signed_in(client, "b@kjs.in")
     lead_id = (await client.post("/api/v1/employee/leads", json=INTERNAL, headers=HDR)).json()["id"]
     fid = (
         await client.post(
@@ -216,8 +211,7 @@ async def test_lead_files_forbidden_on_someone_elses_lead(client):
 
 
 async def test_lead_files_still_block_risky_types(client):
-    await make_user("a@kjs.in")
-    await login(client, "a@kjs.in")
+    await signed_in(client, "a@kjs.in")
     lead_id = (await client.post("/api/v1/employee/leads", json=INTERNAL, headers=HDR)).json()["id"]
     for name in ["run.exe", "page.html", "logo.svg"]:
         r = await client.post(
@@ -240,15 +234,13 @@ async def _lead_upload(client, owner_id: str, name: str = "x.pdf", data: bytes =
 
 
 async def test_lead_files_odd_ids_refused_not_crashing(client):
-    await make_user("a@kjs.in")
-    await login(client, "a@kjs.in")
+    await signed_in(client, "a@kjs.in")
     for bad in ["²", "9" * 11, "99999999999999999999", "0", "-1", "1.5"]:  # '²' passes isdigit()
         assert await _lead_upload(client, bad) == 403, bad
 
 
 async def test_lead_files_leading_zeros_land_on_the_same_lead(client):
-    await make_user("a@kjs.in")
-    await login(client, "a@kjs.in")
+    await signed_in(client, "a@kjs.in")
     lead_id = (await client.post("/api/v1/employee/leads", json=INTERNAL, headers=HDR)).json()["id"]
     assert await _lead_upload(client, f"00{lead_id}") == 201
     files = (await client.get(f"/api/v1/files?owner_type=lead&owner_id={lead_id}")).json()
@@ -265,8 +257,7 @@ async def test_lead_files_unassigned_lead_read_only(client):
 
 
 async def test_heic_only_on_leads(client):
-    await make_user("a@kjs.in")
-    await login(client, "a@kjs.in")
+    await signed_in(client, "a@kjs.in")
     lead_id = (await client.post("/api/v1/employee/leads", json=INTERNAL, headers=HDR)).json()["id"]
     assert await _lead_upload(client, str(lead_id), "card.heic", HEIC) == 201
     me = await _uid("a@kjs.in")
@@ -280,8 +271,7 @@ async def test_heic_only_on_leads(client):
 
 
 async def test_lead_files_damaged_or_fake_refused(client):
-    await make_user("a@kjs.in")
-    await login(client, "a@kjs.in")
+    await signed_in(client, "a@kjs.in")
     lead_id = str((await client.post("/api/v1/employee/leads", json=INTERNAL, headers=HDR)).json()["id"])
     bad = [
         ("card.pdf", b"MZ\x90\x00 a Windows program renamed"),  # not a PDF at all
@@ -339,8 +329,7 @@ async def _form(boss_id: int, **extra) -> dict:
 
 
 async def test_admin_creates_user_who_can_log_in(client):
-    await make_user("boss@kjs.in", role="admin")
-    await login(client, "boss@kjs.in")
+    await signed_in(client, "boss@kjs.in", role="admin")
     r = await client.post("/api/v1/admin/users", json=await _form(await _uid("boss@kjs.in")), headers=HDR)
     assert r.status_code == 201, r.text
     body = r.json()
@@ -352,8 +341,7 @@ async def test_admin_creates_user_who_can_log_in(client):
 
 
 async def test_create_user_rules(client):
-    await make_user("boss@kjs.in", role="admin")
-    await login(client, "boss@kjs.in")
+    await signed_in(client, "boss@kjs.in", role="admin")
     boss = await _uid("boss@kjs.in")
     assert (await client.post("/api/v1/admin/users", json=await _form(boss), headers=HDR)).status_code == 201
     assert (await client.post("/api/v1/admin/users", json=await _form(boss), headers=HDR)).status_code == 409
@@ -369,8 +357,7 @@ async def test_create_user_rules(client):
 
 async def test_staff_cannot_create_users(client):
     await make_user("boss@kjs.in", role="admin")
-    await make_user("a@kjs.in")
-    await login(client, "a@kjs.in")
+    await signed_in(client, "a@kjs.in")
     r = await client.post("/api/v1/admin/users", json=await _form(await _uid("boss@kjs.in")), headers=HDR)
     assert r.status_code == 403
 

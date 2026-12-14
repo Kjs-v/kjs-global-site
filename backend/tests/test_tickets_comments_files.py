@@ -8,7 +8,7 @@ from app.models.file import StoredFile
 from app.models.notification import Notification
 from app.models.ticket import Ticket
 from app.models.user import User
-from tests.conftest import HDR, login, make_user
+from tests.conftest import HDR, login, make_user, signed_in
 from tests.test_tickets_list import T, raise_, uid
 
 PNG = ("screen.png", b"\x89PNG\r\n\x1a\n..IEND\xaeB`\x82", "image/png")
@@ -160,8 +160,7 @@ async def test_anyone_adds_and_sees_files_and_a_manager_decides_deletes(client):
 
 
 async def test_files_of_a_deleted_or_missing_ticket_and_area_off(client, monkeypatch):
-    await make_user("e@kjsindia.com")
-    await login(client, "e@kjsindia.com")
+    await signed_in(client, "e@kjsindia.com")
     t = await raise_(client)
     fid = (await upload(client, t["id"])).json()["id"]
     assert (await upload(client, 999999)).status_code == 403
@@ -208,8 +207,7 @@ async def test_disabled_people_are_never_told_and_the_raiser_gets_one_bell(clien
 
 
 async def test_the_newest_comments_show_when_there_are_too_many(client, monkeypatch):
-    await make_user("e@kjsindia.com")
-    await login(client, "e@kjsindia.com")
+    await signed_in(client, "e@kjsindia.com")
     t = await raise_(client)
     monkeypatch.setenv("KJS__TICKETS__COMMENTS_MAX", "50")
     ini.reload_now()

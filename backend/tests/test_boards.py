@@ -13,7 +13,7 @@ from app.models.order_board import BoardStep
 from app.models.user import User
 from app.services.board import planning
 from app.services.board.alerts import board_alerts
-from tests.conftest import HDR, login, make_user
+from tests.conftest import HDR, login, make_user, signed_in
 from tests.test_tickets_list import tickets_of
 
 MON, SAT = date(2026, 10, 26), date(2026, 10, 31)
@@ -189,8 +189,7 @@ async def test_alerts_once_per_threshold(client):
 
 
 async def test_bad_code_rejected(client):
-    await make_user("boss@kjsindia.com", permissions=["leads.view", "boards.manage"])
-    await login(client, "boss@kjsindia.com")
+    await signed_in(client, "boss@kjsindia.com", permissions=["leads.view", "boards.manage"])
     body = board_body(1, 1) | {"code": "no spaces allowed"}
     assert (await client.post("/api/v1/boards", json=body, headers=HDR)).status_code == 422
 

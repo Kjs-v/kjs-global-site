@@ -3,14 +3,13 @@
 import importlib.util
 from pathlib import Path
 
-from tests.conftest import HDR, login, make_user
+from tests.conftest import HDR, signed_in
 
 ITEM = {"no": "801", "variant": "Hazelnut", "weight": "25 g", "pieces": 24, "per_case": 6}
 
 
 async def test_items_are_saved_edited_and_returned(client):
-    await make_user("cat@kjsindia.com", permissions=["leads.view", "catalog.edit"])
-    await login(client, "cat@kjsindia.com")
+    await signed_in(client, "cat@kjsindia.com", permissions=["leads.view", "catalog.edit"])
     p = (
         await client.post(
             "/api/v1/admin/products",
@@ -30,8 +29,7 @@ async def test_items_are_saved_edited_and_returned(client):
 
 
 async def test_a_wrong_item_is_refused_not_dropped(client):
-    await make_user("cat@kjsindia.com", permissions=["leads.view", "catalog.edit"])
-    await login(client, "cat@kjsindia.com")
+    await signed_in(client, "cat@kjsindia.com", permissions=["leads.view", "catalog.edit"])
     for bad in ({**ITEM, "pieces": 0}, {**ITEM, "no": "80 1"}, {**ITEM, "weight": ""}):
         r = await client.post(
             "/api/v1/admin/products",
@@ -76,8 +74,7 @@ def test_the_migration_leaves_a_line_it_cannot_store_where_it_was():
 
 
 async def test_the_same_item_number_twice_is_refused(client):
-    await make_user("cat@kjsindia.com", permissions=["leads.view", "catalog.edit"])
-    await login(client, "cat@kjsindia.com")
+    await signed_in(client, "cat@kjsindia.com", permissions=["leads.view", "catalog.edit"])
     r = await client.post(
         "/api/v1/admin/products",
         headers=HDR,
@@ -92,8 +89,7 @@ async def test_an_odd_stored_item_never_breaks_the_product_list(client):
     from app.core.database import AsyncSessionLocal
     from app.models.catalog import Product
 
-    await make_user("cat@kjsindia.com", permissions=["leads.view", "catalog.edit"])
-    await login(client, "cat@kjsindia.com")
+    await signed_in(client, "cat@kjsindia.com", permissions=["leads.view", "catalog.edit"])
     p = (
         await client.post(
             "/api/v1/admin/products", headers=HDR, json={"category_slug": "coffee", "name": "Odd Coffee"}

@@ -8,7 +8,7 @@ from app.core.config import ini
 from app.core.database import AsyncSessionLocal
 from app.models.ticket import Ticket, TicketAssignee, TicketEvent
 from app.models.user import User
-from tests.conftest import HDR, login, make_user
+from tests.conftest import HDR, login, make_user, signed_in
 
 T = "/api/v1/tickets"
 GOOD = {
@@ -35,8 +35,7 @@ async def raise_(client, **change) -> dict:
 
 
 async def test_any_staff_member_raises_a_ticket_without_assignees(client):
-    await make_user("e@kjsindia.com")
-    await login(client, "e@kjsindia.com")
+    await signed_in(client, "e@kjsindia.com")
     t = await raise_(client, sub_project="Network")
     assert t["label"] == f"KJS-{t['number']}" and t["status"] == "Open" and t["assignees"] == []
     assert t["created_by"]["id"] == await uid("e@kjsindia.com")
@@ -77,8 +76,7 @@ async def test_raise_refuses_bad_values(client):
 
 
 async def test_word_limits_come_from_the_ini(client, monkeypatch):
-    await make_user("e@kjsindia.com")
-    await login(client, "e@kjsindia.com")
+    await signed_in(client, "e@kjsindia.com")
     monkeypatch.setenv("KJS__TICKETS__MIN_TITLE_WORDS", "1")
     ini.reload_now()
     await raise_(client, title="Printer")
@@ -104,8 +102,7 @@ async def test_everyone_sees_every_ticket_and_the_tiles(client):
 
 
 async def test_filters_search_and_unassigned(client):
-    await make_user("e@kjsindia.com")
-    await login(client, "e@kjsindia.com")
+    await signed_in(client, "e@kjsindia.com")
     me = await uid("e@kjsindia.com")
     async with AsyncSessionLocal() as db:
         (await db.get(User, me)).name = "Ravi Kumar"
@@ -124,8 +121,7 @@ async def test_filters_search_and_unassigned(client):
 
 
 async def test_sort_by_severity_uses_the_list_order_and_pages(client):
-    await make_user("e@kjsindia.com")
-    await login(client, "e@kjsindia.com")
+    await signed_in(client, "e@kjsindia.com")
     for s in ("Low", "Critical", "Medium", "High"):
         await raise_(client, severity=s)
     r = await client.get(T, params={"sort": "severity", "desc": False, "size": 3})
@@ -136,8 +132,7 @@ async def test_sort_by_severity_uses_the_list_order_and_pages(client):
 
 
 async def test_breached_tile_and_date_filter(client):
-    await make_user("e@kjsindia.com")
-    await login(client, "e@kjsindia.com")
+    await signed_in(client, "e@kjsindia.com")
     old = await raise_(client, severity="Critical")  # resolve in 4 h
     async with AsyncSessionLocal() as db:
         t = await db.get(Ticket, old["id"])
@@ -152,8 +147,7 @@ async def test_breached_tile_and_date_filter(client):
 
 
 async def test_deleted_tickets_are_not_listed_or_opened(client):
-    await make_user("e@kjsindia.com")
-    await login(client, "e@kjsindia.com")
+    await signed_in(client, "e@kjsindia.com")
     t = await raise_(client)
     async with AsyncSessionLocal() as db:
         (await db.get(Ticket, t["id"])).deleted_at = datetime.now(timezone.utc)
@@ -164,8 +158,7 @@ async def test_deleted_tickets_are_not_listed_or_opened(client):
 
 
 async def test_page_size_is_capped_by_the_ini(client, monkeypatch):
-    await make_user("e@kjsindia.com")
-    await login(client, "e@kjsindia.com")
+    await signed_in(client, "e@kjsindia.com")
     monkeypatch.setenv("KJS__TICKETS__PAGE_SIZE_MAX", "10")
     ini.reload_now()
     assert (await client.get(T, params={"size": 400})).json()["size"] == 10
@@ -197,8 +190,7 @@ async def test_take_adds_me_with_a_reason_and_keeps_others(client):
 
 
 async def test_take_a_missing_ticket_is_404(client):
-    await make_user("e@kjsindia.com")
-    await login(client, "e@kjsindia.com")
+    await signed_in(client, "e@kjsindia.com")
     r = await client.post(f"{T}/424242/take", json={"reason": "mine"}, headers=HDR)
     assert r.status_code == 404
 
@@ -206,8 +198,7 @@ async def test_take_a_missing_ticket_is_404(client):
 async def test_logged_out_and_area_off(client, monkeypatch):
     assert (await client.get(T)).status_code == 401
     assert (await client.post(T, json=GOOD, headers=HDR)).status_code in (401, 403)
-    await make_user("e@kjsindia.com")
-    await login(client, "e@kjsindia.com")
+    await signed_in(client, "e@kjsindia.com")
     monkeypatch.setenv("KJS__MODULES__TICKETS", "off")
     ini.reload_now()
     r = await client.get(T)
@@ -218,8 +209,7 @@ async def test_logged_out_and_area_off(client, monkeypatch):
 
 
 async def test_odd_input_is_a_422_or_empty_never_a_500(client):
-    await make_user("e@kjsindia.com")
-    await login(client, "e@kjsindia.com")
+    await signed_in(client, "e@kjsindia.com")
     await raise_(client)
     assert (await client.get(T, params={"date_to": "9999-12-31"})).status_code == 422
     assert (await client.get(T, params={"date_from": "0001-01-01"})).status_code == 422
@@ -232,8 +222,7 @@ async def test_odd_input_is_a_422_or_empty_never_a_500(client):
 
 
 async def test_a_done_ticket_cannot_be_taken(client):
-    await make_user("e@kjsindia.com")
-    await login(client, "e@kjsindia.com")
+    await signed_in(client, "e@kjsindia.com")
     t = await raise_(client)
     async with AsyncSessionLocal() as db:
         (await db.get(Ticket, t["id"])).status = "Closed"
@@ -248,8 +237,7 @@ async def test_no_severities_means_nothing_is_past_sla(client):
     from app.models.ticket import TicketSettings
     from app.services import ticket_settings_service
 
-    await make_user("e@kjsindia.com")
-    await login(client, "e@kjsindia.com")
+    await signed_in(client, "e@kjsindia.com")
     t = await raise_(client)
     async with AsyncSessionLocal() as db:
         (await db.get(Ticket, t["id"])).created_at = datetime.now(timezone.utc) - timedelta(days=30)

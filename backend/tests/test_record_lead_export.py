@@ -9,7 +9,7 @@ from app.core.database import AsyncSessionLocal
 from app.models.batch import BuyerRecord
 from app.models.lead import Lead
 from app.services.assign import pool, reclaim
-from tests.conftest import HDR, login, make_user
+from tests.conftest import HDR, login, signed_in
 from tests.test_job_fixes import _setup
 
 CSV = (
@@ -69,8 +69,7 @@ async def test_not_before_a_result_and_never_from_waste(client):
 async def test_only_the_person_who_has_it(client):
     _, first, _ = await _worked(client)
     await _result(client, first["id"], "order_won")
-    await make_user("b@kjsindia.com")
-    await login(client, "b@kjsindia.com")
+    await signed_in(client, "b@kjsindia.com")
     r = await client.post(f"/api/v1/assign/records/{first['id']}/make-lead", headers=HDR)
     assert r.status_code == 404
 

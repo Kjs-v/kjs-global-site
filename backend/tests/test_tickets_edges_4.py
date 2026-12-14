@@ -7,7 +7,7 @@ from sqlalchemy import select
 from app.core.database import AsyncSessionLocal
 from app.models.complaint import Complaint
 from app.models.ticket import Ticket
-from tests.conftest import HDR, login, make_user
+from tests.conftest import HDR, signed_in
 from tests.test_complaints import GOOD
 from tests.test_tickets_list import T, raise_
 from tests.test_tickets_settings import S, body, boss, save
@@ -76,8 +76,7 @@ async def test_saving_settings_while_tickets_change_never_deadlocks(client):
 
 
 async def test_report_a_problem_odd_inputs(client):
-    await make_user("e@kjsindia.com")
-    await login(client, "e@kjsindia.com")
+    await signed_in(client, "e@kjsindia.com")
     url = "/api/v1/complaints"
     for change in (
         {"title": "a\x00b c d"},

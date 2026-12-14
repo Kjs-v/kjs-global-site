@@ -1,11 +1,10 @@
 """CR19: a product with a long name (slug over 60 characters) can get a file."""
 
-from tests.conftest import HDR, login, make_user
+from tests.conftest import HDR, signed_in
 
 
 async def test_a_long_product_name_can_get_a_photo(client):
-    await make_user("cat@kjsindia.com", permissions=["leads.view", "catalog.edit"])
-    await login(client, "cat@kjsindia.com")
+    await signed_in(client, "cat@kjsindia.com", permissions=["leads.view", "catalog.edit"])
     name = "Premium Instant Coffee Stick Pack Private Label Export Grade 2g Extra"
     p = (
         await client.post(

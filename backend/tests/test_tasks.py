@@ -1,6 +1,6 @@
 """Tasks: own tasks, giving tasks needs tasks.assign, status/outcome, filters, privacy."""
 
-from tests.conftest import HDR, login, make_user
+from tests.conftest import HDR, login, make_user, signed_in
 
 
 async def _old_task(email: str, title: str, due: str | None = None, **kw) -> int:
@@ -25,8 +25,7 @@ async def _old_task(email: str, title: str, due: str | None = None, **kw) -> int
 
 
 async def test_a_new_task_is_a_ticket(client):
-    await make_user("e@kjsindia.com")
-    await login(client, "e@kjsindia.com")
+    await signed_in(client, "e@kjsindia.com")
     r = await client.post(
         "/api/v1/tasks", json={"title": "Call Al Noor", "due_at": "2020-01-01T10:00:00Z"}, headers=HDR
     )
@@ -37,8 +36,7 @@ async def test_a_new_task_is_a_ticket(client):
 
 
 async def test_own_task_lifecycle(client):
-    await make_user("e@kjsindia.com")
-    await login(client, "e@kjsindia.com")
+    await signed_in(client, "e@kjsindia.com")
     tid = await _old_task("e@kjsindia.com", "Call Al Noor", "2020-01-01T10:00:00+00:00")
     assert [t["id"] for t in (await client.get("/api/v1/tasks?due=overdue")).json()] == [tid]
     r = await client.patch(

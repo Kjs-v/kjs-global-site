@@ -6,7 +6,7 @@ from sqlalchemy import select
 from app.core.database import AsyncSessionLocal
 from app.models.lead import Lead
 from app.models.user import User
-from tests.conftest import HDR, login, make_user
+from tests.conftest import HDR, login, make_user, signed_in
 
 ENQ = {
     "name": "Omar",
@@ -37,24 +37,21 @@ async def _leads_of(email: str) -> int:
 
 # ---------- Creating an account (User Creation Form) ----------
 async def test_approver_cannot_create_an_account(client):
-    await make_user("appr@kjsindia.com", permissions=["leads.view", "staff.approve"])
-    await login(client, "appr@kjsindia.com")
+    await signed_in(client, "appr@kjsindia.com", permissions=["leads.view", "staff.approve"])
     r = await client.post("/api/v1/admin/users", json=NEHA, headers=HDR)
     assert r.status_code == 403 and r.json()["code"] == "forbidden"
     assert await _uid("neha@kjsindia.com") is None  # nothing was made
 
 
 async def test_admin_can_create_an_account(client):
-    await make_user("admin@kjsindia.com", role="admin")
-    await login(client, "admin@kjsindia.com")
+    await signed_in(client, "admin@kjsindia.com", role="admin")
     assert (await client.post("/api/v1/admin/users", json=NEHA, headers=HDR)).status_code == 201
 
 
 # ---------- Overview lead numbers ----------
 async def test_overview_hides_lead_numbers_without_view_all(client):
     await client.post("/api/v1/public/leads", json=ENQ, headers=HDR)
-    await make_user("appr@kjsindia.com", permissions=["leads.view", "staff.approve"])
-    await login(client, "appr@kjsindia.com")
+    await signed_in(client, "appr@kjsindia.com", permissions=["leads.view", "staff.approve"])
     s = (await client.get("/api/v1/admin/stats")).json()
     assert s["leads_total"] is None and s["leads_new"] is None and s["leads_this_week"] is None
     assert s["staff_active"] >= 1  # the rest of the overview still works
@@ -62,8 +59,7 @@ async def test_overview_hides_lead_numbers_without_view_all(client):
 
 async def test_overview_shows_lead_numbers_with_view_all(client):
     await client.post("/api/v1/public/leads", json=ENQ, headers=HDR)
-    await make_user("mgr@kjsindia.com", permissions=["leads.view", "staff.approve", "leads.view_all"])
-    await login(client, "mgr@kjsindia.com")
+    await signed_in(client, "mgr@kjsindia.com", permissions=["leads.view", "staff.approve", "leads.view_all"])
     s = (await client.get("/api/v1/admin/stats")).json()
     assert s["leads_total"] == 1 and s["leads_new"] == 1 and s["leads_this_week"] == 1
 
@@ -73,8 +69,7 @@ async def _lead_owned_by_b(client) -> int:
     """A web lead that employee B has taken (by marking it contacted). Ends logged in as A."""
     await client.post("/api/v1/public/leads", json=ENQ, headers=HDR)
     await make_user("a@kjsindia.com")
-    await make_user("b@kjsindia.com")
-    await login(client, "b@kjsindia.com")
+    await signed_in(client, "b@kjsindia.com")
     lead_id = (await client.get("/api/v1/employee/leads")).json()[0]["id"]
     r = await client.patch(f"/api/v1/employee/leads/{lead_id}", json={"status": "contacted"}, headers=HDR)
     assert r.status_code == 204
@@ -114,16 +109,14 @@ async def test_employee_cannot_hand_over_anothers_lead(client):
 
 # ---------- Auto-assign admin routes ----------
 async def test_assign_import_needs_assign_manage(client):
-    await make_user("e@kjsindia.com")
-    await login(client, "e@kjsindia.com")
+    await signed_in(client, "e@kjsindia.com")
     files = {"file": ("buyers.csv", b"name,phone\nRavi,+91 90000 11111\n", "text/csv")}
     r = await client.post("/api/v1/assign/import", files=files, headers=HDR)
     assert r.status_code == 403 and r.json()["details"]["needs"] == "assign.manage"
 
 
 async def test_assign_categories_needs_assign_manage(client):
-    await make_user("e@kjsindia.com")
-    await login(client, "e@kjsindia.com")
+    await signed_in(client, "e@kjsindia.com")
     me = await _uid("e@kjsindia.com")
     r = await client.post(
         f"/api/v1/assign/staff/{me}/categories", json={"categories": ["coffee"]}, headers=HDR
@@ -161,8 +154,7 @@ def _page_size(monkeypatch, key: str, value: int) -> None:
 async def test_employee_reaches_older_unassigned_leads_on_the_next_page(client, monkeypatch):
     _page_size(monkeypatch, "employee_page_size", 50)
     await _many_leads(60)
-    await make_user("e@kjsindia.com")
-    await login(client, "e@kjsindia.com")
+    await signed_in(client, "e@kjsindia.com")
     first = (await client.get("/api/v1/employee/leads")).json()
     second = (await client.get("/api/v1/employee/leads?offset=50")).json()
     assert len(first) == 50 and len(second) == 10

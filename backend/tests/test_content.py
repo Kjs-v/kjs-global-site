@@ -1,7 +1,7 @@
 """Website content (texts, Koko facts/transcripts), partners, gated leads, profile,
 analytics, alerts, settings view."""
 
-from tests.conftest import HDR, id_token, login, make_user
+from tests.conftest import HDR, id_token, login, make_user, signed_in
 
 PARTNER = {
     "name": "Ravi",
@@ -13,15 +13,10 @@ PARTNER = {
 }
 
 
-async def _editor(client):
-    await make_user("web@kjsindia.com", permissions=["leads.view", "content.edit"])
-    await login(client, "web@kjsindia.com")
-
-
 async def test_texts_default_override_reset(client):
     default = (await client.get("/api/v1/public/texts")).json()["home.hero_title"]
     assert default and "koko.facts" not in (await client.get("/api/v1/public/texts")).json()
-    await _editor(client)
+    await signed_in(client, "web@kjsindia.com", permissions=["leads.view", "content.edit"])
     r = await client.put(
         "/api/v1/content/texts/home.hero_title", json={"value": "Coffee sticks, made right"}, headers=HDR
     )
@@ -35,8 +30,7 @@ async def test_texts_default_override_reset(client):
 
 
 async def test_content_needs_permission(client):
-    await make_user("e@kjsindia.com")
-    await login(client, "e@kjsindia.com")
+    await signed_in(client, "e@kjsindia.com")
     for path in ("/api/v1/content/texts", "/api/v1/content/koko-chats", "/api/v1/content/partners"):
         assert (await client.get(path)).status_code == 403
 
@@ -91,7 +85,7 @@ async def test_koko_saves_transcript_and_uses_edited_facts(client):
         "page": "/",
     }
     assert (await client.post("/api/v1/koko/chat", json=body, headers=HDR)).status_code == 200
-    await _editor(client)
+    await signed_in(client, "web@kjsindia.com", permissions=["leads.view", "content.edit"])
     chats = (await client.get("/api/v1/content/koko-chats")).json()
     assert chats["total"] == 1 and chats["items"][0]["messages"][0]["content"] == "Do you make tea premix?"
     facts = next(t for t in (await client.get("/api/v1/content/texts")).json() if t["key"] == "koko.facts")
@@ -108,14 +102,12 @@ async def test_gated_action_creates_lead_with_its_source(client):
         "product_slug": "nope",
     }
     assert (await client.post("/api/v1/public/leads", json=body, headers=HDR)).status_code == 201
-    await make_user("admin@kjsindia.com", role="admin")
-    await login(client, "admin@kjsindia.com")
+    await signed_in(client, "admin@kjsindia.com", role="admin")
     assert (await client.get("/api/v1/employee/leads")).json()[0]["source"] == "price_sheet"
 
 
 async def test_profile_and_password(client):
-    await make_user("e@kjsindia.com")
-    await login(client, "e@kjsindia.com")
+    await signed_in(client, "e@kjsindia.com")
     r = await client.patch(
         "/api/v1/auth/profile", json={"name": "Esha K", "notify_email": False}, headers=HDR
     )
@@ -141,12 +133,10 @@ async def test_profile_and_password(client):
 
 
 async def test_analytics_alerts_config_for_admin_only(client):
-    await make_user("e@kjsindia.com")
-    await login(client, "e@kjsindia.com")
+    await signed_in(client, "e@kjsindia.com")
     for path in ("/api/v1/admin/analytics", "/api/v1/admin/alerts", "/api/v1/admin/config"):
         assert (await client.get(path)).status_code == 403
-    await make_user("admin@kjsindia.com", role="admin")
-    await login(client, "admin@kjsindia.com")
+    await signed_in(client, "admin@kjsindia.com", role="admin")
     a = (await client.get("/api/v1/admin/analytics")).json()
     assert len(a["leads_per_week"]) == 8 and len(a["attendance"]) == 14 and "sla" not in a
     assert (await client.get("/api/v1/admin/alerts")).json()["rules"]["board_thresholds"] == [50, 85, 100]
@@ -156,8 +146,7 @@ async def test_analytics_alerts_config_for_admin_only(client):
 
 
 async def test_edit_and_hide_product(client):
-    await make_user("cat@kjsindia.com", permissions=["leads.view", "catalog.edit"])
-    await login(client, "cat@kjsindia.com")
+    await signed_in(client, "cat@kjsindia.com", permissions=["leads.view", "catalog.edit"])
     p = (
         await client.post(
             "/api/v1/admin/products", json={"category_slug": "coffee", "name": "Filter Coffee"}, headers=HDR
@@ -172,8 +161,7 @@ async def test_edit_and_hide_product(client):
 
 async def test_product_offer_percent_is_optional_and_checked(client):
     # UI step 6: an "Up to X% OFF" badge, only when staff set an offer (1 to 90 %)
-    await make_user("cat@kjsindia.com", permissions=["leads.view", "catalog.edit"])
-    await login(client, "cat@kjsindia.com")
+    await signed_in(client, "cat@kjsindia.com", permissions=["leads.view", "catalog.edit"])
     plain = (
         await client.post(
             "/api/v1/admin/products", json={"category_slug": "coffee", "name": "Filter Coffee"}, headers=HDR
@@ -199,8 +187,7 @@ async def test_product_offer_percent_is_optional_and_checked(client):
 
 async def test_product_edit_without_offer_keeps_it(client):
     # An older admin tab or a script that doesn't know the offer field must not clear it by accident
-    await make_user("cat@kjsindia.com", permissions=["leads.view", "catalog.edit"])
-    await login(client, "cat@kjsindia.com")
+    await signed_in(client, "cat@kjsindia.com", permissions=["leads.view", "catalog.edit"])
     body = {"category_slug": "coffee", "name": "Cold Coffee Premix", "offer_percent": 20}
     p = (await client.post("/api/v1/admin/products", json=body, headers=HDR)).json()
     no_offer = {"category_slug": "coffee", "name": "Cold Coffee Premix", "moq": "5,000 units"}
@@ -213,8 +200,7 @@ async def test_product_edit_without_offer_keeps_it(client):
 async def test_product_edit_changes_only_what_was_sent(client):
     # PR #16 review: a script or an old tab that sends only the name must not blank the other fields or
     # unhide a hidden product; the audit log records what was really saved
-    await make_user("cat@kjsindia.com", permissions=["leads.view", "catalog.edit"])
-    await login(client, "cat@kjsindia.com")
+    await signed_in(client, "cat@kjsindia.com", permissions=["leads.view", "catalog.edit"])
     full = {
         "category_slug": "coffee",
         "name": "Cold Coffee Premix",
@@ -267,8 +253,7 @@ async def test_product_edit_changes_only_what_was_sent(client):
 
 async def test_product_name_of_only_spaces_is_refused(client):
     # The name is trimmed BEFORE its length is checked, on create and on edit (review)
-    await make_user("cat@kjsindia.com", permissions=["leads.view", "catalog.edit"])
-    await login(client, "cat@kjsindia.com")
+    await signed_in(client, "cat@kjsindia.com", permissions=["leads.view", "catalog.edit"])
     assert (
         await client.post(
             "/api/v1/admin/products", json={"category_slug": "coffee", "name": "   "}, headers=HDR

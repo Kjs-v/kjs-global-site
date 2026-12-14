@@ -20,7 +20,7 @@ from app.jobs.runner import should_run
 from app.main import app
 from app.models.user import User
 from app.services import chat_hub, file_service, notification_service
-from tests.conftest import HDR, id_token, login, make_user
+from tests.conftest import HDR, id_token, login, make_user, signed_in
 
 
 @pytest.fixture
@@ -164,8 +164,7 @@ async def test_not_logged_in_is_still_401(client, modules):
 
 
 async def test_admin_routes_by_area(client, modules):
-    await make_user("admin@kjsindia.com", role="admin")
-    await login(client, "admin@kjsindia.com")
+    await signed_in(client, "admin@kjsindia.com", role="admin")
     modules(audit="off", website_admin="off")
     assert (await client.get("/api/v1/admin/audit")).json()["code"] == "module_off"
     assert (await client.get("/api/v1/admin/products")).json()["code"] == "module_off"
@@ -175,8 +174,7 @@ async def test_admin_routes_by_area(client, modules):
 
 
 async def test_analytics_leaves_out_hidden_areas(client, modules):
-    await make_user("admin@kjsindia.com", role="admin")
-    await login(client, "admin@kjsindia.com")
+    await signed_in(client, "admin@kjsindia.com", role="admin")
     modules(attendance="off", batches="off", order_boards="off", monitoring="off", breaks="off", people="off")
     out = (await client.get("/api/v1/admin/analytics")).json()
     assert out["attendance"] is None and out["boards"] is None and "leads_per_week" in out
@@ -315,8 +313,7 @@ def test_repo_config_files_are_valid(monkeypatch):
 
 # ---------- Chat (added after Vineet's PR #55) ----------
 async def test_chat_routes_follow_their_area(client, modules):
-    await make_user("admin@kjsindia.com", role="admin")
-    await login(client, "admin@kjsindia.com")
+    await signed_in(client, "admin@kjsindia.com", role="admin")
     assert (await client.get("/api/v1/chat/unread")).status_code == 200
     modules(chat="off")
     assert (await client.get("/api/v1/chat/unread")).json()["code"] == "module_off"
@@ -328,8 +325,7 @@ async def test_lead_harvester_is_gone(client, modules):
 
     with pytest.raises(ValidationError):  # modules.ini refuses unknown area names (extra="forbid")
         ini_models.ModulesIni(lead_harvester="off")
-    await make_user("admin@kjsindia.com", role="admin")
-    await login(client, "admin@kjsindia.com")
+    await signed_in(client, "admin@kjsindia.com", role="admin")
     assert (await client.get("/api/v1/admin/harvest/sources")).status_code == 404
 
 
@@ -353,8 +349,7 @@ async def test_chat_live_connection_closes_when_chat_is_hidden(modules):
 async def test_holidays_work_with_attendance_off(client, modules):
     """Ticket reminders and board deadlines skip holidays, so the list stays editable when attendance is off."""
     modules(attendance="off", batches="off", monitoring="off", breaks="off", people="off")
-    await make_user("admin@kjsindia.com", role="admin")
-    await login(client, "admin@kjsindia.com")
+    await signed_in(client, "admin@kjsindia.com", role="admin")
     r = await client.post(
         "/api/v1/admin/holidays", json={"day": "2026-12-25", "name": "Christmas"}, headers=HDR
     )

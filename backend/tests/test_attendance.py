@@ -8,7 +8,7 @@ from app.core.database import AsyncSessionLocal
 from app.models.user import User
 from app.services import attendance_service as svc
 from app.services.attendance import regularization
-from tests.conftest import HDR, login, make_user
+from tests.conftest import HDR, login, make_user, signed_in
 
 
 def ist(d: str, hhmm: str) -> datetime:
@@ -97,8 +97,7 @@ async def test_new_joiner_past_days_not_absent():
 
 
 async def test_double_check_in_rejected(client):
-    await make_user("e@kjsindia.com")
-    await login(client, "e@kjsindia.com")
+    await signed_in(client, "e@kjsindia.com")
     assert (await client.post("/api/v1/attendance/check-in", headers=HDR)).status_code == 200
     r = await client.post("/api/v1/attendance/check-in", headers=HDR)
     assert r.status_code == 409 and r.json()["code"] == "already_checked_in"
@@ -107,15 +106,13 @@ async def test_double_check_in_rejected(client):
 
 
 async def test_check_out_needs_check_in(client):
-    await make_user("e@kjsindia.com")
-    await login(client, "e@kjsindia.com")
+    await signed_in(client, "e@kjsindia.com")
     r = await client.post("/api/v1/attendance/check-out", headers=HDR)
     assert r.status_code == 409 and r.json()["code"] == "not_checked_in"
 
 
 async def test_availability_toggle(client):
-    await make_user("e@kjsindia.com")
-    await login(client, "e@kjsindia.com")
+    await signed_in(client, "e@kjsindia.com")
     r = await client.post("/api/v1/attendance/availability", json={"available": False}, headers=HDR)
     assert r.json() == {"is_available": False}
     assert (await client.get("/api/v1/attendance/today")).json()["is_available"] is False
@@ -152,19 +149,16 @@ async def test_regularization_flow(client):
 
 
 async def test_regularization_rejects_bad_times(client):
-    await make_user("e@kjsindia.com")
-    await login(client, "e@kjsindia.com")
+    await signed_in(client, "e@kjsindia.com")
     body = {"day": "2026-10-20", "check_in": "18:30", "check_out": "09:30", "reason": "oops"}
     r = await client.post("/api/v1/attendance/regularizations", json=body, headers=HDR)
     assert r.status_code == 422 and r.json()["code"] == "bad_times"
 
 
 async def test_team_view_needs_permission(client):
-    await make_user("e@kjsindia.com")
-    await login(client, "e@kjsindia.com")
+    await signed_in(client, "e@kjsindia.com")
     assert (await client.get("/api/v1/attendance/team")).status_code == 403
-    await make_user("admin@kjsindia.com", role="admin")
-    await login(client, "admin@kjsindia.com")
+    await signed_in(client, "admin@kjsindia.com", role="admin")
     r = await client.get("/api/v1/attendance/team")
     assert r.status_code == 200 and {x["name"] for x in r.json()} >= {"e"}
 
@@ -247,8 +241,7 @@ async def test_shift_creation_and_assignment(client):
 
 
 async def test_excel_export_endpoint(client):
-    await make_user("admin@kjsindia.com", role="admin")
-    await login(client, "admin@kjsindia.com")
+    await signed_in(client, "admin@kjsindia.com", role="admin")
     r = await client.get("/api/v1/attendance/export?start_date=2026-11-01&end_date=2026-11-07", headers=HDR)
     assert r.status_code == 200
     assert "spreadsheetml.sheet" in r.headers["content-type"]
@@ -256,8 +249,7 @@ async def test_excel_export_endpoint(client):
 
 
 async def test_multi_punch_per_shift(client):
-    await make_user("puncher@kjsindia.com")
-    await login(client, "puncher@kjsindia.com")
+    await signed_in(client, "puncher@kjsindia.com")
     # 1. First punch in
     r1 = await client.post("/api/v1/attendance/check-in", headers=HDR)
     assert r1.status_code == 200
@@ -292,8 +284,7 @@ async def test_multi_punch_per_shift(client):
 
 
 async def test_month_and_holiday_input_validation(client):
-    await make_user("validator@kjsindia.com")
-    await login(client, "validator@kjsindia.com")
+    await signed_in(client, "validator@kjsindia.com")
     # Invalid month > 12
     r_bad_month = await client.get("/api/v1/attendance/month?year=2026&month=13", headers=HDR)
     assert r_bad_month.status_code == 422
@@ -306,8 +297,7 @@ async def test_month_and_holiday_input_validation(client):
 
 
 async def test_excel_export_range_limit(client):
-    await make_user("admin_export@kjsindia.com", role="admin")
-    await login(client, "admin_export@kjsindia.com")
+    await signed_in(client, "admin_export@kjsindia.com", role="admin")
     # Range of 400 days (> 366 limit)
     r = await client.get("/api/v1/attendance/export?start_date=2025-01-01&end_date=2026-02-15", headers=HDR)
     assert r.status_code == 422
@@ -315,8 +305,7 @@ async def test_excel_export_range_limit(client):
 
 
 async def test_half_day_leave_validation(client):
-    await make_user("half_day_user@kjsindia.com")
-    await login(client, "half_day_user@kjsindia.com")
+    await signed_in(client, "half_day_user@kjsindia.com")
 
     # 1. Multi-day half-day rejected
     r1 = await client.post(

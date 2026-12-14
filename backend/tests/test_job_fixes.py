@@ -14,7 +14,7 @@ from app.models.user import User
 from app.services.assign import pool, reclaim, work
 from app.services.attendance_service import local_day
 from app.services.calendar_service import CalendarService, holiday_set
-from tests.conftest import HDR, login, make_user
+from tests.conftest import HDR, login, make_user, signed_in
 
 CSV = "Company,Email,Category\nAl Noor,omar@alnoor.ae,coffee\nLagos Foods,ada@lagos.ng,coffee\n"
 MORE = "Company,Email,Category\nDubai Mart,x@dm.ae,coffee\nCairo Beans,y@cb.eg,coffee\n"
@@ -36,8 +36,7 @@ async def _uid(email):
 
 async def _setup(client, *emails, csv=CSV):
     """boss imports, each person gets coffee and checks in today."""
-    await make_user("boss@kjsindia.com", permissions=["leads.view", "assign.manage"])
-    await login(client, "boss@kjsindia.com")
+    await signed_in(client, "boss@kjsindia.com", permissions=["leads.view", "assign.manage"])
     r = await client.post(
         "/api/v1/assign/import", files={"file": ("b.csv", csv.encode(), "text/csv")}, headers=HDR
     )

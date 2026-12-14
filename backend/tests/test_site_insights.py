@@ -10,7 +10,7 @@ from app.core.database import AsyncSessionLocal
 from app.models.catalog import Category, Product
 from app.models.site_event import SiteEvent
 from app.services import site_insights_service as svc
-from tests.conftest import login, make_user
+from tests.conftest import signed_in
 
 URL = "/api/v1/public/insights/events"
 REPORT = "/api/v1/admin/site-insights"
@@ -45,11 +45,6 @@ def setting(monkeypatch, **values):
     for k, v in values.items():
         monkeypatch.setenv(f"KJS__SITE_INSIGHTS__{k.upper()}", str(v))
     ini.reload_now()
-
-
-async def as_admin(client):
-    await make_user("admin@kjsindia.com", role="admin")
-    await login(client, "admin@kjsindia.com")
 
 
 # ---------- The tracker ----------
@@ -262,7 +257,7 @@ async def test_report_counts(client):
         ],
         visit="visit-bbbb2",
     )
-    await as_admin(client)
+    await signed_in(client, "admin@kjsindia.com", role="admin")
     r = await client.get(REPORT, params={"days": 7})
     assert r.status_code == 200, r.text
     d = r.json()
@@ -293,7 +288,7 @@ async def test_totals_not_cut_by_top_n(client, monkeypatch):
             ],
             visit=f"visit-{i:05}",
         )
-    await as_admin(client)
+    await signed_in(client, "admin@kjsindia.com", role="admin")
     d = (await client.get(REPORT)).json()
     assert d["totals"]["searches_no_results"] == 5 and len(d["no_results"]) == 3
     by = {s["source"]: s["visits"] for s in d["sources"]}
@@ -320,26 +315,24 @@ async def test_days_are_whole_ist_days(client):
 
 
 async def test_empty_report_is_zeros(client):
-    await as_admin(client)
+    await signed_in(client, "admin@kjsindia.com", role="admin")
     d = (await client.get(REPORT)).json()
     assert d["days"] == 30 and d["totals"]["visits"] == 0 and d["top_products"] == []
 
 
 async def test_range_longer_than_kept_is_refused(client):
-    await as_admin(client)
+    await signed_in(client, "admin@kjsindia.com", role="admin")
     r = await client.get(REPORT, params={"days": 400})
     assert r.status_code == 422 and r.json()["code"] == "bad_range"
 
 
 async def test_employee_cannot_see_report(client):
-    await make_user("e@kjsindia.com")
-    await login(client, "e@kjsindia.com")
+    await signed_in(client, "e@kjsindia.com")
     assert (await client.get(REPORT)).status_code == 403
 
 
 async def test_employee_with_permission_can_see_report(client):
-    await make_user("e@kjsindia.com", permissions=["insights.view"])
-    await login(client, "e@kjsindia.com")
+    await signed_in(client, "e@kjsindia.com", permissions=["insights.view"])
     assert (await client.get(REPORT)).status_code == 200
 
 
@@ -350,6 +343,6 @@ async def test_report_needs_login(client):
 async def test_report_hidden_when_area_off(client, monkeypatch):
     monkeypatch.setenv("KJS__MODULES__SITE_INSIGHTS", "off")
     ini.reload_now()
-    await as_admin(client)
+    await signed_in(client, "admin@kjsindia.com", role="admin")
     r = await client.get(REPORT)
     assert r.status_code == 404 and r.json()["code"] == "module_off"

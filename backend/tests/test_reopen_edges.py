@@ -2,7 +2,7 @@
 
 from app.core.database import AsyncSessionLocal
 from app.models.lead import Lead
-from tests.conftest import HDR, login, make_user
+from tests.conftest import HDR, login, make_user, signed_in
 from tests.test_leads_work import _new_lead, ist
 
 
@@ -53,8 +53,7 @@ async def test_closing_after_a_reopen_is_closed_again(client):
 
 
 async def test_too_long_or_huge_owner_ids_are_a_clear_422(client):
-    await make_user("cat@kjsindia.com", permissions=["leads.view", "catalog.edit"])
-    await login(client, "cat@kjsindia.com")
+    await signed_in(client, "cat@kjsindia.com", permissions=["leads.view", "catalog.edit"])
     for owner_type, owner_id in (("product", "a" * 121), ("lead", "9" * 5000)):
         r = await client.post(
             "/api/v1/files",

@@ -8,14 +8,9 @@ from app.core.config import ini
 from app.core.database import AsyncSessionLocal
 from app.models.audit import AuditLog
 from app.services import config_override_service
-from tests.conftest import HDR, login, make_user
+from tests.conftest import HDR, login, make_user, signed_in
 
 URL = "/api/v1/admin/jobs/auto_assign/settings"
-
-
-async def _manager(client):
-    await make_user("ops@kjsindia.com", permissions=["leads.view", "jobs.manage"])
-    await login(client, "ops@kjsindia.com")
 
 
 def _row(rows, setting):
@@ -35,7 +30,7 @@ async def test_without_jobs_manage_everything_is_refused(client):
 
 
 async def test_lists_the_jobs_settings_with_where_each_comes_from(client):
-    await _manager(client)
+    await signed_in(client, "ops@kjsindia.com", permissions=["leads.view", "jobs.manage"])
     rows = (await client.get(URL)).json()
     assert [r["setting"] for r in rows] == [
         "assign.batch_size",
@@ -49,7 +44,7 @@ async def test_lists_the_jobs_settings_with_where_each_comes_from(client):
 
 
 async def test_a_portal_value_applies_now_and_is_logged(client):
-    await _manager(client)
+    await signed_in(client, "ops@kjsindia.com", permissions=["leads.view", "jobs.manage"])
     r = await client.put(f"{URL}/assign.batch_size", json={"value": "17"}, headers=HDR)
     assert r.status_code == 200, r.text
     row = _row(r.json(), "assign.batch_size")
@@ -62,7 +57,7 @@ async def test_a_portal_value_applies_now_and_is_logged(client):
 
 @pytest.mark.parametrize("bad", ["0", "abc", "-5", "1.5", "  "])
 async def test_bad_values_are_refused_like_in_the_ini_file(client, bad):
-    await _manager(client)
+    await signed_in(client, "ops@kjsindia.com", permissions=["leads.view", "jobs.manage"])
     before = ini.cfg().assign.batch_size
     r = await client.put(f"{URL}/assign.batch_size", json={"value": bad}, headers=HDR)
     assert r.status_code == 422
@@ -70,7 +65,7 @@ async def test_bad_values_are_refused_like_in_the_ini_file(client, bad):
 
 
 async def test_a_rule_between_two_keys_is_checked(client):
-    await _manager(client)
+    await signed_in(client, "ops@kjsindia.com", permissions=["leads.view", "jobs.manage"])
     r = await client.put(
         "/api/v1/admin/jobs/auto_assign/settings/assign.work_start", json={"value": "23:00"}, headers=HDR
     )
@@ -78,7 +73,7 @@ async def test_a_rule_between_two_keys_is_checked(client):
 
 
 async def test_only_the_jobs_own_settings(client):
-    await _manager(client)
+    await signed_in(client, "ops@kjsindia.com", permissions=["leads.view", "jobs.manage"])
     for url in (
         f"{URL}/notifications.email_attempts",
         f"{URL}/app.jobs_enabled",
@@ -90,7 +85,7 @@ async def test_only_the_jobs_own_settings(client):
 
 
 async def test_env_beats_the_portal_and_cant_be_changed_here(client, monkeypatch):
-    await _manager(client)
+    await signed_in(client, "ops@kjsindia.com", permissions=["leads.view", "jobs.manage"])
     monkeypatch.setenv("KJS__ASSIGN__BATCH_SIZE", "40")
     ini.reload_now()
     try:
@@ -103,7 +98,7 @@ async def test_env_beats_the_portal_and_cant_be_changed_here(client, monkeypatch
 
 
 async def test_reset_brings_back_the_file_value(client):
-    await _manager(client)
+    await signed_in(client, "ops@kjsindia.com", permissions=["leads.view", "jobs.manage"])
     file_value = ini.cfg().assign.max_batches_per_day
     await client.put(f"{URL}/assign.max_batches_per_day", json={"value": str(file_value + 7)}, headers=HDR)
     assert ini.cfg().assign.max_batches_per_day == file_value + 7
@@ -203,7 +198,7 @@ def test_changes_wait_while_the_file_itself_is_refused(monkeypatch):
 
 async def test_reset_works_when_only_a_portal_value_clashes(client, monkeypatch):
     """The file is fine; the portal's work_end clashes with a new work_start from env: Reset must still work."""
-    await _manager(client)
+    await signed_in(client, "ops@kjsindia.com", permissions=["leads.view", "jobs.manage"])
     url = "/api/v1/admin/jobs/auto_assign/settings/assign.work_end"
     assert (await client.put(url, json={"value": "12:00"}, headers=HDR)).status_code == 200
     monkeypatch.setenv("KJS__ASSIGN__WORK_START", "13:00")
@@ -217,14 +212,14 @@ async def test_reset_works_when_only_a_portal_value_clashes(client, monkeypatch)
 
 
 async def test_a_value_is_saved_in_its_clean_form(client):
-    await _manager(client)
+    await signed_in(client, "ops@kjsindia.com", permissions=["leads.view", "jobs.manage"])
     r = await client.put(f"{URL}/assign.batch_size", json={"value": "017"}, headers=HDR)
     assert r.status_code == 200 and ini.portal_values() == {"assign": {"batch_size": "17"}}
     assert _row(r.json(), "assign.batch_size")["source"] == "portal"
 
 
 async def test_reset_refused_when_it_would_quietly_drop_another_portal_value(client):
-    await _manager(client)
+    await signed_in(client, "ops@kjsindia.com", permissions=["leads.view", "jobs.manage"])
     base = "/api/v1/admin/jobs/auto_assign/settings"
     assert (
         await client.put(f"{base}/assign.work_start", json={"value": "07:00"}, headers=HDR)
@@ -238,7 +233,7 @@ async def test_reset_refused_when_it_would_quietly_drop_another_portal_value(cli
 
 
 async def test_reset_is_not_blocked_by_a_clash_it_doesnt_cause(client, monkeypatch):
-    await _manager(client)
+    await signed_in(client, "ops@kjsindia.com", permissions=["leads.view", "jobs.manage"])
     base = "/api/v1/admin/jobs/auto_assign/settings"
     await client.put(f"{base}/assign.work_end", json={"value": "12:00"}, headers=HDR)
     await client.put(f"{base}/assign.batch_size", json={"value": "30"}, headers=HDR)

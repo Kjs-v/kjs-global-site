@@ -9,7 +9,7 @@ from app.core.database import AsyncSessionLocal
 from app.models.audit import AuditLog
 from app.models.catalog import Category, Product
 from app.services import catalog_service
-from tests.conftest import HDR, login, make_user
+from tests.conftest import HDR, signed_in
 
 EDITOR = "cat@kjsindia.com"
 
@@ -39,11 +39,6 @@ async def _catalogue() -> dict[str, int]:
     return cats
 
 
-async def _editor(client):
-    await make_user(EDITOR, permissions=["leads.view", "catalog.edit"])
-    await login(client, EDITOR)
-
-
 async def _switch(client, cat_id: int, on: bool, **extra):
     return await client.patch(
         f"/api/v1/admin/categories/{cat_id}", json={"is_active": on, **extra}, headers=HDR
@@ -58,7 +53,7 @@ async def _public(client) -> tuple[set[str], set[str]]:
 
 async def test_hiding_a_category_takes_it_off_the_site_and_showing_brings_it_back(client):
     cats = await _catalogue()
-    await _editor(client)
+    await signed_in(client, EDITOR, permissions=["leads.view", "catalog.edit"])
     r = await _switch(client, cats["wafers"], False)
     assert r.status_code == 200 and r.json()["is_active"] is False
     pub_cats, pub_prods = await _public(client)
@@ -75,7 +70,7 @@ async def test_hiding_a_category_takes_it_off_the_site_and_showing_brings_it_bac
 
 async def test_hiding_the_parent_hides_its_subcategories_and_keeps_their_own_switch(client):
     cats = await _catalogue()
-    await _editor(client)
+    await signed_in(client, EDITOR, permissions=["leads.view", "catalog.edit"])
     await _switch(client, cats["confectionery"], False)
     pub_cats, pub_prods = await _public(client)
     assert pub_cats == {"coffee"} and pub_prods == {"stick-coffee"}
@@ -91,7 +86,7 @@ async def test_hiding_the_parent_hides_its_subcategories_and_keeps_their_own_swi
 
 async def test_koko_sees_only_switched_on_categories(client):
     cats = await _catalogue()
-    await _editor(client)
+    await signed_in(client, EDITOR, permissions=["leads.view", "catalog.edit"])
     await _switch(client, cats["confectionery"], False)
     async with AsyncSessionLocal() as db:
         assert {c.slug for c in await catalog_service.list_categories(db)} == {"coffee"}
@@ -100,7 +95,7 @@ async def test_koko_sees_only_switched_on_categories(client):
 
 async def test_admin_list_shows_hidden_categories_and_the_switch_is_audited(client):
     cats = await _catalogue()
-    await _editor(client)
+    await signed_in(client, EDITOR, permissions=["leads.view", "catalog.edit"])
     await _switch(client, cats["coffee"], False)
     admin = {c["slug"]: c for c in (await client.get("/api/v1/admin/categories")).json()}
     assert set(admin) == {"coffee", "confectionery", "wafers"}
@@ -117,7 +112,7 @@ async def test_admin_list_shows_hidden_categories_and_the_switch_is_audited(clie
 
 async def test_switch_changes_only_is_active(client):
     cats = await _catalogue()
-    await _editor(client)
+    await signed_in(client, EDITOR, permissions=["leads.view", "catalog.edit"])
     r = await _switch(client, cats["coffee"], False, name="Renamed", slug="renamed")
     assert r.status_code == 200
     async with AsyncSessionLocal() as db:
@@ -129,22 +124,20 @@ async def test_switch_changes_only_is_active(client):
 
 
 async def test_unknown_category_is_404(client):
-    await _editor(client)
+    await signed_in(client, EDITOR, permissions=["leads.view", "catalog.edit"])
     assert (await _switch(client, 9999, False)).status_code == 404
 
 
 async def test_without_catalog_edit_the_switch_is_refused(client):
     cats = await _catalogue()
-    await make_user("e@kjsindia.com")
-    await login(client, "e@kjsindia.com")
+    await signed_in(client, "e@kjsindia.com")
     assert (await client.get("/api/v1/admin/categories")).status_code == 403
     assert (await _switch(client, cats["coffee"], False)).status_code == 403
 
 
 async def test_with_the_website_area_off_the_routes_are_off(client, modules):
     cats = await _catalogue()
-    await make_user("admin@kjsindia.com", role="admin")
-    await login(client, "admin@kjsindia.com")
+    await signed_in(client, "admin@kjsindia.com", role="admin")
     modules(website_admin="off")
     assert (await client.get("/api/v1/admin/categories")).json()["code"] == "module_off"
     assert (await _switch(client, cats["coffee"], False)).json()["code"] == "module_off"
@@ -154,7 +147,7 @@ async def test_a_product_can_still_be_edited_and_added_in_a_hidden_category(clie
     """Admin > Products works on hidden categories too (the form lists every category), so editing a wafer
     while Wafers is hidden keeps it in Wafers."""
     cats = await _catalogue()
-    await _editor(client)
+    await signed_in(client, EDITOR, permissions=["leads.view", "catalog.edit"])
     await _switch(client, cats["wafers"], False)
     async with AsyncSessionLocal() as db:
         pid = await db.scalar(select(Product.id).where(Product.slug == "gofrey"))
@@ -172,7 +165,7 @@ async def test_a_product_can_still_be_edited_and_added_in_a_hidden_category(clie
 async def test_showing_a_subcategory_of_a_hidden_parent_says_it_stays_hidden(client):
     """The admin page reads `visible` from the reply to say "Wafers stays hidden with Confectionery"."""
     cats = await _catalogue()
-    await _editor(client)
+    await signed_in(client, EDITOR, permissions=["leads.view", "catalog.edit"])
     await _switch(client, cats["wafers"], False)
     await _switch(client, cats["confectionery"], False)
     r = (await _switch(client, cats["wafers"], True)).json()
@@ -198,7 +191,7 @@ async def test_admin_list_switch_and_visibility_come_from_the_same_rows(client, 
     """`visible` is worked out from the rows the list returns, not from a second read (a switch in between
     could give is_active false with visible true)."""
     cats = await _catalogue()
-    await _editor(client)
+    await signed_in(client, EDITOR, permissions=["leads.view", "catalog.edit"])
     await _switch(client, cats["coffee"], False)
 
     async def stale(db):

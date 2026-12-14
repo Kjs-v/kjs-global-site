@@ -18,7 +18,7 @@ from app.core.permissions import ADMIN_BASE, PERMISSIONS, effective_permissions
 from app.models.role import Role
 from app.models.user import User
 from app.services import role_service
-from tests.conftest import HDR, login, make_user, uid_of
+from tests.conftest import HDR, login, make_user, signed_in, uid_of
 
 KEYS = {"people.view", "people.manage"}
 
@@ -131,8 +131,7 @@ def test_the_keys_exist_and_admins_have_them():
 
 
 async def test_the_ticks_are_offered_on_the_permissions_box(client):
-    await make_user("admin@kjsindia.com", role="admin")
-    await login(client, "admin@kjsindia.com")
+    await signed_in(client, "admin@kjsindia.com", role="admin")
     r = await client.get("/api/v1/admin/permissions")
     assert r.status_code == 200, r.text
     assert KEYS <= {p["key"] for p in r.json()}

@@ -246,3 +246,10 @@ async def login(client: AsyncClient, email: str, password: str = "password1234")
     r = await client.post("/api/v1/auth/login", json={"id_token": id_token(email)}, headers=HDR)
     assert r.status_code == 200, r.text
     return r
+
+
+async def signed_in(client: AsyncClient, email: str, **kw):
+    """make_user(email, **kw) then login(client, email). Returns the User."""
+    user = await make_user(email, **kw)
+    await login(client, email)
+    return user
