@@ -2,15 +2,18 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import {
-  api, draftKey, size, type Attachment, type CompanyCount, type Customer, type Me, type Selection,
+  api, draftKey, type Attachment, type CompanyCount, type Customer, type Me, type Selection,
 } from "./api";
 import { cx, Icon } from "./ui";
 import { browserCanTranslate, chromeLanguages, detectLanguage, translateEmail } from "./browserTranslate";
 import type { Toast } from "./MailApp";
+import { addrs, esc, fill, placeFiles } from "./compose";
+import { useDraft } from "./useDraft";
+import { useAttachments } from "./useAttachments";
+import Attachments from "./Attachments";
+import RecipientRows from "./RecipientRows";
+import ConfirmSend from "./ConfirmSend";
 
-const TEMPLATE =
-  "Dear {{name}},<br><br>Our new catalogue is ready. Please see the attached PDF and reply to this email " +
-  'if you would like prices.<br><br><a class="mbtn" href="https://kjsindia.com">View catalogue</a>';
 // [code, English name (saved with the send), button label]
 const QUICK_LANGS = [["en", "English", "English"], ["hi", "Hindi", "हिन्दी"], ["mr", "Marathi", "मराठी"], ["ar", "Arabic", "العربية"], ["fr", "French", "Français"]];
 const ALL_CODES = ("af am ar as az be bg bn bs ca cs cy da de el en es et eu fa fi fil fr ga gl gu he hi hr hu hy id is it " +
@@ -19,20 +22,8 @@ const ALL_CODES = ("af am ar as az be bg bn bs ca cs cy da de el en es et eu fa 
 // Only the languages Chrome's built-in translator knows: asking about others prints a console warning each.
 const CHROME_CODES = ("ar bg bn cs da de el es fi fr he hi hr hu id it ja kn ko lt mr nl no pl pt ro ru sk sl sv ta te " +
   "th tr uk vi zh").split(" ");
-const SHOW_COMPANIES = 4;
 const noSubscribe = () => () => {};
 type Lang = { code: string; name: string; label: string };
-
-function esc(s: string) {
-  return s.replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]!);
-}
-function fill(html: string, name: string, company: string, escape = true) {
-  const e = escape ? esc : (s: string) => s;
-  return html.replaceAll("{{name}}", e(name || "Customer")).replaceAll("{{company}}", e(company || ""));
-}
-function addrs(text: string) {
-  return text.split(/[,;\s]+/).map((s) => s.trim().toLowerCase()).filter(Boolean);
-}
 
 type Props = {
   me: Me; selection: Selection; setSelection: (s: Selection) => void; custVersion: number;
@@ -40,53 +31,24 @@ type Props = {
 };
 
 export default function WriteTab({ me, selection, setSelection, custVersion, toast, goCustomers, onSent }: Props) {
-  const editor = useRef<HTMLDivElement>(null);
-  const [subject, setSubject] = useState("Our new catalogue is here");
-  const [body, setBody] = useState(TEMPLATE);
   const [companies, setCompanies] = useState<CompanyCount[]>([]);
   const [sample, setSample] = useState<Customer[]>([]);
   const [previewId, setPreviewId] = useState<number | null>(null);
-  const [showAllCo, setShowAllCo] = useState(false);
   const [cc, setCc] = useState<string | null>(null);
   const [bcc, setBcc] = useState<string | null>(null);
-  const [lang, setLang] = useState("English");
   const [langSearch, setLangSearch] = useState("");
   const [chromeCodes, setChromeCodes] = useState<Set<string> | null>(null); // languages Chrome can do here
   const [progress, setProgress] = useState<number | null>(null);            // language pack download, %
-  const [original, setOriginal] = useState<{ subject: string; body: string } | null>(null);
   const [busy, setBusy] = useState<"" | "translate" | "test" | "send">("");
-  const [files, setFiles] = useState<Attachment[]>([]);
-  const [uploading, setUploading] = useState(0);
-  const [over, setOver] = useState(false);
+  const { files, setFiles, uploading, upload, remove } = useAttachments(me, toast);
   const [btnForm, setBtnForm] = useState(false);
   const [btnText, setBtnText] = useState("");
   const [btnUrl, setBtnUrl] = useState("");
   const [confirm, setConfirm] = useState(false);
-  const fileIn = useRef<HTMLInputElement>(null);
   const photoIn = useRef<HTMLInputElement>(null);
 
-  // draft: keep what was written if the page is closed by accident
-  useEffect(() => {
-    try {
-      const d = JSON.parse(localStorage.getItem(draftKey(me.email)) || "null");
-      // localStorage exists only in the browser, so the draft can only be read after the first render
-      /* eslint-disable react-hooks/set-state-in-effect */
-      if (d?.body) {
-        setSubject(d.subject ?? ""); setBody(d.body);
-        // a translated draft also brings back its language, and the English text when it was kept
-        if (typeof d.lang === "string" && d.lang) setLang(d.lang);
-        if (d.original?.body) setOriginal(d.original);
-      }
-      /* eslint-enable react-hooks/set-state-in-effect */
-    } catch { /* ignore a broken draft */ }
-  }, [me.email]);
-  useEffect(() => {
-    if (editor.current && editor.current.innerHTML !== body) editor.current.innerHTML = body;
-  }, [body]);
-  useEffect(() => {
-    const t = setTimeout(() => localStorage.setItem(draftKey(me.email), JSON.stringify({ subject, body, lang, original })), 500);
-    return () => clearTimeout(t);
-  }, [subject, body, lang, original, me.email]);
+  // the text being written; the draft keeps it if the page is closed by accident
+  const { editor, subject, setSubject, body, setBody, lang, setLang, original, setOriginal } = useDraft(me.email);
 
   useEffect(() => {
     api.get<CompanyCount[]>("/customers/companies").then(setCompanies).catch(() => null);
@@ -122,7 +84,6 @@ export default function WriteTab({ me, selection, setSelection, custVersion, toa
   const picked = companies.filter((c) => !ex.has(c.company));
   const exIdsInPicked = selection.excludeIds.filter((x) => !ex.has(x.company)).length;
   const recipients = Math.max(0, picked.reduce((a, c) => a + c.count, 0) - exIdsInPicked);
-  const shown = showAllCo ? picked : picked.slice(0, SHOW_COMPANIES);
   const ccList = addrs(cc ?? ""), bccList = addrs(bcc ?? "");
   const costEach = 1 + ccList.length + bccList.length;
   const room = Math.max(0, me.daily_limit - me.sent_today);
@@ -133,11 +94,7 @@ export default function WriteTab({ me, selection, setSelection, custVersion, toa
 
   // --- attachments: inside the email until the size cap, then as download links
   const cap = me.limits.max_attach_mb * 1024 * 1024;
-  const fileView = files.reduce<(Attachment & { inside: boolean })[]>((out, f) => {
-    const used = out.filter((x) => x.inside).reduce((a, x) => a + x.size, 0);
-    return [...out, { ...f, inside: used + f.size <= cap }];
-  }, []);
-  const running = fileView.filter((f) => f.inside).reduce((a, f) => a + f.size, 0);
+  const fileView = placeFiles(files, cap);
 
   const readBody = () => setBody(editor.current?.innerHTML ?? "");
   // staff changed the text: from now on the text on screen is the one to keep, so the old English copy is dropped
@@ -150,25 +107,6 @@ export default function WriteTab({ me, selection, setSelection, custVersion, toa
   }
   function insertHtml(html: string) { exec("insertHTML", html); }
 
-  async function upload(list: FileList | File[]) {
-    const blocked = new Set(me.limits.blocked_extensions);
-    for (const f of Array.from(list)) {
-      const ext = f.name.includes(".") ? f.name.split(".").pop()!.toLowerCase() : "";
-      if (!ext || blocked.has(ext)) { toast("bad", `${f.name}: programs and scripts can't be sent by email.`); continue; }
-      if (f.size > me.limits.max_upload_mb * 1024 * 1024) { toast("bad", `${f.name} is bigger than ${me.limits.max_upload_mb} MB.`); continue; }
-      const fd = new FormData();
-      fd.append("file", f);
-      setUploading((n) => n + 1);
-      try {
-        const a = await api.post<Attachment>("/attachments", fd);
-        setFiles((cur) => [...cur, a]);
-      } catch (e) {
-        toast("bad", (e as Error).message);
-      } finally {
-        setUploading((n) => n - 1);
-      }
-    }
-  }
 
   async function addPhoto(f: File) {
     const fd = new FormData();
@@ -276,54 +214,8 @@ export default function WriteTab({ me, selection, setSelection, custVersion, toa
 
   return (
     <div>
-      <div className={cx("row")}>
-        <span className={cx("lbl")}>To</span>
-        <div className={cx("flex")}>
-          <span className={cx("flex")} style={{ gap: 6 }}>
-            {!recipients && <b>No customers chosen</b>}
-            {recipients > 0 && shown.map((c) => (
-              <span key={c.company} className={cx("chip co")} title={`${c.count} customer${c.count > 1 ? "s" : ""}`}>
-                <Icon name="building" />{c.company || "No company"}{c.count > 1 && <span className={cx("small")}>({c.count})</span>}
-                <button type="button" aria-label={`Don't send to ${c.company}`} title={`Don't send to ${c.company}`}
-                        onClick={() => removeCompany(c.company)}>×</button>
-              </span>
-            ))}
-            {recipients > 0 && picked.length > SHOW_COMPANIES && (
-              <button className={cx("btn link")} type="button" onClick={() => setShowAllCo(!showAllCo)}>
-                {showAllCo ? "show less" : `+${picked.length - SHOW_COMPANIES} more`}
-              </button>
-            )}
-            {recipients > 0 && <span className={cx("small")}>{recipients} customer{recipients > 1 ? "s" : ""}</span>}
-          </span>
-          <button className={cx("btn")} type="button" onClick={goCustomers}>Choose customers</button>
-          {selection.excludeCompanies.length + selection.excludeIds.length > 0 && (
-            <button className={cx("btn link")} type="button" onClick={() => setSelection({ excludeCompanies: [], excludeIds: [] })}>
-              Send to all again
-            </button>
-          )}
-          <span className={cx("flex")} style={{ marginLeft: "auto", gap: 14 }}>
-            {cc === null && <button className={cx("btn link")} type="button" onClick={() => setCc("")}>Cc</button>}
-            {bcc === null && <button className={cx("btn link")} type="button" onClick={() => setBcc("")}>Bcc</button>}
-          </span>
-        </div>
-      </div>
-      {cc !== null && (
-        <div className={cx("row")}><label className={cx("lbl")} htmlFor="cc">Cc</label>
-          <div className={cx("flex")} style={{ flexWrap: "nowrap" }}>
-            <input className={cx("in")} id="cc" value={cc} onChange={(e) => setCc(e.target.value)} placeholder="e.g. manager@kjsindia.com (customer can see this)" />
-            <button className={cx("xbtn")} type="button" aria-label="Remove Cc" onClick={() => setCc(null)}>×</button>
-          </div></div>
-      )}
-      {bcc !== null && (
-        <div className={cx("row")}><label className={cx("lbl")} htmlFor="bcc">Bcc</label>
-          <div className={cx("flex")} style={{ flexWrap: "nowrap" }}>
-            <input className={cx("in")} id="bcc" value={bcc} onChange={(e) => setBcc(e.target.value)} placeholder="e.g. records@kjsindia.com (hidden from customer)" />
-            <button className={cx("xbtn")} type="button" aria-label="Remove Bcc" onClick={() => setBcc(null)}>×</button>
-          </div></div>
-      )}
-      {(cc !== null || bcc !== null) && (
-        <div className={cx("row")}><span /><span className={cx("small")}>Each customer gets their own email. Cc and Bcc get a copy of <b>every</b> email, and each copy counts toward your daily limit.</span></div>
-      )}
+      <RecipientRows picked={picked} recipients={recipients} removeCompany={removeCompany} goCustomers={goCustomers}
+                     selection={selection} setSelection={setSelection} cc={cc} setCc={setCc} bcc={bcc} setBcc={setBcc} />
 
       <div className={cx("row")}>
         <span className={cx("lbl")}>Language</span>
@@ -424,31 +316,7 @@ export default function WriteTab({ me, selection, setSelection, custVersion, toa
         </div>
       </div>
 
-      <div className={cx("files")}>
-        <div className={cx("drop", over && "over")} role="button" tabIndex={0}
-             onClick={() => fileIn.current?.click()}
-             onKeyDown={(e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); fileIn.current?.click(); } }}
-             onDragOver={(e) => { e.preventDefault(); setOver(true); }} onDragLeave={() => setOver(false)}
-             onDrop={(e) => { e.preventDefault(); setOver(false); upload(e.dataTransfer.files); }}>
-          <Icon name="clip" />Click or drop files here · photos, PDF, Excel, Word, anything
-          {uploading > 0 && <> · uploading {uploading}…</>}
-        </div>
-        <input type="file" ref={fileIn} multiple hidden onChange={(e) => { if (e.target.files) upload(e.target.files); e.target.value = ""; }} />
-        {fileView.length > 0 && (
-          <div className={cx("chips")}>
-            {fileView.map((f) => (
-              <span key={f.id} className={cx("chip", !f.inside && "link")}>
-                <Icon name={f.inside ? "clip" : "link"} />{f.filename} · {size(f.size)}{!f.inside && " · too big, sent as download link"}
-                <button type="button" aria-label={`Remove ${f.filename}`} onClick={() => {
-                  setFiles((cur) => cur.filter((x) => x.id !== f.id));
-                  api.del(`/attachments/${f.id}`).catch(() => null);
-                }}>×</button>
-              </span>
-            ))}
-            <span className={cx("small")}>Attached {size(running)} of {me.limits.max_attach_mb} MB</span>
-          </div>
-        )}
-      </div>
+      <Attachments fileView={fileView} uploading={uploading} upload={upload} remove={remove} maxAttachMb={me.limits.max_attach_mb} />
 
       <div className={cx("foot")}>
         <span className={cx("need")}>{missing}</span>
@@ -463,22 +331,8 @@ export default function WriteTab({ me, selection, setSelection, custVersion, toa
       </div>
 
       {confirm && (
-        <div className={cx("modal")} role="dialog" aria-modal="true" aria-labelledby="cfTitle" onClick={(e) => { if (e.target === e.currentTarget) setConfirm(false); }}>
-          <div className={cx("sheet")}>
-            <h2 id="cfTitle">Send to {recipients} customer{recipients > 1 ? "s" : ""}?</h2>
-            <p className={cx("small")} style={{ margin: 0 }}>
-              From <b>{me.email}</b>, subject “{subject}”.<br />
-              {today >= recipients ? "All of them go out today." :
-                `${today} go out today, the other ${recipients - today} tomorrow (your daily limit is ${me.daily_limit}).`}
-              {costEach > 1 && ` Cc/Bcc get ${recipients * (costEach - 1)} copies.`}
-              {" "}Customers on the unsubscribe list are skipped automatically.
-            </p>
-            <div className={cx("flex")} style={{ justifyContent: "flex-end" }}>
-              <button className={cx("btn")} type="button" onClick={() => setConfirm(false)}>Not yet</button>
-              <button className={cx("btn primary")} type="button" autoFocus onClick={send}>Yes, send</button>
-            </div>
-          </div>
-        </div>
+        <ConfirmSend me={me} subject={subject} recipients={recipients} today={today} costEach={costEach}
+                     onClose={() => setConfirm(false)} onSend={send} />
       )}
     </div>
   );

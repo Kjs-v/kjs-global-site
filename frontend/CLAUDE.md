@@ -8,7 +8,7 @@ Project rules: `docs/prompt.md` section 3. This file: how to run and check.
 
 2. Tests: `npm test` (Node's built-in runner) runs every `tests/*.test.mjs`. The helpers under `src/` are covered
    by one file per area (`links`, `api`, `permissions`, `monitoring`, `notices`, `site`, `site-pages`, `forms`,
-   `admin`, `tickets-leads`), all sharing the harness in `tests/_load.mjs`; run one alone with
+   `admin`, `tickets-leads`, `mailing`), all sharing the harness in `tests/_load.mjs`; run one alone with
    `node --test tests/<file>`. `tests/boundaries.test.mjs` checks the folder rules of item 6 on every import.
 
 3. Build: `npm run build`. Dev server: `npm run dev`. Lint: `npm run lint` (ESLint; errors fail CI).
