@@ -61,8 +61,10 @@ function chime() {
 /** One lock for every tab of this browser, so two tabs never both claim (and ring) the same mention. */
 function inLock(fn: () => void) {
   const locks = typeof navigator !== 'undefined' ? navigator.locks : undefined;
-  if (locks) locks.request('kjs-mention-ring', async () => fn()).catch(() => fn());
-  else fn();
+  if (!locks) return fn();
+  let ran = false;
+  // If the lock itself fails (old browser, private mode), ring without it, but never run fn twice
+  locks.request('kjs-mention-ring', async () => { ran = true; fn(); }).catch(() => { if (!ran) fn(); });
 }
 
 export function useTabHidden(): boolean {
