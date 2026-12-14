@@ -1,0 +1,152 @@
+"""KJS Bot commands (mine.md, B5): typed in your own bot chat, answered by KJS Bot from the same data as the pages."""
+
+from datetime import date, datetime, timedelta, timezone
+
+from app.core.config import ini
+from app.core.database import AsyncSessionLocal
+from app.models.lead import Lead
+from app.models.leave import LeaveRequest
+from app.models.ticket import Ticket
+from app.services import attendance_service as att
+from app.services import bot_commands, bot_service, notification_service
+from tests.conftest import HDR, login, make_user
+from tests.helpers.chat import C, _team
+from tests.helpers.clock import ist
+from tests.helpers.tickets_list import raise_
+
+
+async def _bot_chat_of(client, uid: int) -> int:
+    async with AsyncSessionLocal() as db:
+        notification_service.notify(db, [uid], "leave.decided", "hello")
+        await db.commit()
+        await bot_service.bot_copy(db)
+    chat = next(c for c in (await client.get(f"{C}/channels", headers=HDR)).json() if c["kind"] == "bot")
+    return chat["id"]
+
+
+async def _ask(client, cid: int, text: str) -> dict:
+    r = await client.post(f"{C}/channels/{cid}/messages", json={"body": text}, headers=HDR)
+    assert r.status_code == 201, r.text
+    msgs = (await client.get(f"{C}/channels/{cid}/messages", headers=HDR)).json()["messages"]
+    return msgs[-1]
+
+
+async def test_my_message_is_saved_and_the_bot_answers_and_its_not_unread(client):
+    ids = await _team("ravi")
+    await login(client, "ravi@kjsindia.com")
+    cid = await _bot_chat_of(client, ids["ravi"])
+    reply = await _ask(client, cid, "/help")
+    assert reply["sender_id"] is None and reply["sender_name"] == "KJS Bot"
+    assert "/today" in reply["body"] and "/hours" in reply["body"]
+    msgs = (await client.get(f"{C}/channels/{cid}/messages", headers=HDR)).json()["messages"]
+    assert [m["body"] for m in msgs[-2:]][0] == "/help" and msgs[-2]["sender_id"] == ids["ravi"]
+    chat = next(c for c in (await client.get(f"{C}/channels", headers=HDR)).json() if c["id"] == cid)
+    assert chat["unread"] == 1  # only the copied notification; the answer is never unread
+
+
+async def test_anything_else_gets_try_help_and_files_are_refused(client):
+    ids = await _team("ravi")
+    await login(client, "ravi@kjsindia.com")
+    cid = await _bot_chat_of(client, ids["ravi"])
+    assert (await _ask(client, cid, "hello bot"))["body"] == "I only know a few commands. Try /help"
+    assert (await _ask(client, cid, "/TODAY"))["body"] != "I only know a few commands. Try /help"  # any case
+    r = await client.post(f"{C}/channels/{cid}/messages", json={"body": "", "file_ids": [1]}, headers=HDR)
+    assert r.status_code == 422
+
+
+async def test_someone_else_cant_ask_in_my_bot_chat(client):
+    ids = await _team("ravi", "meena")
+    await login(client, "ravi@kjsindia.com")
+    cid = await _bot_chat_of(client, ids["ravi"])
+    await login(client, "meena@kjsindia.com")
+    r = await client.post(f"{C}/channels/{cid}/messages", json={"body": "/leads"}, headers=HDR)
+    assert r.status_code == 404
+
+
+async def _answer(email: str, text: str, now: datetime) -> str:
+    from sqlalchemy import select
+
+    from app.models.user import User
+
+    async with AsyncSessionLocal() as db:
+        u = await db.scalar(select(User).where(User.email == email))
+        return await bot_commands.answer(db, u, text, now)
+
+
+async def test_today_and_hours():
+    ids = await _team("ravi")
+    async with AsyncSessionLocal() as db:
+        from app.models.user import User
+
+        u = await db.get(User, ids["ravi"])
+        await att.check_in(db, u, now=ist("2026-10-26", "09:30"))  # Monday
+        await att.check_out(db, u, now=ist("2026-10-26", "17:30"))
+        await att.check_in(db, u, now=ist("2026-10-27", "09:30"))  # Tuesday, still in
+    today = await _answer("ravi@kjsindia.com", "/today", ist("2026-10-27", "11:30"))
+    assert "Shift: 09:30 to 18:30" in today and "Punched in: 09:30" in today and "Worked so far: 2 h" in today
+    hours = await _answer("ravi@kjsindia.com", "/hours", ist("2026-10-27", "11:30"))
+    assert hours == "Hours this week:\nMon 8 h\nTue 2 h\nTotal: 10 h"
+
+
+async def test_leaves_counts_approved_working_days_this_year():
+    ids = await _team("ravi")
+    async with AsyncSessionLocal() as db:
+        for start, end, status in (
+            ("2026-10-26", "2026-10-27", "approved"),  # 2 working days, taken
+            ("2026-11-02", "2026-11-02", "pending"),
+            ("2026-11-09", "2026-11-10", "approved"),  # coming up
+            ("2026-10-12", "2026-10-12", "rejected"),
+        ):
+            db.add(
+                LeaveRequest(
+                    user_id=ids["ravi"],
+                    leave_type="casual",
+                    start_date=date.fromisoformat(start),
+                    end_date=date.fromisoformat(end),
+                    reason="x",
+                    status=status,
+                )
+            )
+        await db.commit()
+    text = await _answer("ravi@kjsindia.com", "/leaves", ist("2026-10-30", "10:00"))
+    assert (
+        text == "Leave taken this year: 2 working days\nWaiting for approval: 1\nNext leave: 09 Nov to 10 Nov"
+    )
+
+
+async def test_tickets_and_leads_only_mine_and_only_if_allowed(client, monkeypatch):
+    ids = await _team("ravi", "raiser")
+    await login(client, "raiser@kjsindia.com")
+    t = await raise_(client, severity="Critical", assignee_ids=[ids["ravi"]])
+    await raise_(client, severity="Low")  # not on ravi
+    async with AsyncSessionLocal() as db:
+        (await db.get(Ticket, t["id"])).created_at = datetime.now(timezone.utc) - timedelta(hours=5)  # late
+        await db.commit()
+    text = await _answer("ravi@kjsindia.com", "/tickets", datetime.now(timezone.utc))
+    assert text.startswith("Open tickets on you: 1") and "(late)" in text
+    monkeypatch.setenv("KJS__MODULES__TICKETS", "off")
+    ini.reload_now()
+    assert (
+        await _answer("ravi@kjsindia.com", "/tickets", datetime.now(timezone.utc)) == bot_commands.NOT_FOR_YOU
+    )
+
+
+async def test_leads_lists_my_new_leads_and_needs_leads_view():
+    ids = await _team("ravi", "meena")
+    now = datetime.now(timezone.utc)
+    async with AsyncSessionLocal() as db:
+        for name, who in (("Acme Buyer", "ravi"), ("Other Buyer", "meena")):
+            db.add(
+                Lead(
+                    source="website",
+                    name=name,
+                    company="Acme" if who == "ravi" else "",
+                    consent=True,
+                    consent_at=now,
+                    assigned_to=ids[who],
+                )
+            )
+        await db.commit()
+    assert await _answer("ravi@kjsindia.com", "/leads", now) == "New leads on you: 1\nAcme Buyer (Acme)"
+    await make_user("noleads@kjsindia.com", permissions=["calendar.edit"])
+    assert await _answer("noleads@kjsindia.com", "/leads", now) == bot_commands.NOT_FOR_YOU

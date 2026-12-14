@@ -136,10 +136,9 @@ export default function MessagePane({ me, chat, people, messages, hasMore, prese
       </p>
       {chat.archived ? (
         <p className="border-t bg-stone-50 px-3 py-3 text-center text-sm text-slate-500">This chat is archived. You can read it, but not send.</p>
-      ) : chat.kind === 'bot' ? (
-        <p className="border-t bg-stone-50 px-3 py-3 text-center text-sm text-slate-500">KJS Bot posts your notifications here. You can&apos;t reply.</p>
       ) : (
-        <Composer key={chat.id} me={me} chatId={chat.id} people={people} onSend={onSend} onTyping={onTyping} />
+        <Composer key={chat.id} me={me} chatId={chat.id} people={chat.kind === 'bot' ? [] : people} onSend={onSend} onTyping={onTyping}
+          hint={chat.kind === 'bot' ? 'Ask KJS Bot: /today, /leaves, /tickets, /leads, /hours. Type /help for the list.' : undefined} />
       )}
     </div>
   );

@@ -97,14 +97,16 @@ async def test_nothing_when_bot_or_chat_is_off_for_someone(monkeypatch):
     assert await _copy() == {"copied": 0, "left_out": 1}
 
 
-async def test_the_bot_chat_is_read_only(client):
+async def test_the_bot_chat_cant_be_changed_and_is_only_yours(client):
     ids = await _team("ravi", "meena")
     await _notify(ids["ravi"])
     await _copy()
     await login(client, "ravi@kjsindia.com")
     cid = (await _bot_chat(client))["id"]
     r = await client.post(f"{C}/channels/{cid}/messages", json={"body": "hi"}, headers=HDR)
-    assert r.status_code == 422 and r.json()["code"] == "bot_read_only"
+    assert (
+        r.status_code == 201
+    )  # B5: what you type is a command; KJS Bot answers (tests/test_bot_commands.py)
     r = await client.patch(f"{C}/channels/{cid}", json={"name": "mine"}, headers=HDR)
     assert r.status_code == 422
     r = await client.post(f"{C}/channels/{cid}/members", json={"user_ids": [ids["meena"]]}, headers=HDR)
