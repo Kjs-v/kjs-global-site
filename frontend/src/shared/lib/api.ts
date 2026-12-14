@@ -195,7 +195,7 @@ export type PublicConfig = {
 };
 /** The website's look and motion settings (config/site_ui.ini). The page sizes and speeds are optional: an older
  *  API doesn't send them, and SITE_UI_FALLBACK's values are used. */
-export type SiteUi = {
+type SiteUi = {
   enabled: boolean; glow: boolean; glow_seconds: number; theme_toggle: boolean; dark_follows_system: boolean;
   products_page_size?: number; pack_carousel_seconds?: number; featured_ring_seconds?: number; whatsapp_after_px?: number;
 };

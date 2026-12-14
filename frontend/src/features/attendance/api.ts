@@ -1,12 +1,12 @@
 // Attendance: punches, the week and month views, regularizations, holidays, shifts and leave.
 
-export type PunchItem = { id?: number; type: string; time: string; notes?: string | null; at?: string };
+type PunchItem = { id?: number; type: string; time: string; notes?: string | null; at?: string };
 export type Today = {
   day: string; check_in: string | null; check_out: string | null; status: string | null;
   hours: number; shift: string; shift_name?: string; shift_code?: string; is_available: boolean;
   is_checked_in?: boolean; punches?: PunchItem[]; on_break_since?: string | null;
 };
-export type WeekDay = {
+type WeekDay = {
   day: string; state: string; check_in: string | null; check_out: string | null;
   hours: number; working_day: boolean; is_checked_in?: boolean; punches?: PunchItem[]; break_minutes?: number;
 };
@@ -21,7 +21,7 @@ export type Shift = {
   id: number; name: string; code: string; start_time: string; end_time: string; is_night_shift: boolean; is_active?: boolean;
 };
 
-export type MonthDay = {
+type MonthDay = {
   day: string; day_num: number; weekday: number; state: string;
   check_in: string | null; check_out: string | null; hours: number; working_day: boolean; source: string | null; break_minutes?: number;
 };

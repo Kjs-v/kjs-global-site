@@ -10,7 +10,7 @@ import { useEffect } from 'react';
 let timer = 0;
 
 /** Call before router.push(...) to another page: shows the bar until that page is shown. */
-export function startNavigationProgress() {
+function startNavigationProgress() {
   document.documentElement.setAttribute('data-navigating', '');
   window.clearTimeout(timer);
   timer = window.setTimeout(stopNavigationProgress, 10000);

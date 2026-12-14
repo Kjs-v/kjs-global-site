@@ -12,7 +12,7 @@ import type { InsightsConfig } from '@/shared/lib/api';
 
 // The tracker's settings come with the public config (PublicConfig.insights in shared/lib/api.ts).
 export type { InsightsConfig };
-export type InsightEvent =
+type InsightEvent =
   | { kind: 'page'; path: string; referrer?: string }
   | { kind: 'search'; path: string; query: string; results: number }
   | { kind: 'click'; path: string; button: string };

@@ -4,11 +4,11 @@
 import type { Category, Product, ProductItem } from './api';
 import { asset } from '@/shared/lib/assets';
 
-export type CatalogueItem = { no: string; variant: string; weight: string; pieces: string; perCase: string };
+type CatalogueItem = { no: string; variant: string; weight: string; pieces: string; perCase: string };
 
 const ITEM = /^• Item (\S+)(?: \((.+)\))?: (.+?), (\d+) pieces per box, (\d+) per case$/;
 
-export function parseItems(description: string): CatalogueItem[] {
+function parseItems(description: string): CatalogueItem[] {
   const items: CatalogueItem[] = [];
   for (const line of description.split('\n')) {
     const m = ITEM.exec(line.trim());
@@ -79,7 +79,7 @@ export function summary(description: string): string {
 /** Categories shown inside another one (a dropdown in the home page menu). The groups live in one place:
  *  config/catalogue.ini [catalogue.groups]. The API counts and lists a parent's subcategories under it, and sends
  *  each category's `parent`, so a new group (tea = green-tea, black-tea) needs no code here. */
-export const topLevel = (cats: Category[] | null | undefined): Category[] => (cats ?? []).filter((c) => !c.parent);
+const topLevel = (cats: Category[] | null | undefined): Category[] => (cats ?? []).filter((c) => !c.parent);
 
 /** The categories shown inside `slug`, in the order the API lists them. */
 export const childrenOf = (cats: Category[] | null | undefined, slug: string): Category[] =>

@@ -162,7 +162,7 @@ export function Switch({ checked, onChange, label, showLabel = false, disabled }
   );
 }
 
-export type TabItem<K extends string> = { key: K; label: string; count?: number };
+type TabItem<K extends string> = { key: K; label: string; count?: number };
 
 /** A row of tabs (an underline under the open one). On a phone the row scrolls sideways and the tabs never
  * squeeze (plan risk 13). Arrow keys move between tabs, like every tab row. `idBase`: give the content box

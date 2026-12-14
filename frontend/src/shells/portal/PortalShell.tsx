@@ -364,15 +364,3 @@ function NotAvailable() {
     </div>
   );
 }
-
-export function ComingSoon({ title, phase, what }: { title: string; phase: string; what: string }) {
-  return (
-    <div className="space-y-3">
-      <h1 className="text-2xl font-bold">{title}</h1>
-      <div className="card p-6 text-sm text-slate-600">
-        <p className="font-semibold text-slate-900">Coming in {phase}</p>
-        <p className="mt-1">{what}</p>
-      </div>
-    </div>
-  );
-}

@@ -18,11 +18,11 @@ import LoadError, { errorText } from '@/shared/ui/LoadError';
 
 const STATE_LABEL: Record<string, string> = { on_track: 'On track', at_risk: 'At risk', late_board: 'Late', finished: 'Finished' };
 
-export function BoardStatePill({ state }: { state: string }) {
+function BoardStatePill({ state }: { state: string }) {
   return <Pill value={state === 'on_track' ? 'ok' : state === 'finished' ? 'closed' : state} label={STATE_LABEL[state] ?? state} />;
 }
 
-export function UsedBar({ pct }: { pct: number }) {
+function UsedBar({ pct }: { pct: number }) {
   const colour = pct >= 100 ? 'bg-red-600' : pct >= 85 ? 'bg-amber-500' : 'bg-ink';
   return (
     <div className="flex items-center gap-2" title={`${pct}% of planned time used`}>

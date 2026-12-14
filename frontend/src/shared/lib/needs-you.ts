@@ -1,7 +1,7 @@
 // Admin overview, "Needs you": the things waiting for this person, most urgent first. Plain function (no React),
 // unit-tested (tests/admin.test.mjs). A count the person may not see is null and never listed.
 
-export type NeedItem = { key: string; label: string; count: number; more: boolean; href: string; tone: 'bad' | 'warn' | 'info' };
+type NeedItem = { key: string; label: string; count: number; more: boolean; href: string; tone: 'bad' | 'warn' | 'info' };
 
 export function needsYou(n: {
   approvals: number | null; newLeads: number | null; // leads have no timers (tickets do): no "overdue" item

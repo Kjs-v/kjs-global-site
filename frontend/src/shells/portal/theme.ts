@@ -8,7 +8,7 @@
 /** The class on <html> that turns the portal dark */
 export const PORTAL_DARK = 'portal-dark';
 /** A copy of the account's choice in this browser, only so the first paint is right (the account decides) */
-export const PORTAL_THEME_KEY = 'kjs-portal-theme';
+const PORTAL_THEME_KEY = 'kjs-portal-theme';
 
 /** Runs before the page paints: dark if this browser last saw this account's choice as dark, so a dark-mode
  *  person never sees a white flash. /auth/me then confirms it (PortalShell). */
