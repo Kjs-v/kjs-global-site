@@ -23,11 +23,12 @@ function dayLabel(day: string) {
 type Props = {
   me: Me; chat: ChatChannel; people: ChatPerson[]; messages: ChatMessage[]; hasMore: boolean; presence: Record<number, Presence>;
   typing: number[]; onTyping: () => void; // who is typing here now; I typed something
+  onPerson: (userId: number) => void; // open someone's profile
   loadOlder: () => Promise<void>; onSend: (body: string, mentionIds: number[], fileIds: number[]) => Promise<void>;
   onChanged: (m: ChatMessage) => void; onBack: () => void; onChatChanged: () => void;
 };
 
-export default function MessagePane({ me, chat, people, messages, hasMore, presence, typing, onTyping, loadOlder, onSend, onChanged, onBack, onChatChanged }: Props) {
+export default function MessagePane({ me, chat, people, messages, hasMore, presence, typing, onTyping, onPerson, loadOlder, onSend, onChanged, onBack, onChatChanged }: Props) {
   const box = useRef<HTMLDivElement>(null);
   const loadingOlder = useRef(false);
   const keepFromBottom = useRef<number | null>(null); // after loading older ones: stay where you were
@@ -84,9 +85,17 @@ export default function MessagePane({ me, chat, people, messages, hasMore, prese
     <div className="flex h-full min-w-0 flex-col">
       <div className="flex items-center gap-3 border-b px-3 py-2">
         <button type="button" onClick={onBack} aria-label="Back to chats" className="rounded p-1 hover:bg-stone-100 md:hidden">←</button>
-        <ChatIcon kind={chat.kind} title={chat.title} dmUser={chat.dm_user} presence={dmState} />
+        {chat.dm_user ? (
+          <button type="button" onClick={() => onPerson(chat.dm_user!.id)} aria-label={`${chat.dm_user.name}: profile`} className="rounded-full">
+            <ChatIcon kind={chat.kind} title={chat.title} dmUser={chat.dm_user} presence={dmState} />
+          </button>
+        ) : <ChatIcon kind={chat.kind} title={chat.title} dmUser={chat.dm_user} presence={dmState} />}
         <div className="min-w-0 flex-1">
-          <h2 className="truncate text-sm font-bold">{chat.kind === 'channel' ? `# ${chat.title}` : chat.title}</h2>
+          <h2 className="truncate text-sm font-bold">
+            {chat.dm_user ? (
+              <button type="button" onClick={() => onPerson(chat.dm_user!.id)} className="hover:underline">{chat.title}</button>
+            ) : chat.kind === 'channel' ? `# ${chat.title}` : chat.title}
+          </h2>
           <p className="truncate text-xs text-slate-500">{subtitle}</p>
         </div>
         {chat.kind !== 'dm' && (
@@ -95,7 +104,7 @@ export default function MessagePane({ me, chat, people, messages, hasMore, prese
           </button>
         )}
       </div>
-      {details && <Details me={me} chat={chat} people={people} presence={presence} onChanged={onChatChanged} />}
+      {details && <Details me={me} chat={chat} people={people} presence={presence} onChanged={onChatChanged} onPerson={onPerson} />}
 
       <div ref={box} onScroll={onScroll} className="flex-1 overflow-y-auto px-3 py-2" aria-live="polite">
         {hasMore && !olderErr && <p className="py-2 text-center text-xs text-slate-400">Scroll up for older messages</p>}
@@ -114,7 +123,7 @@ export default function MessagePane({ me, chat, people, messages, hasMore, prese
                   <span className="h-px flex-1 bg-stone-200" />{dayLabel(dayOf(m.created_at))}<span className="h-px flex-1 bg-stone-200" />
                 </div>
               )}
-              <MessageRow m={m} me={me} people={people} showName={!sameRun} readOnly={chat.archived} onChanged={onChanged} />
+              <MessageRow m={m} me={me} people={people} showName={!sameRun} readOnly={chat.archived} onChanged={onChanged} onPerson={onPerson} />
             </Fragment>
           );
         })}

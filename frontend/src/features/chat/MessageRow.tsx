@@ -17,8 +17,9 @@ function Body({ m, people }: { m: ChatMessage; people: ChatPerson[] }) {
   return <>{mentionParts(m.body, names).map((p, i) => (p.mention ? <strong key={i} className="text-amber-700">{p.text}</strong> : p.text))}</>;
 }
 
-export default function MessageRow({ m, me, people, showName, readOnly, onChanged }: {
-  m: ChatMessage; me: Me; people: ChatPerson[]; showName: boolean; readOnly: boolean; onChanged: (m: ChatMessage) => void;
+export default function MessageRow({ m, me, people, showName, readOnly, onChanged, onPerson }: {
+  m: ChatMessage; me: Me; people: ChatPerson[]; showName: boolean; readOnly: boolean;
+  onChanged: (m: ChatMessage) => void; onPerson: (userId: number) => void;
 }) {
   const mine = m.sender_id === me.id;
   const [editing, setEditing] = useState(false);
@@ -65,10 +66,14 @@ export default function MessageRow({ m, me, people, showName, readOnly, onChange
 
   return (
     <div className={`group relative rounded py-px pl-10 pr-2 ${showName ? 'mt-2 pt-1' : ''} ${mentionsMe && !m.deleted ? 'bg-amber-50' : 'hover:bg-stone-50'}`}>
-      {showName && <span className="absolute left-1 top-1.5"><Avatar id={m.sender_id} name={m.sender_name} /></span>}
+      {showName && (
+        <button type="button" onClick={() => onPerson(m.sender_id)} aria-label={`${m.sender_name}: profile`} className="absolute left-1 top-1.5 rounded-full">
+          <Avatar id={m.sender_id} name={m.sender_name} />
+        </button>
+      )}
       {showName && (
         <p className="text-xs">
-          <span className="font-semibold text-slate-800">{m.sender_name}</span>
+          <button type="button" onClick={() => onPerson(m.sender_id)} className="font-semibold text-slate-800 hover:underline">{m.sender_name}</button>
           <span className="ml-2 text-slate-400">{timeOf(m.created_at)}</span>
         </p>
       )}

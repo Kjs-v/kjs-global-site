@@ -65,3 +65,13 @@ One subheading per task. Moved into the shared docs after the PR merges (see `do
   Every emoji passes the server's clean_emoji (checked 14 Dec). GIFs: only as uploaded files (no GIF search, by choice).
 - Tests: backend/tests/test_chat_files.py; notices.test.mjs (files helpers, emoji list).
 - Not done: backend tests not run here (no Docker); no look in a browser. `npm run build` passes.
+
+## Chat PR 4: profile panel (14 Dec 2026, branch feat/chat-profile, on top of PR 3)
+- Click someone's icon or name (messages, DM header, a group's People list): their profile opens on the right
+  (phone: full screen). ✕, Escape or a click outside closes it. "Message" opens a DM; "Reports to" opens the manager.
+- GET /chat/people/{id} (services/chat_people.py), any logged-in staff: name, job title, department, manager,
+  email, phone, employee code, photo. Phone and email for every colleague: decided by Kunal 14 Dec. Nothing else
+  (no birthday, role, attendance). Disabled / waiting / unknown = 404.
+- Photo: newest profile picture (owner "user", not deleted), shown in the panel only; initials elsewhere (by choice).
+- No migration. Tests: backend/tests/test_chat_people.py; notices.test.mjs (telHref).
+- Not done: backend tests not run here (no Docker); no look in a browser. `npm run build` passes.
