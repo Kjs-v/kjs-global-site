@@ -10,6 +10,8 @@ from zoneinfo import ZoneInfo
 
 from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
 
+from app.core.config.ini_portal import AuditIni, PortalIni
+
 # ---------- The shape of every file (types, ranges, defaults) ----------
 HHMM = r"^([01]\d|2[0-3]):[0-5]\d$"  # 24-hour time like 09:30. A typo ("09.30") is refused, not used.
 
@@ -572,21 +574,6 @@ class ModulesIni(BaseModel):
                         f"{area} = {mine} needs {other} switched on at least as far, but {other} = {theirs}"
                     )
         return self
-
-
-class AuditIni(BaseModel):
-    page_size: int = Field(10, ge=5, le=100)  # log entries per page on the Activity log (/admin/audit)
-
-
-class PortalIni(BaseModel):
-    """The staff portal's look (portal.ini). Display only: safe to send to the browser (/auth/me)."""
-
-    # true = the new portal colours, sidebar and top bar (mine.md plan, Phase 1-2); false = today's look.
-    # Off when the line is missing, so a broken file never switches the new look on by itself.
-    new_look: bool = False
-    # true = each person can pick light or dark colours on their Profile page (saved on their account);
-    # false = everyone sees light. Off when the line is missing, like new_look.
-    theme_toggle: bool = False
 
 
 class Config(BaseModel):

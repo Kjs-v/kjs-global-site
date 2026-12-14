@@ -3,6 +3,7 @@
 import pytest
 
 from app.core.config import ini
+from app.core.config.ini_models import AuditIni
 from app.core.database import AsyncSessionLocal
 from app.services import audit_service
 from tests.conftest import HDR, signed_in
@@ -25,7 +26,7 @@ async def _log(n: int):
 
 
 def test_default_page_size_is_ten():
-    assert ini.cfg().audit.page_size == 10
+    assert AuditIni().page_size == 10  # the built-in default, whatever config/audit.ini says today
 
 
 async def test_pages_are_newest_first_and_sized_by_config(client, five_per_page):

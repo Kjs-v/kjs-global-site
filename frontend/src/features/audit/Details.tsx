@@ -12,9 +12,8 @@ export default function Details({ items }: { items: Item[] }) {
   useLayoutEffect(() => {
     const el = box.current;
     if (!el || open) return;
-    const check = () => setLong(el.scrollHeight > el.clientHeight + 1);
-    check();
-    const watch = new ResizeObserver(check); // a narrower window wraps text onto more lines
+    // Runs once when watching starts, then on every size change (a narrower window wraps text onto more lines)
+    const watch = new ResizeObserver(() => setLong(el.scrollHeight > el.clientHeight + 1));
     watch.observe(el);
     return () => watch.disconnect();
   }, [open]);

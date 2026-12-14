@@ -2,7 +2,6 @@ from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.config.ini import cfg
-
 from app.models.audit import AuditLog
 from app.models.user import User
 
