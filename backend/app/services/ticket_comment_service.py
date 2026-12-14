@@ -8,7 +8,7 @@ anyone with files.approve).
 
 from datetime import datetime, timezone
 
-from sqlalchemy import select
+from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.config.ini import cfg
@@ -42,6 +42,15 @@ async def _out(db: AsyncSession, rows: list[TicketComment]) -> list[dict]:
         }
         for c in rows
     ]
+
+
+async def count(db: AsyncSession, ticket_id: int) -> int:
+    """Every comment on the ticket, removed ones not counted (the badge on the Comments tab)."""
+    return await db.scalar(
+        select(func.count())
+        .select_from(TicketComment)
+        .where(TicketComment.ticket_id == ticket_id, TicketComment.deleted_at.is_(None))
+    )
 
 
 async def list_comments(db: AsyncSession, ticket_id: int) -> list[dict]:

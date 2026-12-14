@@ -5,7 +5,10 @@
 // get the whole screen. The width a person picks is kept in this browser.
 // Top: the ticket number, the status as one button (a menu), the title. Tabs: Details, Comments, Files, Links,
 // Sub-tickets, Activity. Footer: Delete and Done. Every change asks "Why?" (ReasonDialog) and shows in Activity.
+// Drawn straight into <body> (a portal): the page's slide-in animation (a CSS transform) would otherwise squeeze
+// the full-screen layer into the content area, leaving the top bar sharp and uncovered.
 import { useCallback, useEffect, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
 import { api, type Colleague } from '@/shared/lib/api';
 import { useMe } from '@/shared/lib/me';
 import { Button, fmtIST } from '@/shared/ui/ui';
@@ -139,7 +142,7 @@ export default function TicketPanel({ id, settings, people, onChanged, onClose, 
       title, action,
       send: async (reason) => {
         const next = await api<Ticket>(`/tickets/${id}`, { method: 'PATCH', body: { ...body, reason } });
-        setT((old) => ({ ...next, can_decide_files: old?.can_decide_files }));
+        setT((old) => ({ ...next, can_decide_files: old?.can_decide_files, comment_count: old?.comment_count }));
         setEditing(null);
         load(); // GET again: who may decide file deletes follows the assignees (their managers)
         onChanged();
@@ -175,8 +178,8 @@ export default function TicketPanel({ id, settings, people, onChanged, onClose, 
   });
 
   const slide = lessMotion() ? '' : 'transition-transform duration-200 ease-out';
-  return (
-    <div className="fixed inset-0 z-40 flex justify-end">
+  return createPortal(
+    <div className="fixed inset-0 z-50 flex justify-end">
       {/* The whole page behind it, blurred; a click on it closes the panel */}
       <div aria-hidden className={`absolute inset-0 bg-slate-900/40 backdrop-blur-md ${lessMotion() ? '' : 'transition-opacity duration-200'} ${shown ? 'opacity-100' : 'opacity-0'}`}
         onMouseDown={() => {
@@ -230,9 +233,8 @@ export default function TicketPanel({ id, settings, people, onChanged, onClose, 
             )}
             {t?.escalated && <span className="rounded-full bg-red-500/20 px-2.5 py-1 text-xs font-semibold text-red-100">{w('Escalated')}</span>}
             {t?.source === 'report' && <span className="rounded-full bg-indigo-500/25 px-2.5 py-1 text-xs font-semibold text-indigo-100">{w('Reported problem')}</span>}
-            <span className="ml-auto hidden text-xs text-slate-400 lg:inline">{full ? 'Full width' : `${width} of 100 wide · drag the left edge to resize`}</span>
             <button type="button" onClick={() => setFull(!full)} aria-label={full ? 'Back to the panel width' : 'Full width'} title={full ? 'Back to the panel width' : 'Full width'}
-              className="ml-auto hidden h-10 w-10 items-center justify-center rounded-[10px] border border-white/20 hover:bg-white/10 md:inline-flex lg:ml-0">{full ? SHRINK : EXPAND}</button>
+              className="ml-auto hidden h-10 w-10 items-center justify-center rounded-[10px] border border-white/20 hover:bg-white/10 md:inline-flex">{full ? SHRINK : EXPAND}</button>
             <button type="button" onClick={close} aria-label="Close ticket"
               className="ml-auto inline-flex h-10 w-10 items-center justify-center rounded-[10px] border border-white/20 hover:bg-white/10 md:ml-0">{CROSS}</button>
           </div>
@@ -245,6 +247,11 @@ export default function TicketPanel({ id, settings, people, onChanged, onClose, 
               <button key={x} type="button" role="tab" aria-selected={tab === x} onClick={() => setTab(x)}
                 className={`-mb-px border-b-2 py-3 text-sm font-semibold transition ${tab === x ? 'border-portal-gold text-portal-ink' : 'border-transparent text-slate-500 hover:text-portal-ink'}`}>
                 {w(x)}
+                {x === 'Comments' && !!t?.comment_count && (
+                  <span className="ml-1.5 inline-flex min-w-5 items-center justify-center rounded-full bg-portal-gold px-1.5 text-xs font-bold leading-5 text-portal-ink">
+                    {t.comment_count}
+                  </span>
+                )}
               </button>
             ))}
           </nav>
@@ -383,6 +390,7 @@ export default function TicketPanel({ id, settings, people, onChanged, onClose, 
         </footer>
       </aside>
       {pending && <ReasonDialog title={pending.title} action={pending.action} onSend={pending.send} onClose={() => setPending(null)} />}
-    </div>
+    </div>,
+    document.body,
   );
 }
