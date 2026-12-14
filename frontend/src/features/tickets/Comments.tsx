@@ -76,6 +76,7 @@ export default function Comments({ ticketId, people, w, onChanged }: {
     try {
       await api(`/tickets/${ticketId}/comments/${id}`, { method: 'DELETE' });
       load();
+      onChanged(); // the count on the Comments tab goes down too
     } catch (e2) {
       setErr(errorText(e2, 'Could not remove.'));
     }
