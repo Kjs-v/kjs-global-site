@@ -1,8 +1,9 @@
 'use client';
 // A ticket's sub-tickets. "New sub-ticket" raises a ticket with this one as its parent. The parent may be closed
 // while sub-tickets are still open.
-import { useCallback, useEffect, useState } from 'react';
-import { api, type Colleague } from '@/shared/lib/api';
+import { useEffect, useState } from 'react';
+import { type Colleague } from '@/shared/lib/api';
+import { useLoad } from '@/shared/lib/use-load';
 import { Button, Chip } from '@/shared/ui/ui';
 import Loading from '@/shared/ui/Loading';
 import LoadError from '@/shared/ui/LoadError';
@@ -14,16 +15,10 @@ export default function SubTickets({ ticketId, settings, people, w, onOpen, onCh
   onOpen: (id: number) => void; onChanged: () => void;
   onDialog: (open: boolean) => void; // the panel ignores Escape while the New sub-ticket form is open
 }) {
-  const [kids, setKids] = useState<Ticket[] | null>(null);
-  const [err, setErr] = useState<unknown>(null);
   const [creating, setCreatingState] = useState(false);
   const setCreating = (v: boolean) => { setCreatingState(v); onDialog(v); };
   useEffect(() => () => onDialog(false), [onDialog]);
-  const load = useCallback(() => {
-    setErr(null);
-    api<Ticket[]>(`/tickets/${ticketId}/children`).then(setKids).catch(setErr);
-  }, [ticketId]);
-  useEffect(load, [load]);
+  const { data: kids, error: err, load } = useLoad<Ticket[]>(`/tickets/${ticketId}/children`);
   const open = kids?.filter((k) => !isDone(settings, k.status)).length ?? 0;
 
   return (

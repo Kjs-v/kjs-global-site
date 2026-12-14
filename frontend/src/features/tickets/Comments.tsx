@@ -1,8 +1,9 @@
 'use client';
 // A ticket's comments. No reason asked. Type @ and a name to mention someone: they get a bell and an email.
 // Only the author edits or removes their comment.
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useRef, useState } from 'react';
 import { api, type Colleague } from '@/shared/lib/api';
+import { useLoad } from '@/shared/lib/use-load';
 import { useMe } from '@/shared/lib/me';
 import { matchPeople } from '@/shared/lib/people';
 import { Button, fmtIST } from '@/shared/ui/ui';
@@ -15,8 +16,6 @@ export default function Comments({ ticketId, people, w, onChanged }: {
 }) {
   const me = useMe();
   const max = me.limits?.ticket_body_max ?? 5000;
-  const [list, setList] = useState<TicketComment[] | null>(null);
-  const [loadErr, setLoadErr] = useState<unknown>(null);
   const [text, setText] = useState('');
   const [picked, setPicked] = useState<PersonRef[]>([]);
   const [mention, setMention] = useState<{ start: number; query: string } | null>(null);
@@ -25,11 +24,7 @@ export default function Comments({ ticketId, people, w, onChanged }: {
   const [editing, setEditing] = useState<{ id: number; body: string } | null>(null);
   const box = useRef<HTMLTextAreaElement>(null);
 
-  const load = useCallback(() => {
-    setLoadErr(null);
-    api<TicketComment[]>(`/tickets/${ticketId}/comments`).then(setList).catch(setLoadErr);
-  }, [ticketId]);
-  useEffect(load, [load]);
+  const { data: list, error: loadErr, load } = useLoad<TicketComment[]>(`/tickets/${ticketId}/comments`);
 
   const matches = mention ? matchPeople(people, mention.query, 6) : [];
 

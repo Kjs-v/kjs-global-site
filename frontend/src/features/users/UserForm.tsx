@@ -6,9 +6,10 @@
 // (only an admin sees it; everyone else is an employee whose permissions decide what they may do), and
 // Reporting To, searchable by name or employee code.
 import Link from 'next/link';
-import { useCallback, useEffect, useState } from 'react';
+import { useEffect, useState } from 'react';
 import { PhoneInput } from '@/shared/ui/CountryPicker';
 import { api, ApiFailure } from '@/shared/lib/api';
+import { useLoad } from '@/shared/lib/use-load';
 import { type StaffUser } from './api';
 import PersonPicker from '@/shared/ui/PersonPicker';
 import { useMe } from '@/shared/lib/me';
@@ -25,7 +26,6 @@ const ADD_TITLE = '__add__';
  *  or hide the Permissions box at once when Admin access changed). */
 export default function UserForm({ user, onSaved }: { user?: StaffUser; onSaved?: (u: StaffUser) => void }) {
   const me = useMe();
-  const [staff, setStaff] = useState<StaffUser[]>([]);
   const [v, setV] = useState({
     name: user?.name ?? '', email: user?.email ?? '', phone: user?.phone ?? '', employee_code: user?.employee_code ?? '',
     branch: user?.branch ?? '', role: user?.role ?? 'employee', job_title: user?.job_title ?? '',
@@ -42,15 +42,8 @@ export default function UserForm({ user, onSaved }: { user?: StaffUser; onSaved?
   const [titleErr, setTitleErr] = useState('');
   const [addingTitle, setAddingTitle] = useState(false);
 
-  const [staffErr, setStaffErr] = useState<unknown>(null);
   // The "Reporting to" list. If it fails the saved choice is kept (the form state holds it), but say so.
-  const loadStaff = useCallback(() => {
-    setStaffErr(null);
-    api<StaffUser[]>('/admin/users?status=active').then(setStaff).catch(setStaffErr);
-  }, []);
-  useEffect(() => {
-    loadStaff();
-  }, [loadStaff]);
+  const { data: staff, error: staffErr, load: loadStaff } = useLoad<StaffUser[]>('/admin/users?status=active', []);
   useEffect(() => {
     api<string[]>('/admin/job-titles').then(setTitles).catch(() => setTitleErr('Could not load the job titles.'));
   }, []);

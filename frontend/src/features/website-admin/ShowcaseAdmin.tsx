@@ -1,29 +1,18 @@
 'use client';
 // Admin > Website: Partner logos (the home page's sliding strip) and Pop-up activity (true, recent activity the
 // website shows as pop-ups, "A brand in Dubai requested a sample · 2 hours ago").
-import { useCallback, useEffect, useState } from 'react';
+import { useState } from 'react';
 import { Msg, Pill } from '@/shared/ui/ui';
 import { useToast } from '@/shared/ui/Toast';
 import Loading from '@/shared/ui/Loading';
 import LoadError from '@/shared/ui/LoadError';
 import { api, ApiFailure, upload, type StoredFile } from '@/shared/lib/api';
+import { useLoad } from '@/shared/lib/use-load';
 import { type AdminActivityLine } from './api';
 import { type AdminBrandPartner } from '@/features/partners/api';
 
 const fail = (e: unknown, fallback: string) => (e instanceof ApiFailure ? e.message : fallback);
 type Note = { ok: boolean; text: string } | null;
-
-/** Loads one admin list; `reload` after every change. */
-function useAdminList<T>(path: string) {
-  const [data, setData] = useState<T | null>(null);
-  const [err, setErr] = useState<unknown>(null);
-  const reload = useCallback(() => {
-    setErr(null);
-    api<T>(path).then(setData).catch(setErr);
-  }, [path]);
-  useEffect(reload, [reload]);
-  return { data, err, reload };
-}
 
 async function uploadLogo(file: File): Promise<StoredFile> {
   const form = new FormData();
@@ -36,7 +25,7 @@ async function uploadLogo(file: File): Promise<StoredFile> {
 
 // ---------- Partner logos ----------
 export function PartnerLogosAdmin() {
-  const { data, err, reload } = useAdminList<{ partners: AdminBrandPartner[]; max_partners: number }>('/content/showcase/partners');
+  const { data, error: err, load: reload } = useLoad<{ partners: AdminBrandPartner[]; max_partners: number }>('/content/showcase/partners'); // `reload` after every change
   const toast = useToast();
   const [msg, setMsg] = useState<Note>(null);
   const [busy, setBusy] = useState(false);
@@ -141,7 +130,7 @@ const fromIST = (v: string) => new Date(`${v}:00+05:30`).toISOString();
 const showIST = (iso: string) => new Date(iso).toLocaleString('en-IN', { timeZone: 'Asia/Kolkata', dateStyle: 'medium', timeStyle: 'short' });
 
 export function ActivityAdmin() {
-  const { data, err, reload } = useAdminList<{ lines: AdminActivityLine[]; max_age_days: number; max_shown: number }>('/content/showcase/activity');
+  const { data, error: err, load: reload } = useLoad<{ lines: AdminActivityLine[]; max_age_days: number; max_shown: number }>('/content/showcase/activity');
   const toast = useToast();
   const [msg, setMsg] = useState<Note>(null);
   const [adding, setAdding] = useState(false);

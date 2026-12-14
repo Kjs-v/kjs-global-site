@@ -1,8 +1,9 @@
 'use client';
 // Admin > Website builder > Pages: for each website page, its sections in order. Move a section with ▲ / ▼ (works
 // with the keyboard too), switch it on or off, then Save. The website shows the change within about a minute.
-import { useCallback, useEffect, useState } from 'react';
+import { useEffect, useState } from 'react';
 import { api, ApiFailure } from '@/shared/lib/api';
+import { useLoad } from '@/shared/lib/use-load';
 import Loading from '@/shared/ui/Loading';
 import LoadError from '@/shared/ui/LoadError';
 import { Msg } from '@/shared/ui/ui';
@@ -13,13 +14,7 @@ type Note = { ok: boolean; text: string } | null;
 const fail = (e: unknown, fallback: string) => (e instanceof ApiFailure ? e.message : fallback);
 
 export default function PagesAdmin() {
-  const [saved, setSaved] = useState<AdminPages | null>(null);
-  const [err, setErr] = useState<unknown>(null);
-  const load = useCallback(() => {
-    setErr(null);
-    api<AdminPages>('/admin/site-builder/pages').then(setSaved).catch(setErr);
-  }, []);
-  useEffect(load, [load]);
+  const { data: saved, setData: setSaved, error: err, load } = useLoad<AdminPages>('/admin/site-builder/pages');
   if (err) return <LoadError error={err} onRetry={load} />;
   if (!saved) return <Loading />;
   return (

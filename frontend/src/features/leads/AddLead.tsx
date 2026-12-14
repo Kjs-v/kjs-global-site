@@ -7,10 +7,11 @@ import { useRouter } from 'next/navigation';
 import { uploadFiles } from '@/shared/ui/FileList';
 import { Icon } from '@/shared/ui/icons';
 import ExtraColumns, { extraColumns, pickExtra, type ExtraDecision } from './ExtraColumns';
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useRef, useState } from 'react';
 import { Msg } from '@/shared/ui/ui';
 import { PhoneInput } from '@/shared/ui/CountryPicker';
 import { api, ApiFailure, upload } from '@/shared/lib/api';
+import { useLoad } from '@/shared/lib/use-load';
 import { type Lead } from './api';
 import { type Category } from '@/features/catalogue/api';
 import LoadError from '@/shared/ui/LoadError';
@@ -26,10 +27,8 @@ type SamePerson = { count: number; lead_id: number | null };
 export default function AddLead({ onSaved }: { onSaved: () => void }) {
   const router = useRouter();
   const form = useRef<HTMLFormElement>(null);
-  const [cats, setCats] = useState<Category[]>([]);
   const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null);
   const [busy, setBusy] = useState(false);
-  const [loadErr, setLoadErr] = useState<unknown>(null);
   // Two separate lists, so neither can wipe the other: the file the form was filled from (one at most:
   // filling from another file replaces it) and the extra files picked in the Files box
   const [sourceFile, setSourceFile] = useState<File | null>(null);
@@ -46,13 +45,7 @@ export default function AddLead({ onSaved }: { onSaved: () => void }) {
   const sameOk = useRef<string | null>(null);
   const sameAsked = useRef('');
   const [reading, setReading] = useState(false); // a file is being read: Save waits, so the two never mix
-  const loadCats = useCallback(() => {
-    setLoadErr(null);
-    api<Category[]>('/public/categories').then(setCats).catch(setLoadErr);
-  }, []);
-  useEffect(() => {
-    loadCats();
-  }, [loadCats]);
+  const { data: cats, error: loadErr, load: loadCats } = useLoad<Category[]>('/public/categories', []);
 
   function applyFileLead(lead: FileLead, source: File) {
     setFill(lead);

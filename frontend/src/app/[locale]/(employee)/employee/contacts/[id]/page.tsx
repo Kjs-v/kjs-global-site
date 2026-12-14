@@ -16,6 +16,7 @@ import { EmptyState, fmtIST, Msg, Pill } from '@/shared/ui/ui';
 import Loading from '@/shared/ui/Loading';
 import LoadError from '@/shared/ui/LoadError';
 import { api, ApiFailure, type Colleague } from '@/shared/lib/api';
+import { useLoad } from '@/shared/lib/use-load';
 import NewTicket from '@/features/tickets/NewTicket';
 import { type Ticket, type TicketSettings } from '@/features/tickets/tickets';
 import { type ContactDetail, type Lead, type LeadNote, type LeadTicket } from '@/features/leads/api';
@@ -426,16 +427,8 @@ function Quick({ icon, label, onClick, wide }: { icon: IconName; label: string; 
 function Share({ lead, onDone }: { lead: Lead; onDone: () => void }) {
   const me = useMe();
   const all = me.permissions.includes('leads.view_all');
-  const [staff, setStaff] = useState<Colleague[]>([]);
   const [err, setErr] = useState('');
-  const [loadErr, setLoadErr] = useState<unknown>(null);
-  const loadStaff = useCallback(() => {
-    setLoadErr(null);
-    api<Colleague[]>('/employee/colleagues').then(setStaff).catch(setLoadErr);
-  }, []);
-  useEffect(() => {
-    loadStaff();
-  }, [loadStaff]);
+  const { data: staff, error: loadErr, load: loadStaff } = useLoad<Colleague[]>('/employee/colleagues', []);
   async function give(userId: string) {
     if (!userId) return;
     try {
