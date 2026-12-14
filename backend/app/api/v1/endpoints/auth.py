@@ -58,6 +58,8 @@ def portal_limits() -> dict[str, int]:
         "ticket_panel_width": c.tickets.panel_width,
         "ticket_panel_width_min": c.tickets.panel_width_min,
         "ticket_panel_width_max": c.tickets.panel_width_max,
+        "ticket_list_title_width": c.tickets.list_title_width,
+        "ticket_list_title_lines": c.tickets.list_title_lines,
     }
 
 

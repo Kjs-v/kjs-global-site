@@ -1,9 +1,10 @@
 'use client';
 // Tasks & Track: every ticket, for everyone (the Dec 2026 redesign, the agreed prototype). Quick-filter cards (open,
 // past SLA, unassigned, mine), status tabs with All, search, From / To as calendar buttons, one Filters button with
-// the active filters as chips, and a sortable table: no Title column (the title shows when the row is pointed at
-// and in the panel), Response and Resolution SLA, assignees as two-letter circles. All words can be renamed by the
-// super admin (word()); "Assign to me" is in the panel. The lists (statuses, severities, types, projects) are the super admin's too.
+// the active filters as chips, and a sortable table: no Title column (the title sits under the number, cut with "...";
+// the whole title shows when the row is pointed at and in the panel), Response and Resolution SLA, assignees as
+// two-letter circles. All words can be renamed by the super admin (word()); "Assign to me" is in the panel. The lists
+// (statuses, severities, types, projects) are the super admin's too.
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { useSearchParams } from 'next/navigation';
 import { api, type Colleague } from '@/shared/lib/api';
@@ -44,6 +45,9 @@ function dayText(iso: string): string {
 
 export default function TicketList() {
   const me = useMe();
+  // The title under the number in each row (config/tickets.ini list_title_width, list_title_lines)
+  const titleWidth = me.limits?.ticket_list_title_width ?? 280;
+  const titleLines = me.limits?.ticket_list_title_lines ?? 1;
   const [settings, setSettings] = useState<TicketSettings | null>(null);
   const [people, setPeople] = useState<Colleague[]>([]);
   const [data, setData] = useState<TicketPage | null>(null);
@@ -295,12 +299,16 @@ export default function TicketList() {
                     const more = t.assignees.length - SHOWN_PEOPLE;
                     const sla = ticketSla(t);
                     return (
-                      // title: the ticket's title shows when the row is pointed at (no Title column)
+                      // title: the ticket's whole title shows when the row is pointed at (no Title column)
                       <tr key={t.id} title={t.title} onClick={() => setOpenId(t.id)} className="group cursor-pointer border-t border-slate-100 transition hover:bg-amber-50/60">
                         <td className="whitespace-nowrap px-4 py-3.5">
                           {/* A real button, named with the title, so the keyboard and screen readers can open it */}
                           <button onClick={(e) => { e.stopPropagation(); setOpenId(t.id); }} aria-label={`${t.label}: ${t.title}`}
-                            className={`font-mono text-[13.5px] font-semibold hover:underline ${done ? 'text-slate-400' : 'text-portal-ink'}`}>{t.label}</button>
+                            className="font-mono text-xs font-semibold text-slate-500 hover:underline">{t.label}</button>
+                          {/* The title under the number, cut with "..." past the width and lines in config/tickets.ini
+                              (the row's tooltip shows all of it). Hidden from screen readers: the button above says it. */}
+                          <div aria-hidden className={`mt-0.5 whitespace-normal font-semibold [overflow-wrap:anywhere] ${done ? 'text-slate-400' : 'text-portal-ink'}`}
+                            style={{ maxWidth: titleWidth, display: '-webkit-box', WebkitBoxOrient: 'vertical', WebkitLineClamp: titleLines, overflow: 'hidden' }}>{t.title}</div>
                           <div className="mt-1 flex flex-wrap gap-1">
                             {t.escalated && <Chip tone="bad">{w('Escalated')}</Chip>}
                             {t.source === 'report' && <Chip tone="info">{w('Reported problem')}</Chip>}

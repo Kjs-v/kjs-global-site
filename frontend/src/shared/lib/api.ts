@@ -10,6 +10,7 @@ export type PortalLimits = {
   leads_page_employee: number; // leads per page on My day (config/leads.ini)
   ticket_min_title_words?: number; ticket_min_description_words?: number; ticket_body_max?: number; ticket_reason_max?: number; // config/tickets.ini
   ticket_panel_width?: number; ticket_panel_width_min?: number; ticket_panel_width_max?: number; // the ticket panel (parts of 100)
+  ticket_list_title_width?: number; ticket_list_title_lines?: number; // the title under the number in the ticket list
   popup_max?: number; popup_seconds?: number; confirm_seconds?: number; // pop-ups for new notifications (config/notifications.ini)
 };
 export type Me = { id: number; name: string; email: string; role: 'admin' | 'employee'; role_name?: string | null; permissions: string[]; modules?: Record<string, boolean>; limits?: PortalLimits; new_look?: boolean;

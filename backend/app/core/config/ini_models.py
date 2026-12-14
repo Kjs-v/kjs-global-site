@@ -184,6 +184,9 @@ class TicketsIni(BaseModel):
     panel_width: int = Field(70, ge=30, le=100)  # when it opens
     panel_width_min: int = Field(40, ge=30, le=100)  # the narrowest a person may drag it
     panel_width_max: int = Field(95, ge=30, le=100)  # the widest (the full-width button goes to all of it)
+    # The title under the number in the ticket list: a longer one is cut with "..."
+    list_title_width: int = Field(280, ge=150, le=600)  # the widest it may be, in pixels
+    list_title_lines: int = Field(1, ge=1, le=3)  # the most lines it may take
 
     @model_validator(mode="after")
     def _panel_widths_in_order(self) -> "TicketsIni":
