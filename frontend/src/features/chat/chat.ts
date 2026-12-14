@@ -4,6 +4,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { api } from '@/shared/lib/api';
 import { pokeUpdates } from '@/shared/lib/updates';
+import type { Presence } from './people';
 
 type ChatKind = 'channel' | 'group' | 'dm';
 export type ChatPerson = { id: number; name: string; role: 'owner' | 'member' };
@@ -12,8 +13,10 @@ export type ChatChannel = {
   archived: boolean; my_role: 'owner' | 'member'; muted: boolean; member_count: number;
   dm_user: { id: number; name: string } | null; created_at: string;
   unread?: number; last_message_id?: number; // in the list only
+  last?: ChatLast | null; // in the list only: the newest message, cut short (config/chat.ini preview_chars)
   members?: ChatPerson[]; // in GET /chat/channels/{id} only
 };
+export type ChatLast = { text: string; at: string; sender_id: number; sender_name: string; deleted: boolean };
 export type ChatMessage = {
   id: number; channel_id: number; sender_id: number; sender_name: string; body: string; mentions: number[];
   deleted: boolean; edited_at: string | null; created_at: string;
@@ -25,7 +28,8 @@ export type ChatEvent =
   | { type: 'message.new' | 'message.edited'; channel_id: number; message: ChatMessage }
   | { type: 'message.deleted'; channel_id: number; message_id: number }
   | { type: 'read'; channel_id: number; message_id: number }
-  | { type: 'channel.changed'; channel_id: number };
+  | { type: 'channel.changed'; channel_id: number }
+  | { type: 'presence'; user_id: number; state: Presence };
 
 export const BODY_MAX = 4000; // fallback only: the real limit is me.limits.chat_body_max (config/chat.ini)
 

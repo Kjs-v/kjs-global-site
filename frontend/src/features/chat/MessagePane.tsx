@@ -6,6 +6,8 @@ import { api, type Colleague, type Me } from '@/shared/lib/api';
 import { BODY_MAX, mentionIds, mentionParts, type ChatChannel, type ChatMessage, type ChatPerson } from './chat';
 import { errorText } from '@/shared/ui/LoadError';
 import { fmtDay, todayIST, addDays } from '@/shared/ui/ui';
+import Avatar, { ChatIcon } from './Avatar';
+import { PRESENCE_LABEL, type Presence } from './people';
 
 const OLDER_RETRY_MS = 3000;
 const dayOf = (iso: string) => new Date(iso).toLocaleDateString('en-CA', { timeZone: 'Asia/Kolkata' });
@@ -24,12 +26,12 @@ function Body({ m, people }: { m: ChatMessage; people: ChatPerson[] }) {
 }
 
 type Props = {
-  me: Me; chat: ChatChannel; people: ChatPerson[]; messages: ChatMessage[]; hasMore: boolean;
+  me: Me; chat: ChatChannel; people: ChatPerson[]; messages: ChatMessage[]; hasMore: boolean; presence: Record<number, Presence>;
   loadOlder: () => Promise<void>; onSend: (body: string, mentionIds: number[]) => Promise<void>;
   onChanged: (m: ChatMessage) => void; onBack: () => void; onChatChanged: () => void;
 };
 
-export default function MessagePane({ me, chat, people, messages, hasMore, loadOlder, onSend, onChanged, onBack, onChatChanged }: Props) {
+export default function MessagePane({ me, chat, people, messages, hasMore, presence, loadOlder, onSend, onChanged, onBack, onChatChanged }: Props) {
   const box = useRef<HTMLDivElement>(null);
   const loadingOlder = useRef(false);
   const keepFromBottom = useRef<number | null>(null); // after loading older ones: stay where you were
@@ -80,11 +82,13 @@ export default function MessagePane({ me, chat, people, messages, hasMore, loadO
     }
   }
 
-  const subtitle = chat.kind === 'dm' ? 'Direct message' : chat.description || `${chat.member_count} people`;
+  const dmState = chat.dm_user ? presence[chat.dm_user.id] : undefined;
+  const subtitle = chat.kind === 'dm' ? (dmState ? PRESENCE_LABEL[dmState] : 'Direct message') : chat.description || `${chat.member_count} people`;
   return (
     <div className="flex h-full min-w-0 flex-col">
-      <div className="flex items-center gap-2 border-b px-3 py-2">
+      <div className="flex items-center gap-3 border-b px-3 py-2">
         <button type="button" onClick={onBack} aria-label="Back to chats" className="rounded p-1 hover:bg-stone-100 md:hidden">←</button>
+        <ChatIcon kind={chat.kind} title={chat.title} dmUser={chat.dm_user} presence={dmState} />
         <div className="min-w-0 flex-1">
           <h2 className="truncate text-sm font-bold">{chat.kind === 'channel' ? `# ${chat.title}` : chat.title}</h2>
           <p className="truncate text-xs text-slate-500">{subtitle}</p>
@@ -95,7 +99,7 @@ export default function MessagePane({ me, chat, people, messages, hasMore, loadO
           </button>
         )}
       </div>
-      {details && <Details me={me} chat={chat} people={people} onChanged={onChatChanged} />}
+      {details && <Details me={me} chat={chat} people={people} presence={presence} onChanged={onChatChanged} />}
 
       <div ref={box} onScroll={onScroll} className="flex-1 overflow-y-auto px-3 py-2" aria-live="polite">
         {hasMore && !olderErr && <p className="py-2 text-center text-xs text-slate-400">Scroll up for older messages</p>}
@@ -161,7 +165,8 @@ function MessageRow({ m, me, people, showName, readOnly, onChanged }: {
   }
 
   return (
-    <div className={`group relative rounded px-2 ${showName ? 'mt-2 pt-1' : ''} ${mentionsMe && !m.deleted ? 'bg-amber-50' : 'hover:bg-stone-50'}`}>
+    <div className={`group relative rounded py-px pl-10 pr-2 ${showName ? 'mt-2 pt-1' : ''} ${mentionsMe && !m.deleted ? 'bg-amber-50' : 'hover:bg-stone-50'}`}>
+      {showName && <span className="absolute left-1 top-1.5"><Avatar id={m.sender_id} name={m.sender_name} /></span>}
       {showName && (
         <p className="text-xs">
           <span className="font-semibold text-slate-800">{m.sender_name}</span>
@@ -306,7 +311,9 @@ function Composer({ me, people, onSend }: { me: Me; people: ChatPerson[]; onSend
 }
 
 /** People in the chat: add people, leave, archive (what you may do depends on the chat; the API checks too). */
-function Details({ me, chat, people, onChanged }: { me: Me; chat: ChatChannel; people: ChatPerson[]; onChanged: () => void }) {
+function Details({ me, chat, people, presence, onChanged }: {
+  me: Me; chat: ChatChannel; people: ChatPerson[]; presence: Record<number, Presence>; onChanged: () => void;
+}) {
   const [colleagues, setColleagues] = useState<Colleague[]>([]);
   const [add, setAdd] = useState('');
   const [err, setErr] = useState('');
@@ -332,7 +339,8 @@ function Details({ me, chat, people, onChanged }: { me: Me; chat: ChatChannel; p
     <div className="space-y-2 border-b bg-stone-50 px-3 py-2 text-sm">
       <ul className="flex flex-wrap gap-1">
         {people.map((p) => (
-          <li key={p.id} className="rounded-full border bg-white px-2 py-0.5 text-xs">
+          <li key={p.id} className="flex items-center gap-1.5 rounded-full border bg-white py-0.5 pl-0.5 pr-2 text-xs">
+            <Avatar id={p.id} name={p.name} size="sm" presence={p.id === me.id ? undefined : presence[p.id]} />
             {p.name}{p.role === 'owner' && <span className="text-slate-400"> · owner</span>}
             {owner && p.id !== me.id && !chat.archived && (
               <button type="button" aria-label={`Remove ${p.name}`} onClick={() => act(() => api(`/chat/channels/${chat.id}/members/${p.id}`, { method: 'DELETE' }))} className="ml-1 text-slate-400 hover:text-red-600">✕</button>

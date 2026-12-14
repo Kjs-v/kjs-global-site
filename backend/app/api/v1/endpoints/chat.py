@@ -17,7 +17,7 @@ from app.core.deps import current_user, origin_allowed, ws_user
 from app.core.errors import AppError
 from app.core.modules import visible_by_id
 from app.models.user import User
-from app.services import chat_hub, chat_service
+from app.services import chat_hub, chat_service, chat_sidebar
 
 log = logging.getLogger(__name__)
 router = APIRouter()
@@ -63,7 +63,13 @@ class MembersIn(BaseModel):
 
 @router.get("/channels")
 async def my_channels(user: User = Depends(current_user), db: AsyncSession = Depends(get_db)):
-    return await chat_service.my_channels(db, user)
+    return await chat_sidebar.with_last_message(db, await chat_service.my_channels(db, user))
+
+
+@router.get("/presence")
+async def presence(user: User = Depends(current_user), db: AsyncSession = Depends(get_db)):
+    """Who is online, on a break or offline, among the people who share a chat with me (chat_sidebar.py)."""
+    return await chat_sidebar.presence(db, user)
 
 
 @router.post("/channels", status_code=201)
@@ -204,7 +210,10 @@ async def chat_socket(websocket: WebSocket):
         await websocket.close(code=chat_hub.CLOSE_MODULE_OFF)
         return
 
+    first_tab = not chat_hub.hub.online(user_id)
     chat_hub.hub.add(user_id, websocket)
+    if first_tab:
+        await chat_sidebar.announce(user_id)  # the green dot, for the people I chat with
     try:
         await websocket.send_json({"type": "hello", "user_id": user_id})
         next_check = time.monotonic() + chat_hub.PING_SECONDS
@@ -242,3 +251,6 @@ async def chat_socket(websocket: WebSocket):
         log.info("chat.socket_already_closed", extra={"user": user_id, "error": str(e)[:120]})
     finally:
         chat_hub.hub.remove(user_id, websocket)
+        # My last tab closed: the grey dot. Not awaited (see announce_later): this handler may be cancelled now.
+        if not chat_hub.hub.online(user_id):
+            chat_sidebar.announce_later(user_id)

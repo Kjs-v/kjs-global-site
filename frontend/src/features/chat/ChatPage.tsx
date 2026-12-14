@@ -11,13 +11,15 @@ import { useMe } from '@/shared/lib/me';
 import ChatList from './ChatList';
 import MessagePane from './MessagePane';
 import NewChat from './NewChat';
+import { usePresence } from './usePresence';
 import Loading from '@/shared/ui/Loading';
-import LoadError from '@/shared/ui/LoadError';
+import LoadError, { errorText } from '@/shared/ui/LoadError';
+import { useToast } from '@/shared/ui/Toast';
 import { api, ApiFailure } from '@/shared/lib/api';
 import { useOnUpdate } from '@/shared/lib/updates';
 import {
   chatUnreadChanged, useChatSocket,
-  type ChatChannel, type ChatEvent, type ChatMessage, type ChatPage, type ChatPerson,
+  type ChatChannel, type ChatEvent, type ChatLast, type ChatMessage, type ChatPage, type ChatPerson,
 } from './chat';
 
 /** Replace by id, only if it's on screen. For edits and deletes: an edit of an older message that isn't
@@ -33,6 +35,10 @@ function upsert(list: ChatMessage[], m: ChatMessage): ChatMessage[] {
   if (i >= 0) return list.map((x) => (x.id === m.id ? m : x));
   return [...list, m].sort((a, b) => a.id - b.id);
 }
+/** The chat list's last-message line, from a live or just-sent message (the list cuts it to fit). */
+const lastOf = (m: ChatMessage): ChatLast => ({
+  text: m.body.split(/\s+/).join(' '), at: m.created_at, sender_id: m.sender_id, sender_name: m.sender_name, deleted: m.deleted,
+});
 const visible = () => document.visibilityState === 'visible';
 const REFRESH_MS = 500;
 
@@ -51,6 +57,8 @@ function ChatPageInner() {
   const [hasMore, setHasMore] = useState(false);
   const [openErr, setOpenErr] = useState<unknown>(null);
   const [newChat, setNewChat] = useState(false);
+  const { states: presence, load: loadPresence, set: setPresence } = usePresence(); // the status dots
+  const toast = useToast();
 
   // The newest values, for the live-event handler (it is set up once)
   const activeRef = useRef<number | null>(null);
@@ -144,13 +152,14 @@ function ChatPageInner() {
         } else {
           const unseen = m.sender_id !== me.id && !(here && visible());
           setChats((cs) => cs?.map((c) => (c.id === e.channel_id
-            ? { ...c, last_message_id: m.id, unread: (c.unread ?? 0) + (unseen ? 1 : 0) } : c)) ?? cs);
+            ? { ...c, last_message_id: m.id, last: lastOf(m), unread: (c.unread ?? 0) + (unseen ? 1 : 0) } : c)) ?? cs);
         }
         if (m.sender_id !== me.id) soon('unread');
         break;
       }
       case 'message.edited':
         if (e.channel_id === activeRef.current) setMessages((list) => replace(list, e.message));
+        setChats((cs) => cs?.map((c) => (c.last_message_id === e.message.id ? { ...c, last: lastOf(e.message) } : c)) ?? cs);
         break;
       case 'message.deleted':
         if (e.channel_id === activeRef.current) {
@@ -167,8 +176,12 @@ function ChatPageInner() {
         soon('chats');
         soon('unread');
         break;
+      case 'presence':
+        setPresence(e.user_id, e.state);
+        break;
       case 'channel.changed':
         soon('chats');
+        loadPresence(); // new people to show a dot for
         if (e.channel_id === activeRef.current) {
           loadDetails(e.channel_id).catch((err) => {
             if (err instanceof ApiFailure && err.status === 404) select(null); // I left or was removed
@@ -176,11 +189,12 @@ function ChatPageInner() {
         }
         break;
     }
-  }, [me.id, soon, loadDetails, select]);
+  }, [me.id, soon, loadDetails, select, setPresence, loadPresence]);
 
   // Every time the connection opens (the first time too): fetch what may have been missed
   const onConnect = useCallback(() => {
     soon('chats');
+    loadPresence(); // statuses may have changed while the connection was down
     const id = activeRef.current;
     if (!id) return;
     const last = lastIdRef.current;
@@ -206,7 +220,7 @@ function ChatPageInner() {
         setMessages((list) => [...missed.messages, ...newest.messages].reduce(upsert, list));
       })
       .catch(() => undefined);
-  }, [soon, me.limits?.chat_page_max]);
+  }, [soon, me.limits?.chat_page_max, loadPresence]);
 
   const socket = useChatSocket(onEvent, onConnect);
   // Without a live connection (on Vercel, until server push), the portal's 30-second check notices new
@@ -229,7 +243,7 @@ function ChatPageInner() {
     if (!id) return;
     const m = await api<ChatMessage>(`/chat/channels/${id}/messages`, { method: 'POST', body: { body, mention_ids: mentionIds } });
     if (activeRef.current === id) setMessages((list) => upsert(list, m));
-    setChats((cs) => cs?.map((c) => (c.id === id ? { ...c, last_message_id: m.id } : c)) ?? cs);
+    setChats((cs) => cs?.map((c) => (c.id === id ? { ...c, last_message_id: m.id, last: lastOf(m) } : c)) ?? cs);
   }, []);
 
   // My own edit or delete, once the server confirmed it: shown at once, without waiting for the live
@@ -241,6 +255,11 @@ function ChatPageInner() {
   // The same functions on every redraw, so the dialog doesn't set itself up again on each live event
   const closeNewChat = useCallback(() => setNewChat(false), []);
   const newChatDone = useCallback((c: ChatChannel) => { setNewChat(false); loadChats(); select(c.id); }, [loadChats, select]);
+  // "Start a chat" in the search results: opens (or finds) the DM with that person
+  const openDm = useCallback((userId: number) => {
+    api<ChatChannel>(`/chat/dm/${userId}`, { method: 'POST' }).then(newChatDone)
+      .catch((e) => toast(errorText(e, 'Could not start the chat.'), 'error'));
+  }, [newChatDone, toast]);
 
   if (chatsErr) return <LoadError error={chatsErr} onRetry={loadChats} />;
   if (chats === null) return <Loading />;
@@ -248,8 +267,11 @@ function ChatPageInner() {
   return (
     // Fills the screen under the portal header (2.75rem; 3.5rem in the new look) and the page padding (1rem / 2rem each side)
     <div className="card flex h-[calc(100dvh-2.75rem-2rem)] overflow-hidden md:h-[calc(100dvh-2.75rem-4rem)] newlook:h-[calc(100dvh-3.5rem-2rem)] newlook:md:h-[calc(100dvh-3.5rem-4rem)]">
-      <aside className={`w-full shrink-0 border-r md:block md:w-64 ${activeId ? 'hidden' : 'block'}`}>
-        <ChatList chats={chats} activeId={activeId} onSelect={select} onNew={() => setNewChat(true)} />
+      <aside className={`w-full shrink-0 border-r bg-stone-50 md:block md:w-80 ${activeId ? 'hidden' : 'block'}`}>
+        <ChatList
+          chats={chats} activeId={activeId} meId={me.id} presence={presence}
+          onSelect={select} onNew={() => setNewChat(true)} onOpenDm={openDm}
+        />
       </aside>
       <section className={`min-w-0 flex-1 flex-col ${activeId ? 'flex' : 'hidden md:flex'}`}>
         {socket === 'offline' && <p role="status" className="bg-amber-50 px-3 py-1 text-center text-xs text-amber-800">Reconnecting… messages you send are still saved.</p>}
@@ -264,7 +286,7 @@ function ChatPageInner() {
         {activeId && !openErr && !active && <Loading />}
         {active && (
           <MessagePane
-            me={me} chat={active} people={people} messages={messages} hasMore={hasMore}
+            me={me} chat={active} people={people} messages={messages} hasMore={hasMore} presence={presence}
             loadOlder={loadOlder} onSend={send} onChanged={changed} onBack={() => select(null)}
             onChatChanged={() => { loadChats(); loadDetails(active.id).catch(() => select(null)); }}
           />
