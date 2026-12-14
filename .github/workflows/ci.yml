@@ -45,6 +45,13 @@ jobs:
         run: |
           .venv/bin/python -m ruff check .
           .venv/bin/python -m ruff format --check .
+      # No code file over 400 lines (backend/app .py, frontend/src .ts/.tsx); older big files may only shrink.
+      # The list: scripts/file-size-allow.txt. Plain Python, nothing installed.
+      - name: File size
+        working-directory: .
+        run: |
+          python3 -m unittest discover -s scripts -p "test_check_file_size.py"
+          python3 scripts/check_file_size.py
       # The test database is thrown away after the run: it doesn't need crash-safe disk writes, and every
       # test empties all tables (mostly disk work). Never done on a real database.
       - name: Fast test database
