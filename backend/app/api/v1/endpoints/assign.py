@@ -12,7 +12,7 @@ from app.core.database import get_db
 from app.core.deps import current_user, require_permission
 from app.core.errors import AppError
 from app.models.user import User
-from app.services import assign_service
+from app.services.assign import admin, pool, record_import, to_lead, work
 
 router = APIRouter()
 
@@ -21,7 +21,7 @@ router = APIRouter()
 async def overview(
     _: User = Depends(require_permission("assign.manage")), db: AsyncSession = Depends(get_db)
 ):
-    return await assign_service.overview(db)
+    return await admin.overview(db)
 
 
 @router.post("/import", status_code=201)
@@ -35,7 +35,7 @@ async def import_records(
     data = await file.read(max_mb * 1024 * 1024 + 1)
     if len(data) > max_mb * 1024 * 1024:
         raise AppError(413, "too_big", f"Max {max_mb} MB per import.")
-    return await assign_service.import_records(db, user, file.filename or "import", data, default_category)
+    return await record_import.import_records(db, user, file.filename or "import", data, default_category)
 
 
 class OneRunPerson(BaseModel):
@@ -53,14 +53,14 @@ class OneRunIn(BaseModel):
 
 @router.get("/preview")
 async def preview(_: User = Depends(require_permission("assign.manage")), db: AsyncSession = Depends(get_db)):
-    return await assign_service.preview(db)
+    return await pool.preview(db)
 
 
 @router.post("/preview")
 async def preview_one_run(
     data: OneRunIn, _: User = Depends(require_permission("assign.manage")), db: AsyncSession = Depends(get_db)
 ):
-    return await assign_service.preview(db, one_run=[p.model_dump() for p in data.people])
+    return await pool.preview(db, one_run=[p.model_dump() for p in data.people])
 
 
 @router.post("/run")
@@ -70,7 +70,7 @@ async def run_now(
     db: AsyncSession = Depends(get_db),
 ):
     """Run now; with a body, the changes apply to this run only (the saved list stays as it is)."""
-    return await assign_service.run(db, user, one_run=[p.model_dump() for p in data.people] if data else None)
+    return await pool.run(db, user, one_run=[p.model_dump() for p in data.people] if data else None)
 
 
 class CategoriesIn(BaseModel):
@@ -84,13 +84,13 @@ async def set_categories(
     user: User = Depends(require_permission("assign.manage")),
     db: AsyncSession = Depends(get_db),
 ):
-    await assign_service.set_categories(db, user, user_id, data.categories)
+    await admin.set_categories(db, user, user_id, data.categories)
 
 
 # ---------- My batches ----------
 @router.get("/my-batches")
 async def my_batches(user: User = Depends(current_user), db: AsyncSession = Depends(get_db)):
-    return await assign_service.my_batches(db, user)
+    return await work.my_batches(db, user)
 
 
 class RecordIn(BaseModel):
@@ -104,7 +104,7 @@ class RecordIn(BaseModel):
 async def update_record(
     record_id: int, data: RecordIn, user: User = Depends(current_user), db: AsyncSession = Depends(get_db)
 ):
-    return await assign_service.update_record(
+    return await work.update_record(
         db, user, record_id, data.status, data.outcome, data.result, data.call_back_on
     )
 
@@ -114,9 +114,9 @@ async def make_lead(
     record_id: int, user: User = Depends(require_permission("leads.view")), db: AsyncSession = Depends(get_db)
 ):
     """A worked record becomes an internal lead of the person who worked it."""
-    return await assign_service.make_lead(db, user, record_id)
+    return await to_lead.make_lead(db, user, record_id)
 
 
 @router.get("/my-call-backs")
 async def my_call_backs(user: User = Depends(current_user), db: AsyncSession = Depends(get_db)):
-    return await assign_service.my_call_backs(db, user)
+    return await work.my_call_backs(db, user)

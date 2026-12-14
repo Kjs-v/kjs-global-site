@@ -25,13 +25,13 @@ from app.core.rate_limit import login_ip_limiter, signup_limiter
 from app.core.security import hash_token, new_session_token
 from app.models.user import User, UserSession
 from app.services import (
-    assign_service,
     audit_service,
     chat_hub,
     lead_service,
     notification_service,
     role_service,
 )
+from app.services.assign import work
 from app.services.auth._common import _signup_bell, _sync_firebase_disabled
 
 log = logging.getLogger(__name__)
@@ -286,7 +286,7 @@ async def set_status(db: AsyncSession, admin: User, user_id: int, status: str) -
         await db.execute(delete(UserSession).where(UserSession.user_id == user.id))  # log them out
         # Their open batch would be stuck for ever (only they can work on it) and hidden (CR9): its
         # unfinished buyers go back to "new" for the next person, and the batch is marked "returned".
-        returned = await assign_service.return_open_batch(db, user.id)
+        returned = await work.return_open_batch(db, user.id)
         # Their open leads would wait for ever on someone who can't log in (R98): back to unassigned
         leads_back = await lead_service.return_open_leads(db, admin, user)
     audit_service.record(

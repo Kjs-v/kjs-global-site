@@ -230,7 +230,7 @@ async def test_reimporting_a_list_skips_known_buyers(client):
 
 
 async def test_finished_batch_cannot_be_reopened(client):
-    from app.services import assign_service
+    from app.services.assign import pool
     from tests.test_assign import _import, _uid
 
     await make_user("boss@kjsindia.com", permissions=["leads.view", "assign.manage"])
@@ -242,7 +242,7 @@ async def test_finished_batch_cannot_be_reopened(client):
     await login(client, "a@kjsindia.com")
     await client.post("/api/v1/attendance/check-in", headers=HDR)
     async with AsyncSessionLocal() as db:
-        await assign_service.run(db, None, datetime.now(timezone.utc))
+        await pool.run(db, None, datetime.now(timezone.utc))
     recs = (await client.get("/api/v1/assign/my-batches")).json()[0]["records"]
     for rec in recs:
         await client.patch(

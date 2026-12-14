@@ -11,7 +11,7 @@ from app.core.database import AsyncSessionLocal
 from app.models.batch import Batch, BuyerRecord
 from app.models.notification import Notification
 from app.models.user import User
-from app.services import assign_service
+from app.services.assign import pool, reclaim, work
 from app.services.attendance_service import local_day
 from app.services.calendar_service import CalendarService, holiday_set
 from tests.conftest import HDR, login, make_user
@@ -69,12 +69,12 @@ async def _at(working_days: int) -> datetime:
 async def test_take_back_after_working_days_with_one_warning(client, take_back_3):
     (a,) = await _setup(client, "a@kjsindia.com")
     async with AsyncSessionLocal() as db:
-        assert (await assign_service.run(db))["batches"] == 1
+        assert (await pool.run(db))["batches"] == 1
     async with AsyncSessionLocal() as db:
-        early = await assign_service.take_back(db, await _at(1))
-        warn = await assign_service.take_back(db, await _at(2))
+        early = await reclaim.take_back(db, await _at(1))
+        warn = await reclaim.take_back(db, await _at(2))
         await db.commit()
-        again = await assign_service.take_back(db, await _at(2))  # same day: no second bell
+        again = await reclaim.take_back(db, await _at(2))  # same day: no second bell
         await db.commit()
     pick = lambda d: {k: d[k] for k in ("taken_back", "warned")}  # noqa: E731 (call-back counts: test_call_back)
     assert (pick(early), pick(warn), pick(again)) == (
@@ -83,7 +83,7 @@ async def test_take_back_after_working_days_with_one_warning(client, take_back_3
         {"taken_back": 0, "warned": 0},
     )
     async with AsyncSessionLocal() as db:
-        back = await assign_service.take_back(db, await _at(3))
+        back = await reclaim.take_back(db, await _at(3))
         await db.commit()
         batch = await db.scalar(select(Batch).where(Batch.user_id == a))
         recs = (await db.scalars(select(BuyerRecord))).all()
@@ -96,14 +96,14 @@ async def test_take_back_after_working_days_with_one_warning(client, take_back_3
 async def test_worked_records_are_never_taken_back(client, take_back_3):
     await _setup(client, "a@kjsindia.com")
     async with AsyncSessionLocal() as db:
-        await assign_service.run(db)
+        await pool.run(db)
     await login(client, "a@kjsindia.com")
     first, second = (await client.get("/api/v1/assign/my-batches")).json()[0]["records"]
     await client.patch(
         f"/api/v1/assign/records/{first['id']}", json={"status": "done", "outcome": "Quote"}, headers=HDR
     )
     async with AsyncSessionLocal() as db:
-        back = await assign_service.take_back(db, await _at(3))
+        back = await reclaim.take_back(db, await _at(3))
         await db.commit()
         done = await db.get(BuyerRecord, first["id"])
         gone = await db.get(BuyerRecord, second["id"])
@@ -124,7 +124,7 @@ async def test_fresh_first_and_never_back_to_the_same_person(client, monkeypatch
             old = recs[0]  # lowest id: would be picked first if age were the only rule
             old.returned_at, old.returned_from = datetime.now(timezone.utc), a
             await db.commit()
-            await assign_service.run(db)
+            await pool.run(db)
             got = {
                 r.batch_id and (await db.get(Batch, r.batch_id)).user_id: r.id
                 for r in (await db.scalars(select(BuyerRecord).where(BuyerRecord.status == "assigned"))).all()
@@ -139,14 +139,14 @@ async def test_fresh_first_and_never_back_to_the_same_person(client, monkeypatch
 async def test_a_returned_batch_does_not_use_up_the_day(client):
     (a,) = await _setup(client, "a@kjsindia.com")
     async with AsyncSessionLocal() as db:
-        assert (await assign_service.run(db))["batches"] == 1
-        await assign_service.return_open_batch(db, a)
+        assert (await pool.run(db))["batches"] == 1
+        await work.return_open_batch(db, a)
         await db.commit()
     await client.post(
         "/api/v1/assign/import", files={"file": ("m.csv", MORE.encode(), "text/csv")}, headers=HDR
     )
     async with AsyncSessionLocal() as db:
-        again = await assign_service.run(db)
+        again = await pool.run(db)
     assert again["batches"] == 1  # max_batches_per_day = 1 would have blocked this before
 
 
@@ -172,7 +172,7 @@ async def test_leave_no_longer_switches_receiving_tasks_off(client):
 async def test_a_note_restarts_the_clock_but_never_keeps_a_record_for_good(client, take_back_3):
     (a,) = await _setup(client, "a@kjsindia.com")
     async with AsyncSessionLocal() as db:
-        await assign_service.run(db)
+        await pool.run(db)
     await login(client, "a@kjsindia.com")
     first, _ = (await client.get("/api/v1/assign/my-batches")).json()[0]["records"]
     r = await client.patch(
@@ -186,12 +186,12 @@ async def test_a_note_restarts_the_clock_but_never_keeps_a_record_for_good(clien
         rec.updated_at = await _at(2)
         await db.commit()
     async with AsyncSessionLocal() as db:
-        back = await assign_service.take_back(db, await _at(3))
+        back = await reclaim.take_back(db, await _at(3))
         await db.commit()
         kept = await db.get(BuyerRecord, first["id"])
         assert back["taken_back"] == 1  # only the one with nothing written on it
         assert kept.status == "assigned" and kept.outcome == "Call back Friday"
-        later = await assign_service.take_back(db, await _at(5))  # 3 working days after the note
+        later = await reclaim.take_back(db, await _at(5))  # 3 working days after the note
         await db.commit()
         gone = await db.get(BuyerRecord, first["id"], populate_existing=True)
         batch = await db.scalar(select(Batch).where(Batch.user_id == a))
@@ -203,14 +203,14 @@ async def test_a_note_restarts_the_clock_but_never_keeps_a_record_for_good(clien
 async def test_the_previous_holder_gets_it_back_when_nobody_else_can(client):
     (a,) = await _setup(client, "a@kjsindia.com")
     async with AsyncSessionLocal() as db:
-        await assign_service.run(db)
-        await assign_service.return_open_batch(db, a)
+        await pool.run(db)
+        await work.return_open_batch(db, a)
         await db.commit()
-        same_day = await assign_service.run(db)  # not straight back the moment they were taken
+        same_day = await pool.run(db)  # not straight back the moment they were taken
         for r in (await db.scalars(select(BuyerRecord))).all():
             r.returned_at = r.returned_at - timedelta(days=1)
         await db.commit()
-        later = await assign_service.run(db)
+        later = await pool.run(db)
     assert same_day["batches"] == 0
     assert later["given"] == [{"user_id": a, "name": "a", "records": 2}]  # not stuck in the pool for ever
 
@@ -229,7 +229,7 @@ async def test_leave_approved_after_check_in_means_no_batch(client):
         admin = await db.scalar(select(User).where(User.email == "admin@kjsindia.com"))
         await leave_service.decide_leave(db, admin, req.id, True)
         await db.commit()
-        assert (await assign_service.run(db))["batches"] == 0
+        assert (await pool.run(db))["batches"] == 0
 
 
 async def test_approved_leave_stops_the_take_back_clock(client, take_back_3):
@@ -237,7 +237,7 @@ async def test_approved_leave_stops_the_take_back_clock(client, take_back_3):
 
     (a,) = await _setup(client, "a@kjsindia.com")
     async with AsyncSessionLocal() as db:
-        await assign_service.run(db)
+        await pool.run(db)
         start, end = (await _at(1)).date(), (await _at(2)).date()
         db.add(
             LeaveRequest(
@@ -245,9 +245,9 @@ async def test_approved_leave_stops_the_take_back_clock(client, take_back_3):
             )
         )
         await db.commit()
-        during = await assign_service.take_back(db, await _at(3))  # 3 working days, but 2 of them on leave
+        during = await reclaim.take_back(db, await _at(3))  # 3 working days, but 2 of them on leave
         await db.commit()
-        after = await assign_service.take_back(db, await _at(5))
+        after = await reclaim.take_back(db, await _at(5))
         await db.commit()
     assert during["taken_back"] == 0 and after["taken_back"] == 2
 
@@ -256,7 +256,7 @@ async def test_an_update_to_a_record_taken_back_meanwhile_is_refused(client, tak
     """The click read the record before the take-back moved it: the write must not land on it."""
     await _setup(client, "a@kjsindia.com")
     async with AsyncSessionLocal() as db:
-        await assign_service.run(db)
+        await pool.run(db)
     await login(client, "a@kjsindia.com")
     first, second = (await client.get("/api/v1/assign/my-batches")).json()[0]["records"]
     # 1 done keeps the batch open after the take-back of the other... then try to update the taken one
@@ -264,7 +264,7 @@ async def test_an_update_to_a_record_taken_back_meanwhile_is_refused(client, tak
         f"/api/v1/assign/records/{first['id']}", json={"status": "assigned", "outcome": "Note"}, headers=HDR
     )
     async with AsyncSessionLocal() as db:
-        await assign_service.take_back(db, await _at(3))
+        await reclaim.take_back(db, await _at(3))
         await db.commit()
     r = await client.patch(
         f"/api/v1/assign/records/{second['id']}", json={"status": "done", "outcome": "x"}, headers=HDR
@@ -278,7 +278,7 @@ async def test_an_update_to_a_record_taken_back_meanwhile_is_refused(client, tak
 async def test_undo_gets_a_fresh_take_back_clock(client, take_back_3):
     await _setup(client, "a@kjsindia.com")
     async with AsyncSessionLocal() as db:
-        await assign_service.run(db)
+        await pool.run(db)
     await login(client, "a@kjsindia.com")
     first, _ = (await client.get("/api/v1/assign/my-batches")).json()[0]["records"]
     url = f"/api/v1/assign/records/{first['id']}"
@@ -289,7 +289,7 @@ async def test_undo_gets_a_fresh_take_back_clock(client, take_back_3):
         await db.commit()
     await client.patch(url, json={"status": "assigned", "outcome": ""}, headers=HDR)  # undo
     async with AsyncSessionLocal() as db:
-        await assign_service.take_back(db, await _at(1))
+        await reclaim.take_back(db, await _at(1))
         await db.commit()
         rec = await db.get(BuyerRecord, first["id"])
     assert rec.status == "assigned"  # not taken back at once

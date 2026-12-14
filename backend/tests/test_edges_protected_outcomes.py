@@ -6,7 +6,7 @@ from sqlalchemy import select
 from app.core.database import AsyncSessionLocal
 from app.models.audit import AuditLog
 from app.models.batch import BuyerRecord
-from app.services import assign_service
+from app.services.assign import pool
 from tests.conftest import HDR, login, make_user
 from tests.test_job_fixes import _setup
 from tests.test_roles import SUPER, person
@@ -51,7 +51,7 @@ async def test_the_switch_needs_a_real_yes_or_no(client, body):
 async def test_a_result_must_be_exactly_from_the_list(client, bad):
     await _setup(client, "a@kjsindia.com")
     async with AsyncSessionLocal() as db:
-        await assign_service.run(db)
+        await pool.run(db)
     await login(client, "a@kjsindia.com")
     rec = (await client.get("/api/v1/assign/my-batches")).json()[0]["records"][0]
     r = await client.patch(

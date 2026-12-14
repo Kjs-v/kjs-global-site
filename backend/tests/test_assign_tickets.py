@@ -6,7 +6,7 @@ from app.core.database import AsyncSessionLocal
 from app.models.batch import Batch
 from app.models.ticket import Ticket, TicketAssignee, TicketSettings
 from app.models.user import User
-from app.services import assign_service
+from app.services.assign import pool, reclaim, work
 from tests.conftest import HDR, login
 from tests.test_job_fixes import _at, _setup, take_back_3  # noqa: F401 (fixture)
 
@@ -26,7 +26,7 @@ async def _ticket(uid):
 async def test_the_job_raises_a_ticket_for_the_person(client):
     (a,) = await _setup(client, "a@kjsindia.com")
     async with AsyncSessionLocal() as db:
-        await assign_service.run(db)  # the job: nobody behind it
+        await pool.run(db)  # the job: nobody behind it
     batch, t, people = await _ticket(a)
     assert t is not None and people == [a] and t.created_by is None and t.source == "batch"
     assert t.severity == "Low" and t.status == "Open" and "2 buyer records" in t.description
@@ -46,7 +46,7 @@ async def test_run_now_names_who_ran_it(client):
 async def test_the_ticket_closes_when_every_record_has_a_result(client):
     (a,) = await _setup(client, "a@kjsindia.com")
     async with AsyncSessionLocal() as db:
-        await assign_service.run(db)
+        await pool.run(db)
     await login(client, "a@kjsindia.com")
     first, second = (await client.get("/api/v1/assign/my-batches")).json()[0]["records"]
     await client.patch(
@@ -67,8 +67,8 @@ async def test_the_ticket_closes_when_every_record_has_a_result(client):
 async def test_taken_back_closes_it_too(client, take_back_3):
     (a,) = await _setup(client, "a@kjsindia.com")
     async with AsyncSessionLocal() as db:
-        await assign_service.run(db)
-        await assign_service.take_back(db, await _at(3))
+        await pool.run(db)
+        await reclaim.take_back(db, await _at(3))
         await db.commit()
     batch, t, _ = await _ticket(a)
     assert batch.status == "returned" and t.status == "Resolved"
@@ -77,8 +77,8 @@ async def test_taken_back_closes_it_too(client, take_back_3):
 async def test_someone_leaving_closes_it(client):
     (a,) = await _setup(client, "a@kjsindia.com")
     async with AsyncSessionLocal() as db:
-        await assign_service.run(db)
-        await assign_service.return_open_batch(db, a)
+        await pool.run(db)
+        await work.return_open_batch(db, a)
         await db.commit()
     assert (await _ticket(a))[1].status == "Resolved"
 
@@ -88,6 +88,6 @@ async def test_empty_ticket_lists_never_stop_the_batch(client):
     async with AsyncSessionLocal() as db:
         db.add(TicketSettings(id=1, data={"types": []}, version=2))
         await db.commit()
-        out = await assign_service.run(db)
+        out = await pool.run(db)
     batch, t, _ = await _ticket(a)
     assert out["batches"] == 1 and batch.status == "open" and t is None

@@ -4,7 +4,7 @@ from sqlalchemy import select
 
 from app.core.database import AsyncSessionLocal
 from app.models.batch import BuyerRecord
-from app.services import assign_service
+from app.services.assign import pool, work
 from tests.conftest import HDR, login, make_user
 from tests.test_job_fixes import _at, _setup, take_back_3  # noqa: F401 (fixture)
 
@@ -24,7 +24,7 @@ async def test_logged_out_cant_read_it(client):
 async def test_a_record_result_must_be_from_the_list(client):
     await _setup(client, "a@kjsindia.com")
     async with AsyncSessionLocal() as db:
-        await assign_service.run(db)
+        await pool.run(db)
     await login(client, "a@kjsindia.com")
     rec = (await client.get("/api/v1/assign/my-batches")).json()[0]["records"][0]
     url = f"/api/v1/assign/records/{rec['id']}"
@@ -88,7 +88,7 @@ async def test_import_skips_rows_that_are_already_leads(client):
 async def test_a_waste_result_finishes_the_record_and_never_comes_back(client):
     (a,) = await _setup(client, "a@kjsindia.com")
     async with AsyncSessionLocal() as db:
-        await assign_service.run(db)
+        await pool.run(db)
     await login(client, "a@kjsindia.com")
     first, second = (await client.get("/api/v1/assign/my-batches")).json()[0]["records"]
     r = await client.patch(
@@ -98,7 +98,7 @@ async def test_a_waste_result_finishes_the_record_and_never_comes_back(client):
     )
     assert r.json()["record"]["status"] == "skipped"  # finished: it never keeps the batch open
     async with AsyncSessionLocal() as db:
-        await assign_service.return_open_batch(db, a)  # e.g. the person leaves
+        await work.return_open_batch(db, a)  # e.g. the person leaves
         await db.commit()
         spam = await db.get(BuyerRecord, first["id"])
         other = await db.get(BuyerRecord, second["id"])
@@ -134,7 +134,7 @@ async def test_import_knows_a_lead_phone_with_or_without_the_country_code(client
 async def test_a_final_result_finishes_the_record_even_when_sent_without_it_later(client):
     await _setup(client, "a@kjsindia.com")
     async with AsyncSessionLocal() as db:
-        await assign_service.run(db)
+        await pool.run(db)
     await login(client, "a@kjsindia.com")
     first, _ = (await client.get("/api/v1/assign/my-batches")).json()[0]["records"]
     url = f"/api/v1/assign/records/{first['id']}"
@@ -181,7 +181,7 @@ async def test_another_country_code_is_another_person(client):
 async def test_a_call_back_that_goes_back_to_the_pool_starts_clean(client):
     (a,) = await _setup(client, "a@kjsindia.com")
     async with AsyncSessionLocal() as db:
-        await assign_service.run(db)
+        await pool.run(db)
     await login(client, "a@kjsindia.com")
     first, _ = (await client.get("/api/v1/assign/my-batches")).json()[0]["records"]
     await client.patch(
@@ -190,7 +190,7 @@ async def test_a_call_back_that_goes_back_to_the_pool_starts_clean(client):
         headers=HDR,
     )
     async with AsyncSessionLocal() as db:
-        await assign_service.return_open_batch(db, a)
+        await work.return_open_batch(db, a)
         await db.commit()
         rec = await db.get(BuyerRecord, first["id"])
     assert (
@@ -204,7 +204,7 @@ async def test_a_call_back_that_goes_back_to_the_pool_starts_clean(client):
 async def test_the_status_follows_the_result(client):
     await _setup(client, "a@kjsindia.com")
     async with AsyncSessionLocal() as db:
-        await assign_service.run(db)
+        await pool.run(db)
     await login(client, "a@kjsindia.com")
     first, second = (await client.get("/api/v1/assign/my-batches")).json()[0]["records"]
     r = await client.patch(
@@ -250,7 +250,7 @@ async def test_import_knows_a_lead_saved_without_a_country_code(client):
 async def test_a_status_change_without_a_result_never_leaves_them_disagreeing(client):
     await _setup(client, "a@kjsindia.com")
     async with AsyncSessionLocal() as db:
-        await assign_service.run(db)
+        await pool.run(db)
     await login(client, "a@kjsindia.com")
     first, _ = (await client.get("/api/v1/assign/my-batches")).json()[0]["records"]
     url = f"/api/v1/assign/records/{first['id']}"
@@ -289,7 +289,7 @@ async def test_a_lead_closed_as_spam_never_blocks_the_real_buyer(client):
 async def test_no_reply_sends_it_back_for_someone_else_to_try(client):
     (a,) = await _setup(client, "a@kjsindia.com")
     async with AsyncSessionLocal() as db:
-        await assign_service.run(db)
+        await pool.run(db)
     await login(client, "a@kjsindia.com")
     first, _ = (await client.get("/api/v1/assign/my-batches")).json()[0]["records"]
     r = await client.patch(
@@ -333,7 +333,7 @@ async def test_import_knows_a_phone_written_with_00(client):
 async def test_no_reply_stops_going_round_after_the_set_tries(client):
     await _setup(client, "a@kjsindia.com")
     async with AsyncSessionLocal() as db:
-        await assign_service.run(db)
+        await pool.run(db)
     await login(client, "a@kjsindia.com")
     first, _ = (await client.get("/api/v1/assign/my-batches")).json()[0]["records"]
     async with AsyncSessionLocal() as db:
@@ -349,7 +349,7 @@ async def test_no_reply_stops_going_round_after_the_set_tries(client):
 
 
 def test_same_phone_rules():
-    from app.services.assign_service import _same_phone as same
+    from app.services.assign._common import _same_phone as same
 
     lead = ("+91 98765 43210", "India")
     for row in [
@@ -396,7 +396,7 @@ async def test_another_email_on_the_same_line_is_another_person(client):
 async def test_a_record_closed_after_its_last_no_reply_cant_be_reopened(client):
     await _setup(client, "a@kjsindia.com")
     async with AsyncSessionLocal() as db:
-        await assign_service.run(db)
+        await pool.run(db)
     await login(client, "a@kjsindia.com")
     first, _ = (await client.get("/api/v1/assign/my-batches")).json()[0]["records"]
     async with AsyncSessionLocal() as db:
@@ -411,7 +411,7 @@ async def test_a_record_closed_after_its_last_no_reply_cant_be_reopened(client):
 async def test_a_closed_no_reply_keeps_its_note_editable_but_not_reopenable(client):
     await _setup(client, "a@kjsindia.com")
     async with AsyncSessionLocal() as db:
-        await assign_service.run(db)
+        await pool.run(db)
     await login(client, "a@kjsindia.com")
     first, _ = (await client.get("/api/v1/assign/my-batches")).json()[0]["records"]
     async with AsyncSessionLocal() as db:
@@ -433,7 +433,7 @@ async def test_records_past_a_lowered_try_limit_are_closed_not_hidden(client):
         for rec in (await db.scalars(select(BuyerRecord))).all():
             rec.no_reply_count = 5  # more than the limit (3)
         await db.commit()
-        await assign_service.run(db)
+        await pool.run(db)
         recs = (await db.scalars(select(BuyerRecord))).all()
     assert {(x.status, x.result) for x in recs} == {("done", "no_reply")}
 
@@ -441,7 +441,7 @@ async def test_records_past_a_lowered_try_limit_are_closed_not_hidden(client):
 async def test_no_reply_calls_still_count_on_the_batch(client):
     await _setup(client, "a@kjsindia.com")
     async with AsyncSessionLocal() as db:
-        await assign_service.run(db)
+        await pool.run(db)
     await login(client, "a@kjsindia.com")
     batch = (await client.get("/api/v1/assign/my-batches")).json()[0]
     for rec in batch["records"]:
