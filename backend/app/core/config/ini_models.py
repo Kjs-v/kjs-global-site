@@ -510,7 +510,6 @@ MODULE_NEEDS = {
     "monitoring": ("attendance",),  # insights: a tab on Reports
     "breaks": ("attendance",),
     "people": ("attendance",),
-    "bot": ("chat",),
 }  # people: in the attendance page's bar
 
 
@@ -540,9 +539,7 @@ class ModulesIni(BaseModel):
     roles: ModuleLevel = "on"  # Settings > Roles; on by default: people's access depends on roles
     people: ModuleLevel = "off"  # the Employees window on the attendance page. Off when the line is missing.
     tickets: ModuleLevel = "off"  # Tasks & Track (tickets) and Ticket settings. Off when the line is missing.
-    bot: ModuleLevel = (
-        "off"  # KJS Bot: notifications copied into a chat of your own (needs chat). Off if missing.
-    )
+    bot: ModuleLevel = "off"  # KJS Bot: a chat of your own with your notifications; nothing while chat is hidden. Off if missing.
 
     @field_validator("*", mode="before")
     @classmethod
