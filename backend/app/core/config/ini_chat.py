@@ -17,6 +17,7 @@ class ChatIni(BaseModel):
     typing_show_seconds: int = Field(6, ge=2, le=30)
     reactions_per_minute: int = Field(60, ge=5, le=600)  # reactions one person may add or remove per minute
     reaction_kinds_max: int = Field(20, ge=1, le=50)  # different emojis on one message
+    files_per_message: int = Field(10, ge=1, le=20)  # files sent with one message (size: storage.ini)
 
     @model_validator(mode="after")
     def typing_shows_longer_than_it_is_sent(self):

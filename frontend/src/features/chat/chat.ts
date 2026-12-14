@@ -5,6 +5,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { api } from '@/shared/lib/api';
 import { pokeUpdates } from '@/shared/lib/updates';
 import type { Presence } from './people';
+import type { ChatFile } from './files';
 
 type ChatKind = 'channel' | 'group' | 'dm';
 export type ChatPerson = { id: number; name: string; role: 'owner' | 'member' };
@@ -16,11 +17,12 @@ export type ChatChannel = {
   last?: ChatLast | null; // in the list only: the newest message, cut short (config/chat.ini preview_chars)
   members?: ChatPerson[]; // in GET /chat/channels/{id} only
 };
-export type ChatLast = { text: string; at: string; sender_id: number; sender_name: string; deleted: boolean };
+export type ChatLast = { text: string; at: string; sender_id: number; sender_name: string; deleted: boolean; files?: number };
 export type ChatMessage = {
   id: number; channel_id: number; sender_id: number; sender_name: string; body: string; mentions: number[];
   deleted: boolean; edited_at: string | null; created_at: string;
   reactions?: ChatReaction[]; // from GET messages and live events; a message just sent has none yet
+  files?: ChatFile[]; // sent with it (pictures and documents), in order
 };
 export type ChatReaction = { emoji: string; user_ids: number[] }; // oldest emoji first
 export type ChatPage = { messages: ChatMessage[]; has_more: boolean };

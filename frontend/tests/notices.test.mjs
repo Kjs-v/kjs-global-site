@@ -225,3 +225,26 @@ test('chat reactions: who reacted, in words', () => {
   assert.equal(chatPeople.reactedBy([9, 1], 9, people), 'You and Ravi');
   assert.equal(chatPeople.reactedBy([1, 2, 7], 9, people), 'Ravi, Asha and someone'); // 7 left the chat
 });
+
+// ---------- chat: files in messages (features/chat/files.ts) and the emoji list (features/chat/emoji.ts) ----------
+const chatFiles = await load('features/chat/files');
+const chatEmoji = await load('features/chat/emoji');
+
+test('chat files: pictures shown inside the chat, sizes and the list line', () => {
+  assert.ok(chatFiles.isPicture({ content_type: 'image/gif' }));
+  assert.ok(!chatFiles.isPicture({ content_type: 'image/heic' })); // most browsers can't show it
+  assert.ok(!chatFiles.isPicture({ content_type: 'application/pdf' }));
+  assert.equal(chatFiles.sizeText(532), '532 B');
+  assert.equal(chatFiles.sizeText(14_500), '14 KB');
+  assert.equal(chatFiles.sizeText(2_400_000), '2.3 MB');
+  assert.equal(chatFiles.filesText(1, 'photo.png'), '📎 photo.png');
+  assert.equal(chatFiles.filesText(3), '📎 3 files');
+});
+
+test('chat emoji: groups are filled, no repeats inside a group, no digits (the server refuses them)', () => {
+  for (const g of chatEmoji.EMOJI_GROUPS) {
+    assert.ok(g.emojis.length >= 20, g.key);
+    assert.equal(new Set(g.emojis).size, g.emojis.length, g.key);
+    for (const e of g.emojis) assert.ok(!/[\p{L}\p{N}\s]/u.test(e), `${g.key}: ${e}`);
+  }
+});

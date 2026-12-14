@@ -7,6 +7,7 @@ import { BODY_MAX, mentionIds, mentionParts, type ChatMessage, type ChatPerson, 
 import { errorText } from '@/shared/ui/LoadError';
 import Avatar from './Avatar';
 import { ReactButton, ReactionChips } from './Reactions';
+import MessageFiles from './MessageFiles';
 
 const timeOf = (iso: string) => new Date(iso).toLocaleTimeString('en-IN', { hour: '2-digit', minute: '2-digit', timeZone: 'Asia/Kolkata' });
 
@@ -81,12 +82,13 @@ export default function MessageRow({ m, me, people, showName, readOnly, onChange
         </div>
       ) : m.deleted ? (
         <p className="py-0.5 text-sm italic text-slate-400">Message deleted</p>
-      ) : (
+      ) : m.body ? ( // a message with only files has no text line
         <p className="whitespace-pre-wrap break-words py-0.5 text-sm text-slate-800">
           <Body m={m} people={people} />
           {m.edited_at && <span className="ml-1 text-[10px] text-slate-400">(edited)</span>}
         </p>
-      )}
+      ) : null}
+      {!m.deleted && !editing && <MessageFiles files={m.files ?? []} />}
       {!m.deleted && <ReactionChips reactions={m.reactions ?? []} meId={me.id} people={people} disabled={readOnly} onToggle={react} />}
       {!m.deleted && !editing && !readOnly && (
         <div className="absolute right-1 top-0 hidden items-center gap-1 rounded border bg-white px-1 text-xs shadow-sm group-focus-within:flex group-hover:flex">

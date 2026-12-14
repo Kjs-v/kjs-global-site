@@ -40,6 +40,7 @@ function upsert(list: ChatMessage[], m: ChatMessage): ChatMessage[] {
 /** The chat list's last-message line, from a live or just-sent message (the list cuts it to fit). */
 const lastOf = (m: ChatMessage): ChatLast => ({
   text: m.body.split(/\s+/).join(' '), at: m.created_at, sender_id: m.sender_id, sender_name: m.sender_name, deleted: m.deleted,
+  files: m.files?.length ?? 0,
 });
 const visible = () => document.visibilityState === 'visible';
 const REFRESH_MS = 500;
@@ -260,10 +261,10 @@ function ChatPageInner() {
     setHasMore(page.has_more);
   }, [messages]);
 
-  const send = useCallback(async (body: string, mentionIds: number[]) => {
+  const send = useCallback(async (body: string, mentionIds: number[], fileIds: number[]) => {
     const id = activeRef.current;
     if (!id) return;
-    const m = await api<ChatMessage>(`/chat/channels/${id}/messages`, { method: 'POST', body: { body, mention_ids: mentionIds } });
+    const m = await api<ChatMessage>(`/chat/channels/${id}/messages`, { method: 'POST', body: { body, mention_ids: mentionIds, file_ids: fileIds } });
     lastTyped.current[id] = 0; // the next message's typing is told at once
     if (activeRef.current === id) setMessages((list) => upsert(list, m));
     setChats((cs) => cs?.map((c) => (c.id === id ? { ...c, last_message_id: m.id, last: lastOf(m) } : c)) ?? cs);

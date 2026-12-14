@@ -23,7 +23,7 @@ function dayLabel(day: string) {
 type Props = {
   me: Me; chat: ChatChannel; people: ChatPerson[]; messages: ChatMessage[]; hasMore: boolean; presence: Record<number, Presence>;
   typing: number[]; onTyping: () => void; // who is typing here now; I typed something
-  loadOlder: () => Promise<void>; onSend: (body: string, mentionIds: number[]) => Promise<void>;
+  loadOlder: () => Promise<void>; onSend: (body: string, mentionIds: number[], fileIds: number[]) => Promise<void>;
   onChanged: (m: ChatMessage) => void; onBack: () => void; onChatChanged: () => void;
 };
 
@@ -126,7 +126,7 @@ export default function MessagePane({ me, chat, people, messages, hasMore, prese
       {chat.archived ? (
         <p className="border-t bg-stone-50 px-3 py-3 text-center text-sm text-slate-500">This chat is archived. You can read it, but not send.</p>
       ) : (
-        <Composer key={chat.id} me={me} people={people} onSend={onSend} onTyping={onTyping} />
+        <Composer key={chat.id} me={me} chatId={chat.id} people={people} onSend={onSend} onTyping={onTyping} />
       )}
     </div>
   );
