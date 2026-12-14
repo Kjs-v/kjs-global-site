@@ -50,6 +50,8 @@ AREA_OF_FILE_OWNER = {
     "product": "website_admin",
     "website": "website_admin",
     "ticket": "tickets",
+    "chat": "chat",
+    "chat_draft": "chat",  # a chat file not sent yet (chat_files.py)
 }
 # A folder of an owner that belongs to another area: client pack photos follow the Website builder's switch
 AREA_OF_FILE_FOLDER = {("website", "client-packs"): "website_builder"}

@@ -1,0 +1,119 @@
+'use client';
+// One message in the chat: name line (with the person's icon), text, edit and delete for your own.
+// Messages are shown as plain text only (React escapes them), never as HTML: that blocks XSS.
+import { useState } from 'react';
+import { api, type Me } from '@/shared/lib/api';
+import { BODY_MAX, mentionIds, mentionParts, type ChatMessage, type ChatPerson, type ChatReaction } from './chat';
+import { errorText } from '@/shared/ui/LoadError';
+import Avatar from './Avatar';
+import { ReactButton, ReactionChips } from './Reactions';
+import MessageFiles from './MessageFiles';
+
+const timeOf = (iso: string) => new Date(iso).toLocaleTimeString('en-IN', { hour: '2-digit', minute: '2-digit', timeZone: 'Asia/Kolkata' });
+
+/** The text with "@Name" of the people it mentions in bold. Still plain text: only React elements. */
+function Body({ m, people }: { m: ChatMessage; people: ChatPerson[] }) {
+  const names = people.filter((p) => m.mentions.includes(p.id)).map((p) => p.name);
+  return <>{mentionParts(m.body, names).map((p, i) => (p.mention ? <strong key={i} className="text-amber-700">{p.text}</strong> : p.text))}</>;
+}
+
+export default function MessageRow({ m, me, people, showName, readOnly, onChanged, onPerson }: {
+  m: ChatMessage; me: Me; people: ChatPerson[]; showName: boolean; readOnly: boolean;
+  onChanged: (m: ChatMessage) => void; onPerson: (userId: number) => void;
+}) {
+  const mine = m.sender_id === me.id;
+  const [editing, setEditing] = useState(false);
+  const [text, setText] = useState(m.body);
+  const [askDelete, setAskDelete] = useState(false);
+  const [err, setErr] = useState('');
+  const mentionsMe = m.mentions.includes(me.id);
+
+  async function save() {
+    setErr('');
+    try {
+      const ids = mentionIds(text, people); // the mentions still in the text
+      onChanged(await api<ChatMessage>(`/chat/messages/${m.id}`, { method: 'PATCH', body: { body: text, mention_ids: ids } }));
+      setEditing(false);
+    } catch (e) {
+      setErr(errorText(e, 'Could not save.'));
+    }
+  }
+  // Add my emoji, or take it back if it's already mine (the server answers with the message's reactions)
+  async function react(emoji: string) {
+    setErr('');
+    const mineAlready = (m.reactions ?? []).some((r) => r.emoji === emoji && r.user_ids.includes(me.id));
+    const url = `/chat/messages/${m.id}/reactions`;
+    try {
+      const r = await api<{ reactions: ChatReaction[] }>(
+        mineAlready ? `${url}?emoji=${encodeURIComponent(emoji)}` : url,
+        mineAlready ? { method: 'DELETE' } : { method: 'POST', body: { emoji } },
+      );
+      onChanged({ ...m, reactions: r.reactions });
+    } catch (e) {
+      setErr(errorText(e, 'Could not react.'));
+    }
+  }
+  async function remove() {
+    setErr('');
+    try {
+      await api(`/chat/messages/${m.id}`, { method: 'DELETE' });
+      onChanged({ ...m, deleted: true, body: '', mentions: [] });
+    } catch (e) {
+      setErr(errorText(e, 'Could not delete.'));
+    }
+    setAskDelete(false);
+  }
+
+  return (
+    <div className={`group relative rounded py-px pl-10 pr-2 ${showName ? 'mt-2 pt-1' : ''} ${mentionsMe && !m.deleted ? 'bg-amber-50' : 'hover:bg-stone-50'}`}>
+      {showName && (
+        <button type="button" onClick={() => onPerson(m.sender_id)} aria-label={`${m.sender_name}: profile`} className="absolute left-1 top-1.5 rounded-full">
+          <Avatar id={m.sender_id} name={m.sender_name} />
+        </button>
+      )}
+      {showName && (
+        <p className="text-xs">
+          <button type="button" onClick={() => onPerson(m.sender_id)} className="font-semibold text-slate-800 hover:underline">{m.sender_name}</button>
+          <span className="ml-2 text-slate-400">{timeOf(m.created_at)}</span>
+        </p>
+      )}
+      {editing ? (
+        <div className="space-y-1 py-1">
+          <textarea value={text} onChange={(e) => setText(e.target.value)} maxLength={me.limits?.chat_body_max ?? BODY_MAX} rows={2} className="input" aria-label="Edit message" />
+          <div className="flex gap-2 text-xs">
+            <button type="button" onClick={save} className="btn-gold px-3 py-1">Save</button>
+            <button type="button" onClick={() => { setEditing(false); setText(m.body); }} className="btn-ghost px-3 py-1">Cancel</button>
+          </div>
+        </div>
+      ) : m.deleted ? (
+        <p className="py-0.5 text-sm italic text-slate-400">Message deleted</p>
+      ) : m.body ? ( // a message with only files has no text line
+        <p className="whitespace-pre-wrap break-words py-0.5 text-sm text-slate-800">
+          <Body m={m} people={people} />
+          {m.edited_at && <span className="ml-1 text-[10px] text-slate-400">(edited)</span>}
+        </p>
+      ) : null}
+      {!m.deleted && !editing && <MessageFiles files={m.files ?? []} />}
+      {!m.deleted && <ReactionChips reactions={m.reactions ?? []} meId={me.id} people={people} disabled={readOnly} onToggle={react} />}
+      {!m.deleted && !editing && !readOnly && (
+        <div className="absolute right-1 top-0 hidden items-center gap-1 rounded border bg-white px-1 text-xs shadow-sm group-focus-within:flex group-hover:flex">
+          <ReactButton onPick={react} />
+          {!mine ? null : askDelete ? (
+            <>
+              <span className="py-0.5">Delete?</span>
+              <button type="button" onClick={remove} className="px-1 font-semibold text-red-600">Yes</button>
+              <button type="button" onClick={() => setAskDelete(false)} className="px-1">No</button>
+            </>
+          ) : (
+            <>
+              <button type="button" onClick={() => { setText(m.body); setEditing(true); }} className="px-1 hover:underline">Edit</button>
+              <button type="button" onClick={() => setAskDelete(true)} className="px-1 text-red-600 hover:underline">Delete</button>
+            </>
+          )}
+        </div>
+      )}
+      {err && <p role="alert" className="text-xs text-red-600">{err}</p>}
+    </div>
+  );
+}
+

@@ -9,6 +9,15 @@ from tests.conftest import HDR, make_user
 C = "/api/v1/chat"
 
 
+def next_event(ws, skip: tuple[str, ...] = ("ping",)) -> dict:
+    """The next live event on a chat WebSocket, skipping keep-alive pings (on a slow machine a ping can come first).
+    skip: more types to pass over, e.g. "presence" when a status change may arrive in between."""
+    while True:
+        event = ws.receive_json()
+        if event.get("type") not in skip:
+            return event
+
+
 async def _team(*names: str) -> dict[str, int]:
     for n in names:
         await make_user(f"{n}@kjsindia.com")

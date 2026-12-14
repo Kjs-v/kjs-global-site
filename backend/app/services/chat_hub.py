@@ -12,6 +12,9 @@ The hub is a list in this process's memory: user id -> that person's open WebSoc
    read                          {channel_id, message_id}   (only to the reader: their other tabs)
    channel.changed               {channel_id}               (re-fetch the chat list)
    ping                                                     (every PING_SECONDS)
+   presence                      {user_id, state}           (chat_sidebar.py)
+   typing                        {channel_id, user_id}      (chat_typing.py)
+   reaction                      {channel_id, message_id, reactions} (chat_reactions.py)
 5. Deploys: uvicorn itself closes every WebSocket with code 1012 ("restarting") when it stops, so the
    hub doesn't need its own shutdown step. Browsers reconnect to the new API and fetch what they missed.
 """
@@ -26,7 +29,10 @@ from fastapi.encoders import jsonable_encoder
 log = logging.getLogger(__name__)
 
 PING_SECONDS = 30.0  # keeps the connection open (Cloudflare drops idle ones after ~100 s)
-MAX_FRAMES = 20  # most frames a browser may send between two checks (ours sends none; see chat.py)
+MAX_FRAMES = 20  # most unknown frames a browser may send between two checks (ours sends only typing; chat.py)
+# Typing signals: the page sends at most one per typing_send_seconds per chat; this is the hard stop for a page
+# that sends far more (a security limit, so not in config/chat.ini: a typo there must not weaken it).
+MAX_TYPING_FRAMES = 60
 SEND_TIMEOUT = 5.0  # a stuck browser must not hold up the person who sent the message
 CLOSE_TIMEOUT = 2.0  # closing a dead connection must not hang either
 CLOSE_LOGGED_OUT = 4401  # our own close code: "log in again", the browser must not just reconnect

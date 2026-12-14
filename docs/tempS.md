@@ -56,19 +56,6 @@ One subheading per task. Moved into the shared docs after the PR merges (see `do
 - Review fixes: decimal SLA hours in the migration (cast), a severity change on hold splits the pause (counts from
   then, no jump), auto-close from On hold gives the hold time back, a late ticket on hold pauses once on time.
 
-## Activity log in pages + "Read more" (14 Dec 2026, branch feat/audit-pages)
-- Asked by Kunal's ticket #11 ("decrease the content shown, add page numbers 1, 2, 3...n").
-- New config/audit.ini: page_size = 10 (5 to 100), AuditIni in ini_models.py. No migration.
-- New route GET /admin/audit/page?page=N -> {rows, total, page, page_size} (audit.view + audit area), logic in
-  audit_service.page. The old GET /admin/audit stays (the dashboard's Recent activity card uses it).
-- Frontend moved into features/audit/ (ActivityLog, Details, pages.ts, api.ts, index.ts); the app page is thin.
-  Page numbers: first, last, current +-1, "…" for gaps, Previous/Next. Details cell shows 2 lines, "Read more" /
-  "Show less" only when it is longer (measured, so it follows the window width).
-- Tests: backend/tests/test_audit_page.py (size from config, newest first, no repeats, past the end, page 0
-  refused) + /admin/audit/page in test_permissions.py; admin.test.mjs (pageNumbers).
-- Not done: backend tests NOT run (Docker / kjs_test_db not on this laptop); no look in a browser.
-  Frontend: 258/260 pass; the 2 failing (file preview) need `npm install` (read-excel-file missing locally).
-
 ## Ticket panel: full screen, comment count, no width text (14 Dec 2026, branch fix/ticket-panel-overlay-comment-count)
 - The panel is drawn into <body> (createPortal, z-50): the page's slide-in animation (a transform) had trapped it
   below the top bar, so the top bar stayed sharp. Now the blur covers the whole screen.
