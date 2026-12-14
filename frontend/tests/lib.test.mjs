@@ -5,6 +5,7 @@
 // A helper is found by its file name wherever it lives under src/, so moving it to another folder needs no change here.
 // SRC_DIR=<folder> runs the same tests on another copy of src/ (e.g. old code, to see them fail).
 import assert from 'node:assert/strict';
+import { createHash } from 'node:crypto';
 import { mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -28,16 +29,34 @@ const OUT = mkdtempSync(join(tmpdir(), 'kjs-lib-test-'));
 process.on('exit', () => rmSync(OUT, { recursive: true, force: true }));
 const ORIGIN = 'http://localhost:3002';
 
-/** Compiles src/.../<name>.ts (with its imports replaced by `stubs`) and imports it. */
-async function load(name, stubs = '', before = '') {
+/** Compiles src/.../<name>.ts (with its imports replaced by `stubs`) and returns the compiled file's URL. */
+function compile(name, stubs = '', before = '') {
   // Every import (one line or several) is removed; `stubs` (added after) and `before` (added first, for what
   // the file uses as soon as it loads) define what the file needs instead
   const source = before + '\n' + readFileSync(srcFile(`${name}.ts`), 'utf8').replace(/^import\b[\s\S]*?from\s*['"][^'"]+['"];?/gm, '') + '\n' + stubs;
   const js = ts.transpileModule(source, { compilerOptions: { module: ts.ModuleKind.ESNext, target: ts.ScriptTarget.ES2022 } }).outputText;
-  const file = join(OUT, `${name.replaceAll("/", "__")}.mjs`);
+  // The file name carries a hash of the code: Node keeps every imported file for the whole run, so the same name
+  // loaded again with other stubs must be a new file, or it silently gets the first load's stubs
+  const hash = createHash('sha256').update(js).digest('hex').slice(0, 12);
+  const file = join(OUT, `${name.replaceAll("/", "__")}.${hash}.mjs`);
   writeFileSync(file, js);
-  return import(pathToFileURL(file).href);
+  return pathToFileURL(file).href;
 }
+
+/** Compiles src/.../<name>.ts (with its imports replaced by `stubs`) and imports it. */
+async function load(name, stubs = '', before = '') {
+  return import(compile(name, stubs, before));
+}
+
+// ---------- the loader itself ----------
+test('load: the same file with other stubs is a new module (never the first load cached)', async () => {
+  const one = await load('safe-url', 'export const __stub = 1;');
+  const two = await load('safe-url', 'export const __stub = 2;');
+  const again = await load('safe-url', 'export const __stub = 1;');
+  assert.equal(one.__stub, 1);
+  assert.equal(two.__stub, 2);
+  assert.equal(again, one); // same code = same file = the same module
+});
 
 // ---------- safeNext: where to go after login ----------
 globalThis.window = { location: { origin: ORIGIN } };
@@ -139,9 +158,8 @@ test('canSeeDay: full access sees everyone; others only the people who report to
 });
 
 // ---------- A staff name that opens their day (can.ts mayOpenDay: dashboard Staff list + Manage employees) ----------
-await load('modules'); // can.ts uses the real canSee
-// By its path: a file of its own, not the copy loaded above without canSee (modules are cached by file)
-const { mayOpenDay } = await load('shared/lib/can', `import { canSee } from ${JSON.stringify(pathToFileURL(join(OUT, 'modules.mjs')).href)};`);
+// can.ts uses the real canSee: compile modules.ts and import canSee from that file
+const { mayOpenDay } = await load('shared/lib/can', `import { canSee } from ${JSON.stringify(compile('modules'))};`);
 const { personLink: dayLink } = await load('person');
 
 test('mayOpenDay: canSeeDay, the Monitoring area on, and an account that has days', () => {
