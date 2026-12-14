@@ -1,6 +1,6 @@
 """Admin console routes. Every number here comes from the database (backlog D6: no fake stats)."""
 
-from datetime import date, datetime
+from datetime import date
 from typing import Literal
 
 from fastapi import APIRouter, Depends, Path, Query
@@ -16,6 +16,7 @@ from app.core.permissions import PERMISSIONS, effective_permissions
 from app.models.audit import AuditLog
 from app.models.catalog import Category, Product
 from app.models.user import User
+from app.schemas.audit import AuditOut, AuditPageOut
 from app.schemas.auth import (
     ApproveIn,
     JobTitleIn,
@@ -324,18 +325,6 @@ async def config_reload(
     return effective_with_sources()
 
 
-class AuditOut(BaseModel):
-    id: int
-    at: datetime
-    actor_label: str
-    action: str
-    entity_type: str
-    entity_id: str | None
-    after: dict | None
-
-    model_config = {"from_attributes": True}
-
-
 @router.get("/audit", response_model=list[AuditOut], dependencies=area("audit"))
 async def audit(
     limit: int = Query(100, ge=1, le=500),
@@ -344,6 +333,15 @@ async def audit(
 ):
     rows = await db.scalars(select(AuditLog).order_by(AuditLog.id.desc()).limit(min(limit, 500)))
     return list(rows.all())
+
+
+@router.get("/audit/page", response_model=AuditPageOut, dependencies=area("audit"))
+async def audit_page(
+    page: int = Query(1, ge=1, le=1_000_000),
+    _: User = Depends(require_permission("audit.view")),
+    db: AsyncSession = Depends(get_db),
+):
+    return await audit_service.page(db, page)
 
 
 class HolidayIn(BaseModel):

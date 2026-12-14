@@ -223,3 +223,18 @@ test('jobs: plain words for job names, setting labels, ranges and results', asyn
   assert.equal(resultText({ given: [{ a: 1 }], skipped: 'outside assign hours' }), 'skipped: outside assign hours', 'lists and objects left out');
   for (const junk of [null, undefined, 'x']) assert.equal(resultText(junk), '');
 });
+
+// ---------- Activity log page numbers (features/audit/pages.ts) ----------
+const auditPages = await load('features/audit/pages');
+
+test('audit pages: 7 pages or fewer shows every number', () => {
+  assert.deepEqual(auditPages.pageNumbers(1, 1), [1]);
+  assert.deepEqual(auditPages.pageNumbers(3, 7), [1, 2, 3, 4, 5, 6, 7]);
+});
+
+test('audit pages: many pages keep first, last and the neighbours, with gaps', () => {
+  assert.deepEqual(auditPages.pageNumbers(1, 20), [1, 2, '…', 20]);
+  assert.deepEqual(auditPages.pageNumbers(10, 20), [1, '…', 9, 10, 11, '…', 20]);
+  assert.deepEqual(auditPages.pageNumbers(20, 20), [1, '…', 19, 20]);
+  assert.deepEqual(auditPages.pageNumbers(3, 20), [1, 2, 3, 4, '…', 20]); // a gap of one page shows the number, not '…'
+});
