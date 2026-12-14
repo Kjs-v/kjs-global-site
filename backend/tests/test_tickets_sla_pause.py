@@ -145,3 +145,48 @@ def test_clock_gives_paused_time_back():
     # A broken value is ignored
     bad = ("status", {"from": "On hold", "to": "Open", "paused_since": "soon"}, at(360))
     assert clock(t0, "Open", "Critical", [on, bad], h, done)[0] == at(240)
+
+
+# ---------- Found in review ----------
+
+
+async def test_a_severity_raised_on_hold_counts_from_then_and_does_not_jump(client):
+    await signed_in(client, "e@kjsindia.com")
+    t = await raise_(client, severity="Medium")  # 27 h
+    await move(client, t["id"], "On hold")
+    await age(t["id"], 60 * 17)  # put on hold after 7 h (20 h left), on hold for 10 h
+    await paused_hours_ago(t["id"], 10)
+    assert 19.9 < await due_in(client, t["id"]) < 20.1
+    await client.patch(f"{T}/{t['id']}", json={"reason": "x", "severity": "High"}, headers=HDR)
+    assert 8.9 < await due_in(client, t["id"]) < 9.1  # High's 9 h from now: stricter, no more time
+    await move(client, t["id"], "In progress")
+    assert 8.9 < await due_in(client, t["id"]) < 9.1  # the same once the hold ends: no jump
+
+
+async def test_a_late_ticket_on_hold_pauses_once_a_lower_severity_makes_it_on_time(client):
+    await signed_in(client, "e@kjsindia.com")
+    t = await raise_(client, severity="Critical")
+    await age(t["id"], 60 * 5)  # 1 h late
+    await move(client, t["id"], "On hold")
+    async with AsyncSessionLocal() as db:
+        assert (await db.get(Ticket, t["id"])).sla_paused_at is None  # late: no pause
+    await client.patch(f"{T}/{t['id']}", json={"reason": "x", "severity": "Low"}, headers=HDR)
+    async with AsyncSessionLocal() as db:
+        assert (await db.get(Ticket, t["id"])).sla_paused_at is not None  # on time now: paused
+
+
+async def test_closed_by_the_system_from_on_hold_gets_the_hold_time_back(client):
+    from app.services import ticket_service
+
+    await signed_in(client, "e@kjsindia.com")
+    t = await raise_(client, severity="Critical")
+    await move(client, t["id"], "On hold")
+    await age(t["id"], 60 * 51)  # put on hold after 3 h (1 h left), on hold for 2 days
+    await paused_hours_ago(t["id"], 48)
+    async with AsyncSessionLocal() as db:
+        assert await ticket_service.close_work(db, None, t["id"], "batch done")
+        await db.commit()
+    got = (await client.get(f"{T}/{t['id']}")).json()
+    assert datetime.fromisoformat(got["resolution_due"]) > datetime.fromisoformat(
+        got["done_at"]
+    )  # met in time

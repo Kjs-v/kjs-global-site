@@ -494,15 +494,17 @@ def left_first(t: Ticket, was: str, settings: dict, now: datetime) -> None:
         t.first_response_at = now
 
 
-def end_pause(t: Ticket, status_event: TicketEvent | None, settings: dict) -> None:
-    """The ticket leaves its paused statuses: the status row keeps when the pause began (detail.paused_since), so
-    the SLA clock (ticket_sla_service.clock) gives that time back, now and whenever it is worked out again.
-    Call before the row is added (a JSON detail changed after that is not saved)."""
-    if t.sla_paused_at is None or t.status in _pause_keys(settings):
-        return
-    if status_event is not None:
-        status_event.detail = {**status_event.detail, "paused_since": t.sla_paused_at.isoformat()}
+def end_pause(t: Ticket, event: TicketEvent, settings: dict, split: bool = False) -> bool:
+    """The pause ends at this row: the ticket leaves its paused statuses (a status row), or its severity changes
+    while on hold (split=True: the severity row ends this pause and update_ticket starts a new one at once, so the
+    new severity counts from now). The row keeps when the pause began (detail.paused_since), so the SLA clock
+    (ticket_sla_service.clock) gives that time back, now and whenever it is worked out again. Call before the row
+    is added (a JSON detail changed after that is not saved). True: a pause ended (work the clock out again)."""
+    if t.sla_paused_at is None or (not split and t.status in _pause_keys(settings)):
+        return False
+    event.detail = {**event.detail, "paused_since": t.sla_paused_at.isoformat()}
     t.sla_paused_at = None
+    return True
 
 
 def may_reopen(user: User, t: Ticket) -> bool:
@@ -601,6 +603,8 @@ async def update_ticket(
         )
     if not events:
         raise AppError(422, "nothing_changed", "Nothing changed.")
+    if before["severity"] != t.severity and t.status in _pause_keys(settings):
+        end_pause(t, next(e for e in events if e.kind == "severity"), settings, split=True)
     for e in events:
         db.add(e)
     t.updated_at = now
@@ -620,9 +624,10 @@ async def update_ticket(
 
     if before["status"] != t.status or before["severity"] != t.severity:
         await ticket_sla_service.set_clock(db, t, settings)
-    paused = _pause_keys(settings)
-    if t.status in paused and before["status"] not in paused and t.sla_paused_at is None:
-        # Put on hold: the clock pauses from now, unless it is already late (a late ticket stays late)
+    clock_moved = before["status"] != t.status or before["severity"] != t.severity
+    if clock_moved and t.status in _pause_keys(settings) and t.sla_paused_at is None:
+        # On hold (just put there, its severity just changed, or late until a lower severity): the clock pauses from
+        # now, unless it is late (a late ticket stays late)
         h = _hours(settings, "resolve_hours").get(t.severity)
         if h is None or (t.sla_from or t.created_at) + timedelta(hours=h) > now:
             t.sla_paused_at = now
@@ -804,8 +809,12 @@ async def work_people(
             )
             was, t.status, t.done_at, t.updated_at = t.status, done[0], now, now
             left_first(t, was, s, now)
-            end_pause(t, e, s)
+            ended = end_pause(t, e, s)
             db.add(e)
+            if ended:  # the time on hold is given back (the deadline it is judged against moves on)
+                from app.services import ticket_sla_service  # here: it imports this module
+
+                await ticket_sla_service.set_clock(db, t, s)
             changed += 1
             continue
         live = set(await db.scalars(select(User.id).where(User.id.in_(list(add)), User.status == "active")))
@@ -923,6 +932,10 @@ async def close_work(db: AsyncSession, user: User | None, ticket_id: int, why: s
     )
     was, t.status, t.done_at, t.updated_at = t.status, done[0], now, now
     left_first(t, was, s, now)
-    end_pause(t, e, s)
+    ended = end_pause(t, e, s)
     db.add(e)
+    if ended:  # the time on hold is given back (the deadline it is judged against moves on)
+        from app.services import ticket_sla_service  # here: it imports this module
+
+        await ticket_sla_service.set_clock(db, t, s)
     return True

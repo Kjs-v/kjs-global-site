@@ -78,7 +78,7 @@ def upgrade() -> None:
         # Not late now: the deadline (sla_from or created_at + the severity's hours) is still ahead. A severity
         # with no SLA has no deadline: paused all the same (nothing to be late for).
         late = " OR ".join(
-            f"(severity = :s{i} AND COALESCE(sla_from, created_at) + make_interval(secs => :h{i} * 3600) <= now())"
+            f"(severity = :s{i} AND COALESCE(sla_from, created_at) + make_interval(secs => CAST(:h{i} AS double precision) * 3600) <= now())"
             for i in range(len(hours))
         )
         params = {f"s{i}": k for i, k in enumerate(hours)} | {

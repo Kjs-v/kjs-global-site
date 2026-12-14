@@ -271,10 +271,10 @@ def clock(
     deadline. The anchor (deadline - the hours) is what sla_from saves; an escalation before it belongs to an
     earlier deadline.
 
-    A finished pause (a status row leaving On hold carries detail.paused_since) gives its time back: the deadline
-    and every moment before the pause move on by its length, and a severity change during the pause counts from
-    when the pause ended (no clock ran in between). A pause still going on is not in the rows: the caller adds it
-    (ticket_service.paused_for)."""
+    A finished pause gives its time back: the row that ends it carries detail.paused_since (a status row leaving On
+    hold, or a severity row changed while on hold, which ends the pause and starts a new one at that moment). The
+    deadline and every moment before the pause move on by its length. A pause still going on is not in the rows:
+    the caller adds it (ticket_service.paused_for)."""
     start = created_at
     seen = [(created_at, severity)]
 
@@ -287,6 +287,14 @@ def clock(
     deadline = fresh()
     for kind, detail, at in rows:
         to = (detail or {}).get("to")
+        since = _paused_since(detail)
+        if since is not None and since < at:  # first the pause this row ends, then the row itself
+            gap = at - since
+            seen = [(a + gap if a < since else at, s) for a, s in seen]
+            start = start + gap if start < since else start
+            if deadline is not None:
+                moved = fresh()
+                deadline = min(deadline + gap, moved) if moved is not None else deadline + gap
         if kind == "severity":
             was, was_deadline = severity, deadline
             severity = to
@@ -298,14 +306,6 @@ def clock(
         elif kind == "status":
             reopened = status in done and to not in done
             status = to
-            since = _paused_since(detail)
-            if since is not None and since < at:
-                gap = at - since
-                seen = [(a + gap if a < since else at, s) for a, s in seen]
-                start = start + gap if start < since else start
-                if deadline is not None:
-                    moved = fresh()
-                    deadline = min(deadline + gap, moved) if moved is not None else deadline + gap
             if reopened:
                 start, seen = at, [(at, severity)]
                 deadline = fresh()
