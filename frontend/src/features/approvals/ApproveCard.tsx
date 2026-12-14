@@ -3,7 +3,8 @@
 // with a reason (required: the person may ask why). A rejected sign-up shows here again for an admin, who
 // can still approve it later.
 import { useState } from 'react';
-import { api, ApiFailure } from '@/shared/lib/api';
+import { api } from '@/shared/lib/api';
+import { errorText } from '@/shared/ui/LoadError';
 import { approvalsChanged } from '@/shared/lib/portal-session';
 import { useToast } from '@/shared/ui/Toast';
 import { buttonClass, fmtIST } from '@/shared/ui/ui';
@@ -32,7 +33,7 @@ export default function ApproveCard({ user, perms, onDone }: { user: StaffUser; 
       approvalsChanged();
       onDone();
     } catch (e) {
-      toast(e instanceof ApiFailure ? e.message : 'Could not save. Please try again.', 'error');
+      toast(errorText(e, 'Could not save. Please try again.'), 'error');
       setBusy(false); // the buttons work again (before, a failure left them stuck)
     }
   }

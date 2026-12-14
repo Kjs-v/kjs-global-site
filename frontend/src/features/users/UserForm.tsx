@@ -8,14 +8,14 @@
 import Link from 'next/link';
 import { useEffect, useState } from 'react';
 import { PhoneInput } from '@/shared/ui/CountryPicker';
-import { api, ApiFailure } from '@/shared/lib/api';
+import { api } from '@/shared/lib/api';
 import { useLoad } from '@/shared/lib/use-load';
 import { type StaffUser } from './api';
 import PersonPicker from '@/shared/ui/PersonPicker';
 import { useMe } from '@/shared/lib/me';
 import UserCard, { uploadPhoto, usePhoto } from './UserCard';
 import { Msg, todayIST } from '@/shared/ui/ui';
-import LoadError from '@/shared/ui/LoadError';
+import LoadError, { errorText } from '@/shared/ui/LoadError';
 import Spinner from '@/shared/ui/Spinner';
 import { fullAccess } from '@/shared/lib/can';
 
@@ -63,7 +63,7 @@ export default function UserForm({ user, onSaved }: { user?: StaffUser; onSaved?
       setV((x) => ({ ...x, job_title: r.name }));
       setNewTitle(null);
     } catch (err) {
-      setTitleErr(err instanceof ApiFailure ? err.message : 'Could not add the job title.');
+      setTitleErr(errorText(err, 'Could not add the job title.'));
     } finally {
       setAddingTitle(false);
     }
@@ -113,13 +113,13 @@ export default function UserForm({ user, onSaved }: { user?: StaffUser; onSaved?
         try {
           await uploadPhoto(id, file);
         } catch (err) {
-          setMsg({ ok: false, text: `Saved, but the photo did not upload: ${err instanceof ApiFailure ? err.message : 'try again'}.` });
+          setMsg({ ok: false, text: `Saved, but the photo did not upload: ${errorText(err, 'try again')}.` });
           return;
         }
       }
       if (user) setMsg({ ok: true, text: 'Saved.' });
     } catch (err) {
-      setMsg({ ok: false, text: err instanceof ApiFailure ? err.message : 'Could not save.' });
+      setMsg({ ok: false, text: errorText(err, 'Could not save.') });
     } finally {
       setBusy(false);
     }

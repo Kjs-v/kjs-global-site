@@ -4,7 +4,7 @@
 // included) or the owner mark it done. The owner (or boards.manage) changes people and finishes it.
 import Link from 'next/link';
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { api, ApiFailure, type Colleague } from '@/shared/lib/api';
+import { api, type Colleague } from '@/shared/lib/api';
 import { useLoad } from '@/shared/lib/use-load';
 import { type Board, type BoardStep, type BoardSummary } from './api';
 import BoardHistory from './BoardHistory';
@@ -14,7 +14,7 @@ import { Icon } from '@/shared/ui/icons';
 import { useToast } from '@/shared/ui/Toast';
 import { fmtDay, Pill } from '@/shared/ui/ui';
 import Loading from '@/shared/ui/Loading';
-import LoadError from '@/shared/ui/LoadError';
+import LoadError, { errorText } from '@/shared/ui/LoadError';
 
 const STATE_LABEL: Record<string, string> = { on_track: 'On track', at_risk: 'At risk', late_board: 'Late', finished: 'Finished' };
 
@@ -82,7 +82,7 @@ export default function BoardDetail({ code, backHref }: { code: string; backHref
       return true;
     } catch (e) {
       // Errors stay on the page (not a toast that goes away before it's read): see Toast.tsx
-      setErr(e instanceof ApiFailure ? e.message : 'Could not save.');
+      setErr(errorText(e, 'Could not save.'));
       return false;
     } finally {
       sending.current.delete(key);

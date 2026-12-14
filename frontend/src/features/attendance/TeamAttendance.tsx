@@ -4,11 +4,11 @@
 import { useCallback, useEffect, useState } from 'react';
 import { addDays, EmptyState, fmtDay, PageTitle, Pill, todayIST } from '@/shared/ui/ui';
 import { useToast } from '@/shared/ui/Toast';
-import { api, ApiFailure } from '@/shared/lib/api';
+import { api } from '@/shared/lib/api';
 import { type LeaveRequest, type Regularization, type Shift } from './api';
 import { approvalsChanged } from '@/shared/lib/portal-session';
 import Loading from '@/shared/ui/Loading';
-import LoadError from '@/shared/ui/LoadError';
+import LoadError, { errorText } from '@/shared/ui/LoadError';
 
 // Clearer words for some roster states (the colour still comes from the state). Others show as they are.
 const ROSTER_LABEL: Record<string, string> = { upcoming: 'Yet to check in', leave: 'On leave' };
@@ -54,7 +54,7 @@ export default function TeamAttendance({ tabs }: { tabs: React.ReactNode }) {
       approvalsChanged();
       load();
     } catch (e) {
-      setErr(e instanceof ApiFailure ? e.message : 'Could not save.');
+      setErr(errorText(e, 'Could not save.'));
     }
   }
 
@@ -73,7 +73,7 @@ export default function TeamAttendance({ tabs }: { tabs: React.ReactNode }) {
       approvalsChanged();
       load();
     } catch (e) {
-      setErr(e instanceof ApiFailure ? e.message : 'Could not save.');
+      setErr(errorText(e, 'Could not save.'));
     }
   }
 

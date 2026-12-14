@@ -2,7 +2,8 @@
 // The attendance page's data: today, the week and month, leave, regularizations, shifts and holidays, plus
 // punch in / out and breaks (moved from the page as is: same calls, same order).
 import { useCallback, useEffect, useState } from 'react';
-import { api, ApiFailure } from '@/shared/lib/api';
+import { api } from '@/shared/lib/api';
+import { errorText } from '@/shared/ui/LoadError';
 import { type Holiday, type LeaveRequest, type MonthView, type Regularization, type Shift, type Today, type Week } from './api';
 import { getMondayIST } from './time';
 import type { PageMsg } from './LeaveModal';
@@ -69,7 +70,7 @@ export function useAttendance() {
       }
       loadWorkspace();
     } catch (e) {
-      setMsg({ ok: false, text: e instanceof ApiFailure ? e.message : 'Punch action failed.' });
+      setMsg({ ok: false, text: errorText(e, 'Punch action failed.') });
     } finally {
       setBusy(false);
     }
@@ -84,7 +85,7 @@ export function useAttendance() {
       setMsg({ ok: true, text: path === 'start' ? 'Break started. Press End break when you are back.' : 'Break ended.' });
       loadWorkspace(); // the break minutes in the lists too
     } catch (e) {
-      setMsg({ ok: false, text: e instanceof ApiFailure ? e.message : 'Could not save the break. Please try again.' });
+      setMsg({ ok: false, text: errorText(e, 'Could not save the break. Please try again.') });
       loadToday(); // another tab, or the server, may already have changed it
     } finally {
       setBusy(false);

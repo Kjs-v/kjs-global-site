@@ -1,7 +1,8 @@
 'use client';
 // Missed a Punch?: the attendance page's regularization form (moved from the page as is).
 import { todayIST } from '@/shared/ui/ui';
-import { api, ApiFailure } from '@/shared/lib/api';
+import { api } from '@/shared/lib/api';
+import { errorText } from '@/shared/ui/LoadError';
 import FormModal from './FormModal';
 import type { PageMsg } from './LeaveModal';
 
@@ -28,7 +29,7 @@ export default function MissedPunchModal({
       onClose();
       onSaved();
     } catch (err) {
-      setMsg({ ok: false, text: err instanceof ApiFailure ? err.message : 'Could not send request.' });
+      setMsg({ ok: false, text: errorText(err, 'Could not send request.') });
     }
   }
 

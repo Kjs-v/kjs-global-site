@@ -10,11 +10,11 @@ import ExtraColumns, { extraColumns, pickExtra, type ExtraDecision } from './Ext
 import { useRef, useState } from 'react';
 import { Msg } from '@/shared/ui/ui';
 import { PhoneInput } from '@/shared/ui/CountryPicker';
-import { api, ApiFailure, upload } from '@/shared/lib/api';
+import { api, upload } from '@/shared/lib/api';
 import { useLoad } from '@/shared/lib/use-load';
 import { type Lead } from './api';
 import { type Category } from '@/features/catalogue/api';
-import LoadError from '@/shared/ui/LoadError';
+import LoadError, { errorText } from '@/shared/ui/LoadError';
 import Spinner from '@/shared/ui/Spinner';
 
 const BUYER_TYPES = ['Distributor', 'Retailer', 'Importer', 'Brand (private label)', 'Other']; // same list in lead_reader.py
@@ -104,7 +104,7 @@ export default function AddLead({ onSaved }: { onSaved: () => void }) {
       }
       router.push(`/employee/contacts/${lead.id}`); // straight to the new lead, ready to work on
     } catch (err) {
-      setMsg({ ok: false, text: err instanceof ApiFailure ? err.message : 'Could not save the lead.' });
+      setMsg({ ok: false, text: errorText(err, 'Could not save the lead.') });
       setBusy(false);
     }
   }
@@ -230,7 +230,7 @@ function FillFromFile({ onPick, disabled, onReading }: {
       if (r.leads.length === 1) onPick(r.leads[0], file);
       else setChoice({ leads: r.leads, more: r.more_rows, file });
     } catch (x) {
-      setErr(x instanceof ApiFailure ? x.message : 'Could not read the file.');
+      setErr(errorText(x, 'Could not read the file.'));
     } finally {
       setReading(false);
       if (input.current) input.current.value = ''; // the same file can be picked again

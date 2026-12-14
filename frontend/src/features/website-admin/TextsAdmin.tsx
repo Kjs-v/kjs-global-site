@@ -2,9 +2,9 @@
 // Admin > Website > Text & SEO: every page text and SEO line, with its default.
 import { useCallback, useEffect, useState } from 'react';
 import { Msg, Pill } from '@/shared/ui/ui';
-import { api, ApiFailure } from '@/shared/lib/api';
+import { api } from '@/shared/lib/api';
 import Loading from '@/shared/ui/Loading';
-import LoadError from '@/shared/ui/LoadError';
+import LoadError, { errorText } from '@/shared/ui/LoadError';
 
 type TextRow = { key: string; label: string; value: string; changed: boolean };
 
@@ -26,7 +26,7 @@ export default function Texts() {
       setMsg({ ok: true, text: value === null ? 'Back to the default text.' : 'Saved.' });
       load();
     } catch (e) {
-      setMsg({ ok: false, text: e instanceof ApiFailure ? e.message : 'Could not save.' });
+      setMsg({ ok: false, text: errorText(e, 'Could not save.') });
     }
   }
 

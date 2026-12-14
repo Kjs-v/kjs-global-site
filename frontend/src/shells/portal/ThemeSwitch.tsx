@@ -4,6 +4,7 @@
 // Hidden unless both theme_toggle and new_look are on (the dark colours exist only in the new look).
 import { useState, useSyncExternalStore } from 'react';
 import { api, ApiFailure } from '@/shared/lib/api';
+import { errorText } from '@/shared/ui/LoadError';
 import { useMe } from '@/shared/lib/me';
 import { accountEpoch, rememberAccount, rememberedAccount } from '@/shared/lib/portal-session';
 import { applyPortalTheme, PORTAL_DARK, themeSaveEnded, themeSaveStarted } from './theme';
@@ -47,7 +48,7 @@ export default function ThemeSwitch() {
       // timeout, dropped line, gateway): it may have saved, so the page stays and the next account check decides
       const refused = e instanceof ApiFailure && e.status > 0;
       if (refused) applyPortalTheme(!next);
-      setErr(refused ? 'Could not save the theme. Please try again.' : e instanceof ApiFailure ? e.message : 'Could not save the theme.');
+      setErr(refused ? 'Could not save the theme. Please try again.' : errorText(e, 'Could not save the theme.'));
     } finally {
       themeSaveEnded();
       setBusy(false);

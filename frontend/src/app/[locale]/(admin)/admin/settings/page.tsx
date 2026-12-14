@@ -5,10 +5,10 @@ import { useState } from 'react';
 import { useToast } from '@/shared/ui/Toast';
 import { Button, buttonClass, Chip, PageTitle } from '@/shared/ui/ui';
 import { words } from '@/shared/lib/plain-words';
-import { api, ApiFailure } from '@/shared/lib/api';
+import { api } from '@/shared/lib/api';
 import { useLoad } from '@/shared/lib/use-load';
 import Loading from '@/shared/ui/Loading';
-import LoadError from '@/shared/ui/LoadError';
+import LoadError, { errorText } from '@/shared/ui/LoadError';
 import Link from 'next/link';
 import { useMe } from '@/shared/lib/me';
 import { can } from '@/shared/lib/can';
@@ -31,7 +31,7 @@ export default function SettingsPage() {
     try {
       setRows(await api<Row[]>('/admin/config/reload', { method: 'POST', safeToRepeat: true }));
     } catch (e) {
-      toast(e instanceof ApiFailure ? e.message : 'Could not reload. Please try again.', 'error');
+      toast(errorText(e, 'Could not reload. Please try again.'), 'error');
     }
   }
 

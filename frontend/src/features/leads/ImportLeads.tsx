@@ -3,7 +3,8 @@
 // Step 1 reads and checks every row (nothing saved): rows with a problem can't be ticked, and people
 // already in our leads or repeated in the file start unticked. Step 2 saves the ticked rows, all or none.
 import { useRef, useState } from 'react';
-import { api, ApiFailure, upload } from '@/shared/lib/api';
+import { api, upload } from '@/shared/lib/api';
+import { errorText } from '@/shared/ui/LoadError';
 import ExtraColumns, { extraColumns, pickExtra, type ExtraColumn, type ExtraDecision } from './ExtraColumns';
 import { Msg } from '@/shared/ui/ui';
 import Spinner from '@/shared/ui/Spinner';
@@ -41,7 +42,7 @@ export default function ImportLeads({ onDone }: { onDone: () => void }) {
       setAsking(unknown.length > 0);
       setTicked(new Set(r.rows.flatMap((row, i) => (row.problems.length || row.duplicate ? [] : [i]))));
     } catch (x) {
-      setMsg({ ok: false, text: x instanceof ApiFailure ? x.message : 'Could not read the file.' });
+      setMsg({ ok: false, text: errorText(x, 'Could not read the file.') });
     } finally {
       setBusy('');
       if (input.current) input.current.value = '';
@@ -79,7 +80,7 @@ export default function ImportLeads({ onDone }: { onDone: () => void }) {
       });
       onDone();
     } catch (x) {
-      setMsg({ ok: false, text: x instanceof ApiFailure ? x.message : 'Could not import. Nothing was saved.' });
+      setMsg({ ok: false, text: errorText(x, 'Could not import. Nothing was saved.') });
     } finally {
       setBusy('');
     }

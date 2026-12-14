@@ -3,7 +3,8 @@
 // (only people below you; only roles within your access, equal ones with "May give a role equal to their own";
 // existing accounts are an admin's; never yourself; never the last super admin) and its message is shown.
 import { useEffect, useState } from 'react';
-import { api, ApiFailure } from '@/shared/lib/api';
+import { api } from '@/shared/lib/api';
+import { errorText } from '@/shared/ui/LoadError';
 import { Msg } from '@/shared/ui/ui';
 import type { Role } from './api';
 import { useMe } from '@/shared/lib/me';
@@ -37,7 +38,7 @@ export default function RolePicker<T extends Person>({ user, onSaved }: { user: 
       setMsg({ ok: true, text: 'Role changed. It applies at once; their own extra ticks were cleared.' });
       onSaved(u);
     } catch (e) {
-      setMsg({ ok: false, text: e instanceof ApiFailure ? e.message : 'Could not change the role. Please try again.' });
+      setMsg({ ok: false, text: errorText(e, 'Could not change the role. Please try again.') });
     } finally {
       setBusy(false);
     }

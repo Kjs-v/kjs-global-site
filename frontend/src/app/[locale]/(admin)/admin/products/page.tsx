@@ -18,7 +18,7 @@ const FIELD_LABELS: Record<string, string> = {
   items: 'Items', image_path: 'Image path', offer_percent: 'Offer %', blends: 'Blends', bulk_sizes: 'Bulk sizes',
   pack_kinds: 'Pack kinds',
 };
-import LoadError from '@/shared/ui/LoadError';
+import LoadError, { errorText } from '@/shared/ui/LoadError';
 
 type Row = Product & { is_active: boolean };
 
@@ -137,7 +137,7 @@ export default function AdminProducts() {
       }
       if (list.length > 1) toast(`${done} categories ${on ? 'shown' : 'hidden'} on the website within a minute`);
     } catch (err) {
-      toast(err instanceof ApiFailure ? err.message : 'Could not change it. Please try again.', 'error');
+      toast(errorText(err, 'Could not change it. Please try again.'), 'error');
       if (done) toast(`${done} of ${list.length} were changed before that.`, 'error');
     } finally {
       // Always reload, and only then unlock: until the fresh list is back the ticks show the old state, and a quick
@@ -155,7 +155,7 @@ export default function AdminProducts() {
       await api(`/admin/products/${p.id}`, { method: 'PATCH', body: { is_active: !p.is_active } });
       load();
     } catch (err) {
-      toast(err instanceof ApiFailure ? err.message : 'Could not change it. Please try again.', 'error');
+      toast(errorText(err, 'Could not change it. Please try again.'), 'error');
     }
   }
 

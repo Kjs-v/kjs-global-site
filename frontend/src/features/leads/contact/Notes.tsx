@@ -2,7 +2,8 @@
 import { useEffect, useRef, useState } from 'react';
 import { fmtIST, Msg } from '@/shared/ui/ui';
 import Loading from '@/shared/ui/Loading';
-import { api, ApiFailure } from '@/shared/lib/api';
+import { api } from '@/shared/lib/api';
+import { errorText } from '@/shared/ui/LoadError';
 import { type Lead, type LeadNote } from '../api';
 
 export default function Notes({ lead, notes, onChange }: { lead: Lead; notes: LeadNote[] | null; onChange: () => void }) {
@@ -18,7 +19,7 @@ export default function Notes({ lead, notes, onChange }: { lead: Lead; notes: Le
       setMsg(null);
       onChange();
     } catch (err) {
-      setMsg({ ok: false, text: err instanceof ApiFailure ? err.message : 'Could not save the note.' });
+      setMsg({ ok: false, text: errorText(err, 'Could not save the note.') });
     }
   }
   const shown = (notes ?? []).filter((n) => ['note', 'call', 'email'].includes(n.kind)).reverse();

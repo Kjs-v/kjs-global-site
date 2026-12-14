@@ -3,7 +3,8 @@
 // to one or more people (a number each, or split evenly); one ticket each. A buyer's row gives all their open
 // enquiries to one person. Rows already with someone are skipped by the server. The same call as before.
 import { useMemo, useState } from 'react';
-import { api, ApiFailure } from '@/shared/lib/api';
+import { api } from '@/shared/lib/api';
+import { errorText } from '@/shared/ui/LoadError';
 import { type AssignResult, type HubFilters, type HubPage, type HubPerson, hubParams, shares } from './api';
 
 type Mode = 'latest' | 'oldest' | 'picked';
@@ -58,7 +59,7 @@ export default function GiveDrawer({ f, people, picked, start, onDone, onError }
       setChosen({});
       onDone(r);
     } catch (e) {
-      fail(e instanceof ApiFailure ? e.message : 'Could not give them out.');
+      fail(errorText(e, 'Could not give them out.'));
     } finally {
       setBusy(false);
     }

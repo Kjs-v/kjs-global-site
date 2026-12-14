@@ -3,11 +3,11 @@
 import { useEffect, useState } from 'react';
 import { BoardList } from '@/features/boards/BoardDetail';
 import { fmtDay, Msg, PageTitle, todayIST } from '@/shared/ui/ui';
-import { api, ApiFailure, type Colleague } from '@/shared/lib/api';
+import { api, type Colleague } from '@/shared/lib/api';
 import { useLoad } from '@/shared/lib/use-load';
 import { type BoardSummary } from '@/features/boards/api';
 import Loading from '@/shared/ui/Loading';
-import LoadError from '@/shared/ui/LoadError';
+import LoadError, { errorText } from '@/shared/ui/LoadError';
 
 type StepDraft = { name: string; size: number; member_ids: number[]; head_ids: number[]; tasks: string; checklist: string };
 const NEW_STEP: StepDraft = { name: '', size: 0, member_ids: [], head_ids: [], tasks: '', checklist: '' };
@@ -51,7 +51,7 @@ function NewBoard({ onDone }: { onDone: () => void }) {
       api<{ steps: { start: string; end: string }[]; plan_late: boolean }>('/boards/preview', {
         method: 'POST', safeToRepeat: true, body: { start: head.start, deadline: head.deadline, split_mode: head.split_mode, sizes: steps.map((s) => s.size) },
       }).then((p) => { setPreview(p); setPreviewErr(''); })
-        .catch((e) => { setPreview(null); setPreviewErr(e instanceof ApiFailure ? e.message : ''); });
+        .catch((e) => { setPreview(null); setPreviewErr(errorText(e, '')); });
     }, 300);
     return () => clearTimeout(t);
   }, [head.start, head.deadline, head.split_mode, sizes, steps]);
@@ -77,7 +77,7 @@ function NewBoard({ onDone }: { onDone: () => void }) {
       });
       onDone();
     } catch (err) {
-      setMsg({ ok: false, text: err instanceof ApiFailure ? err.message : 'Could not save.' });
+      setMsg({ ok: false, text: errorText(err, 'Could not save.') });
     }
   }
 

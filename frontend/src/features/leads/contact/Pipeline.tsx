@@ -2,7 +2,8 @@
 import { useOutcomes } from '../outcomes';
 import { useState } from 'react';
 import { fmtIST } from '@/shared/ui/ui';
-import { api, ApiFailure } from '@/shared/lib/api';
+import { api } from '@/shared/lib/api';
+import { errorText } from '@/shared/ui/LoadError';
 import { type Lead } from '../api';
 
 const STAGES = [
@@ -32,7 +33,7 @@ export default function Pipeline({ lead, onChange }: { lead: Lead; onChange: () 
       setClosing(false);
       onChange();
     } catch (e) {
-      setErr(e instanceof ApiFailure ? e.message : 'Could not change the stage.');
+      setErr(errorText(e, 'Could not change the stage.'));
     } finally {
       setBusy(false);
     }
