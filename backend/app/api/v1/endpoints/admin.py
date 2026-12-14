@@ -34,11 +34,11 @@ from app.services import (
     catalog_service,
     file_service,
     job_title_service,
-    lead_service,
     protected_service,
     role_service,
 )
 from app.services.attendance import regularization
+from app.services.leads import overview, work
 
 router = APIRouter()
 
@@ -51,13 +51,13 @@ async def stats(
     shop = visible(user, "website_admin")  # null = that area is hidden (config/modules.ini)
     # Company-wide lead numbers only for people who may see every lead; null = the tiles are hidden
     see_leads = "leads.view_all" in effective_permissions(user)
-    leads = await lead_service.counts(db) if see_leads else {}
-    this_week, last_week = await lead_service.weekly_counts(db) if see_leads else (None, None)
+    leads = await overview.counts(db) if see_leads else {}
+    this_week, last_week = await overview.weekly_counts(db) if see_leads else (None, None)
     return {
         "leads_total": sum(leads.values()) if see_leads else None,
         # The same enquiries as people (same phone or email = one person, as the Leads page groups them):
         # "14 enquiries from 5 people", so the two pages' numbers explain each other
-        "leads_people": await lead_service.people_count(db) if see_leads else None,
+        "leads_people": await overview.people_count(db) if see_leads else None,
         "leads_new": leads.get("new", 0) if see_leads else None,
         "leads_this_week": this_week,
         "leads_last_week": last_week,
@@ -252,7 +252,7 @@ async def assign_lead(
     user: User = Depends(require_permission("leads.view_all")),
     db: AsyncSession = Depends(get_db),
 ):
-    await lead_service.assign(db, user, lead_id, data.user_id)
+    await work.assign(db, user, lead_id, data.user_id)
 
 
 @router.get("/approvals")

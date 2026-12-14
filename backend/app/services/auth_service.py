@@ -420,7 +420,7 @@ async def set_permissions(db: AsyncSession, admin: User, user_id: int, permissio
 
 
 async def set_status(db: AsyncSession, admin: User, user_id: int, status: str) -> User:
-    # Locked: a lead handed to this person right now waits, then sees them switched off (R98, lead_service.assign)
+    # Locked: a lead handed to this person right now waits, then sees them switched off (R98, leads.work.assign)
     await role_service.lock(db)  # the roles lock, then the protected list as saved now (plan F)
     user = await get_or_404(
         db, User, user_id, "User not found.", with_for_update=True, populate_existing=True

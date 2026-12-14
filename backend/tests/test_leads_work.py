@@ -8,8 +8,8 @@ from app.core.database import AsyncSessionLocal
 from app.jobs.runner import run_job
 from app.models.lead import Lead
 from app.models.user import User
-from app.services import lead_service
 from app.services.attendance_service import to_utc
+from app.services.leads import overview
 from tests.conftest import HDR, login, make_user
 
 ENQ = {
@@ -136,7 +136,7 @@ async def test_weekly_counts_for_overview_trend(client):
     for d in ("2026-11-02", "2026-10-28", "2026-10-25", "2026-10-10"):
         await _new_lead(client, ist(d, "10:00"))
     async with AsyncSessionLocal() as db:
-        assert await lead_service.weekly_counts(db, now=now) == (2, 1)
+        assert await overview.weekly_counts(db, now=now) == (2, 1)
 
 
 async def test_reopening_a_lead_keeps_its_first_reply_and_clears_closed(client):  # CR12

@@ -451,7 +451,7 @@ async def assign(db: AsyncSession, actor: User, keys: list[str], people: list[di
     # Same lock as the auto-assign run: a record is never given by both at once
     await db.execute(text("SELECT pg_advisory_xact_lock(:k)"), {"k": zlib.crc32(b"auto_assign")})
     # The people first (shared lock, id order), then the rows: disabling someone waits for this, or this for it,
-    # so nothing lands on a just-disabled account (the same order as lead_service.assign)
+    # so nothing lands on a just-disabled account (the same order as leads.work.assign)
     targets = {
         u.id: u
         for u in (

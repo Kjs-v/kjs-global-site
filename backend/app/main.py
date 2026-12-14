@@ -20,7 +20,7 @@ from app.services import (  # noqa: F401  (importing them registers their backgr
     config_override_service,
     file_service,
     jobs_service,
-    lead_service,
+    leads,
     leads_hub_service,
     monitoring_link_service,
     monitoring_service,
