@@ -203,3 +203,65 @@ async def test_a_ticket_on_hold_or_with_reminders_off_is_not_reminded(client, mo
 async def _get(email: str) -> User:
     async with AsyncSessionLocal() as db:
         return await db.scalar(select(User).where(User.email == email))
+
+
+# ---------- Tried to break it ----------
+
+
+async def test_two_runs_at_the_same_moment_send_one_reminder():
+    import asyncio
+
+    u = await _user("e@kjsindia.com")
+    outs = await asyncio.gather(_run(MON, "10:05"), _run(MON, "10:05"))
+    assert sum(o["punch_in"] for o in outs) == 1
+    assert await kinds(u.email) == [IN]
+
+
+async def test_a_deactivated_person_is_never_reminded():
+    u = await _user("gone@kjsindia.com")
+    async with AsyncSessionLocal() as db:
+        (await db.get(User, u.id)).status = "disabled"
+        await db.commit()
+    assert await _run(MON, "10:05") == {"punch_in": 0, "punch_out": 0}
+
+
+async def test_exact_edges_of_the_punch_in_window():
+    await _user("e@kjsindia.com")
+    assert (await _run(MON, "09:59"))["punch_in"] == 0
+    assert (await _run(MON, "10:00"))["punch_in"] == 1  # start + 30 exactly: sent
+    await _user("late@kjsindia.com")
+    assert (await _run(MON, "18:30"))["punch_in"] == 0  # the shift has ended: too late to help
+
+
+async def test_a_bad_minutes_value_is_refused():
+    import pytest
+    from pydantic import ValidationError
+
+    from app.core.config.ini_attendance import RemindersIni
+
+    for bad in (
+        {"punch_in_minutes": 0},
+        {"punch_out_minutes": 241},
+        {"ticket_due_minutes": 5},
+        {"keep_days": 1},
+    ):
+        with pytest.raises(ValidationError):
+            RemindersIni(**bad)
+
+
+async def test_someone_on_leave_who_came_in_anyway_still_gets_the_punch_out_reminder():
+    u = await _user("e@kjsindia.com")
+    async with AsyncSessionLocal() as db:
+        db.add(
+            LeaveRequest(
+                user_id=u.id,
+                leave_type="casual",
+                start_date=date.fromisoformat(MON),
+                end_date=date.fromisoformat(MON),
+                reason="x",
+                status="approved",
+            )
+        )
+        await db.commit()
+    await _punch(u, att.check_in, MON, "09:30")
+    assert (await _run(MON, "18:50"))["punch_out"] == 1
