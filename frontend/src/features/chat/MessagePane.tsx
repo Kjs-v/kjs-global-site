@@ -80,7 +80,9 @@ export default function MessagePane({ me, chat, people, messages, hasMore, prese
   }
 
   const dmState = chat.dm_user ? presence[chat.dm_user.id] : undefined;
-  const subtitle = chat.kind === 'dm' ? (dmState ? PRESENCE_LABEL[dmState] : 'Direct message') : chat.description || `${chat.member_count} people`;
+  const subtitle = chat.kind === 'dm' ? (dmState ? PRESENCE_LABEL[dmState] : 'Direct message')
+    : chat.kind === 'bot' ? 'Your notifications, kept here after the bell is cleared'
+      : chat.description || `${chat.member_count} people`;
   return (
     <div className="flex h-full min-w-0 flex-col">
       <div className="flex items-center gap-3 border-b px-3 py-2">
@@ -98,7 +100,7 @@ export default function MessagePane({ me, chat, people, messages, hasMore, prese
           </h2>
           <p className="truncate text-xs text-slate-500">{subtitle}</p>
         </div>
-        {chat.kind !== 'dm' && (
+        {chat.kind !== 'dm' && chat.kind !== 'bot' && (
           <button type="button" onClick={() => setDetails(!details)} aria-expanded={details} className="rounded px-2 py-1 text-xs text-slate-600 hover:bg-stone-100">
             People ({chat.member_count})
           </button>
@@ -134,6 +136,8 @@ export default function MessagePane({ me, chat, people, messages, hasMore, prese
       </p>
       {chat.archived ? (
         <p className="border-t bg-stone-50 px-3 py-3 text-center text-sm text-slate-500">This chat is archived. You can read it, but not send.</p>
+      ) : chat.kind === 'bot' ? (
+        <p className="border-t bg-stone-50 px-3 py-3 text-center text-sm text-slate-500">KJS Bot posts your notifications here. You can&apos;t reply.</p>
       ) : (
         <Composer key={chat.id} me={me} chatId={chat.id} people={people} onSend={onSend} onTyping={onTyping} />
       )}

@@ -113,7 +113,7 @@ async def with_last_message(db: AsyncSession, chats: list[dict]) -> list[dict]:
         size = cfg().chat.preview_chars
         rows = await db.execute(
             select(ChatMessage, User.name)
-            .join(User, User.id == ChatMessage.sender_id)
+            .outerjoin(User, User.id == ChatMessage.sender_id)  # no sender: KJS Bot
             .where(ChatMessage.id.in_(ids))
         )
         for m, name in rows.all():
@@ -123,7 +123,7 @@ async def with_last_message(db: AsyncSession, chats: list[dict]) -> list[dict]:
                 "text": text if len(text) <= size else text[: size - 1] + "…",
                 "at": m.created_at,
                 "sender_id": m.sender_id,
-                "sender_name": name,
+                "sender_name": name or "KJS Bot",
                 "deleted": deleted,
                 "files": 0 if deleted else len(m.file_ids),  # a message with only files shows "📎 …"
             }

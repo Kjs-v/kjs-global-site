@@ -22,12 +22,15 @@ from app.models.base import Base, TimestampMixin
 
 
 class ChatChannel(Base, TimestampMixin):
-    """A channel (#sales), a group chat (a few people, name optional) or a DM (exactly 2 people)."""
+    """A channel (#sales), a group chat (a few people, name optional), a DM (exactly 2 people) or a person's own
+    KJS Bot chat (kind "bot", dm_key "bot:<user id>", one member; its messages have no sender: bot_service.py)."""
 
     __tablename__ = "chat_channels"
-    __table_args__ = (CheckConstraint("kind IN ('channel', 'group', 'dm')", name="ck_chat_channels_kind"),)
+    __table_args__ = (
+        CheckConstraint("kind IN ('channel', 'group', 'dm', 'bot')", name="ck_chat_channels_kind"),
+    )
 
-    kind: Mapped[str] = mapped_column(String(10))  # channel | group | dm
+    kind: Mapped[str] = mapped_column(String(10))  # channel | group | dm | bot
     name: Mapped[str] = mapped_column(String(80), default="", server_default="")
     description: Mapped[str] = mapped_column(String(500), default="", server_default="")
     is_private: Mapped[bool] = mapped_column(Boolean, default=False, server_default=false())
@@ -59,7 +62,9 @@ class ChatMessage(Base):
 
     id: Mapped[int] = mapped_column(primary_key=True, autoincrement=True)
     channel_id: Mapped[int] = mapped_column(ForeignKey("chat_channels.id", ondelete="CASCADE"))
-    sender_id: Mapped[int] = mapped_column(ForeignKey("users.id"))
+    sender_id: Mapped[int | None] = mapped_column(ForeignKey("users.id"))  # NULL = KJS Bot
+    # KJS Bot messages: {"link", "kind", "notification_id"} (and B2: the action buttons). NULL for people.
+    meta: Mapped[dict | None] = mapped_column(JSONB)
     body: Mapped[str] = mapped_column(Text)
     mentions: Mapped[list[int]] = mapped_column(JSONB, default=list, server_default="[]")  # user ids
     # Files sent with it (owner "chat", owner id = the chat), in order (migration 0063; chat_files.py)

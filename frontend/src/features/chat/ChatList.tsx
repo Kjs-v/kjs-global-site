@@ -20,7 +20,7 @@ function preview(c: ChatChannel, meId: number): { text: string; italic: boolean 
   const last = c.last;
   if (!last) return { text: c.kind === 'channel' && c.description ? c.description : 'No messages yet', italic: true };
   if (last.deleted) return { text: 'Message deleted', italic: true };
-  const who = last.sender_id === meId ? 'You: ' : c.kind === 'dm' ? '' : `${last.sender_name.split(' ')[0]}: `;
+  const who = last.sender_id === meId ? 'You: ' : c.kind === 'dm' || c.kind === 'bot' ? '' : `${last.sender_name.split(' ')[0]}: `;
   return { text: who + (last.text || (last.files ? filesText(last.files) : '')), italic: false };
 }
 

@@ -25,12 +25,12 @@ export default function Avatar({ id, name, presence, size = 'md' }: {
 
 /** The icon of a whole chat: the other person for a DM, "#" for a channel, the group mark for a group chat. */
 export function ChatIcon({ kind, title, dmUser, presence }: {
-  kind: 'channel' | 'group' | 'dm'; title: string; dmUser: { id: number; name: string } | null; presence?: Presence;
+  kind: 'channel' | 'group' | 'dm' | 'bot'; title: string; dmUser: { id: number; name: string } | null; presence?: Presence;
 }) {
   if (kind === 'dm' && dmUser) return <Avatar id={dmUser.id} name={dmUser.name} presence={presence} />;
   return (
     <span aria-hidden className="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-stone-200 text-sm font-bold text-slate-600" title={title}>
-      {kind === 'channel' ? '#' : '👥'}
+      {kind === 'channel' ? '#' : kind === 'bot' ? '🤖' : '👥'}
     </span>
   );
 }

@@ -16,6 +16,7 @@ class Notification(Base, TimestampMixin):
             "ix_notifications_unread", "user_id", "team_copy", "id", postgresql_where=text("read_at IS NULL")
         ),
         Index("ix_notifications_copies", "created_at", postgresql_where=text("team_copy")),
+        Index("ix_notifications_bot_pending", "id", postgresql_where=text("bot_copied_at IS NULL")),  # 0065
     )
 
     user_id: Mapped[int] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), index=True)
@@ -30,3 +31,5 @@ class Notification(Base, TimestampMixin):
     # An admin's copy of someone else's notification (the bell's Team activity): no email, no pop-up
     team_copy: Mapped[bool] = mapped_column(Boolean, default=False, server_default="false")
     email_attempts: Mapped[int] = mapped_column(Integer, default=0, server_default="0")
+    # When the KJS Bot job looked at it (copied into the bot chat, or left out). NULL = not yet (migration 0065).
+    bot_copied_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))

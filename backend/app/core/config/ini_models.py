@@ -12,7 +12,7 @@ from pydantic import BaseModel, ConfigDict, Field, field_validator, model_valida
 
 from app.core.config.ini_attendance import AttendanceIni, BreaksIni, RemindersIni
 from app.core.config.ini_chat import ChatIni
-from app.core.config.ini_portal import AuditIni, PortalIni
+from app.core.config.ini_portal import AuditIni, BotIni, PortalIni
 
 # ---------- The shape of every file (types, ranges, defaults) ----------
 HHMM = r"^([01]\d|2[0-3]):[0-5]\d$"  # 24-hour time like 09:30. A typo ("09.30") is refused, not used.
@@ -510,6 +510,7 @@ MODULE_NEEDS = {
     "monitoring": ("attendance",),  # insights: a tab on Reports
     "breaks": ("attendance",),
     "people": ("attendance",),
+    "bot": ("chat",),
 }  # people: in the attendance page's bar
 
 
@@ -539,6 +540,9 @@ class ModulesIni(BaseModel):
     roles: ModuleLevel = "on"  # Settings > Roles; on by default: people's access depends on roles
     people: ModuleLevel = "off"  # the Employees window on the attendance page. Off when the line is missing.
     tickets: ModuleLevel = "off"  # Tasks & Track (tickets) and Ticket settings. Off when the line is missing.
+    bot: ModuleLevel = (
+        "off"  # KJS Bot: notifications copied into a chat of your own (needs chat). Off if missing.
+    )
 
     @field_validator("*", mode="before")
     @classmethod
@@ -572,6 +576,7 @@ class Config(BaseModel):
     leads: LeadsIni = LeadsIni()
     attendance: AttendanceIni = AttendanceIni()
     reminders: RemindersIni = RemindersIni()
+    bot: BotIni = BotIni()
     notifications: NotificationsIni = NotificationsIni()
     boards: BoardsIni = BoardsIni()
     analytics: AnalyticsIni = AnalyticsIni()

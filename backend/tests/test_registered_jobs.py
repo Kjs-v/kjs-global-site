@@ -8,6 +8,8 @@ from app.services import file_service
 EXPECTED_JOBS = {
     "auto_assign",
     "board_alerts",
+    "bot_copy",
+    "bot_purge",
     "break_reminders",
     "daily_summary",
     "leads_take_back",
