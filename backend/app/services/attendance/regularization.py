@@ -205,7 +205,9 @@ async def decide(db: AsyncSession, approver: User, reg_id: int, approve: bool) -
         entity_id=reg.id,
     )
     name = await db.scalar(select(User.name).where(User.id == reg.user_id))
-    await notification_service.settle(db, "attendance.request", _bell(reg))
+    await notification_service.settle(
+        db, "attendance.request", _bell(reg), f"{reg.status.capitalize()} by {approver.name}"
+    )
     if reg.user_id != approver.id:
         notification_service.notify(
             db,

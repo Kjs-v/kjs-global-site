@@ -13,9 +13,13 @@ from tests.conftest import HDR, login
 from tests.helpers.chat import C, _team
 
 
-async def _notify(uid: int, kind: str = "leave.decided", title: str = "Your leave was approved", **kw) -> None:
+async def _notify(
+    uid: int, kind: str = "leave.decided", title: str = "Your leave was approved", **kw
+) -> None:
     async with AsyncSessionLocal() as db:
-        notification_service.notify(db, [uid], kind, title, kw.get("body", ""), kw.get("link", "/employee/attendance"))
+        notification_service.notify(
+            db, [uid], kind, title, kw.get("body", ""), kw.get("link", "/employee/attendance")
+        )
         await db.commit()
 
 
@@ -25,7 +29,9 @@ async def _copy() -> dict:
 
 
 async def _bot_chat(client) -> dict | None:
-    return next((c for c in (await client.get(f"{C}/channels", headers=HDR)).json() if c["kind"] == "bot"), None)
+    return next(
+        (c for c in (await client.get(f"{C}/channels", headers=HDR)).json() if c["kind"] == "bot"), None
+    )
 
 
 async def test_a_notification_appears_in_my_bot_chat_once(client):
@@ -56,7 +62,10 @@ async def test_one_bot_chat_per_person_and_never_someone_elses(client):
         assert len((await db.scalars(select(ChatChannel).where(ChatChannel.kind == "bot"))).all()) == 2
     await login(client, "ravi@kjsindia.com")
     chat = await _bot_chat(client)
-    bodies = [m["body"] for m in (await client.get(f"{C}/channels/{chat['id']}/messages", headers=HDR)).json()["messages"]]
+    bodies = [
+        m["body"]
+        for m in (await client.get(f"{C}/channels/{chat['id']}/messages", headers=HDR)).json()["messages"]
+    ]
     assert bodies == ["Your leave was approved", "Second"]
 
 
@@ -128,7 +137,9 @@ async def test_old_bot_messages_are_deleted_people_messages_stay(client):
     dm = (await client.post(f"{C}/dm/{ids['meena']}", headers=HDR)).json()["id"]
     await client.post(f"{C}/channels/{dm}/messages", json={"body": "hello"}, headers=HDR)
     async with AsyncSessionLocal() as db:
-        await db.execute(update(ChatMessage).values(created_at=datetime.now(timezone.utc) - timedelta(days=91)))
+        await db.execute(
+            update(ChatMessage).values(created_at=datetime.now(timezone.utc) - timedelta(days=91))
+        )
         await db.commit()
         assert (await bot_service.bot_purge(db))["deleted"] == 1
         assert [m.body for m in (await db.scalars(select(ChatMessage))).all()] == ["hello"]
@@ -138,3 +149,81 @@ def test_skip_kinds_reads_prefixes_and_exact_names():
     c = ini.cfg().bot
     assert c.skipped("monitoring.extension.silent") and c.skipped("chat.mention")
     assert not c.skipped("chat.mentioned") and not c.skipped("leave.decided")
+
+
+# ---------- B2: Approve / Reject from the bot chat ----------
+LEAVE = {
+    "leave_type": "casual",
+    "start_date": "2026-11-10",
+    "end_date": "2026-11-11",
+    "reason": "Family function",
+}
+
+
+async def _leave_request(client) -> int:
+    await login(client, "emp@kjsindia.com")
+    r = await client.post("/api/v1/attendance/leaves", json=LEAVE, headers=HDR)
+    assert r.status_code == 201, r.text
+    await _copy()
+    return r.json()["id"]
+
+
+async def _bot_messages(client) -> list[dict]:
+    cid = (await _bot_chat(client))["id"]
+    return (await client.get(f"{C}/channels/{cid}/messages", headers=HDR)).json()["messages"]
+
+
+async def test_a_request_in_the_bot_chat_carries_its_buttons_and_says_who_decided(client):
+    from tests.conftest import make_user
+
+    await make_user("emp@kjsindia.com")
+    await make_user("boss@kjsindia.com", role="admin")
+    leave_id = await _leave_request(client)
+    await login(client, "boss@kjsindia.com")
+    m = next(x for x in await _bot_messages(client) if x["meta"]["kind"] == "leave.request")
+    assert m["meta"]["action"] == {"type": "leave", "id": leave_id} and "done" not in m["meta"]
+    # The button calls the same API as the Approvals page
+    r = await client.post(
+        f"/api/v1/attendance/leaves/approvals/{leave_id}", json={"approve": True}, headers=HDR
+    )
+    assert r.status_code == 200
+    m = next(x for x in await _bot_messages(client) if x["meta"]["kind"] == "leave.request")
+    assert m["meta"]["done"] == "Approved by boss"  # names are the email start in tests
+    again = await client.post(
+        f"/api/v1/attendance/leaves/approvals/{leave_id}", json={"approve": False}, headers=HDR
+    )
+    assert again.status_code == 409  # the page then shows "Already decided"
+
+
+async def test_the_buttons_need_the_same_permission_as_the_page(client):
+    from tests.conftest import make_user
+
+    await make_user("emp@kjsindia.com")
+    await make_user("boss@kjsindia.com", role="admin")
+    await make_user("other@kjsindia.com")
+    leave_id = await _leave_request(client)
+    await login(client, "other@kjsindia.com")  # no attendance.manage
+    r = await client.post(
+        f"/api/v1/attendance/leaves/approvals/{leave_id}", json={"approve": True}, headers=HDR
+    )
+    assert r.status_code == 403
+
+
+def test_only_requests_with_an_id_get_buttons():
+    assert bot_service.action_of("leave.request", "/admin/team-attendance?leave=12") == {
+        "type": "leave",
+        "id": 12,
+    }
+    assert bot_service.action_of("attendance.request", "/admin/approvals?punch=3") == {
+        "type": "punch",
+        "id": 3,
+    }
+    assert bot_service.action_of("file.delete_request", "/admin/approvals?file=8") == {
+        "type": "file",
+        "id": 8,
+    }
+    assert (
+        bot_service.action_of("file.delete_request", "/employee/order-boards/2?tab=files&file=8")["id"] == 8
+    )
+    assert bot_service.action_of("leave.decided", "/employee/attendance") is None
+    assert bot_service.action_of("leave.request", "/admin/team-attendance") is None

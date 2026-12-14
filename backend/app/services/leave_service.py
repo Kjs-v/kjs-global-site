@@ -221,7 +221,8 @@ async def decide_leave(
         after={"status": req.status, "rejection_reason": req.rejection_reason},
     )
     user_name = await db.scalar(select(User.name).where(User.id == req.user_id))
-    await notification_service.settle(db, "leave.request", _bell(req))
+    done = f"{req.status.capitalize()} by {approver.name}"
+    await notification_service.settle(db, "leave.request", _bell(req), done)
     if req.user_id != approver.id:
         notification_service.notify(
             db,

@@ -256,3 +256,13 @@ test('chat profile: phone numbers become tel: links, spaces and dashes dropped',
   assert.equal(chatPeople.telHref('+'), null);
   assert.equal(chatPeople.telHref('ask HR'), null);
 });
+
+// ---------- KJS Bot buttons call the same API as the Approvals page (features/chat/bot.ts) ----------
+const { decisionCall } = await load('bot');
+
+test('bot buttons: each request goes to its own decision API', () => {
+  assert.equal(decisionCall({ type: 'leave', id: 4 }), '/attendance/leaves/approvals/4');
+  assert.equal(decisionCall({ type: 'punch', id: 7 }), '/attendance/approvals/7');
+  assert.equal(decisionCall({ type: 'file', id: 9 }), '/files/9/delete-decision');
+});
+

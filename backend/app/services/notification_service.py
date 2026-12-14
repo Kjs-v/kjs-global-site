@@ -21,6 +21,7 @@ from app.core.config.ini import cfg, portal_ready
 from app.core.modules import link_for, visible
 from app.core.permissions import effective_permissions
 from app.jobs.runner import job
+from app.models.chat import ChatMessage
 from app.models.notification import Notification
 from app.models.user import User
 
@@ -82,9 +83,20 @@ async def copy_to_admins(
         )
 
 
-async def settle(db: AsyncSession, kind: str, link: str) -> None:
+async def settle(db: AsyncSession, kind: str, link: str, done: str = "") -> None:
     """A request was decided: its bell goes for everyone who got it, and an email not sent yet is not sent (also one that
-    send_emails has claimed: it looks again before each email, and before putting one back in the queue)."""
+    send_emails has claimed: it looks again before each email, and before putting one back in the queue).
+    done ("Approved by Asha"): the KJS Bot copies of it say so, and their buttons go (bot_service.py, B2)."""
+    if done:
+        await db.execute(
+            update(ChatMessage)
+            .where(
+                ChatMessage.sender_id.is_(None),
+                ChatMessage.meta["kind"].astext == kind,
+                ChatMessage.meta["link"].astext == link,
+            )
+            .values(meta=ChatMessage.meta.op("||")(func.jsonb_build_object("done", done)))
+        )
     this = (Notification.kind == kind, Notification.link == link)
     await db.execute(
         update(Notification)
