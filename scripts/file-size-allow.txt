@@ -6,7 +6,6 @@ backend/app/core/config/ini_models.py 632
 backend/app/services/attendance_service.py 914
 backend/app/services/ticket_service.py 882
 backend/app/seed_catalogue.py 784
-backend/app/services/chat_service.py 585
 backend/app/services/role_service.py 572
 backend/app/services/file_service.py 514
 backend/app/services/monitoring_person_service.py 481

@@ -62,6 +62,8 @@ class ChatMessage(Base):
     sender_id: Mapped[int] = mapped_column(ForeignKey("users.id"))
     body: Mapped[str] = mapped_column(Text)
     mentions: Mapped[list[int]] = mapped_column(JSONB, default=list, server_default="[]")  # user ids
+    # Files sent with it (owner "chat", owner id = the chat), in order (migration 0063; chat_files.py)
+    file_ids: Mapped[list[int]] = mapped_column(JSONB, default=list, server_default="[]")
     parent_id: Mapped[int | None] = mapped_column(ForeignKey("chat_messages.id"))  # replies (phase 2)
     edited_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     deleted_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))

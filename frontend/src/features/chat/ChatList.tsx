@@ -7,6 +7,7 @@ import { api, type Colleague } from '@/shared/lib/api';
 import type { ChatChannel } from './chat';
 import Avatar, { ChatIcon } from './Avatar';
 import { matches, whenShort, type Presence } from './people';
+import { filesText } from './files';
 import { Icon } from '@/shared/ui/icons';
 
 type Props = {
@@ -20,7 +21,7 @@ function preview(c: ChatChannel, meId: number): { text: string; italic: boolean 
   if (!last) return { text: c.kind === 'channel' && c.description ? c.description : 'No messages yet', italic: true };
   if (last.deleted) return { text: 'Message deleted', italic: true };
   const who = last.sender_id === meId ? 'You: ' : c.kind === 'dm' ? '' : `${last.sender_name.split(' ')[0]}: `;
-  return { text: who + last.text, italic: false };
+  return { text: who + (last.text || (last.files ? filesText(last.files) : '')), italic: false };
 }
 
 function Row({ c, active, meId, presence, typing, onSelect }: {

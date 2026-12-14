@@ -18,7 +18,7 @@ from app.core.deps import current_user, origin_allowed, ws_user
 from app.core.errors import AppError
 from app.core.modules import visible_by_id
 from app.models.user import User
-from app.services import chat_hub, chat_reactions, chat_service, chat_sidebar, chat_typing
+from app.services import chat_hub, chat_messages, chat_reactions, chat_service, chat_sidebar, chat_typing
 
 log = logging.getLogger(__name__)
 router = APIRouter()
@@ -42,8 +42,11 @@ class ChannelPatch(BaseModel):
 
 
 class MessageIn(BaseModel):
-    body: str = Field(min_length=1, max_length=20000)  # plain text; the page never shows it as HTML
+    body: str = Field(default="", max_length=20000)  # plain text; never shown as HTML. Empty only with files
     mention_ids: list[int] = Field(default_factory=list, max_length=50)
+    file_ids: list[int] = Field(
+        default_factory=list, max_length=20
+    )  # sending only (chat_files.py); edits ignore it
 
     @field_validator("body")
     @classmethod
@@ -156,7 +159,7 @@ async def list_messages(
         # Catch-up after a dropped connection: a tab opened before page_max was lowered still asks for the
         # old number. Cap it (has_more tells the page to ask again) instead of losing the missed messages.
         limit = page_max
-    page = await chat_service.list_messages(db, user, channel_id, before=before, after=after, limit=limit)
+    page = await chat_messages.list_messages(db, user, channel_id, before=before, after=after, limit=limit)
     return page | {"messages": await chat_reactions.attach(db, page["messages"])}
 
 
@@ -164,21 +167,21 @@ async def list_messages(
 async def send_message(
     channel_id: int, data: MessageIn, user: User = Depends(current_user), db: AsyncSession = Depends(get_db)
 ):
-    return await chat_service.send_message(db, user, channel_id, data.body, data.mention_ids)
+    return await chat_messages.send_message(db, user, channel_id, data.body, data.mention_ids, data.file_ids)
 
 
 @router.patch("/messages/{message_id}")
 async def edit_message(
     message_id: int, data: MessageIn, user: User = Depends(current_user), db: AsyncSession = Depends(get_db)
 ):
-    return await chat_service.edit_message(db, user, message_id, data.body, data.mention_ids)
+    return await chat_messages.edit_message(db, user, message_id, data.body, data.mention_ids)
 
 
 @router.delete("/messages/{message_id}", status_code=204)
 async def delete_message(
     message_id: int, user: User = Depends(current_user), db: AsyncSession = Depends(get_db)
 ):
-    await chat_service.delete_message(db, user, message_id)
+    await chat_messages.delete_message(db, user, message_id)
 
 
 @router.post("/messages/{message_id}/reactions")
@@ -219,7 +222,7 @@ async def mark_read(
     user: User = Depends(current_user),
     db: AsyncSession = Depends(get_db),
 ):
-    await chat_service.mark_read(db, user, channel_id, data.message_id if data else None)
+    await chat_messages.mark_read(db, user, channel_id, data.message_id if data else None)
 
 
 # ---------- Live push (day 3) ----------

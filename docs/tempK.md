@@ -45,3 +45,23 @@ One subheading per task. Moved into the shared docs after the PR merges (see `do
 - MessagePane.tsx split (it was near 400 lines): MessageRow.tsx, Composer.tsx, ChatDetails.tsx (pure move).
 - Tests: backend/tests/test_chat_reactions_typing.py; notices.test.mjs (pruneTyping, typingText, reactedBy).
 - Not done: backend tests not run here (no Docker); no look in a browser.
+
+## Chat PR 3: files and emoji picker (14 Dec 2026, branch feat/chat-files-emoji, on top of PR 2)
+- Migration 0063 (was 0062): chat_messages.file_ids (JSONB, default []). Run `alembic upgrade head` after merging.
+- chat_service.py split (it was on the file-size allow-list): messages moved to services/chat_messages.py (pure
+  move); chat_service.py is now 396 lines and off the allow-list. test_admin_bell checks both files.
+- Files: services/chat_files.py. Upload = a private draft (owner "chat_draft", id "<chat>.<me>": only me, member,
+  not archived; pictures shrunk and EXIF/GPS removed like profile photos). Send moves it to owner "chat" (id = the
+  chat): members read it, others 404, nobody asks to delete it. A message carries only my live drafts of that chat
+  (locked while moved, so a double send can't use one twice), at most files_per_message (chat.ini, 10). Text may be
+  empty with files. Deleting the message moves its files back to the sender's drafts. Deleted (approved) files
+  are left out. Drafts never sent stay in storage (later: a clean-up job).
+- Code review (14 Dec): the first version let every member list and open unsent files, showed approved-deleted
+  files as broken pictures, let any member ask to delete others' files, kept GPS in photos, and dropped a file
+  pasted while a message was sending (Composer now removes only the sent ones). All fixed as above.
+- Page: 📎 button, drag and drop, paste a screenshot; files upload at once and show as chips; pictures inside the
+  chat (PNG, JPG, WebP, GIF; click = full size), other files as a card with Open / Download.
+- Emoji: our own list (emoji.ts, 6 groups, ~260; no package), picker in the message box (😊) and "＋" in reactions.
+  Every emoji passes the server's clean_emoji (checked 14 Dec). GIFs: only as uploaded files (no GIF search, by choice).
+- Tests: backend/tests/test_chat_files.py; notices.test.mjs (files helpers, emoji list).
+- Not done: backend tests not run here (no Docker); no look in a browser. `npm run build` passes.

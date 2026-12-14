@@ -125,5 +125,6 @@ async def with_last_message(db: AsyncSession, chats: list[dict]) -> list[dict]:
                 "sender_id": m.sender_id,
                 "sender_name": name,
                 "deleted": deleted,
+                "files": 0 if deleted else len(m.file_ids),  # a message with only files shows "📎 …"
             }
     return [c | {"last": found.get(c.get("last_message_id") or 0)} for c in chats]

@@ -26,4 +26,14 @@ def test_every_job_is_registered():
 
 
 def test_every_file_owner_is_registered():
-    assert set(file_service.OWNERS) == {"board", "complaint", "lead", "product", "ticket", "user", "website"}
+    assert set(file_service.OWNERS) == {
+        "board",
+        "chat",
+        "chat_draft",
+        "complaint",
+        "lead",
+        "product",
+        "ticket",
+        "user",
+        "website",
+    }

@@ -3,6 +3,7 @@
 import { useState } from 'react';
 import type { ChatPerson, ChatReaction } from './chat';
 import { QUICK_REACTIONS } from './emoji';
+import EmojiPicker from './EmojiPicker';
 import { reactedBy } from './people';
 
 export function ReactionChips({ reactions, meId, people, disabled, onToggle }: {
@@ -28,9 +29,10 @@ export function ReactionChips({ reactions, meId, people, disabled, onToggle }: {
   );
 }
 
-/** The 😊 button in a message's hover bar: opens a row of quick reactions. */
+/** The 😊 button in a message's hover bar: opens a row of quick reactions, and ＋ for every emoji. */
 export function ReactButton({ onPick }: { onPick: (emoji: string) => void }) {
   const [open, setOpen] = useState(false);
+  const [all, setAll] = useState(false);
   return (
     <span className="relative">
       <button type="button" aria-label="Add a reaction" aria-expanded={open} onClick={() => setOpen(!open)} className="px-1 hover:scale-110">😊</button>
@@ -40,8 +42,11 @@ export function ReactButton({ onPick }: { onPick: (emoji: string) => void }) {
             <button key={e} type="button" role="menuitem" aria-label={`React with ${e}`} onClick={() => { setOpen(false); onPick(e); }}
               className="rounded-full px-1 text-lg leading-7 hover:scale-125 hover:bg-stone-100">{e}</button>
           ))}
+          <button type="button" role="menuitem" aria-label="More emojis" onClick={() => { setOpen(false); setAll(true); }}
+            className="rounded-full px-1.5 text-base leading-7 text-slate-500 hover:bg-stone-100">＋</button>
         </span>
       )}
+      {all && <EmojiPicker className="absolute right-0 top-full mt-1" onPick={(e) => { setAll(false); onPick(e); }} onClose={() => setAll(false)} />}
     </span>
   );
 }
