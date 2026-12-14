@@ -1,0 +1,81 @@
+'use client';
+// Apply Leave: the attendance page's leave form (moved from the page as is).
+import { api, ApiFailure } from '@/shared/lib/api';
+import FormModal from './FormModal';
+
+export type PageMsg = { ok: boolean; text: string } | null;
+
+export default function LeaveModal({
+  setMsg,
+  onClose,
+  onSaved,
+}: {
+  setMsg: (msg: PageMsg) => void;
+  onClose: () => void;
+  onSaved: () => void;
+}) {
+  async function handleApplyLeave(e: React.FormEvent<HTMLFormElement>) {
+    e.preventDefault();
+    setMsg(null);
+    const form = e.currentTarget;
+    const f = Object.fromEntries(new FormData(form)) as Record<string, string>;
+    try {
+      await api('/attendance/leaves', {
+        method: 'POST',
+        body: {
+          leave_type: f.leave_type,
+          start_date: f.start_date,
+          end_date: f.end_date,
+          reason: f.reason,
+          is_half_day: f.is_half_day === 'on',
+          half_day_session: f.half_day_session || null,
+        },
+      });
+      setMsg({ ok: true, text: 'Leave application submitted!' });
+      onClose();
+      onSaved();
+    } catch (err) {
+      setMsg({ ok: false, text: err instanceof ApiFailure ? err.message : 'Could not submit leave.' });
+    }
+  }
+
+  return (
+    <FormModal title="Apply for Leave" submitLabel="Submit Application" onClose={onClose} onSubmit={handleApplyLeave}>
+      <div>
+        <label className="label">Leave Type</label>
+        <select name="leave_type" required className="input">
+          <option value="casual">Casual Leave</option>
+          <option value="sick">Sick Leave</option>
+          <option value="earned">Earned Leave</option>
+          <option value="unpaid">Unpaid Leave</option>
+        </select>
+      </div>
+      <div className="grid grid-cols-2 gap-3">
+        <div>
+          <label className="label">Start Date</label>
+          <input type="date" name="start_date" required className="input" />
+        </div>
+        <div>
+          <label className="label">End Date</label>
+          <input type="date" name="end_date" required className="input" />
+        </div>
+      </div>
+      <label className="flex items-center gap-2 text-slate-700">
+        <input type="checkbox" name="is_half_day" className="h-4 w-4 rounded border-slate-300" />
+        Half Day Leave
+      </label>
+      <div>
+        <label className="label">Reason</label>
+        <textarea
+          name="reason"
+          required
+          rows={3}
+          minLength={3}
+          maxLength={500}
+          className="input"
+          placeholder="Reason for leave application..."
+        />
+      </div>
+    </FormModal>
+  );
+}

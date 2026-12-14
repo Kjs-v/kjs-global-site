@@ -4,5 +4,7 @@
 // the names used outside the feature.
 export { default as TodayCard } from './TodayCard';
 export { default as TimelineBar } from './TimelineBar';
+export { default as LeaveModal } from './LeaveModal';
+export { default as MissedPunchModal } from './MissedPunchModal';
 export * from './api';
 export * from './time';
