@@ -9,6 +9,7 @@ EXPECTED_JOBS = {
     "auto_assign",
     "board_alerts",
     "break_reminders",
+    "daily_summary",
     "leads_take_back",
     "monitoring_alerts_catchup",
     "monitoring_auto_out",
