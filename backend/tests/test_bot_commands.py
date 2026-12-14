@@ -9,7 +9,7 @@ from app.models.leave import LeaveRequest
 from app.models.ticket import Ticket
 from app.services import attendance_service as att
 from app.services import bot_commands, bot_service, notification_service
-from tests.conftest import HDR, login, make_user
+from tests.conftest import HDR, login
 from tests.helpers.chat import C, _team
 from tests.helpers.clock import ist
 from tests.helpers.tickets_list import raise_
@@ -41,7 +41,7 @@ async def test_my_message_is_saved_and_the_bot_answers_and_its_not_unread(client
     msgs = (await client.get(f"{C}/channels/{cid}/messages", headers=HDR)).json()["messages"]
     assert [m["body"] for m in msgs[-2:]][0] == "/help" and msgs[-2]["sender_id"] == ids["ravi"]
     chat = next(c for c in (await client.get(f"{C}/channels", headers=HDR)).json() if c["id"] == cid)
-    assert chat["unread"] == 1  # only the copied notification; the answer is never unread
+    assert chat["unread"] == 0  # sending marks the chat read (as in any chat), and the answer is never unread
 
 
 async def test_anything_else_gets_try_help_and_files_are_refused(client):
@@ -131,7 +131,7 @@ async def test_tickets_and_leads_only_mine_and_only_if_allowed(client, monkeypat
     )
 
 
-async def test_leads_lists_my_new_leads_and_needs_leads_view():
+async def test_leads_lists_my_new_leads_and_needs_leads_view(monkeypatch):
     ids = await _team("ravi", "meena")
     now = datetime.now(timezone.utc)
     async with AsyncSessionLocal() as db:
@@ -148,8 +148,9 @@ async def test_leads_lists_my_new_leads_and_needs_leads_view():
             )
         await db.commit()
     assert await _answer("ravi@kjsindia.com", "/leads", now) == "New leads on you: 1\nAcme Buyer (Acme)"
-    await make_user("noleads@kjsindia.com", permissions=["calendar.edit"])
-    assert await _answer("noleads@kjsindia.com", "/leads", now) == bot_commands.NOT_FOR_YOU
+    # Without leads.view (roles add it to every employee here, so take it away at the source)
+    monkeypatch.setattr(bot_commands, "effective_permissions", lambda u: set())
+    assert await _answer("ravi@kjsindia.com", "/leads", now) == bot_commands.NOT_FOR_YOU
 
 
 # ---------- Tried to break it ----------
