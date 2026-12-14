@@ -10,6 +10,7 @@ from zoneinfo import ZoneInfo
 
 from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
 
+from app.core.config.ini_chat import ChatIni
 from app.core.config.ini_portal import AuditIni, PortalIni
 
 # ---------- The shape of every file (types, ranges, defaults) ----------
@@ -190,12 +191,6 @@ class TicketsIni(BaseModel):
         if not self.panel_width_min <= self.panel_width <= self.panel_width_max:
             raise ValueError("panel_width_min <= panel_width <= panel_width_max")
         return self
-
-
-class ChatIni(BaseModel):
-    send_per_minute: int = Field(30, ge=1, le=600)  # messages one person may send per minute
-    page_max: int = Field(100, ge=10, le=500)  # most messages one request may ask for
-    body_max: int = Field(4000, ge=100, le=20000)  # characters in one message
 
 
 class LeadsIni(BaseModel):

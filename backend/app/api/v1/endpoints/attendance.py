@@ -14,7 +14,7 @@ from app.core.deps import current_user, require_permission
 from app.core.modules import area
 from app.models.user import User
 from app.services import attendance_service as svc
-from app.services import break_service, calendar_service, leave_service, shift_service
+from app.services import break_service, calendar_service, chat_sidebar, leave_service, shift_service
 from app.services.attendance import export as attendance_export
 from app.services.attendance import regularization
 
@@ -43,12 +43,14 @@ async def check_out(
 ):
     notes = data.notes if data else None
     await svc.check_out(db, user, notes=notes)
+    await chat_sidebar.announce(user.id)  # check-out also ends an open break
     return await svc.today(db, user)
 
 
 @router.post("/break/start", dependencies=area("breaks"))
 async def break_start(user: User = Depends(current_user), db: AsyncSession = Depends(get_db)):
     await break_service.start(db, user)
+    await chat_sidebar.announce(user.id)  # the "on a break" dot in chat (after the commit)
     return await svc.today(db, user)
 
 
@@ -56,6 +58,7 @@ async def break_start(user: User = Depends(current_user), db: AsyncSession = Dep
 @router.post("/break/end")
 async def break_end(user: User = Depends(current_user), db: AsyncSession = Depends(get_db)):
     await break_service.end(db, user)
+    await chat_sidebar.announce(user.id)
     return await svc.today(db, user)
 
 

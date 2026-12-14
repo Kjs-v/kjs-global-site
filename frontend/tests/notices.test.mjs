@@ -174,3 +174,36 @@ test('a confirmation stays long enough to read, never for ever', () => {
 test('a silent browser extension is urgent, like monitoring that looks switched off; another browser is not', () => {
   assert.deepEqual(['extension.silent', 'agent.tampered', 'browser.other'].map((k) => isUrgent({ kind: `monitoring.${k}` })), [true, true, false]);
 });
+
+// ---------- chat: initials, colours, search and times in the chat list (features/chat/people.ts) ----------
+const chatPeople = await load('features/chat/people');
+
+test('chat people: initials from first and last word, two letters for one word, never empty', () => {
+  assert.equal(chatPeople.initials('Vineet Pandey'), 'VP');
+  assert.equal(chatPeople.initials('  Kunal  Kumar Chaudhary '), 'KC');
+  assert.equal(chatPeople.initials('asha'), 'AS');
+  assert.equal(chatPeople.initials('TECHNICAL TEAM'), 'TT');
+  assert.equal(chatPeople.initials('   '), '?');
+});
+
+test('chat people: the same person always gets the same colour', () => {
+  assert.equal(chatPeople.avatarColour(7), chatPeople.avatarColour(7));
+  assert.notEqual(chatPeople.avatarColour(1), chatPeople.avatarColour(2));
+});
+
+test('chat people: search finds every typed word anywhere, ignoring case and accents', () => {
+  assert.ok(chatPeople.matches('vin pan', 'Vineet Pandey'));
+  assert.ok(chatPeople.matches('PANDEY', 'Vineet Pandey'));
+  assert.ok(chatPeople.matches('jose', 'José Ramos'));
+  assert.ok(chatPeople.matches('', 'anyone'));
+  assert.ok(!chatPeople.matches('vin dev', 'Vineet Pandey'));
+});
+
+test('chat people: list times are the time today, Yesterday, else the date (IST)', () => {
+  const now = new Date('2026-12-14T09:30:00Z'); // 3:00 pm IST, Monday 14 Dec
+  assert.match(chatPeople.whenShort('2026-12-14T04:00:00Z', now), /^09:30\s?am$/i);
+  assert.equal(chatPeople.whenShort('2026-12-13T10:00:00Z', now), 'Yesterday');
+  assert.equal(chatPeople.whenShort('2026-12-07T10:00:00Z', now), '7 Dec');
+  // 13 Dec 19:00 UTC is already 14 Dec 00:30 in IST: today, so a time
+  assert.match(chatPeople.whenShort('2026-12-13T19:00:00Z', now), /^12:30\s?am$/i);
+});
