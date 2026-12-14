@@ -57,3 +57,13 @@ One subheading per task. Moved into the shared docs after the PR merges (see `do
   refused) + /admin/audit/page in test_permissions.py; admin.test.mjs (pageNumbers).
 - Not done: backend tests NOT run (Docker / kjs_test_db not on this laptop); no look in a browser.
   Frontend: 258/260 pass; the 2 failing (file preview) need `npm install` (read-excel-file missing locally).
+
+## Ticket panel: full screen, comment count, no width text (14 Dec 2026, branch fix/ticket-panel-overlay-comment-count)
+- The panel is drawn into <body> (createPortal, z-50): the page's slide-in animation (a transform) had trapped it
+  below the top bar, so the top bar stayed sharp. Now the blur covers the whole screen.
+- Comments tab shows a yellow count (portal-gold), every comment on the ticket, hidden at 0. Backend:
+  ticket_comment_service.count(); GET /tickets/{id} sends comment_count. tickets.py may not grow (file-size
+  allow-list), so the comment above can_decide_files went (same text is in tickets.ts).
+- Removed the "N of 100 wide · drag the left edge to resize" text; dragging the edge still works.
+- Tests: test_ticket_counts_its_comments_for_the_tab_badge; 83 backend + 260 frontend pass.
+- Not done: a look in a browser (no dev database on this laptop).

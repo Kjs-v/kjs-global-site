@@ -226,8 +226,8 @@ async def get_ticket(
     ticket_id: TicketId, user: User = Depends(current_user), db: AsyncSession = Depends(get_db)
 ):
     out = await ticket_service.one(db, ticket_id)
-    # May this person decide delete requests for the ticket's files (a manager, or files.approve)
     out["can_decide_files"] = await file_service.can_decide(db, user, "ticket", str(ticket_id))
+    out["comment_count"] = await ticket_comment_service.count(db, ticket_id)  # the Comments tab badge
     await db.commit()
     return out
 
