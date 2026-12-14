@@ -44,3 +44,12 @@ One subheading per task. Moved into the shared docs after the PR merges (see `do
 - Tests: backend/tests/test_ticket_panel_width.py (limits, live, 9 refused values, equal widths);
   lib.test.mjs (panelWidths, clampWidth, widthAt).
 - Not done: a look in a browser.
+
+## On hold pauses the SLA (14 Dec 2026, branch fix/ticket-sla-hold-pause)
+- From a Report a problem on Tasks & Track: the timer didn't stop On hold. Agreed: resolution SLA pauses, display
+  unchanged, tickets only, pause starts from today (no time back for holds before the migration).
+- Statuses get a "Pauses SLA" tick (On hold, Waiting for reply on); first status can't pause, a finished one drops it,
+  can't flip while tickets use it. tickets.sla_paused_at = on hold since; leaving keeps paused_since on the status row
+  so clock() gives the time back. Already late when put on hold: stays late. Leaving Open = responded (anyone).
+- Migration 0061: column, flags on the saved settings, tickets on hold now pause from now, open tickets that left Open
+  get first_response_at. Tests: backend/tests/test_tickets_sla_pause.py (8).

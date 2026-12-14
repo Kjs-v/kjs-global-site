@@ -269,7 +269,12 @@ def clock(
     urgent never gives more time: the deadline is the earlier of the old one and the raise + the new hours (a Low
     ticket raised to High just before it is late stays due when it was). A severity with no resolve time has no
     deadline. The anchor (deadline - the hours) is what sla_from saves; an escalation before it belongs to an
-    earlier deadline."""
+    earlier deadline.
+
+    A finished pause (a status row leaving On hold carries detail.paused_since) gives its time back: the deadline
+    and every moment before the pause move on by its length, and a severity change during the pause counts from
+    when the pause ended (no clock ran in between). A pause still going on is not in the rows: the caller adds it
+    (ticket_service.paused_for)."""
     start = created_at
     seen = [(created_at, severity)]
 
@@ -293,12 +298,30 @@ def clock(
         elif kind == "status":
             reopened = status in done and to not in done
             status = to
+            since = _paused_since(detail)
+            if since is not None and since < at:
+                gap = at - since
+                seen = [(a + gap if a < since else at, s) for a, s in seen]
+                start = start + gap if start < since else start
+                if deadline is not None:
+                    moved = fresh()
+                    deadline = min(deadline + gap, moved) if moved is not None else deadline + gap
             if reopened:
                 start, seen = at, [(at, severity)]
                 deadline = fresh()
     if deadline is None:
         return None, start
     return deadline, deadline - timedelta(hours=hours[severity])
+
+
+def _paused_since(detail) -> datetime | None:
+    """When the pause this status row ends began (None: the row ends no pause, or the value is unreadable)."""
+    v = (detail or {}).get("paused_since") if isinstance(detail, dict) else None
+    try:
+        at = datetime.fromisoformat(v) if isinstance(v, str) else None
+    except ValueError:
+        return None
+    return at if at is not None and at.tzinfo is not None else None
 
 
 async def _clock_rows(db: AsyncSession, ids: list[int]) -> dict[int, list]:
@@ -318,8 +341,8 @@ def _is_due(t, evs: list, hours: dict, done: list[str], now: datetime) -> bool:
     the System since sla_from (detail.system, not a NULL actor: a deleted person's tick has one too). Not
     "escalated = false": an early manual tick must not stop the managers hearing; a ticket escalated and then raised
     to a stricter severity has a new sla_from and can escalate again."""
-    if t.status in done or t.severity not in hours:
-        return False
+    if t.status in done or t.severity not in hours or t.sla_paused_at is not None:
+        return False  # on hold (and not late when it went on hold): the clock isn't running
     anchor = t.sla_from or t.created_at
     if anchor + timedelta(hours=hours[t.severity]) >= now:
         return False
@@ -365,7 +388,7 @@ async def escalate(db: AsyncSession, settings: dict, now: datetime) -> int:
     q = select(Ticket).where(
         Ticket.deleted_at.is_(None),
         Ticket.severity.in_(list(hours)),
-        ticket_service._due(settings, "resolve_hours") < now,
+        ticket_service._due(settings, "resolve_hours", now) < now,
         ~already_escalated,
     )
     if done:

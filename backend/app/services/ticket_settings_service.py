@@ -32,14 +32,15 @@ STARTING: dict = {
     # Shown word -> new word (empty = no renames). Applies to labels, tabs, columns and list items alike.
     "terms": {},
     # The first status is the one a new ticket gets. done = the ticket is finished (resolved / closed): its SLA
-    # clock stops and it leaves the open counts.
+    # clock stops and it leaves the open counts. pause = while a ticket is in it, its resolution clock is paused (the
+    # time is given back when it leaves).
     "statuses": [
-        {"key": "Open", "done": False},
-        {"key": "In progress", "done": False},
-        {"key": "On hold", "done": False},
-        {"key": "Waiting for reply", "done": False},
-        {"key": "Resolved", "done": True},
-        {"key": "Closed", "done": True},
+        {"key": "Open", "done": False, "pause": False},
+        {"key": "In progress", "done": False, "pause": False},
+        {"key": "On hold", "done": False, "pause": True},
+        {"key": "Waiting for reply", "done": False, "pause": True},
+        {"key": "Resolved", "done": True, "pause": False},
+        {"key": "Closed", "done": True, "pause": False},
     ],
     # SLA hours count every hour (nights and Sundays too). p1 = opening one alerts admins and the super admin at
     # once, and auto-assign also runs at night and on Sundays for it.
@@ -91,7 +92,10 @@ def _filled(data: dict | None) -> dict:
         out[name] = _clean_list(out[name], name == "severities")
     # Exactly the shape the save takes back (only known fields, right kinds): a hand-edited row must never leave the
     # page unable to save
-    out["statuses"] = [{"key": x["key"], "done": x.get("done") is True} for x in out["statuses"]]
+    out["statuses"] = [
+        {"key": x["key"], "done": x.get("done") is True, "pause": x.get("pause") is True}
+        for x in out["statuses"]
+    ]
     out["severities"] = [
         {
             "key": x["key"],
@@ -152,7 +156,7 @@ def _clean_list(items: list, hours: bool) -> list[dict]:
             continue
         seen.add(x["key"])
         x = dict(x)
-        for flag in ("done", "p1"):  # only a real true counts ("false" as text is not true)
+        for flag in ("done", "pause", "p1"):  # only a real true counts ("false" as text is not true)
             if flag in x:
                 x[flag] = x[flag] is True
         if "subs" in x:  # sub projects: texts only
@@ -256,19 +260,19 @@ async def _in_use(db: AsyncSession, old: dict, new: dict) -> dict[str, list[str]
     """Values tickets still use that the new settings drop (a ticket keeps its value: it can't be orphaned)."""
     live = Ticket.deleted_at.is_(None)
     gone: dict[str, list[str]] = {}
-    # A status tickets use can't change Finished either: their done time and open counts would be wrong
-    was_done = {o["key"]: bool(o.get("done")) for o in old["statuses"]}
-    flipped = {
-        x["key"]
-        for x in new["statuses"]
-        if x["key"] in was_done and bool(x.get("done")) != was_done[x["key"]]
-    }
-    if flipped:
-        used = (
-            await db.scalars(select(Ticket.status).where(live, Ticket.status.in_(flipped)).distinct())
-        ).all()
-        if used:
-            gone["finished"] = sorted(used)
+    # A status tickets use can't change Finished (their done time and open counts would be wrong) or Pauses SLA (the
+    # tickets in it started their pause, or didn't, when they moved in)
+    for flag, name in (("done", "finished"), ("pause", "paused")):
+        was = {o["key"]: bool(o.get(flag)) for o in old["statuses"]}
+        flipped = {
+            x["key"] for x in new["statuses"] if x["key"] in was and bool(x.get(flag)) != was[x["key"]]
+        }
+        if flipped:
+            used = (
+                await db.scalars(select(Ticket.status).where(live, Ticket.status.in_(flipped)).distinct())
+            ).all()
+            if used:
+                gone[name] = sorted(used)
     for name, col in (("statuses", Ticket.status), ("severities", Ticket.severity), ("types", Ticket.kind)):
         dropped = {x["key"] for x in old[name]} - {x["key"] for x in new[name]}
         if dropped:
@@ -336,6 +340,10 @@ async def save_settings(db: AsyncSession, user: User, data: dict, version: int) 
         raise _bad("statuses", "The first status is the one a new ticket gets: it can't be a finished one.")
     if not any(s["done"] for s in new["statuses"]):
         raise _bad("statuses", "At least one status must mark a ticket finished.")
+    if new["statuses"][0].get("pause"):
+        raise _bad("statuses", "The first status is the one a new ticket gets: it can't pause the SLA.")
+    for s in new["statuses"]:  # a finished status already stops the SLA clock: its pause tick means nothing
+        s["pause"] = bool(s.get("pause")) and not s["done"]
 
     terms: dict[str, str] = {}
     for k, v in new["terms"].items():

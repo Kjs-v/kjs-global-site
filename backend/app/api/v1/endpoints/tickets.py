@@ -57,6 +57,7 @@ class _Strict(BaseModel):
 class StatusIn(_Strict):
     key: Name
     done: StrictBool = False
+    pause: StrictBool = False
 
 
 class SeverityIn(_Strict):

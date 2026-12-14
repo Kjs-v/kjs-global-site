@@ -48,6 +48,9 @@ class Ticket(Base, TimestampMixin):
     done_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))  # resolved or closed
     # The resolution deadline counts from here (NULL: created_at). Moved on reopen or a stricter severity.
     sla_from: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    # On hold since (a status that pauses the SLA): the resolution deadline moves on with the clock until it leaves.
+    # NULL: not paused, or it was already late when it went on hold (a late ticket stays late).
+    sla_paused_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     # Deleted by the super admin: hidden everywhere, kept in the database (nothing is lost, the audit row says who)
     deleted_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
 

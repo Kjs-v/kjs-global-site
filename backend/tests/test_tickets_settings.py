@@ -183,7 +183,9 @@ async def test_hours_are_strict_and_a_hand_edited_row_can_still_be_saved(client)
         }
         await db.commit()
     cur = (await client.get(S)).json()
-    assert cur["statuses"][0] == {"key": "New", "done": False} and cur["hidden_tabs"] == ["Links"]
+    assert cur["statuses"][0] == {"key": "New", "done": False, "pause": False} and cur["hidden_tabs"] == [
+        "Links"
+    ]
     assert (await save(client, body(cur))).status_code == 200
 
 

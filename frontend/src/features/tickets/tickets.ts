@@ -1,6 +1,6 @@
 // Tickets: the types the server sends and small helpers (no imports, so tests load this file as is).
 
-export type Status = { key: string; done?: boolean };
+export type Status = { key: string; done?: boolean; pause?: boolean };
 export type Severity = { key: string; respond_hours: number | null; resolve_hours: number | null; p1?: boolean }; // null: no SLA
 export type Project = { key: string; subs?: string[] };
 export type TicketSettings = {
@@ -181,7 +181,10 @@ export function subsFromText(text: string): string[] {
 /** The server's "which values are still on tickets" answer as one line per list, e.g. "Severities: Low". */
 export function inUseLines(details: unknown): string[] {
   if (!details || typeof details !== 'object') return [];
-  const names: Record<string, string> = { statuses: 'Statuses', severities: 'Severities', types: 'Types', projects: 'Projects', sub_projects: 'Sub projects' };
+  const names: Record<string, string> = {
+    statuses: 'Statuses', severities: 'Severities', types: 'Types', projects: 'Projects', sub_projects: 'Sub projects',
+    paused: 'Pauses SLA changed',
+  };
   return Object.entries(details as Record<string, unknown>)
     .filter(([, v]) => Array.isArray(v) && v.length)
     .map(([k, v]) => `${names[k] ?? k}: ${(v as unknown[]).map(String).join(', ')}`);
