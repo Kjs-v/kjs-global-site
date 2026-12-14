@@ -28,13 +28,20 @@ log = logging.getLogger(__name__)
 
 
 def notify(
-    db: AsyncSession, user_ids: set[int] | list[int], kind: str, title: str, body: str = "", link: str = ""
+    db: AsyncSession,
+    user_ids: set[int] | list[int],
+    kind: str,
+    title: str,
+    body: str = "",
+    link: str = "",
+    *,
+    email: bool = True,
 ) -> None:
+    """email=False: the bell only (the daily summary: an email twice a day would be noise)."""
     title = " ".join(title.split())[:200]  # one line: titles become email subjects
+    status = "pending" if email else "skipped"
     for uid in set(user_ids):
-        db.add(
-            Notification(user_id=uid, kind=kind, title=title, body=body, link=link, email_status="pending")
-        )
+        db.add(Notification(user_id=uid, kind=kind, title=title, body=body, link=link, email_status=status))
 
 
 async def users_with(db: AsyncSession, permission: str, area: str | None = None) -> list[int]:

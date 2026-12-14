@@ -5,6 +5,8 @@ Kept apart from ini_models.py (on the file-size allow-list, it may not grow); Co
 
 from pydantic import BaseModel, Field
 
+HHMM = r"^([01]\d|2[0-3]):[0-5]\d$"
+
 
 class AttendanceIni(BaseModel):
     max_shift_hours: int = Field(16, ge=8, le=24)  # longest believable shift (check-out after midnight)
@@ -34,3 +36,8 @@ class RemindersIni(BaseModel):
     ticket_due_on: bool = True
     ticket_due_minutes: int = Field(60, ge=10, le=1440)
     keep_days: int = Field(30, ge=7, le=365)  # the "already sent" records are deleted after this
+    # Daily summary (KJS Bot B3): morning plan and evening wrap-up, working days, not on leave (bell only, no email)
+    summary_morning_on: bool = True
+    summary_morning_at: str = Field("09:30", pattern=HHMM)
+    summary_evening_on: bool = True
+    summary_evening_at: str = Field("18:30", pattern=HHMM)

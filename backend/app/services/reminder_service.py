@@ -48,14 +48,15 @@ async def sent_once(db: AsyncSession, user_id: int, key: str) -> bool:
     return row.scalar() is not None
 
 
-async def _people(db: AsyncSession, now: datetime) -> list[User]:
+async def attendance_users(db: AsyncSession, now: datetime) -> list[User]:
+    """Active people who can see Attendance and punched in the last USES_ATTENDANCE_DAYS (also the daily summary)."""
     since = now - timedelta(days=USES_ATTENDANCE_DAYS)
     punched = select(AttendancePunch.user_id).where(AttendancePunch.punched_at >= since).distinct()
     users = (await db.scalars(select(User).where(User.status == "active", User.id.in_(punched)))).all()
     return [u for u in users if visible(u, "attendance")]
 
 
-async def _on_leave(db: AsyncSession, ids: list[int], days: set[date]) -> set[tuple[int, date]]:
+async def on_leave(db: AsyncSession, ids: list[int], days: set[date]) -> set[tuple[int, date]]:
     rows = await db.execute(
         select(LeaveRequest.user_id, LeaveRequest.start_date, LeaveRequest.end_date).where(
             LeaveRequest.user_id.in_(ids),
@@ -85,7 +86,7 @@ async def punch_reminders(db: AsyncSession, now: datetime | None = None) -> dict
     c, out = cfg().reminders, {"punch_in": 0, "punch_out": 0}
     if not (c.punch_in_on or c.punch_out_on):
         return out
-    people = await _people(db, now)
+    people = await attendance_users(db, now)
     if not people:
         return out
     shifts = {s.id: s for s in (await db.scalars(select(Shift))).all()}
@@ -94,7 +95,7 @@ async def punch_reminders(db: AsyncSession, now: datetime | None = None) -> dict
     days = set(day_of.values()) | {d - timedelta(days=1) for d in day_of.values()}
     ids = [u.id for u in people]
     last = await _punches(db, ids, days)
-    leave = await _on_leave(db, ids, days)
+    leave = await on_leave(db, ids, days)
     holidays = await holiday_set(db, min(days).year, max(days).year)
 
     for u in people:

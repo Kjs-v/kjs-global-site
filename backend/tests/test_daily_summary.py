@@ -1,0 +1,144 @@
+"""Daily summary (mine.md, KJS Bot B3): morning plan and evening wrap-up, bell only, once a day each."""
+
+from datetime import date
+
+from sqlalchemy import select
+
+from app.core.config import ini
+from app.core.database import AsyncSessionLocal
+from app.models.calendar import Holiday
+from app.models.leave import LeaveRequest
+from app.models.notification import Notification
+from app.models.ticket import Ticket
+from app.models.user import User
+from app.services import attendance_service as att
+from app.services import daily_summary_service as ds
+from tests.conftest import login, make_user
+from tests.helpers.clock import ist
+from tests.helpers.tickets_list import raise_, uid
+
+FRI, SUN, MON = "2026-10-23", "2026-10-25", "2026-10-26"
+
+
+async def _worker(email: str, **kw) -> User:
+    u = await make_user(email, **kw)
+    async with AsyncSessionLocal() as db:
+        u = await db.merge(u)
+        await att.check_in(db, u, now=ist(FRI, "09:30"))
+        await att.check_out(db, u, now=ist(FRI, "18:30"))
+    return u
+
+
+async def _run(d: str, hhmm: str) -> dict:
+    async with AsyncSessionLocal() as db:
+        return await ds.daily_summary(db, now=ist(d, hhmm))
+
+
+async def _summary(email: str, kind: str) -> Notification | None:
+    async with AsyncSessionLocal() as db:
+        return await db.scalar(
+            select(Notification).where(Notification.user_id == await uid(email), Notification.kind == kind)
+        )
+
+
+async def test_morning_and_evening_once_each_in_their_window_bell_only():
+    await _worker("e@kjsindia.com")
+    assert await _run(MON, "09:00") == {"morning": 0, "evening": 0}  # too early
+    assert (await _run(MON, "09:31"))["morning"] == 1
+    assert (await _run(MON, "10:00"))["morning"] == 0  # once
+    assert await _run(MON, "13:00") == {
+        "morning": 0,
+        "evening": 0,
+    }  # past the 3-hour window: no late "good morning"
+    assert (await _run(MON, "18:31"))["evening"] == 1
+    am = await _summary("e@kjsindia.com", "summary.morning")
+    assert am.title == "Good morning: your day" and "Shift today: 09:30 to 18:30" in am.body
+    assert am.email_status == "skipped"  # bell only
+    pm = await _summary("e@kjsindia.com", "summary.evening")
+    assert "Worked today: 0 h" in pm.body
+
+
+async def test_not_on_sunday_a_holiday_or_for_someone_on_leave():
+    await _worker("e@kjsindia.com")
+    await _worker("off@kjsindia.com")
+    assert (await _run(SUN, "09:31"))["morning"] == 0
+    async with AsyncSessionLocal() as db:
+        db.add(
+            LeaveRequest(
+                user_id=await uid("off@kjsindia.com"),
+                leave_type="casual",
+                start_date=date.fromisoformat(MON),
+                end_date=date.fromisoformat(MON),
+                reason="x",
+                status="approved",
+            )
+        )
+        await db.commit()
+    assert (await _run(MON, "09:31"))["morning"] == 1  # e only
+    assert await _summary("off@kjsindia.com", "summary.morning") is None
+    async with AsyncSessionLocal() as db:
+        db.add(Holiday(day=date(2026, 10, 27), name="Holiday"))
+        await db.commit()
+    assert (await _run("2026-10-27", "09:31"))["morning"] == 0
+
+
+async def test_admins_get_the_team_part_and_people_who_never_punch_get_nothing():
+    await _worker("e@kjsindia.com")
+    await _worker("away@kjsindia.com")
+    await make_user("boss@kjsindia.com", role="admin")
+    await make_user("never@kjsindia.com")
+    async with AsyncSessionLocal() as db:
+        for who, status in (("away@kjsindia.com", "approved"), ("e@kjsindia.com", "pending")):
+            db.add(
+                LeaveRequest(
+                    user_id=await uid(who),
+                    leave_type="casual",
+                    start_date=date.fromisoformat(MON),
+                    end_date=date.fromisoformat(MON),
+                    reason="x",
+                    status=status,
+                )
+            )
+        await db.commit()
+    assert (await _run(MON, "09:31"))["morning"] == 2  # e and the admin
+    boss = (await _summary("boss@kjsindia.com", "summary.morning")).body
+    assert "On leave today: away" in boss and "Leave requests waiting: 1" in boss
+    assert (
+        "On leave" not in (await _summary("e@kjsindia.com", "summary.morning")).body
+    )  # team part: admins only
+    assert await _summary("never@kjsindia.com", "summary.morning") is None
+    assert (await _run(MON, "18:31"))["evening"] == 2
+    assert "Didn't punch in today: e" in (await _summary("boss@kjsindia.com", "summary.evening")).body
+
+
+async def test_tickets_due_tonight_and_missed_punch_outs_are_counted(client):
+    u = await _worker("e@kjsindia.com")
+    await make_user("raiser@kjsindia.com")
+    async with AsyncSessionLocal() as db:  # Thursday: punched in, never out
+        await att.check_in(db, await db.merge(u), now=ist("2026-10-22", "09:30"))
+    await login(client, "raiser@kjsindia.com")
+    t = await raise_(
+        client, severity="Critical", assignee_ids=[await uid("e@kjsindia.com")]
+    )  # resolve in 4 h
+    async with AsyncSessionLocal() as db:
+        (await db.get(Ticket, t["id"])).created_at = ist(MON, "08:00")  # due 12:00 Monday
+        await db.commit()
+    await _run(MON, "09:31")
+    assert "Tickets due by tonight: 1" in (await _summary("e@kjsindia.com", "summary.morning")).body
+    await _run(MON, "18:31")
+    pm = (await _summary("e@kjsindia.com", "summary.evening")).body
+    assert "Days this week with no punch-out: 1" in pm
+    assert "Open tickets on you: 1 (1 late)" in pm
+
+
+async def test_switched_off_or_moved(monkeypatch):
+    await _worker("e@kjsindia.com")
+    monkeypatch.setenv("KJS__REMINDERS__SUMMARY_MORNING_ON", "false")
+    monkeypatch.setenv("KJS__REMINDERS__SUMMARY_EVENING_AT", "17:00")
+    ini.reload_now()
+    assert await _run(MON, "09:31") == {"morning": 0, "evening": 0}
+    assert (await _run(MON, "17:05"))["evening"] == 1
+
+
+def test_names_are_cut_after_ten():
+    assert ds._names([f"p{i:02}" for i in range(12)]).endswith("p09 +2 more")
