@@ -9,8 +9,8 @@ again after the bell is cleared. Switch: modules.ini `bot` (needs chat). Setting
   each row locked (SKIP LOCKED) and marked in the same transaction as its message: never copied twice, even if two
   runs overlap. Left out (marked, not copied): admins' Team activity copies, kinds in skip_kinds (monitoring.,
   chat.mention), ones older than max_age_hours, people who are inactive or can't see chat or bot.
-- Read-only in B1: the server refuses a message sent into a bot chat (chat_messages.send_message); people can't
-  add members, rename or leave it (chat_service._not_dm).
+- People can't add members, rename or leave it (chat_service._not_dm). What they type there is a command, answered by
+  the bot (bot_commands.py, B5).
 - bot_purge deletes bot messages older than keep_days.
 """
 
