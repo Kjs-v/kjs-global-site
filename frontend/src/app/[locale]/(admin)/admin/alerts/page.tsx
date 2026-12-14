@@ -1,9 +1,8 @@
 'use client';
 // Alerts: the rules (from config/alerts.ini) and the log of alerts sent. Leads have no timers (tickets do).
 import Link from 'next/link';
-import { useCallback, useEffect, useState } from 'react';
 import { fmtIST, PageTitle, Pill } from '@/shared/ui/ui';
-import { api } from '@/shared/lib/api';
+import { useLoad } from '@/shared/lib/use-load';
 import Loading from '@/shared/ui/Loading';
 import LoadError from '@/shared/ui/LoadError';
 
@@ -18,15 +17,7 @@ const CHANNEL: Record<string, string> = { in_app: 'the bell in the portal', emai
 const sentence = (t: string) => (t ? t[0].toUpperCase() + t.slice(1) : t);
 
 export default function AlertsPage() {
-  const [a, setA] = useState<Alerts | null>(null);
-  const [loadErr, setLoadErr] = useState<unknown>(null);
-  const load = useCallback(() => {
-    setLoadErr(null);
-    api<Alerts>('/admin/alerts').then(setA).catch(setLoadErr);
-  }, []);
-  useEffect(() => {
-    load();
-  }, [load]);
+  const { data: a, error: loadErr, load } = useLoad<Alerts>('/admin/alerts');
   if (loadErr) return <LoadError error={loadErr} onRetry={load} />;
   if (!a) return <Loading />;
   const r = a.rules;

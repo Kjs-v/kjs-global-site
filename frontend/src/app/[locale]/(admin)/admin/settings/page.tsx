@@ -1,11 +1,12 @@
 'use client';
 // Settings: every tunable value, where it comes from (env var / ini file / built-in default)
 // and which file to edit. Secrets are never shown (they live only in .env).
-import { useCallback, useEffect, useState } from 'react';
+import { useState } from 'react';
 import { useToast } from '@/shared/ui/Toast';
 import { Button, buttonClass, Chip, PageTitle } from '@/shared/ui/ui';
 import { words } from '@/shared/lib/plain-words';
 import { api, ApiFailure } from '@/shared/lib/api';
+import { useLoad } from '@/shared/lib/use-load';
 import Loading from '@/shared/ui/Loading';
 import LoadError from '@/shared/ui/LoadError';
 import Link from 'next/link';
@@ -21,18 +22,10 @@ const show = (v: unknown) => (Array.isArray(v) ? v.join(', ') : typeof v === 'ob
 const SOURCE = { env: { tone: 'warn', label: 'Server setting' }, portal: { tone: 'warn', label: 'Changed in the portal' }, ini: { tone: 'ok', label: 'From the file' }, default: { tone: 'plain', label: 'Default' } } as const;
 
 export default function SettingsPage() {
-  const [rows, setRows] = useState<Row[] | null>(null);
   const [filter, setFilter] = useState('');
-  const [loadErr, setLoadErr] = useState<unknown>(null);
   const toast = useToast();
   const me = useMe();
-  const load = useCallback(() => {
-    setLoadErr(null);
-    api<Row[]>('/admin/config').then(setRows).catch(setLoadErr);
-  }, []);
-  useEffect(() => {
-    load();
-  }, [load]);
+  const { data: rows, setData: setRows, error: loadErr, load } = useLoad<Row[]>('/admin/config');
 
   async function reload() {
     try {

@@ -1,7 +1,8 @@
 'use client';
 // Top of "My day" and the attendance page: check in / out + "receiving tasks" switch.
-import { useCallback, useEffect, useState } from 'react';
+import { useEffect, useState } from 'react';
 import { api, ApiFailure } from '@/shared/lib/api';
+import { useLoad } from '@/shared/lib/use-load';
 import { type Today } from './api';
 import { Pill } from '@/shared/ui/ui';
 import Loading from '@/shared/ui/Loading';
@@ -16,19 +17,11 @@ export default function TodayCard({
   onOpenLeave?: () => void;
   onOpenRegularize?: () => void;
 }) {
-  const [t, setT] = useState<Today | null>(null);
   const [err, setErr] = useState('');
   const [busy, setBusy] = useState(false);
   const [elapsed, setElapsed] = useState('');
 
-  const [loadErr, setLoadErr] = useState<unknown>(null);
-  const load = useCallback(() => {
-    setLoadErr(null);
-    api<Today>('/attendance/today').then(setT).catch(setLoadErr);
-  }, []);
-  useEffect(() => {
-    load();
-  }, [load]);
+  const { data: t, setData: setT, error: loadErr, load } = useLoad<Today>('/attendance/today');
 
   useEffect(() => {
     if (!t?.check_in || t.check_out) {

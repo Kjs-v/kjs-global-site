@@ -1,9 +1,8 @@
 'use client';
 // Reports > Business: native charts from real database numbers only (D6). Empty data shows zeros.
-import { useCallback, useEffect, useState } from 'react';
 import { Bars, C1, C2, Columns, Legend, Panel, StackedColumns } from '@/shared/ui/charts';
 import { fmtDay } from '@/shared/ui/ui';
-import { api } from '@/shared/lib/api';
+import { useLoad } from '@/shared/lib/use-load';
 import Loading from '@/shared/ui/Loading';
 import LoadError from '@/shared/ui/LoadError';
 
@@ -25,15 +24,7 @@ const LABEL: Record<string, string> = {
 const nice = (k: string) => LABEL[k] ?? k.replace(/_/g, ' ');
 
 export default function BusinessReport() {
-  const [d, setD] = useState<Data | null>(null);
-  const [loadErr, setLoadErr] = useState<unknown>(null);
-  const load = useCallback(() => {
-    setLoadErr(null);
-    api<Data>('/admin/analytics').then(setD).catch(setLoadErr);
-  }, []);
-  useEffect(() => {
-    load();
-  }, [load]);
+  const { data: d, error: loadErr, load } = useLoad<Data>('/admin/analytics');
   if (loadErr) return <LoadError error={loadErr} onRetry={load} />;
   if (!d) return <Loading />;
 
