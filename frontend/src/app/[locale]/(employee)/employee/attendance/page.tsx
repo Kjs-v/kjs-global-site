@@ -2,10 +2,12 @@
 // Complete Zoho People Attendance Screen:
 // List View (Timeline Graphic Bar), Tabular View, Calendar View, Overtime View, Regularization, Reports, Shifts.
 import { useMemo, useState } from 'react';
-import { addDays, fmtDay, Msg, Pill, todayIST } from '@/shared/ui/ui';
-import { elapsedToday, round2, weekRangeLabel } from '@/features/attendance/time';
+import { addDays, fmtDay, Msg, Pill } from '@/shared/ui/ui';
+import { elapsedToday, weekRangeLabel } from '@/features/attendance/time';
 import ListView from '@/features/attendance/views/ListView';
 import TabularView from '@/features/attendance/views/TabularView';
+import CalendarView from '@/features/attendance/views/CalendarView';
+import OvertimeView from '@/features/attendance/views/OvertimeView';
 import LeaveModal from '@/features/attendance/LeaveModal';
 import MissedPunchModal from '@/features/attendance/MissedPunchModal';
 import { useAttendance } from '@/features/attendance/useAttendance';
@@ -95,124 +97,10 @@ export default function AttendancePage() {
           {activeNav === 'tabular' && weekData && <TabularView weekData={weekData} todayData={todayData} />}
 
           {/* VIEW 3: CALENDAR VIEW */}
-          {activeNav === 'calendar' && monthData && (
-            <div className="space-y-4">
-              <div className="grid grid-cols-2 gap-2 sm:grid-cols-5">
-                <div className="card p-3">
-                  <p className="text-[11px] font-semibold uppercase text-slate-500">Working Days</p>
-                  <p className="text-xl font-bold">{monthData.working_days}</p>
-                </div>
-                <div className="card p-3">
-                  <p className="text-[11px] font-semibold uppercase text-emerald-600">Present</p>
-                  <p className="text-xl font-bold text-emerald-700">{monthData.summary.present ?? 0}</p>
-                </div>
-                <div className="card p-3">
-                  <p className="text-[11px] font-semibold uppercase text-sky-600">Leaves</p>
-                  <p className="text-xl font-bold text-sky-700">{monthData.summary.leave ?? 0}</p>
-                </div>
-                <div className="card p-3">
-                  <p className="text-[11px] font-semibold uppercase text-rose-600">Absent</p>
-                  <p className="text-xl font-bold text-rose-700">{monthData.summary.absent ?? 0}</p>
-                </div>
-                <div className="card p-3">
-                  <p className="text-[11px] font-semibold uppercase text-slate-500">Total Hours</p>
-                  <p className="text-xl font-bold">{monthData.total_hours} h</p>
-                </div>
-              </div>
-
-              <div className="card overflow-hidden">
-                <div className="grid grid-cols-7 border-b border-slate-200 bg-slate-50 text-center text-xs font-bold uppercase text-slate-600">
-                  {['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'].map((d, i) => (
-                    <div key={d} className={`py-2.5 ${i === 6 ? 'text-slate-400 bg-slate-100/50' : ''}`}>{d}</div>
-                  ))}
-                </div>
-                <div className="grid grid-cols-7 divide-x divide-y divide-slate-100 bg-slate-200/40">
-                  {Array.from({ length: monthData.days[0]?.weekday ?? 0 }).map((_, i) => (
-                    <div key={`empty-${i}`} className="min-h-[5.5rem] bg-slate-50/60 p-2" />
-                  ))}
-                  {monthData.days.map((d) => {
-                    const isSun = d.weekday === 6;
-                    const isToday = d.day === todayIST();
-                    return (
-                      <div
-                        key={d.day}
-                        className={`min-h-[5.8rem] p-2 flex flex-col justify-between ${
-                          isToday ? 'bg-amber-50/60 ring-2 ring-inset ring-amber-400' : isSun ? 'bg-slate-50/70' : 'bg-white'
-                        }`}
-                      >
-                        <div className="flex items-center justify-between">
-                          <span className={`text-xs font-bold ${isToday ? 'rounded-full bg-amber-500 px-1.5 py-0.5 text-white' : 'text-slate-700'}`}>
-                            {d.day_num}
-                          </span>
-                          {d.state !== 'upcoming' && d.state !== 'off' && <Pill value={d.state} />}
-                          {d.state === 'off' && <span className="text-[10px] text-slate-400">Off</span>}
-                        </div>
-                        <div className="text-[11px] my-1">
-                          {d.check_in ? (
-                            <>
-                              <p className="font-mono text-slate-700 font-medium">{d.check_in}–{d.check_out || '…'}</p>
-                              {d.hours > 0 && <p className="font-semibold text-emerald-700 font-mono">{d.hours} hrs</p>}
-                              {d.break_minutes ? <p className="text-slate-500">Break {d.break_minutes} min</p> : null}
-                            </>
-                          ) : d.state === 'leave' ? (
-                            <span className="text-sky-700 font-medium">Leave</span>
-                          ) : null}
-                        </div>
-                      </div>
-                    );
-                  })}
-                </div>
-              </div>
-            </div>
-          )}
+          {activeNav === 'calendar' && monthData && <CalendarView monthData={monthData} />}
 
           {/* VIEW 4: OVERTIME VIEW */}
-          {activeNav === 'overtime' && weekData && (
-            <div className="space-y-4">
-              <div className="rounded-lg bg-slate-50 p-4 border border-slate-200 text-xs text-slate-600">
-                <p className="font-semibold text-slate-800">💡 Standard Shift Duration: 9.0 Hours</p>
-                <p>Hours worked beyond 9.0 hours on working days are automatically accounted for as Overtime (OT).</p>
-              </div>
-
-              <div className="card overflow-x-auto">
-                <table className="w-full text-sm">
-                  <thead className="bg-slate-50 text-left text-xs uppercase text-slate-600 border-b">
-                    <tr>
-                      <th className="p-3">Date</th>
-                      <th className="p-3">Day</th>
-                      <th className="p-3">Actual Hours</th>
-                      <th className="p-3">Standard Shift</th>
-                      <th className="p-3">Overtime Hours</th>
-                      <th className="p-3">OT Status</th>
-                    </tr>
-                  </thead>
-                  <tbody className="divide-y divide-slate-100">
-                    {weekData.days.map((d) => {
-                      const ot = d.hours > 9.0 ? round2(d.hours - 9.0) : 0;
-                      return (
-                        <tr key={d.day} className="hover:bg-slate-50/50">
-                          <td className="p-3 font-mono text-xs">{d.day}</td>
-                          <td className="p-3 font-medium">{fmtDay(d.day)}</td>
-                          <td className="p-3 font-mono font-semibold text-xs">{d.hours > 0 ? `${d.hours} h` : '—'}</td>
-                          <td className="p-3 font-mono text-xs text-slate-500">9.0 h</td>
-                          <td className="p-3 font-mono font-bold text-xs text-emerald-700">{ot > 0 ? `+${ot} h` : '—'}</td>
-                          <td className="p-3">
-                            {ot > 0 ? (
-                              <span className="rounded bg-emerald-100 px-2 py-0.5 text-xs font-semibold text-emerald-800">
-                                Overtime
-                              </span>
-                            ) : (
-                              <span className="text-xs text-slate-400">Regular</span>
-                            )}
-                          </td>
-                        </tr>
-                      );
-                    })}
-                  </tbody>
-                </table>
-              </div>
-            </div>
-          )}
+          {activeNav === 'overtime' && weekData && <OvertimeView weekData={weekData} />}
 
           {/* VIEW: LEAVE APPLICATIONS & APPROVAL STATUS */}
           {activeNav === 'leaves' && (
