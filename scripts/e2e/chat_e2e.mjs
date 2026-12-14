@@ -6,50 +6,26 @@
 // notify "Ram", the phone layout, and no JS errors. A third Chrome plays Ram and Ram Kumar.
 // Needs the e2e servers from README.md, with the chat settings in step 9 there. Adds four staff accounts
 // (chat.asha, chat.ravi, chat.ram, chat.ramk @e2e.test): run it on a fresh e2e database.
-import { spawn } from 'node:child_process';
-import { mkdtempSync, rmSync } from 'node:fs';
-import { tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { CHROME_PATH, cleanUpOnExit, launchChrome, newTab, opener, sleep, waitForChrome } from './_cdp.mjs';
 
 const WEB = process.argv[2] || 'http://localhost:3002';
-const CHROME = process.env.CHROME || 'C:/Program Files/Google/Chrome/Application/chrome.exe';
+const CHROME = process.env.CHROME || CHROME_PATH;
 const ADMIN = { email: 'admin@e2e.test', password: 'e2e-admin-pass-1' }; // reset_e2e_db.sh
-const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 let failed = 0;
 const check = (name, ok, info = '') => { if (!ok) failed++; console.log(`${ok ? 'PASS' : 'FAIL'} ${name}${ok || !info ? '' : `  -> ${info}`}`); };
 
 const chromes = [];
-process.on('exit', () => {
-  for (const c of chromes) {
-    c.proc.kill();
-    try { rmSync(c.profile, { recursive: true, force: true, maxRetries: 3 }); } catch { /* Chrome may still hold a file */ }
-  }
-});
+cleanUpOnExit(chromes);
 
 /** One Chrome (its own profile = its own cookies) with one tab, driven over the DevTools protocol. */
 async function browser(port) {
-  const profile = mkdtempSync(join(tmpdir(), 'kjs-chat-e2e-'));
-  const proc = spawn(CHROME, ['--headless=new', `--remote-debugging-port=${port}`, `--user-data-dir=${profile}`, '--no-first-run', '--window-size=1280,900', 'about:blank'], { stdio: 'ignore' });
-  chromes.push({ proc, profile });
-  for (let i = 0; i < 40; i++) { try { await fetch(`http://127.0.0.1:${port}/json/version`); break; } catch { await sleep(250); } }
-  const t = await (await fetch(`http://127.0.0.1:${port}/json/new?about:blank`, { method: 'PUT' })).json();
-  const ws = new WebSocket(t.webSocketDebuggerUrl);
-  await new Promise((r) => ws.addEventListener('open', r));
-  let id = 0;
-  const pending = new Map();
-  const b = { errors: [], loaded: 0 };
-  b.send = (method, params = {}) => new Promise((r) => { const i = ++id; pending.set(i, r); ws.send(JSON.stringify({ id: i, method, params })); });
-  ws.addEventListener('message', (ev) => {
-    const m = JSON.parse(ev.data);
-    if (m.id && pending.has(m.id)) { pending.get(m.id)(m); pending.delete(m.id); return; }
-    if (m.method === 'Runtime.exceptionThrown') b.errors.push(m.params.exceptionDetails.exception?.description?.split('\n')[0] ?? m.params.exceptionDetails.text);
-    if (m.method === 'Runtime.consoleAPICalled' && m.params.type === 'error') b.errors.push(`console.error: ${m.params.args.map((a) => a.value ?? a.description).join(' ').slice(0, 200)}`);
-    if (m.method === 'Page.loadEventFired') b.loaded++;
+  chromes.push(launchChrome(CHROME, port, 'kjs-chat-e2e-'));
+  await waitForChrome(port);
+  const b = await newTab(port, 'about:blank', (m, tab) => {
+    if (m.method === 'Runtime.consoleAPICalled' && m.params.type === 'error') tab.errors.push(`console.error: ${m.params.args.map((a) => a.value ?? a.description).join(' ').slice(0, 200)}`);
   });
-  await b.send('Runtime.enable');
-  await b.send('Page.enable');
-  b.eval = async (expr) => (await b.send('Runtime.evaluate', { expression: expr, awaitPromise: true, returnByValue: true })).result?.result?.value;
-  b.open = async (path) => { const n = b.loaded; await b.send('Page.navigate', { url: WEB + path }); for (let i = 0; i < 120 && b.loaded === n; i++) await sleep(250); await sleep(1500); };
+  b.eval = b.evaluate;
+  b.open = opener(b, WEB);
   /** Wait until the page says `text` (or, with not=true, no longer says it). */
   b.waitText = async (text, ms = 8000, not = false) => {
     for (let i = 0; i < ms / 200; i++) { if ((await b.eval(`document.body.innerText.includes(${JSON.stringify(text)})`)) !== not) return true; await sleep(200); }

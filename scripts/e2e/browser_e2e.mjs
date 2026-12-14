@@ -1,19 +1,14 @@
 // Real-browser check: headless Chrome via the DevTools protocol (no extra packages).
 // Opens every page, records JS errors / failed requests, checks the page heading, clicks a few buttons.
-import { spawn } from 'node:child_process';
-import { mkdtempSync } from 'node:fs';
-import { tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { CHROME_PATH, connect, evaluator, launchChrome, sleep } from './_cdp.mjs';
 
 const WEB = 'http://127.0.0.1:3002';
-const CHROME = 'C:/Program Files/Google/Chrome/Application/chrome.exe';
+const CHROME = CHROME_PATH;
 const PORT = 9333;
-const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const results = [];
 const check = (name, ok, info = '') => { results.push({ name, ok, info }); console.log(`${ok ? 'PASS' : 'FAIL'} ${name}${ok || !info ? '' : `  -> ${info}`}`); };
 
-const profile = mkdtempSync(join(tmpdir(), 'kjs-e2e-chrome-'));
-const chrome = spawn(CHROME, ['--headless=new', `--remote-debugging-port=${PORT}`, `--user-data-dir=${profile}`, '--no-first-run', '--window-size=1280,900', 'about:blank'], { stdio: 'ignore' });
+const { proc: chrome } = launchChrome(CHROME, PORT, 'kjs-e2e-chrome-');
 
 let targets;
 for (let i = 0; i < 40; i++) {
@@ -21,23 +16,16 @@ for (let i = 0; i < 40; i++) {
   await sleep(250);
 }
 const page = targets.find((t) => t.type === 'page');
-const ws = new WebSocket(page.webSocketDebuggerUrl);
-await new Promise((r) => ws.addEventListener('open', r));
 
-let id = 0;
-const pending = new Map();
 let errors = [];
 const loaded = [];
-ws.addEventListener('message', (ev) => {
-  const m = JSON.parse(ev.data);
-  if (m.id && pending.has(m.id)) { pending.get(m.id)(m); pending.delete(m.id); return; }
+const { ws, send } = await connect(page.webSocketDebuggerUrl, (m) => {
   if (m.method === 'Runtime.exceptionThrown') errors.push(`JS exception: ${m.params.exceptionDetails.exception?.description?.split('\n')[0] ?? m.params.exceptionDetails.text}`);
   if (m.method === 'Runtime.consoleAPICalled' && m.params.type === 'error') errors.push(`console.error: ${m.params.args.map((a) => a.value ?? a.description).join(' ').slice(0, 200)}`);
   if (m.method === 'Network.responseReceived' && m.params.response.status >= 500) errors.push(`HTTP ${m.params.response.status} ${m.params.response.url}`);
   if (m.method === 'Page.loadEventFired') loaded.push(Date.now());
 });
-const send = (method, params = {}) => new Promise((r) => { const i = ++id; pending.set(i, r); ws.send(JSON.stringify({ id: i, method, params })); });
-const evaluate = async (expr) => (await send('Runtime.evaluate', { expression: expr, awaitPromise: true, returnByValue: true })).result?.result?.value;
+const evaluate = evaluator(send);
 const text = () => evaluate('document.body ? document.body.innerText : ""');
 async function open(path, waitMs = 2500) {
   errors = [];

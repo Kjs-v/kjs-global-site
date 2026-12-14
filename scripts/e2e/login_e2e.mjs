@@ -2,47 +2,27 @@
 // Needs the e2e servers from README.md (frontend on 3002, admin@e2e.test). Some requests are held back on
 // purpose (DevTools "Fetch"), so slow or silent servers can be tested; nothing is changed on the server.
 // To see it catch a bug: run it on code without the spinner (git stash, rebuild): checks fail.
-import { spawn } from 'node:child_process';
-import { mkdtempSync, rmSync } from 'node:fs';
-import { tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { CHROME_PATH, cleanUpOnExit, launchChrome, newTab, opener, sleep, waitForChrome } from './_cdp.mjs';
 
 const WEB = process.argv[2] || 'http://localhost:3002';
-const CHROME = process.env.CHROME || 'C:/Program Files/Google/Chrome/Application/chrome.exe';
+const CHROME = process.env.CHROME || CHROME_PATH;
 const PORT = 9391;
 const ADMIN = { email: 'admin@e2e.test', password: 'e2e-admin-pass-1' }; // reset_e2e_db.sh
 const SLOW_MS = 1500; // login and "who am I" are slowed by this much, so the loading states can be seen
 const PAST_LIMIT_MS = 17_000; // longer than the app's 15 s limits (PortalShell ME_TIMEOUT_MS, login PAGE_OPEN_LIMIT_MS)
 const SLOW_PAGE_MS = 26_000; // the "slow" next page: long enough to try again while it is still opening
-const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 let failed = 0;
 const check = (name, ok, info = '') => { if (!ok) failed++; console.log(`${ok ? 'PASS' : 'FAIL'} ${name}${ok || !info ? '' : `  -> ${info}`}`); };
 
-const profile = mkdtempSync(join(tmpdir(), 'kjs-login-e2e-'));
-const chrome = spawn(CHROME, ['--headless=new', `--remote-debugging-port=${PORT}`, `--user-data-dir=${profile}`, '--no-first-run', '--window-size=1280,900', 'about:blank'], { stdio: 'ignore' });
+const { proc: chrome, profile } = launchChrome(CHROME, PORT, 'kjs-login-e2e-');
 // Also when a step crashes: no Chrome left running on the port, and its profile folder deleted
-process.on('exit', () => {
-  chrome.kill();
-  try { rmSync(profile, { recursive: true, force: true, maxRetries: 3 }); } catch { /* Chrome may still hold a file */ }
-});
-for (let i = 0; i < 40; i++) { try { await fetch(`http://127.0.0.1:${PORT}/json/version`); break; } catch { await sleep(250); } }
+cleanUpOnExit([{ proc: chrome, profile }]);
+await waitForChrome(PORT);
 
-const t = await (await fetch(`http://127.0.0.1:${PORT}/json/new?about:blank`, { method: 'PUT' })).json();
-const ws = new WebSocket(t.webSocketDebuggerUrl);
-await new Promise((r) => ws.addEventListener('open', r));
-let id = 0;
-const pending = new Map();
-const errors = [];
-let loaded = 0;
 // What to do with held requests: "who am I" can fail (502) or never answer; the next page can be slow
 const mode = { meFail: 0, meSilent: false, pageSlow: false, logoutSilent: false };
 const held = [];
-const send = (method, params = {}) => new Promise((r) => { const i = ++id; pending.set(i, r); ws.send(JSON.stringify({ id: i, method, params })); });
-ws.addEventListener('message', (ev) => {
-  const m = JSON.parse(ev.data);
-  if (m.id && pending.has(m.id)) { pending.get(m.id)(m); pending.delete(m.id); return; }
-  if (m.method === 'Runtime.exceptionThrown') errors.push(m.params.exceptionDetails.exception?.description?.split('\n')[0] ?? m.params.exceptionDetails.text);
-  if (m.method === 'Page.loadEventFired') loaded++;
+const tab = await newTab(PORT, 'about:blank', (m) => {
   if (m.method !== 'Fetch.requestPaused') return;
   const { requestId, request } = m.params;
   const go = (ms) => setTimeout(() => send('Fetch.continueRequest', { requestId }), ms);
@@ -58,11 +38,9 @@ ws.addEventListener('message', (ev) => {
   }
   go(SLOW_MS); // /auth/login
 });
-await send('Runtime.enable');
-await send('Page.enable');
+const { send, errors, evaluate } = tab;
 await send('Fetch.enable', { patterns: [{ urlPattern: '*/api/v1/auth/login*' }, { urlPattern: '*/api/v1/auth/me*' }, { urlPattern: '*/api/v1/auth/logout*' }, { urlPattern: '*_rsc=*' }] });
-const evaluate = async (expr) => (await send('Runtime.evaluate', { expression: expr, awaitPromise: true, returnByValue: true })).result?.result?.value;
-const open = async (path) => { const n = loaded; await send('Page.navigate', { url: WEB + path }); for (let i = 0; i < 120 && loaded === n; i++) await sleep(250); await sleep(1500); };
+const open = opener(tab, WEB);
 const logout = () => evaluate(`fetch('/api/v1/auth/logout', { method: 'POST', headers: { 'x-requested-with': 'kjs' } }).then(() => 1)`);
 const fill = (password) => evaluate(`(() => { const set = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set;
   const e = document.querySelector('input[type=email]'); const p = document.querySelector('input[type=password]');

@@ -30,4 +30,7 @@ These click through the whole platform the way people do. They use a **separate 
       and start commands (`next start` can't pass WebSockets on to the API; it's read at build time).
    It makes two staff accounts, so run it on a fresh e2e database (step 2).
 
+The four Chrome scripts (steps 6 to 9) share `_cdp.mjs`: it starts Chrome and talks to it over the
+DevTools protocol. It is not a test on its own.
+
 Restart the backend before re-running (it resets the 5-enquiries-per-hour limit). Koko uses the real Groq key from `.env`.
