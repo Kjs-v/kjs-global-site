@@ -47,7 +47,9 @@ async def test_closing_after_a_reopen_is_closed_again(client):
     assert (await to({"status": "closed", "outcome": "quote_sent"})).status_code == 204
     async with AsyncSessionLocal() as db:
         lead = await db.get(Lead, lead_id)
-        assert lead.status == "closed" and lead.resolved_at is not None and lead.resolved_at >= lead.reopened_at
+        assert (
+            lead.status == "closed" and lead.resolved_at is not None and lead.resolved_at >= lead.reopened_at
+        )
 
 
 async def test_too_long_or_huge_owner_ids_are_a_clear_422(client):

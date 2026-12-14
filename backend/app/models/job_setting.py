@@ -17,7 +17,9 @@ class JobSetting(Base):
     enabled: Mapped[bool] = mapped_column(Boolean, default=True, server_default="true")
     last_started_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     last_finished_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
-    last_status: Mapped[str] = mapped_column(String(20), default="", server_default="")  # ok | failed | timeout
+    last_status: Mapped[str] = mapped_column(
+        String(20), default="", server_default=""
+    )  # ok | failed | timeout
     last_result: Mapped[dict | None] = mapped_column(JSONB)
     last_error: Mapped[str] = mapped_column(Text, default="", server_default="")
     last_manual: Mapped[bool] = mapped_column(Boolean, default=False, server_default="false")  # "Run now"

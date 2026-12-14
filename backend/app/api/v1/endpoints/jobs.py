@@ -25,7 +25,9 @@ async def jobs(_: User = Depends(manager), db: AsyncSession = Depends(get_db)):
 
 
 @router.put("/jobs/{name}")
-async def switch(data: SwitchIn, name: str = NAME, user: User = Depends(manager), db: AsyncSession = Depends(get_db)):
+async def switch(
+    data: SwitchIn, name: str = NAME, user: User = Depends(manager), db: AsyncSession = Depends(get_db)
+):
     return await jobs_service.set_enabled(db, user, name, data.enabled)
 
 
@@ -56,6 +58,9 @@ async def set_setting(
 
 @router.delete("/jobs/{name}/settings/{setting}")
 async def reset_setting(
-    name: str = NAME, setting: str = SETTING, user: User = Depends(manager), db: AsyncSession = Depends(get_db)
+    name: str = NAME,
+    setting: str = SETTING,
+    user: User = Depends(manager),
+    db: AsyncSession = Depends(get_db),
 ):
     return await config_override_service.reset(db, user, name, setting)

@@ -41,7 +41,9 @@ def upgrade() -> None:
     op.create_index("ix_leads_person", "leads", [sa.text("coalesce(person_id, id)")])
     conn = op.get_bind()
     rows = conn.execute(sa.text("SELECT id, phone, email FROM leads ORDER BY id")).all()
-    parent: dict[int, int] = {r.id: r.id for r in rows}  # union-find: each lead points towards its group's smallest id
+    parent: dict[int, int] = {
+        r.id: r.id for r in rows
+    }  # union-find: each lead points towards its group's smallest id
 
     def top(i: int) -> int:
         while parent[i] != i:

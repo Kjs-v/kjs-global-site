@@ -1,5 +1,5 @@
 # Runs on every push and pull request. A PR merges only when this is green.
-# Not yet: ruff, mypy, vitest (each is a new dev dependency; ask first, see backlog).
+# Not yet: mypy, vitest (each is a new dev dependency; ask first, see backlog).
 name: CI
 
 on:
@@ -39,6 +39,12 @@ jobs:
       - uses: actions/checkout@v7
       - uses: astral-sh/setup-uv@v7
       - run: uv venv --python 3.12 .venv && uv pip install --python .venv -r requirements-dev.txt
+      # Lint + format before the tests (fast, fails first). ruff is pinned in requirements-dev.txt; the rules
+      # are in pyproject.toml. Fix locally with: ruff check . --fix && ruff format .
+      - name: Ruff
+        run: |
+          .venv/bin/python -m ruff check .
+          .venv/bin/python -m ruff format --check .
       # The test database is thrown away after the run: it doesn't need crash-safe disk writes, and every
       # test empties all tables (mostly disk work). Never done on a real database.
       - name: Fast test database

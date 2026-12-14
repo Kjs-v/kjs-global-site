@@ -380,7 +380,8 @@ async def create_ticket(
             ticket_id=t.id,
             actor_id=user.id if user else None,
             kind="created",
-            detail={"assignees": people, "parent_id": parent_id, "source": source} | ({} if user else {"system": True}),
+            detail={"assignees": people, "parent_id": parent_id, "source": source}
+            | ({} if user else {"system": True}),
         )
     )
     if parent_id is not None:  # the parent's Activity shows its new sub-ticket
@@ -665,7 +666,14 @@ def link(ticket_id: int) -> str:
 
 
 async def tell(
-    db: AsyncSession, t: Ticket, actor: User | None, who, kind: str, title: str, body: str = "", prefix: str = ""
+    db: AsyncSession,
+    t: Ticket,
+    actor: User | None,
+    who,
+    kind: str,
+    title: str,
+    body: str = "",
+    prefix: str = "",
 ) -> None:
     """In-app and email (the send_emails job) to these people, never to whoever did it nor to anyone no longer
     active. `title` gets the ticket's number and name in front."""
@@ -693,7 +701,14 @@ def board_path(code: str, step: int | None = None) -> str:
 
 
 async def work_ticket(
-    db: AsyncSession, user: User | None, *, title: str, description: str, assignee_ids, source: str, page_path: str
+    db: AsyncSession,
+    user: User | None,
+    *,
+    title: str,
+    description: str,
+    assignee_ids,
+    source: str,
+    page_path: str,
 ) -> dict | None:
     """A ticket for work, inside the caller's transaction. Least urgent severity that is not P1, type "Task" (else
     the first type), the first project. None if the super admin left a list empty: the work itself never fails."""

@@ -42,7 +42,9 @@ api_router.include_router(
 )
 api_router.include_router(koko.router, prefix="/koko", tags=["Koko AI"])
 api_router.include_router(employee.router, prefix="/employee", tags=["Employee"])
-api_router.include_router(leads_hub.router, prefix="/admin/leads-hub", tags=["Leads page"])  # always on (leads)
+api_router.include_router(
+    leads_hub.router, prefix="/admin/leads-hub", tags=["Leads page"]
+)  # always on (leads)
 api_router.include_router(admin.router, prefix="/admin", tags=["Admin"])  # areas set per route
 api_router.include_router(
     attendance.router, prefix="/attendance", tags=["Attendance"], dependencies=area("attendance")

@@ -48,7 +48,9 @@ async def _setup(client, *emails, csv=CSV):
         uid = await _uid(e)
         ids.append(uid)
         await login(client, "boss@kjsindia.com")
-        await client.post(f"/api/v1/assign/staff/{uid}/categories", json={"categories": ["coffee"]}, headers=HDR)
+        await client.post(
+            f"/api/v1/assign/staff/{uid}/categories", json={"categories": ["coffee"]}, headers=HDR
+        )
         await login(client, e)
         await client.post("/api/v1/attendance/check-in", headers=HDR)
     await login(client, "boss@kjsindia.com")
@@ -97,7 +99,9 @@ async def test_worked_records_are_never_taken_back(client, take_back_3):
         await assign_service.run(db)
     await login(client, "a@kjsindia.com")
     first, second = (await client.get("/api/v1/assign/my-batches")).json()[0]["records"]
-    await client.patch(f"/api/v1/assign/records/{first['id']}", json={"status": "done", "outcome": "Quote"}, headers=HDR)
+    await client.patch(
+        f"/api/v1/assign/records/{first['id']}", json={"status": "done", "outcome": "Quote"}, headers=HDR
+    )
     async with AsyncSessionLocal() as db:
         back = await assign_service.take_back(db, await _at(3))
         await db.commit()
@@ -138,7 +142,9 @@ async def test_a_returned_batch_does_not_use_up_the_day(client):
         assert (await assign_service.run(db))["batches"] == 1
         await assign_service.return_open_batch(db, a)
         await db.commit()
-    await client.post("/api/v1/assign/import", files={"file": ("m.csv", MORE.encode(), "text/csv")}, headers=HDR)
+    await client.post(
+        "/api/v1/assign/import", files={"file": ("m.csv", MORE.encode(), "text/csv")}, headers=HDR
+    )
     async with AsyncSessionLocal() as db:
         again = await assign_service.run(db)
     assert again["batches"] == 1  # max_batches_per_day = 1 would have blocked this before
@@ -233,7 +239,11 @@ async def test_approved_leave_stops_the_take_back_clock(client, take_back_3):
     async with AsyncSessionLocal() as db:
         await assign_service.run(db)
         start, end = (await _at(1)).date(), (await _at(2)).date()
-        db.add(LeaveRequest(user_id=a, leave_type="casual", start_date=start, end_date=end, reason="x", status="approved"))
+        db.add(
+            LeaveRequest(
+                user_id=a, leave_type="casual", start_date=start, end_date=end, reason="x", status="approved"
+            )
+        )
         await db.commit()
         during = await assign_service.take_back(db, await _at(3))  # 3 working days, but 2 of them on leave
         await db.commit()
@@ -250,11 +260,15 @@ async def test_an_update_to_a_record_taken_back_meanwhile_is_refused(client, tak
     await login(client, "a@kjsindia.com")
     first, second = (await client.get("/api/v1/assign/my-batches")).json()[0]["records"]
     # 1 done keeps the batch open after the take-back of the other... then try to update the taken one
-    await client.patch(f"/api/v1/assign/records/{first['id']}", json={"status": "assigned", "outcome": "Note"}, headers=HDR)
+    await client.patch(
+        f"/api/v1/assign/records/{first['id']}", json={"status": "assigned", "outcome": "Note"}, headers=HDR
+    )
     async with AsyncSessionLocal() as db:
         await assign_service.take_back(db, await _at(3))
         await db.commit()
-    r = await client.patch(f"/api/v1/assign/records/{second['id']}", json={"status": "done", "outcome": "x"}, headers=HDR)
+    r = await client.patch(
+        f"/api/v1/assign/records/{second['id']}", json={"status": "done", "outcome": "x"}, headers=HDR
+    )
     assert r.status_code in (404, 409)
     async with AsyncSessionLocal() as db:
         rec = await db.get(BuyerRecord, second["id"])

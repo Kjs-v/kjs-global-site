@@ -226,7 +226,9 @@ async def test_notification_links_to_hidden_areas_are_dropped(client, modules):
 def test_area_of_link():
     assert area_of_link("/employee/order-boards/ABC1") == "order_boards"
     assert area_of_link("/admin/order-boards") == "order_boards"
-    assert area_of_link("/admin/holidays?year=2026") is None  # always on: ticket and board deadlines need holidays
+    assert (
+        area_of_link("/admin/holidays?year=2026") is None
+    )  # always on: ticket and board deadlines need holidays
     assert area_of_link("/employee/order-boardsX") is None  # whole page names only
     assert area_of_link("/employee/contacts/3") is None  # leads: always on
     assert link_for(User(role="employee"), "") == ""

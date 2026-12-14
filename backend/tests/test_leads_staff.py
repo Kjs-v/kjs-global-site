@@ -24,8 +24,15 @@ async def _uid(email):
 async def _lead(name, phone, owner=None, country="UAE") -> int:
     now = datetime.now(timezone.utc)
     async with AsyncSessionLocal() as db:
-        x = Lead(name=name, phone=phone, country=country, source="enquiry_form", consent=True, consent_at=now,
-                 assigned_to=await _uid(owner) if owner else None)
+        x = Lead(
+            name=name,
+            phone=phone,
+            country=country,
+            source="enquiry_form",
+            consent=True,
+            consent_at=now,
+            assigned_to=await _uid(owner) if owner else None,
+        )
         db.add(x)
         await db.commit()
         return x.id
@@ -62,7 +69,9 @@ async def test_staff_cannot_give_download_or_list_people(client):
     await make_user("ravi@kjsindia.com")
     await login(client, "ravi@kjsindia.com")
     me = await _uid("ravi@kjsindia.com")
-    r = await client.post(f"{HUB}/assign", json={"keys": [f"person:{lid}"], "people": [{"user_id": me}]}, headers=HDR)
+    r = await client.post(
+        f"{HUB}/assign", json={"keys": [f"person:{lid}"], "people": [{"user_id": me}]}, headers=HDR
+    )
     assert r.status_code == 403
     assert (await client.get(f"{HUB}/people")).status_code == 403
     assert (await client.get(f"{HUB}/export")).status_code == 403
@@ -81,7 +90,9 @@ async def test_admins_still_see_everyone(client):
 async def test_someone_who_only_gives_leads_can_read_the_list(client):
     await _lead("Free", "+91 90000 10006")
     await make_user("giver@kjsindia.com", permissions=["leads.assign"])
-    async with AsyncSessionLocal() as db:  # leads.assign alone: a role without leads.view (like HR) + the tick
+    async with (
+        AsyncSessionLocal() as db
+    ):  # leads.assign alone: a role without leads.view (like HR) + the tick
         role = Role(name="HR test", permissions=[])
         db.add(role)
         await db.flush()
@@ -99,11 +110,22 @@ async def test_staff_see_a_buyer_a_colleague_works_as_with_someone(client):
     held = await _lead("Sara", "+91 90000 10007", owner="priya@kjsindia.com")
     now = datetime.now(timezone.utc)
     async with AsyncSessionLocal() as db:  # a free enquiry of hers, not yet joined to Priya
-        db.add(Lead(name="Sara", phone="+91 90000 10007", source="koko", consent=True, consent_at=now, person_id=held))
+        db.add(
+            Lead(
+                name="Sara",
+                phone="+91 90000 10007",
+                source="koko",
+                consent=True,
+                consent_at=now,
+                person_id=held,
+            )
+        )
         (await db.get(Lead, held)).person_id = held
         await db.commit()
     await login(client, "ravi@kjsindia.com")
-    assert (await client.get(HUB, params={"state": "unassigned"})).json()["total"] == 0  # never offered as free
+    assert (await client.get(HUB, params={"state": "unassigned"})).json()[
+        "total"
+    ] == 0  # never offered as free
     rows = (await client.get(HUB)).json()["rows"]
     assert len(rows) == 1 and rows[0]["person"] == "priya"
     assert rows[0]["enquiries"] == 1  # only what Ravi may see is counted (Priya's enquiry stays hidden)

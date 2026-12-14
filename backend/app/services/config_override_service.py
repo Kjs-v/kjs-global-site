@@ -215,7 +215,9 @@ def _check_reset(section: str, key: str) -> None:
 async def set_value(db: AsyncSession, actor: User, job: str, setting: str, value: str) -> list[dict]:
     section, key = _split(job, setting)
     if ini.env_sets(section, key):
-        raise AppError(409, "set_by_env", "The server's environment sets this one; a change here would do nothing.")
+        raise AppError(
+            409, "set_by_env", "The server's environment sets this one; a change here would do nothing."
+        )
     value = value.strip()
     await _one_at_a_time(db)  # two saves at once (start and end time) are checked one after the other
     _file_ok(section)
@@ -224,7 +226,9 @@ async def set_value(db: AsyncSession, actor: User, job: str, setting: str, value
     await db.execute(
         insert(ConfigOverride)
         .values(section=section, key=key, value=value, updated_by=actor.id)
-        .on_conflict_do_update(index_elements=["section", "key"], set_={"value": value, "updated_by": actor.id})
+        .on_conflict_do_update(
+            index_elements=["section", "key"], set_={"value": value, "updated_by": actor.id}
+        )
     )
     audit_service.record(
         db,
@@ -247,7 +251,9 @@ async def reset(db: AsyncSession, actor: User, job: str, setting: str) -> list[d
     _check_reset(section, key)
     before = ini.portal_values().get(section, {}).get(key)
     gone = (
-        await db.execute(delete(ConfigOverride).where(ConfigOverride.section == section, ConfigOverride.key == key))
+        await db.execute(
+            delete(ConfigOverride).where(ConfigOverride.section == section, ConfigOverride.key == key)
+        )
     ).rowcount
     if gone:
         audit_service.record(

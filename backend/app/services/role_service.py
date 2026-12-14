@@ -216,7 +216,9 @@ def check_can_change(actor: User, target: User) -> None:
         raise AppError(422, "self_change", "You can't change your own account.")
     if is_super_admin(actor):
         return
-    held = sorted(k for k in (effective_permissions(target) - BASELINE) & protected() if not can_give_key(actor, k))
+    held = sorted(
+        k for k in (effective_permissions(target) - BASELINE) & protected() if not can_give_key(actor, k)
+    )
     if held:
         # Else a save of their other ticks (or a new role) could quietly take a protected permission away
         raise AppError(
@@ -288,7 +290,9 @@ def check_can_give(actor: User, permissions, extras: bool = False, role: bool = 
             "You may give only roles below your own: giving your own role needs the "
             '"May give a role equal to their own" permission.',
         )
-    missing = sorted(asked - mine) if not is_super_admin(actor) else []  # their copy may lack keys added since login
+    missing = (
+        sorted(asked - mine) if not is_super_admin(actor) else []
+    )  # their copy may lack keys added since login
     if missing:
         raise AppError(403, "forbidden", "You can't give permissions you don't have.", {"not_yours": missing})
 

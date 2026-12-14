@@ -31,9 +31,9 @@ from app.services import (
     lead_person_service,
     lead_reader,
     notification_service,
-    ticket_settings_service,
     task_service,
     ticket_service,
+    ticket_settings_service,
 )
 
 log = logging.getLogger(__name__)
@@ -267,15 +267,24 @@ async def _tickets_on(db: AsyncSession, lead_id: int) -> list[dict]:
             .join(Lead, Lead.id == AssignmentItem.lead_id)
             .outerjoin(User, User.id == AssignmentItem.user_id)
             # Only the tickets of whoever holds it now (after a Move, the old holder's ticket isn't this lead's)
-            .where(AssignmentItem.lead_id == lead_id, AssignmentItem.user_id == Lead.assigned_to, Ticket.deleted_at.is_(None))
+            .where(
+                AssignmentItem.lead_id == lead_id,
+                AssignmentItem.user_id == Lead.assigned_to,
+                Ticket.deleted_at.is_(None),
+            )
             .order_by(Ticket.done_at.is_not(None), Ticket.id.desc())
             .limit(20)
         )
     ).all()
     if not rows:
         return []
-    prefix = (await ticket_settings_service.get_settings(db))["prefix"]  # the label people know (T-41), not the id
-    return [{"id": i, "label": f"{prefix}{num}", "title": t, "open": d is None, "with": n} for i, num, t, d, n in rows]
+    prefix = (await ticket_settings_service.get_settings(db))[
+        "prefix"
+    ]  # the label people know (T-41), not the id
+    return [
+        {"id": i, "label": f"{prefix}{num}", "title": t, "open": d is None, "with": n}
+        for i, num, t, d, n in rows
+    ]
 
 
 def new_internal_lead(user: User, data: InternalLeadIn, category_id: int | None) -> Lead:
@@ -601,7 +610,9 @@ async def _files_access(db: AsyncSession, user: User, owner_id: str, action: str
         lead = await db.get(Lead, lead_id)
         window = timedelta(minutes=cfg().leads.creator_file_minutes)
         return (
-            lead is not None and lead.created_by == user.id and action == "add"
+            lead is not None
+            and lead.created_by == user.id
+            and action == "add"
             and datetime.now(timezone.utc) - lead.created_at <= window
         )
     return action == "read" or lead.assigned_to == user.id or _can_see_all(user)
@@ -630,7 +641,9 @@ async def set_status(db: AsyncSession, user: User, lead_id: int, status: str, ou
         other = await lead_person_service.holder_of(db, lead.person_id or lead.id, not_leads={lead.id})
         if other is not None and other.id != (lead.assigned_to or user.id):
             raise AppError(
-                409, "buyer_with_colleague", f"This buyer is with {other.name}. Ask them, or an admin can use Move.",
+                409,
+                "buyer_with_colleague",
+                f"This buyer is with {other.name}. Ask them, or an admin can use Move.",
                 {"user_id": other.id},
             )
     before = {"status": lead.status, "assigned_to": lead.assigned_to}
@@ -664,7 +677,9 @@ async def set_status(db: AsyncSession, user: User, lead_id: int, status: str, ou
 
     await db.flush()
     if status != "closed":
-        await lead_person_service.join_holder(db, lead.person_id or lead.id, user)  # the buyer's free ones come along
+        await lead_person_service.join_holder(
+            db, lead.person_id or lead.id, user
+        )  # the buyer's free ones come along
     await leads_hub_service.close_finished(db, user, await leads_hub_service.tickets_of(db, lead_id=lead.id))
     await db.commit()
 
@@ -750,12 +765,19 @@ async def assign(db: AsyncSession, user: User, lead_id: int, to_user_id: int) ->
     if not may and lead.assigned_to is None:
         # Handing over a FREE enquiry never splits a buyer: refused when the buyer is with a colleague other than
         # you or them (your own enquiry you may always hand over)
-        other = await lead_person_service.holder_of(db, pid, not_leads={x.id for x in every if x.assigned_to in (None, user.id)})
+        other = await lead_person_service.holder_of(
+            db, pid, not_leads={x.id for x in every if x.assigned_to in (None, user.id)}
+        )
         if other is not None and other.id not in (user.id, target.id):
-            raise AppError(409, "buyer_with_colleague", f"This buyer is with {other.name}: ask them, or an admin.")
+            raise AppError(
+                409, "buyer_with_colleague", f"This buyer is with {other.name}: ask them, or an admin."
+            )
     moving = [lead] + [
-        x for x in every
-        if x.id != lead.id and x.status != "closed" and x.assigned_to != target.id
+        x
+        for x in every
+        if x.id != lead.id
+        and x.status != "closed"
+        and x.assigned_to != target.id
         and (may or x.assigned_to in (None, user.id))
     ]
     for x in moving:
@@ -770,7 +792,9 @@ async def assign(db: AsyncSession, user: User, lead_id: int, to_user_id: int) ->
             entity_type="lead",
             entity_id=x.id,
             before={"assigned_to": before},
-            after={"assigned_to": target.id, "with_lead": lead.id} if x is not lead else {"assigned_to": target.id},
+            after={"assigned_to": target.id, "with_lead": lead.id}
+            if x is not lead
+            else {"assigned_to": target.id},
         )
     if target.id != user.id:
         still_open = [x for x in moving if x.status != "closed"]
@@ -798,7 +822,9 @@ async def assign(db: AsyncSession, user: User, lead_id: int, to_user_id: int) ->
     from app.services import leads_hub_service  # here: it imports this module
 
     tickets = {t for x in moving for t in await leads_hub_service.tickets_of(db, lead_id=x.id)}
-    await leads_hub_service.close_finished(db, user, sorted(tickets))  # the old holder's ticket, now empty, closes
+    await leads_hub_service.close_finished(
+        db, user, sorted(tickets)
+    )  # the old holder's ticket, now empty, closes
     await db.commit()
 
 
@@ -826,4 +852,3 @@ async def weekly_counts(db: AsyncSession, now: datetime | None = None) -> tuple[
         return await db.scalar(q) or 0
 
     return await between(week_ago, now), await between(two_weeks_ago, week_ago)
-

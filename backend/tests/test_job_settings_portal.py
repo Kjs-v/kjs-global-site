@@ -79,7 +79,11 @@ async def test_a_rule_between_two_keys_is_checked(client):
 
 async def test_only_the_jobs_own_settings(client):
     await _manager(client)
-    for url in (f"{URL}/notifications.email_attempts", f"{URL}/app.jobs_enabled", "/api/v1/admin/jobs/purge_deleted_files/settings/assign.batch_size"):
+    for url in (
+        f"{URL}/notifications.email_attempts",
+        f"{URL}/app.jobs_enabled",
+        "/api/v1/admin/jobs/purge_deleted_files/settings/assign.batch_size",
+    ):
         assert (await client.put(url, json={"value": "5"}, headers=HDR)).status_code == 404
     assert (await client.get("/api/v1/admin/jobs/nope/settings")).status_code == 404
     assert (await client.put(f"{URL}/assign", json={"value": "5"}, headers=HDR)).status_code == 422  # no key
@@ -135,7 +139,9 @@ def test_env_always_beats_a_portal_value_even_when_they_clash(monkeypatch):
         c = ini.cfg().assign
         assert c.work_start == "13:00" and c.work_end != "12:00"
         rows = {r["key"]: r["source"] for r in ini.effective_with_sources()}
-        assert rows["assign.work_start"] == "env" and rows["assign.work_end"] != "portal"  # refused: not "in use"
+        assert (
+            rows["assign.work_start"] == "env" and rows["assign.work_end"] != "portal"
+        )  # refused: not "in use"
     finally:
         monkeypatch.undo()
         ini.set_portal_values({})
@@ -149,14 +155,21 @@ def test_an_env_value_in_lower_case_is_seen(monkeypatch):
 
 async def test_keep_days_deletes_wait_until_the_portal_values_were_read(monkeypatch):
     """After a restart, nothing deletes by a keep-days value before the portal's value is known."""
-    from app.services import monitoring_link_service, notification_service, site_insights_service
-
     from datetime import datetime, timedelta, timezone
 
     from app.models.site_event import SiteEvent
+    from app.services import monitoring_link_service, notification_service, site_insights_service
 
     async with AsyncSessionLocal() as db:  # a visit older than any keep_days: a real delete would remove it
-        db.add(SiteEvent(at=datetime.now(timezone.utc) - timedelta(days=900), visit_id="v", kind="page", path="/", device="desktop"))
+        db.add(
+            SiteEvent(
+                at=datetime.now(timezone.utc) - timedelta(days=900),
+                visit_id="v",
+                kind="page",
+                path="/",
+                device="desktop",
+            )
+        )
         await db.commit()
     monkeypatch.setattr(ini, "_portal_loaded", False)  # a fresh process: not read yet (not a tunable)
     async with AsyncSessionLocal() as db:
@@ -182,7 +195,9 @@ def test_changes_wait_while_the_file_itself_is_refused(monkeypatch):
     with pytest.raises(AppError) as e:
         config_override_service._file_ok("assign")
     assert e.value.code == "file_refused"
-    monkeypatch.delitem(ini.REFUSED, "assign")  # the file alone is bad, but with the portal values it is in use
+    monkeypatch.delitem(
+        ini.REFUSED, "assign"
+    )  # the file alone is bad, but with the portal values it is in use
     config_override_service._file_ok("assign")
 
 
@@ -211,8 +226,12 @@ async def test_a_value_is_saved_in_its_clean_form(client):
 async def test_reset_refused_when_it_would_quietly_drop_another_portal_value(client):
     await _manager(client)
     base = "/api/v1/admin/jobs/auto_assign/settings"
-    assert (await client.put(f"{base}/assign.work_start", json={"value": "07:00"}, headers=HDR)).status_code == 200
-    assert (await client.put(f"{base}/assign.work_end", json={"value": "08:00"}, headers=HDR)).status_code == 200
+    assert (
+        await client.put(f"{base}/assign.work_start", json={"value": "07:00"}, headers=HDR)
+    ).status_code == 200
+    assert (
+        await client.put(f"{base}/assign.work_end", json={"value": "08:00"}, headers=HDR)
+    ).status_code == 200
     r = await client.delete(f"{base}/assign.work_start", headers=HDR)  # the file's 09:30 would be after 08:00
     assert r.status_code == 422 and r.json()["code"] == "reset_clash"
     assert ini.cfg().assign.work_start == "07:00" and ini.cfg().assign.work_end == "08:00"

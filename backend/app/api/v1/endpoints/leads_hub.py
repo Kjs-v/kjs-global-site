@@ -42,8 +42,17 @@ def _filters(
     source: str | None = Query(None, max_length=10),  # website | koko | internal (no imported records then)
 ) -> dict:
     return {
-        "source": source, "kind": kind, "state": state, "result": result, "category": category, "country": country,
-        "person": person, "q": q, "date_from": date_from, "date_to": date_to, "order": order,
+        "source": source,
+        "kind": kind,
+        "state": state,
+        "result": result,
+        "category": category,
+        "country": country,
+        "person": person,
+        "q": q,
+        "date_from": date_from,
+        "date_to": date_to,
+        "order": order,
     }
 
 
@@ -79,7 +88,9 @@ class AssignIn(BaseModel):
 
 @router.post("/assign")
 async def assign(
-    data: AssignIn, user: User = Depends(require_permission("leads.assign")), db: AsyncSession = Depends(get_db)
+    data: AssignIn,
+    user: User = Depends(require_permission("leads.assign")),
+    db: AsyncSession = Depends(get_db),
 ):
     return await leads_hub_service.assign(db, user, data.keys, [p.model_dump() for p in data.people])
 
@@ -95,7 +106,10 @@ async def export(
         raise AppError(403, "forbidden", "You don't have permission to do this.", {"needs": "leads.download"})
     data = await leads_hub_service.excel(db, user, f)
     audit_service.record(
-        db, actor=user, action="leads.downloaded", entity_type="lead",
+        db,
+        actor=user,
+        action="leads.downloaded",
+        entity_type="lead",
         after={k: (str(v) if isinstance(v, date) else v) for k, v in f.items() if v not in (None, "")},
     )
     await db.commit()
