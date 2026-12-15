@@ -7,7 +7,7 @@ the version and the "at least one page" rule in screen_settings_service.save_set
 
 from typing import Annotated
 
-from fastapi import APIRouter, Depends, Path, Request, Response
+from fastapi import APIRouter, Depends, Path, Query, Request, Response
 from pydantic import BaseModel, Field, Strict, StrictBool
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -24,6 +24,7 @@ from app.models.user import User
 from app.services import (
     screen_data,
     screen_device_service,
+    screen_events_service,
     screen_people_service,
     screen_sales,
     screen_settings_service,
@@ -274,3 +275,13 @@ async def working(_: object = Depends(viewer), db: AsyncSession = Depends(get_db
     """The "Working on now" list: the people shown, their status and the ticket they picked up. Not kept: it is
     short and should be up to date."""
     return await screen_people_service.working_now(db)
+
+
+@tv_router.get("/popups")
+async def popups(
+    after: Annotated[int | None, Query(ge=0, le=2**31 - 1)] = None,
+    _: object = Depends(viewer),
+    db: AsyncSession = Depends(get_db),
+):
+    """The pop-ups after `after` (the last id the TV showed). Without it: only where to start (no old news)."""
+    return await screen_events_service.for_tv(db, after)

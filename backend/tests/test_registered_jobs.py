@@ -18,6 +18,7 @@ EXPECTED_JOBS = {
     "monitoring_events_purge",
     "notification_copies_purge",
     "punch_reminders",
+    "screen_site_check",
     "purge_deleted_files",
     "send_emails",
     "sent_once_purge",

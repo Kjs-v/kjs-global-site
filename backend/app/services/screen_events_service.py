@@ -17,7 +17,6 @@ from datetime import datetime, timedelta, timezone
 
 import httpx
 from sqlalchemy import delete, select
-from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.clock import hm
@@ -25,21 +24,12 @@ from app.core.config.ini import cfg
 from app.jobs.runner import job
 from app.models.screen import ScreenEvent
 from app.models.user import User
-from app.services import screen_people_service, screen_settings_service
+from app.services import screen_events, screen_people_service, screen_settings_service
 
 log = logging.getLogger(__name__)
 SETTING = {"pc_locked": "pc_locked", "p1": "p1", "site_down": "site_down", "site_up": "site_down"}
 SITES = {"website": "Website", "portal": "Portal"}
 BATCH = 20  # pop-ups sent to a TV at once (it shows them one after another)
-
-
-async def add(db: AsyncSession, kind: str, source: str | None, user_id: int | None = None, **data) -> None:
-    """Adds a pop-up to the caller's transaction (the caller commits); the same source twice is one pop-up."""
-    await db.execute(
-        insert(ScreenEvent)
-        .values(kind=kind, source=source, user_id=user_id, data=data)
-        .on_conflict_do_nothing(index_elements=["source"])
-    )
 
 
 def _text(e: ScreenEvent, name: str | None, details: bool) -> tuple[str, str]:
@@ -122,12 +112,12 @@ async def site_check(db: AsyncSession, client: httpx.AsyncClient | None = None) 
                 st["down"] = True
                 changed.append(site)
                 stamp = datetime.now(timezone.utc).isoformat()
-                await add(db, "site_down", f"site_down:{site}:{stamp}", site=site)
+                await screen_events.add(db, "site_down", f"site_down:{site}:{stamp}", site=site)
             elif ok and st["down"]:
                 st["down"] = False
                 changed.append(site)
                 stamp = datetime.now(timezone.utc).isoformat()
-                await add(db, "site_up", f"site_up:{site}:{stamp}", site=site)
+                await screen_events.add(db, "site_up", f"site_up:{site}:{stamp}", site=site)
     finally:
         if own:
             await client.aclose()

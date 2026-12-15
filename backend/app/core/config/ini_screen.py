@@ -27,7 +27,9 @@ class ScreenIni(BaseModel):
     breach_soon_hours: int = Field(
         2, ge=1, le=24
     )  # "About to miss its time": tickets due within this many hours
-    popup_max_age_minutes: int = Field(10, ge=1, le=60)  # a TV back after a while skips pop-ups older than this
+    popup_max_age_minutes: int = Field(
+        10, ge=1, le=60
+    )  # a TV back after a while skips pop-ups older than this
     keep_events_days: int = Field(7, ge=1, le=90)  # pop-ups are deleted after this many days
     site_check_seconds: int = Field(60, ge=30, le=3600)  # the website and the portal are checked this often
     site_check_timeout_seconds: int = Field(10, ge=2, le=60)  # a check slower than this counts as a failure
