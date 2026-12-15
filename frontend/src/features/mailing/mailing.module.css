@@ -105,8 +105,10 @@
 /* Dark mode: pasted text (e.g. from Word) brings its own black colour and white highlight, which vanish on
    the dark page. Show all of it as light text here. Display only: the sent email keeps its real colours. */
 .root[data-mode="dark"] .editor *,.root[data-mode="dark"] .pv *{color:var(--ink)!important;background-color:transparent!important}
-.root[data-mode="dark"] .editor a,.root[data-mode="dark"] .pv a{color:var(--brand)!important}
+/* links stay blue, also when Word wraps the link text in a <span>; the email button keeps white text */
+.root[data-mode="dark"] .editor a,.root[data-mode="dark"] .editor a *,.root[data-mode="dark"] .pv a,.root[data-mode="dark"] .pv a *{color:var(--brand)!important}
 .root[data-mode="dark"] .editor :global(a.mbtn),.root[data-mode="dark"] .pv :global(a.mbtn){color:#fff!important;background-color:#1F4FBF!important}
+.root[data-mode="dark"] .editor :global(a.mbtn) *,.root[data-mode="dark"] .pv :global(a.mbtn) *{color:#fff!important}
 .inlineForm{display:flex;flex-wrap:wrap;gap:6px;padding:8px 12px;border-bottom:1px solid var(--line);background:var(--brand-soft)}
 .inlineForm input{flex:1 1 140px;padding:6px 8px;border:1px solid var(--line);border-radius:7px;background:var(--surface)}
 .pvBox{margin:14px;padding:18px;display:flex;flex-direction:column;gap:10px;background:var(--surface);border:1px solid var(--line);border-radius:10px;box-shadow:0 8px 20px -16px rgba(5,15,40,.4)}
