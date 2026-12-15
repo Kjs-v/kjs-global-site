@@ -16,7 +16,7 @@ import time as clock_time
 from datetime import datetime, timedelta, timezone
 
 import httpx
-from sqlalchemy import delete, select
+from sqlalchemy import and_, delete, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.clock import hm
@@ -30,6 +30,7 @@ log = logging.getLogger(__name__)
 SETTING = {"pc_locked": "pc_locked", "p1": "p1", "site_down": "site_down", "site_up": "site_down"}
 SITES = {"website": "Website", "portal": "Portal"}
 BATCH = 20  # pop-ups sent to a TV at once (it shows them one after another)
+OVERLAP = timedelta(minutes=2)  # sent again for a pop-up whose transaction committed late (see for_tv)
 
 
 def _text(e: ScreenEvent, name: str | None, details: bool) -> tuple[str, str]:
@@ -46,22 +47,29 @@ def _text(e: ScreenEvent, name: str | None, details: bool) -> tuple[str, str]:
 
 
 async def for_tv(db: AsyncSession, after: int | None) -> dict:
-    """The pop-ups after `after` (None: only where to start from: a TV just opened shows no old news)."""
+    """The pop-ups after `after` (None: only where to start from: a TV just opened shows no old news).
+
+    Ids are handed out when a row is written but seen only when its transaction commits (a P1 commits with its
+    ticket), so a lower id can appear after a higher one was sent. The last OVERLAP of pop-ups is therefore sent
+    again each time: the TV skips the ids it already showed. A full batch moves the TV only to its last row, so a
+    burst is shown in turns, never cut."""
     last = await db.scalar(select(ScreenEvent.id).order_by(ScreenEvent.id.desc()).limit(1)) or 0
     if after is None:
         return {"last_id": last, "popups": []}
     s = await screen_settings_service.get_settings(db)
     on = {k for k, v in s["popups"].items() if v}
     kinds = [k for k, setting in SETTING.items() if setting in on]
-    since = datetime.now(timezone.utc) - timedelta(minutes=cfg().screen.popup_max_age_minutes)
-    rows = list(
-        await db.scalars(
-            select(ScreenEvent)
-            .where(ScreenEvent.id > after, ScreenEvent.created_at >= since, ScreenEvent.kind.in_(kinds))
-            .order_by(ScreenEvent.id)
-            .limit(BATCH)
-        )
+    now = datetime.now(timezone.utc)
+    fresh = and_(
+        ScreenEvent.kind.in_(kinds),
+        ScreenEvent.created_at >= now - timedelta(minutes=cfg().screen.popup_max_age_minutes),
     )
+    q = select(ScreenEvent).order_by(ScreenEvent.id).limit(BATCH)
+    new = list(await db.scalars(q.where(fresh, ScreenEvent.id > after)))
+    again = list(
+        await db.scalars(q.where(fresh, ScreenEvent.id <= after, ScreenEvent.created_at >= now - OVERLAP))
+    )
+    rows = again + new
     hidden = await screen_people_service.hidden_ids(db)
     ids = {e.user_id for e in rows if e.user_id and e.user_id not in hidden}
     names = dict((await db.execute(select(User.id, User.name).where(User.id.in_(ids)))).all()) if ids else {}
@@ -70,7 +78,7 @@ async def for_tv(db: AsyncSession, after: int | None) -> dict:
         title, text = _text(e, names.get(e.user_id), s["panel"]["details"])
         out.append({"id": e.id, "kind": e.kind, "title": title, "text": text, "at": e.created_at})
     return {
-        "last_id": max([last] + [e.id for e in rows]) if rows else last,
+        "last_id": new[-1].id if len(new) == BATCH else max([last, after] + [e.id for e in new]),
         "popup_seconds": s["popup_seconds"],
         "popups": out,
     }
@@ -105,7 +113,20 @@ async def site_check(db: AsyncSession, client: httpx.AsyncClient | None = None) 
     client = client or httpx.AsyncClient(timeout=c.site_check_timeout_seconds, follow_redirects=True)
     try:
         for site, url in (("website", c.website_url), ("portal", c.portal_url)):
-            st = _state.setdefault(site, {"fails": 0, "down": False})
+            if (
+                site not in _state
+            ):  # after a restart: down if its last pop-up said so (its "back up" still comes)
+                last = await db.scalar(
+                    select(ScreenEvent.kind)
+                    .where(
+                        ScreenEvent.kind.in_(("site_down", "site_up")),
+                        ScreenEvent.data["site"].astext == site,
+                    )
+                    .order_by(ScreenEvent.id.desc())
+                    .limit(1)
+                )
+                _state[site] = {"fails": 0, "down": last == "site_down"}
+            st = _state[site]
             ok = await _answers(client, url)
             st["fails"] = 0 if ok else st["fails"] + 1
             if not ok and not st["down"] and st["fails"] >= c.site_down_after:

@@ -92,7 +92,10 @@ async def test_a_pc_locked_shows_once_with_the_name(client):
     assert [(p["kind"], p["title"], p["text"]) for p in got] == [
         ("pc_locked", "PC locked", "ravi's laptop is locked")
     ]
-    assert await _popups(client, got[-1]["id"]) == []  # shown: not again
+    again = await _popups(client, got[-1]["id"])
+    assert [p["id"] for p in again] == [
+        got[-1]["id"]
+    ]  # sent again for a short while: the TV skips ids it showed
 
 
 async def test_a_hidden_person_is_never_named(client):
@@ -221,3 +224,49 @@ async def test_old_popups_are_deleted():
     await _check([True, True])
     async with AsyncSessionLocal() as db:
         assert await db.scalar(select(func.count()).select_from(ScreenEvent)) == 0
+
+
+# ---------- Review fixes ----------
+
+
+async def test_a_burst_is_shown_in_turns_never_cut(client):
+    await _super(client)
+    ravi = await make_user("ravi@kjsindia.com")
+    start = await _start(client)
+    await _push(client, *[_lock(100 + i, "lock.requested", ravi) for i in range(25)])
+    r = (await client.get(f"{P}/popups", params={"after": start})).json()
+    assert len(r["popups"]) == 20 and r["last_id"] == r["popups"][-1]["id"]
+    rest = (await client.get(f"{P}/popups", params={"after": r["last_id"]})).json()["popups"]
+    new = [p for p in rest if p["id"] > r["last_id"]]
+    assert len(new) == 5
+
+
+async def test_a_popup_committed_late_is_still_sent(client):
+    """The TV already moved past its id (a higher one committed first): it comes again in the overlap."""
+    await _super(client)
+    ravi = await make_user("ravi@kjsindia.com")
+    await _push(client, _lock(200, "lock.requested", ravi))
+    async with AsyncSessionLocal() as db:
+        late = await db.scalar(select(ScreenEvent.id))
+    assert [p["id"] for p in await _popups(client, late + 5)] == [late]
+
+
+async def test_an_old_lock_found_late_is_not_fresh_news(client):
+    await _super(client)
+    ravi = await make_user("ravi@kjsindia.com")
+    start = await _start(client)
+    old = _lock(300, "lock.requested", ravi) | {
+        "created_at": (datetime.now(timezone.utc) - timedelta(minutes=55)).isoformat()
+    }
+    await _push(client, old)
+    assert await _popups(client, start) == []
+
+
+async def test_after_a_restart_a_site_that_was_down_still_gets_back_up(client):
+    await _super(client)
+    start = await _start(client)
+    await _check([False, True])
+    await _check([False, True])  # down
+    screen_events_service._state.clear()  # the server restarted
+    await _check([True, True])
+    assert [p["title"] for p in await _popups(client, start)] == ["Website down", "Website back up"]
