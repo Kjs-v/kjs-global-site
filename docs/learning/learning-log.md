@@ -10,6 +10,27 @@ A word you don't know? Look it up in `../kb.md` (Ctrl + F).
 
 ---------------------------------------------------------------------------------------------------
 
+## 15 Dec 2026 (mention alert, reminders, KJS Bot)
+
+1. (V) Merging stacked branches where both added tests at the end of the same file drops the shared closing
+   `});` or leaves conflict marks. After every merge: search for `<<<<<<<`, run tsc and the tests, and compare
+   the test names on both sides before pushing.
+
+2. (V) A night-shift check-in after midnight is filed under the next calendar day. Match punches by their time
+   around the shift, never by the attendance day.
+
+3. (V) One loop that commits once at the end: one bad row stops everyone. Give each person their own savepoint
+   (`begin_nested`), log and skip a failure, and guard the "skip" write too.
+
+4. (V) A hard "needs" rule between modules (bot needs chat) makes the whole modules.ini be refused when someone
+   switches only one off. Prefer "does nothing while the other is off".
+
+5. (V) Tests that compare a job's whole result dict break when a key is added; compare the keys that matter.
+
+
+
+---------------------------------------------------------------------------------------------------
+
 ## 14 Dec 2026 (Activity log pages, chat upgrade)
 
 1. (K) A test that waits for "the next event" breaks on a slow machine: a keep-alive ping can come first.

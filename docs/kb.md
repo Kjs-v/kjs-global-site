@@ -896,6 +896,27 @@ Sections:
    Where  `services/chat_files.py` (file owners `chat_draft` and `chat`).
 
 
+### KJS Bot
+
+   What   Your own read-only chat where every new notification is posted again, so you can find it after the
+          bell is cleared. It also has Approve / Reject under requests and answers /today, /leaves, /tickets,
+          /leads, /hours.
+   Where  `services/bot_service.py`, `bot_commands.py`, chat kind `bot`, `config/bot.ini` (memory decision 96).
+
+
+### Sent once
+
+   What   A record that a reminder or summary already went to a person ("punch_in:2026-12-15"), so it never goes
+          twice, even if the job runs twice at once.
+   Where  table `sent_once`, `reminder_service.sent_once` (memory decision 95).
+
+
+### Quiet mention
+
+   What   A mention from a chat you muted: it is in the bell, but there is no chime and the bell doesn't shake.
+   Where  `quiet` in GET /employee/notifications (memory decision 94).
+
+
 ### Hub (chat)
 
    What   A list in the API's memory of who is connected right now, with `push(user_ids, event)` and
