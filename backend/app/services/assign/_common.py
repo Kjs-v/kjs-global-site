@@ -10,7 +10,7 @@ from app.core.config.ini import cfg
 from app.core.outcomes import WASTE
 from app.models.batch import Batch, BuyerRecord
 from app.models.user import User
-from app.services import ticket_service
+from app.services import ticket_work_service
 
 log = logging.getLogger("app.services.assign_service")  # the name it had before the split
 
@@ -53,4 +53,4 @@ def _same_phone(a: str, a_country: str, b: str, b_country: str) -> bool:
 async def _batch_over(db: AsyncSession, batch: Batch, actor: User | None, why: str) -> None:
     """The batch is finished (or taken back): its ticket closes too. Call after setting batch.status."""
     if batch.ticket_id and batch.status != "open":
-        await ticket_service.close_work(db, actor, batch.ticket_id, why)
+        await ticket_work_service.close_work(db, actor, batch.ticket_id, why)

@@ -16,7 +16,7 @@ from app.models.batch import Batch, BuyerRecord
 from app.models.catalog import Category
 from app.models.leave import LeaveRequest
 from app.models.user import User
-from app.services import audit_service, notification_service, ticket_service
+from app.services import audit_service, notification_service, ticket_work_service
 from app.services.assign._common import _giveable
 from app.services.assign.reclaim import take_back
 
@@ -224,7 +224,7 @@ async def run(
         for r in records:
             r.status, r.batch_id, r.assigned_at = "assigned", batch.id, now
         # Every assignment is a ticket (plan D): no customer details in it, everyone can read tickets
-        t = await ticket_service.work_ticket(
+        t = await ticket_work_service.work_ticket(
             db,
             actor,  # None = the auto_assign job (the system)
             title=f"Batch of {len(records)} records, {local_day(now):%d %b}",

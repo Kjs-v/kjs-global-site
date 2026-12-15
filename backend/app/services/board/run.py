@@ -13,7 +13,7 @@ from app.core.errors import AppError
 from app.models.order_board import BoardMember, BoardPerson, BoardStep, OrderBoard
 from app.models.task import Task
 from app.models.user import User
-from app.services import audit_service, notification_service, ticket_service
+from app.services import audit_service, notification_service, ticket_work_service
 from app.services.board.access import (
     _active_staff,
     _member_ids,
@@ -118,7 +118,7 @@ async def _start_step(db: AsyncSession, board: OrderBoard, step: BoardStep, acto
     step.status, step.started_at = "active", datetime.now(timezone.utc)
     members = await _member_ids(db, board.id, step.id)
     for title in step.task_templates:  # one ticket per checklist line, for all the step's people
-        await ticket_service.work_ticket(
+        await ticket_work_service.work_ticket(
             db,
             actor,
             title=f"{board.code} · {step.name}: {title}",
@@ -126,7 +126,7 @@ async def _start_step(db: AsyncSession, board: OrderBoard, step: BoardStep, acto
             f"planned until {step.planned_end:%d %b}.",
             assignee_ids=members,
             source="board",
-            page_path=ticket_service.board_path(board.code, step.id),
+            page_path=ticket_work_service.board_path(board.code, step.id),
         )
     for uid in members:
         # The order and client too: for step-1 people this is the only message about a new board (CR24.ii)
@@ -234,10 +234,10 @@ async def finish(db: AsyncSession, user: User, code: str, final_status: str) -> 
     b.status, b.final_status = "finished", final_status
     # Its open tasks would otherwise show as overdue on people's lists forever.
     closed = await _close_tasks(db, b.code, f"board finished as {final_status}")  # tasks made before tickets
-    closed += await ticket_service.work_people(
+    closed += await ticket_work_service.work_people(
         db,
         user,
-        ticket_service.board_path(b.code),
+        ticket_work_service.board_path(b.code),
         f"board finished as {final_status}",
         close=True,
         prefix=True,

@@ -19,7 +19,7 @@ from app.models.batch import Batch, BuyerRecord
 from app.models.lead import Lead, LeadNote
 from app.models.leave import LeaveRequest
 from app.models.user import User
-from app.services import audit_service, notification_service, ticket_service
+from app.services import audit_service, notification_service, ticket_work_service
 from app.services.assign._common import _giveable
 from app.services.leads_hub._common import KEYS, MAX_ID, PERSON
 
@@ -219,7 +219,7 @@ async def assign(db: AsyncSession, actor: User, keys: list[str], people: list[di
         what = ", ".join(
             x for x in (f"{n_leads} enquiries" if n_leads else "", f"{n_recs} records" if n_recs else "") if x
         )
-        t = await ticket_service.work_ticket(
+        t = await ticket_work_service.work_ticket(
             db,
             actor,
             title=f"{len(mine)} leads from {actor.name}, {today:%d %b}",

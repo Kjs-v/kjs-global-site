@@ -28,7 +28,7 @@ from app.models.assignment import AssignmentItem
 from app.models.lead import Lead, LeadNote
 from app.models.ticket import Ticket
 from app.models.user import User
-from app.services import notification_service, ticket_service
+from app.services import notification_service, ticket_work_service
 
 
 def keys_of(phone: str | None, email: str | None) -> list[str]:
@@ -186,7 +186,7 @@ async def add_to_ticket(
             return tid
     if tid is None:
         first = leads[0]
-        t = await ticket_service.work_ticket(
+        t = await ticket_work_service.work_ticket(
             db,
             actor,
             title=f"Enquiry from {first.name}"[:200]

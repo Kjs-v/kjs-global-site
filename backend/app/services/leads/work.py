@@ -16,6 +16,7 @@ from app.services import (
     notification_service,
     task_service,
     ticket_service,
+    ticket_work_service,
 )
 from app.services.leads._common import _can_see_all, _lead_for
 
@@ -42,7 +43,7 @@ async def add_lead_task(
     on a ticket: it goes in the text. Only the lead number, never its customer's details (everyone sees tickets)."""
     lead = await _lead_for(db, user, lead_id, lock=True)
     when = f" Due {due_at:%d %b %Y %H:%M} UTC." if due_at else ""
-    t = await ticket_service.work_ticket(
+    t = await ticket_work_service.work_ticket(
         db,
         user,
         title=title,

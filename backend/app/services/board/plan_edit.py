@@ -11,7 +11,7 @@ from app.core.errors import AppError
 from app.models.order_board import BoardMember, BoardPerson, BoardStep
 from app.models.task import Task
 from app.models.user import User
-from app.services import audit_service, notification_service, ticket_service
+from app.services import audit_service, notification_service, ticket_work_service
 from app.services.board._common import _names_of
 from app.services.board.access import (
     _active_staff,
@@ -144,8 +144,8 @@ async def edit_plan(db: AsyncSession, user: User, code: str, data) -> dict:
     for s in removed:
         members = sorted(await _member_ids(db, b.id, s.id))
         await _close_tasks(db, b.code, f"step '{s.name}' removed", step_position=s.position)  # before tickets
-        await ticket_service.work_people(
-            db, user, ticket_service.board_path(b.code, s.id), f"step '{s.name}' removed", close=True
+        await ticket_work_service.work_people(
+            db, user, ticket_work_service.board_path(b.code, s.id), f"step '{s.name}' removed", close=True
         )
         audit_service.record(
             db,

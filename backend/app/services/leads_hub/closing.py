@@ -12,7 +12,7 @@ from app.models.batch import Batch, BuyerRecord
 from app.models.lead import Lead
 from app.models.ticket import Ticket
 from app.models.user import User
-from app.services import ticket_service
+from app.services import ticket_work_service
 
 
 # ---------- Closing assignment tickets ----------
@@ -42,7 +42,7 @@ async def close_finished(db: AsyncSession, actor: User | None, ticket_ids: list[
         q = q.where(AssignmentItem.ticket_id.in_(ticket_ids))
     n = 0
     for tid in sorted(await db.scalars(q)):
-        n += await ticket_service.close_work(db, actor, tid, "None of its leads is still open.")
+        n += await ticket_work_service.close_work(db, actor, tid, "None of its leads is still open.")
     return n
 
 

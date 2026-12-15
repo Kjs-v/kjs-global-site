@@ -176,7 +176,7 @@ async def test_a_late_ticket_on_hold_pauses_once_a_lower_severity_makes_it_on_ti
 
 
 async def test_closed_by_the_system_from_on_hold_gets_the_hold_time_back(client):
-    from app.services import ticket_service
+    from app.services import ticket_work_service
 
     await signed_in(client, "e@kjsindia.com")
     t = await raise_(client, severity="Critical")
@@ -184,7 +184,7 @@ async def test_closed_by_the_system_from_on_hold_gets_the_hold_time_back(client)
     await age(t["id"], 60 * 51)  # put on hold after 3 h (1 h left), on hold for 2 days
     await paused_hours_ago(t["id"], 48)
     async with AsyncSessionLocal() as db:
-        assert await ticket_service.close_work(db, None, t["id"], "batch done")
+        assert await ticket_work_service.close_work(db, None, t["id"], "batch done")
         await db.commit()
     got = (await client.get(f"{T}/{t['id']}")).json()
     assert datetime.fromisoformat(got["resolution_due"]) > datetime.fromisoformat(

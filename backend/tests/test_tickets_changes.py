@@ -205,17 +205,30 @@ async def test_take_and_a_change_adding_the_same_person_at_once_never_fail(clien
         assert [p["id"] for p in (await client.get(f"{T}/{t['id']}")).json()["assignees"]] == [me]
 
 
-async def test_first_response_is_the_first_action_of_someone_other_than_the_raiser(client):
+async def test_only_leaving_open_or_someone_elses_comment_is_a_response(client):
+    """Assigning (Assign to me, or adding people) and changing severity, type or project is not a reply."""
     await make_user("raiser@kjsindia.com")
     await make_user("helper@kjsindia.com")
     await login(client, "raiser@kjsindia.com")
     t = await raise_(client)
     assert (await patch(client, t["id"], severity="High")).json()["first_response_at"] is None  # the raiser
     await login(client, "helper@kjsindia.com")
+    r = await client.post(f"{T}/{t['id']}/take", json={"reason": "on it"}, headers=HDR)
+    assert r.status_code == 200 and r.json()["first_response_at"] is None  # Assign to me
+    assert (await patch(client, t["id"], severity="Low")).json()["first_response_at"] is None
+    assert (await patch(client, t["id"], add_assignees=[await uid("raiser@kjsindia.com")])).json()[
+        "first_response_at"
+    ] is None
     first = (await patch(client, t["id"], status="In progress")).json()["first_response_at"]
-    assert first is not None
+    assert first is not None  # left Open
     assert (await patch(client, t["id"], status="On hold")).json()["first_response_at"] == first  # kept
-    t2 = await raise_(client)  # helper raised t2; the raiser taking it is a response
-    await login(client, "raiser@kjsindia.com")
-    r = await client.post(f"{T}/{t2['id']}/take", json={"reason": "on it"}, headers=HDR)
-    assert r.json()["first_response_at"] is not None
+
+
+async def test_the_raiser_moving_their_own_ticket_off_open_is_a_response(client):
+    """Someone who raised a ticket for themselves is the only one who updates it."""
+    await signed_in(client, "self@kjsindia.com")
+    t = await raise_(client)
+    r = await client.post(f"{T}/{t['id']}/comments", json={"body": "more details"}, headers=HDR)
+    assert r.status_code in (200, 201), r.text
+    assert (await client.get(f"{T}/{t['id']}")).json()["first_response_at"] is None  # own comment: no
+    assert (await patch(client, t["id"], status="In progress")).json()["first_response_at"] is not None

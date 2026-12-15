@@ -80,7 +80,7 @@ async def create(
     db: AsyncSession, user: User, title: str, notes: str, due_at: datetime | None, assignee_id: int | None
 ) -> dict:
     """A new task is a ticket now (Tasks & Track is the ticket list); same rules for giving it to someone."""
-    from app.services import ticket_service
+    from app.services import ticket_service, ticket_work_service
 
     assignee_id = assignee_id or user.id
     if assignee_id != user.id:
@@ -92,7 +92,7 @@ async def create(
         if target is None or target.status != "active":
             raise AppError(422, "bad_user", "Pick an active colleague.")
     when = f" Due {due_at:%d %b %Y %H:%M} UTC." if due_at else ""
-    t = await ticket_service.work_ticket(
+    t = await ticket_work_service.work_ticket(
         db,
         user,
         title=title,

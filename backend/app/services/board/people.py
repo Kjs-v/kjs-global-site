@@ -6,7 +6,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.core.errors import AppError
 from app.models.order_board import BoardMember, BoardPerson, BoardStep
 from app.models.user import User
-from app.services import audit_service, notification_service, ticket_service
+from app.services import audit_service, notification_service, ticket_work_service
 from app.services.board.access import (
     _active_staff,
     _admin_board,
@@ -86,8 +86,13 @@ async def remove_person(db: AsyncSession, user: User, code: str, person_id: int)
         delete(BoardPerson).where(BoardPerson.board_id == b.id, BoardPerson.user_id == person_id)
     )
     closed = await _close_tasks(db, b.code, "removed from the board", user_id=person_id)  # before tickets
-    closed += await ticket_service.work_people(
-        db, user, ticket_service.board_path(b.code), "removed from the board", remove=[person_id], prefix=True
+    closed += await ticket_work_service.work_people(
+        db,
+        user,
+        ticket_work_service.board_path(b.code),
+        "removed from the board",
+        remove=[person_id],
+        prefix=True,
     )
     name = await db.scalar(select(User.name).where(User.id == person_id))
     audit_service.record(
@@ -156,10 +161,10 @@ async def set_assignees(
         db.add(BoardPerson(board_id=b.id, user_id=uid, added_by=user.id))
     closed = 0
     if step.status == "active":  # the step's tickets follow its people
-        closed += await ticket_service.work_people(
+        closed += await ticket_work_service.work_people(
             db,
             user,
-            ticket_service.board_path(b.code, step.id),
+            ticket_work_service.board_path(b.code, step.id),
             f"people of step '{step.name}' changed",
             add=sorted(new - old),
             remove=sorted(old - new),

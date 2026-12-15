@@ -111,6 +111,26 @@ async def test_sort_by_severity_uses_the_list_order_and_pages(client):
     assert (await client.get(T, params={"sort": "nonsense"})).status_code == 422
 
 
+async def test_closed_tickets_come_last_whatever_the_sort(client):
+    await signed_in(client, "e@kjsindia.com")
+    a = await raise_(client, title="Closed order ticket A", severity="Low")
+    b = await raise_(client, title="Closed order ticket B", severity="Medium")
+    c = await raise_(client, title="Closed order ticket C", severity="Critical")
+    r = await client.patch(f"{T}/{c['id']}", json={"reason": "fixed", "status": "Closed"}, headers=HDR)
+    assert r.status_code == 200, r.text
+
+    async def order(**params) -> list[int]:
+        return [t["id"] for t in (await client.get(T, params=params)).json()["items"]]
+
+    assert await order() == [b["id"], a["id"], c["id"]]  # newest first, but the closed one at the bottom
+    assert await order(sort="created", desc=False) == [a["id"], b["id"], c["id"]]
+    assert await order(sort="severity", desc=False) == [b["id"], a["id"], c["id"]]  # Critical, but closed
+    # Only closed tickets (a filter): the usual order among them
+    d = await raise_(client, title="Closed order ticket D")
+    await client.patch(f"{T}/{d['id']}", json={"reason": "fixed", "status": "Resolved"}, headers=HDR)
+    assert await order(status=["Closed", "Resolved"]) == [d["id"], c["id"]]
+
+
 async def test_breached_tile_and_date_filter(client):
     await signed_in(client, "e@kjsindia.com")
     old = await raise_(client, severity="Critical")  # resolve in 4 h
