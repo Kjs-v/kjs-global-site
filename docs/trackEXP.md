@@ -272,3 +272,9 @@ Add changes here, newest at the bottom, like this:
    even when they wrote several times. Giving a buyer to a colleague gives all their enquiries, and new ones from
    the same buyer go straight to that colleague. Leads no longer have their own response timers: deadlines run on
    tickets.
+
+18. 14 Dec
+
+   Chat got an upgrade: search, profile icons, a dot showing who is online, on a break or offline, emoji
+   reactions, "is typing…", files and pictures, an emoji picker, and a click on a person shows their profile. The
+   Activity log now shows 10 rows a page with page numbers.

@@ -48,6 +48,9 @@ def portal_limits() -> dict[str, int]:
         "popup_max": c.notifications.popup_max,
         "popup_seconds": c.notifications.popup_seconds,
         "confirm_seconds": c.notifications.confirm_seconds,
+        "hidden_check_seconds": c.notifications.hidden_check_seconds,
+        "mention_sound": int(c.notifications.mention_sound),  # 1 = on (the limits are all numbers)
+        "bell_shake_seconds": c.notifications.bell_shake_seconds,
         "complaint_min_title_words": c.complaints.min_title_words,
         "complaint_min_description_words": c.complaints.min_description_words,
         "leads_page_employee": c.leads.employee_page_size,

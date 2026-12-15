@@ -272,6 +272,14 @@ The simple version for KJS is `trackEXP.md`. Keep both in step.
    ii.   Follow-ups: `backlog.md` section 41 (R165-R167).
 
 
+4zh. Activity log in pages, chat upgrade (Kunal): merged 14 Dec
+
+   i.    #124 (Activity log in pages of 10), #127-#130 (chat: sidebar search, profile icons, status dots;
+         reactions and "is typing…"; files, pictures and emoji picker; profile panel). Decisions 92-93.
+         Migrations 0062, 0063: run `alembic upgrade head` after pulling, and on the server.
+   ii.   Follow-ups: `backlog.md` section 42 (R168-R172).
+
+
 5. Waiting on
 
    i.    Vineet: review the assumptions in `backlog.md` section 3 (A1–A66). Decide D20.
@@ -404,7 +412,7 @@ The simple version for KJS is `trackEXP.md`. Keep both in step.
     look switched on (4zc). 9 Dec: the repo moved to Kjs-v/kjs-global-site.
     10 Dec: Excel / CSV preview in the browser (4ze). 11 Dec: tickets replace Tasks & Track (4zd).
     11-13 Dec: jobs back on, outcomes, batch tickets, leads page (4zf). 13 Dec: one Leads page, one row per
-    buyer, no lead timers (4zg).
+    buyer, no lead timers (4zg). 14 Dec: Activity log in pages, chat upgrade (4zh).
 
 15. 18 Nov: coffee-only switch: photo upload when adding a product (#93), Show/Hide per category (#97,
     migration 0030, Neon migrated), the site follows the switches (#99). Coffee-only = hide Confectionery,

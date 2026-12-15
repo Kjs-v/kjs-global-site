@@ -13,6 +13,8 @@ import AccountMenu, { Avatar, LogoutDialog, LogoutIcon, RoleBadge } from './Acco
 import Bell from './Bell';
 import MonitorBell from '@/features/monitoring/MonitorBell';
 import NoticePopups from '@/features/notifications/NoticePopups';
+import { useMentionAttention, useMentionsWaiting, useTabHidden } from '@/features/notifications/useMentionAttention';
+import { mentionTitle } from '@/features/notifications/attention';
 import ReportProblem from '@/features/notifications/ReportProblem';
 import SidebarNav from './SidebarNav';
 import QuickFind from './QuickFind';
@@ -142,16 +144,28 @@ export default function PortalShell({ children, requirePerm }: { children: React
   // The browser tab: "Holidays · KJS Admin" (the page's menu name), not the website's title. Pages are client
   // components (no metadata of their own), so it is set here. Next puts the website's <title> back on its own
   // (also when only the ?query changes, e.g. picking a person in Monitoring), so we watch <head> and set it again.
+  // A mention waits and you look at another tab or window: the title blinks "(1) You were mentioned"; it stops
+  // when you come back (the bell keeps shaking until opened). Hidden tabs may slow the blink down; that's fine.
   const area = status.state === 'ready' && fullAccess(status.me) ? 'KJS Admin' : 'KJS Portal';
+  const mentions = useMentionsWaiting();
+  const blinking = useTabHidden() && mentions > 0;
+  const [blink, setBlink] = useState(0);
+  useEffect(() => {
+    if (!blinking) return;
+    const t = window.setInterval(() => setBlink((b) => b + 1), 1000);
+    return () => window.clearInterval(t);
+  }, [blinking]);
+  const showMention = blinking && blink % 2 === 0;
   useEffect(() => {
     const name = pageName(pathname);
-    const want = name ? `${name} · ${area}` : area;
+    const page = name ? `${name} · ${area}` : area;
+    const want = showMention ? mentionTitle(mentions) : page;
     const apply = () => { if (document.title !== want) document.title = want; };
     apply();
     const watch = new MutationObserver(apply);
     watch.observe(document.head, { childList: true, subtree: true, characterData: true });
     return () => watch.disconnect();
-  }, [pathname, area]);
+  }, [pathname, area, showMention, mentions]);
 
   // Opens or closes it, and remembers the choice for this tab (computer only; storage can be blocked in
   // private mode: then it just isn't remembered)
@@ -320,7 +334,7 @@ export default function PortalShell({ children, requirePerm }: { children: React
             </div>
             <div className="ml-auto flex items-center gap-2">
               <ReportProblem />
-              <Bell meId={me.id} admin={fullAccess(me)} />
+              <Bell meId={me.id} admin={fullAccess(me)} shakeSeconds={me.limits?.bell_shake_seconds} />
               <MonitorBell me={me} />
               {/* Avatar menu with Log out, on every screen: the sidebar (with its own Log out) starts hidden */}
               <AccountMenu me={me} onLogout={() => setConfirmLogout(true)} />
@@ -339,6 +353,7 @@ export default function PortalShell({ children, requirePerm }: { children: React
           )}
         </div>
         <NoticePopups me={me} />
+        <MentionAttention me={me} />
         {/* Opening closes the phone menu (it would stay over the new page); closing puts the focus on ☰ there
             (the Find a page button is unreachable in the closed menu) */}
         <QuickFind me={me} openRef={openFind}
@@ -363,4 +378,10 @@ function NotAvailable() {
       </div>
     </div>
   );
+}
+
+/** Listens for new @mentions (chime, shaking bell, blinking title): features/notifications/useMentionAttention.ts. */
+function MentionAttention({ me }: { me: Me }) {
+  useMentionAttention(me);
+  return null;
 }
