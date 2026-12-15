@@ -50,10 +50,7 @@ async def test_morning_and_evening_once_each_in_their_window_bell_only():
     assert _sent(await _run(MON, "09:00")) == (0, 0)  # too early
     assert (await _run(MON, "09:31"))["morning"] == 1
     assert (await _run(MON, "10:00"))["morning"] == 0  # once
-    assert await _run(MON, "13:00") == {
-        "morning": 0,
-        "evening": 0,
-    }  # past the 3-hour window: no late "good morning"
+    assert _sent(await _run(MON, "13:00")) == (0, 0)  # past the 3-hour window: no late "good morning"
     assert (await _run(MON, "18:31"))["evening"] == 1
     am = await _summary("e@kjsindia.com", "summary.morning")
     assert am.title == "Good morning: your day" and "Shift today: 09:30 to 18:30" in am.body
