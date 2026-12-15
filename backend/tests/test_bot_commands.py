@@ -210,3 +210,30 @@ async def test_a_command_with_extra_words_still_works_and_a_slash_alone_does_not
     now = ist("2026-10-26", "10:00")
     assert (await _answer("ravi@kjsindia.com", "/help please", now)).startswith("Commands:")
     assert (await _answer("ravi@kjsindia.com", "/", now)) == "I only know a few commands. Try /help"
+
+
+# ---------- Second review (15 Dec): no deadline, never late ----------
+
+
+async def test_tickets_without_a_deadline_or_on_hold_are_never_late_or_due(client):
+    from app.services import ticket_settings_service
+    from tests.helpers.tickets_sla import settings
+
+    ids = await _team("ravi", "raiser")
+    await login(client, "raiser@kjsindia.com")
+    held = await raise_(client, severity="Critical", assignee_ids=[ids["ravi"]])
+    async with AsyncSessionLocal() as db:
+        t = await db.get(Ticket, held["id"])
+        t.created_at = datetime.now(timezone.utc) - timedelta(hours=5)  # past its 4 h deadline...
+        t.sla_paused_at = datetime.now(timezone.utc)  # ...but on hold
+        await db.commit()
+    now = datetime.now(timezone.utc)
+    assert "(late)" not in await _answer("ravi@kjsindia.com", "/tickets", now)
+    assert "Tickets due" not in await _answer("ravi@kjsindia.com", "/today", now)
+    async with AsyncSessionLocal() as db:
+        (await db.get(Ticket, held["id"])).sla_paused_at = None
+        await db.commit()
+        sev = (await ticket_settings_service.get_settings(db))["severities"]
+    await settings({"severities": [s | {"resolve_hours": None} for s in sev]})  # no deadlines at all
+    assert "(late)" not in await _answer("ravi@kjsindia.com", "/tickets", now)
+    assert "Tickets due" not in await _answer("ravi@kjsindia.com", "/today", now)

@@ -62,7 +62,12 @@ async def _open_tickets(db: AsyncSession, u: User, now: datetime) -> tuple[list[
     if done:
         q = q.where(Ticket.status.not_in(done))
     rows = (await db.execute(q.order_by(due.asc().nulls_last(), Ticket.id))).all()
-    return [tuple(r) for r in rows], settings["prefix"]
+    hours = ticket_service._hours(settings, "resolve_hours")
+    # A deadline only for a severity with resolve hours and a ticket not on hold (its clock isn't running), as the
+    # daily summary counts it: without one a ticket is never "late" or "due"
+    return [(t, d if t.severity in hours and t.sla_paused_at is None else None) for t, d in rows], settings[
+        "prefix"
+    ]
 
 
 async def _today(db: AsyncSession, u: User, now: datetime) -> str:
