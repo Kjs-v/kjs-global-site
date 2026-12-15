@@ -37,8 +37,8 @@ async def _bot_chat(client) -> dict | None:
 async def test_a_notification_appears_in_my_bot_chat_once(client):
     ids = await _team("ravi")
     await _notify(ids["ravi"], body="From 2 to 3 Nov")
-    assert await _copy() == {"copied": 1, "left_out": 0}
-    assert await _copy() == {"copied": 0, "left_out": 0}  # never twice
+    assert await _copy() == {"copied": 1, "left_out": 0, "failed": 0}
+    assert await _copy() == {"copied": 0, "left_out": 0, "failed": 0}  # never twice
     await login(client, "ravi@kjsindia.com")
     chat = await _bot_chat(client)
     assert chat["title"] == "KJS Bot" and chat["muted"] is True and chat["unread"] == 1
@@ -94,7 +94,7 @@ async def test_nothing_when_bot_or_chat_is_off_for_someone(monkeypatch):
     monkeypatch.setenv("KJS__MODULES__BOT", "admin")  # admins only: ravi is an employee
     ini.reload_now()
     await _notify(ids["ravi"])
-    assert await _copy() == {"copied": 0, "left_out": 1}
+    assert await _copy() == {"copied": 0, "left_out": 1, "failed": 0}
 
 
 async def test_the_bot_chat_is_read_only(client):
@@ -254,7 +254,7 @@ async def test_a_disabled_person_gets_nothing_and_someone_elses_chat_never_shows
         await db.commit()
     await _notify(ids["meena"])
     await _notify(ids["ravi"])
-    assert await _copy() == {"copied": 1, "left_out": 1}
+    assert await _copy() == {"copied": 1, "left_out": 1, "failed": 0}
     await login(client, "ravi@kjsindia.com")
     bots = [c for c in (await client.get(f"{C}/channels", headers=HDR)).json() if c["kind"] == "bot"]
     assert len(bots) == 1  # only my own
@@ -276,7 +276,7 @@ async def test_switching_the_bot_on_after_a_while_does_not_flood_the_chat(monkey
         await db.commit()
     monkeypatch.setenv("KJS__MODULES__BOT", "on")
     ini.reload_now()
-    assert await _copy() == {"copied": 0, "left_out": 3}
+    assert await _copy() == {"copied": 0, "left_out": 3, "failed": 0}
 
 
 async def test_text_that_looks_like_html_stays_plain_text(client):
@@ -362,7 +362,7 @@ async def test_switching_chat_off_alone_is_accepted_and_the_bot_then_does_nothin
     monkeypatch.setenv("KJS__MODULES__CHAT", "off")  # bot stays "on": the file must not be refused
     assert ini.reload_now().modules.chat == "off"
     await _notify(ids["ravi"])
-    assert await _copy() == {"copied": 0, "left_out": 1}
+    assert await _copy() == {"copied": 0, "left_out": 1, "failed": 0}
 
 
 async def _name(email: str) -> str:
@@ -370,3 +370,43 @@ async def _name(email: str) -> str:
 
     async with AsyncSessionLocal() as db:
         return await db.scalar(select(User.name).where(User.email == email))
+
+
+# ---------- Code review fixes (15 Dec) ----------
+
+
+async def test_a_live_bot_message_has_the_same_link_check_as_the_list(monkeypatch):
+    ids = await _team("ravi")
+    await _notify(ids["ravi"], kind="ticket.assigned", link="/employee/tasks?t=5")
+    monkeypatch.setenv("KJS__MODULES__TICKETS", "admin")  # ravi is an employee: can't open tickets
+    ini.reload_now()
+    pushed = []
+
+    async def catch(db, channel_id, event, **kw):
+        pushed.append(event)
+
+    monkeypatch.setattr(bot_service, "_push", catch)
+    await _copy()
+    assert pushed[0]["message"]["meta"]["link"] == ""  # not the stored /employee/tasks?t=5
+
+
+async def test_one_bad_notification_never_blocks_the_queue(monkeypatch):
+    ids = await _team("ravi", "meena")
+    await _notify(ids["ravi"], title="breaks")
+    await _notify(ids["meena"], title="fine")
+    real = bot_service.bot_chat
+
+    async def broken(db, user_id):
+        if user_id == ids["ravi"]:
+            raise RuntimeError("bad")
+        return await real(db, user_id)
+
+    monkeypatch.setattr(bot_service, "bot_chat", broken)
+    assert await _copy() == {"copied": 1, "left_out": 0, "failed": 1}
+    assert await _copy() == {
+        "copied": 0,
+        "left_out": 0,
+        "failed": 0,
+    }  # marked: never tried again, never blocks
+    async with AsyncSessionLocal() as db:
+        assert [m.body for m in (await db.scalars(select(ChatMessage))).all()] == ["fine"]
