@@ -2930,3 +2930,37 @@ R167. Leftovers from the lead timers  🟢
    i.    `leads.escalation_level` is unused (drop it in a later migration). Old bells link to /admin/leads,
          which redirects to the Leads page.
 
+
+
+## 42. Kunal's follow-ups (14 Dec: Activity log in pages, chat upgrade; PRs #124, #127-#130)
+
+None of these loses data.
+
+
+R168. Unsent chat files stay in storage  🟢
+
+   i.    A file uploaded to a chat but never sent stays as a `chat_draft` file for good. Later: a clean-up job
+         that removes old drafts.
+
+
+R169. Chat presence and typing are held in one process  🟢
+
+   i.    Status dots and "is typing…" use the same in-memory hub as messages (R87): with two API processes,
+         people on the other one look offline. Same fix as R87.
+
+
+R170. Staff photos only in the chat profile panel  🟢
+
+   i.    Everywhere else shows initials (by choice). `Avatar.tsx` is the one place to add photos.
+
+
+R171. Check the new pages by eye  🟢
+
+   i.    The Activity log pages (#124) and the four chat PRs (#127-#130) were not looked at in a browser, and their
+         backend tests ran only in CI. Check them logged in on the dev site.
+
+
+R172. First admin password in `.env` no longer works  🟢
+
+   i.    Firebase refuses `FIRST_ADMIN_PASSWORD` for the first admin (the password was changed after the account
+         was made). Not reset. Use the current password, or an admin makes a separate account for Kunal.

@@ -10,6 +10,21 @@ A word you don't know? Look it up in `../kb.md` (Ctrl + F).
 
 ---------------------------------------------------------------------------------------------------
 
+## 14 Dec 2026 (Activity log pages, chat upgrade)
+
+1. (K) A test that waits for "the next event" breaks on a slow machine: a keep-alive ping can come first.
+   Skip pings in the helper.
+
+2. (K) Code awaited in `finally` dies with its task: when the socket handler was cancelled, the "offline"
+   announce was cancelled too. Run it as its own task.
+
+3. (K) After every pull: `npm ci` in `frontend/` and `alembic upgrade head` in `backend/`. A stale
+   `node_modules` shows as "Module not found".
+
+
+
+---------------------------------------------------------------------------------------------------
+
 ## 13 Dec 2026 (one Leads page)
 
 1. (V) Stacked PRs merge into their base branch, not `main`. Point each one at `main` before merging, or a

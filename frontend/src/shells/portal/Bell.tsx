@@ -4,10 +4,12 @@
 // is fetched when you open the bell, and again when the count changes while it is open.
 // Admins have a second list, Team activity: copies of what employees are notified about. It has its own list and
 // number, so it never hides what waits for them (the red number is theirs only), and no pop-ups.
+// A new @mention makes the bell shake every bell_shake_seconds until it is opened (features/notifications/useMentionAttention.ts).
 import Link from 'next/link';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { api } from '@/shared/lib/api';
 import { type Notice } from '@/features/notifications/api';
+import { mentionsSeen, useMentionsWaiting } from '@/features/notifications/useMentionAttention';
 import { pokeUpdates, useOnUpdate, useUpdates, type Updates } from '@/shared/lib/updates';
 import { fmtIST } from '@/shared/ui/ui';
 
@@ -75,8 +77,23 @@ function useNotices(meId: number, team: boolean, showing: boolean) {
   return { loaded: items !== null, shown, unread, err, markRead };
 }
 
-export default function Bell({ meId, admin }: { meId: number; admin: boolean }) {
+/** A short shake now and then while a mention waits (0 = never): '' = still. The animation is .bell-shake in
+ *  globals.css, which "reduce motion" switches off. A new value restarts it (the key of the icon): at once when a
+ *  mention comes, then every few seconds. */
+function useShake(waiting: number, everySeconds: number): string {
+  const [n, setN] = useState(0);
+  const on = waiting > 0 && everySeconds > 0;
+  useEffect(() => {
+    if (!on) return;
+    const t = window.setInterval(() => setN((x) => x + 1), everySeconds * 1000);
+    return () => window.clearInterval(t);
+  }, [on, everySeconds]);
+  return on ? `${waiting}-${n}` : '';
+}
+
+export default function Bell({ meId, admin, shakeSeconds = 15 }: { meId: number; admin: boolean; shakeSeconds?: number }) {
   const [open, setOpen] = useState(false);
+  const shake = useShake(useMentionsWaiting(), shakeSeconds);
   const [tab, setTab] = useState<'mine' | 'team'>('mine');
   const mine = useNotices(meId, false, open && tab === 'mine');
   const team = useNotices(meId, true, open && tab === 'team');
@@ -97,12 +114,12 @@ export default function Bell({ meId, admin }: { meId: number; admin: boolean }) 
     list.markRead(ids, list === team ? { team: true, up_to: Math.max(...ids) } : { ids });
   };
   const readOne = (n: Notice) => { setOpen(false); list.markRead([n.id]); };
-  const toggle = () => { if (!open) setTab('mine'); setOpen(!open); }; // what waits for you first
+  const toggle = () => { if (!open) { setTab('mine'); mentionsSeen(); } setOpen(!open); }; // what waits for you first
 
   return (
     <div ref={box} className="relative">
       <button onClick={toggle} aria-label={`Notifications, ${mine.unread} unread`} className="relative rounded-full p-2 hover:bg-slate-100 newlook:grid newlook:h-9 newlook:w-9 newlook:place-items-center newlook:rounded-[10px] newlook:border newlook:border-portal-line newlook:p-0 newlook:text-portal-text newlook:hover:bg-portal-bg">
-        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden="true">
+        <svg key={shake || 'still'} width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden="true" className={shake ? 'bell-shake' : undefined}>
           <path d="M18 8a6 6 0 0 0-12 0c0 7-3 9-3 9h18s-3-2-3-9" /><path d="M13.7 21a2 2 0 0 1-3.4 0" />
         </svg>
         {mine.unread > 0 && (

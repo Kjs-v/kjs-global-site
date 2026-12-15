@@ -7,6 +7,7 @@ server never slows a click. WhatsApp copies come after Meta business verificatio
 
 import asyncio
 import logging
+import re
 import smtplib
 import ssl
 import time
@@ -21,6 +22,7 @@ from app.core.config.ini import cfg, portal_ready
 from app.core.modules import link_for, visible
 from app.core.permissions import effective_permissions
 from app.jobs.runner import job
+from app.models.chat import ChatMember
 from app.models.notification import Notification
 from app.models.user import User
 
@@ -117,6 +119,7 @@ async def list_mine(
     unread = await db.scalar(
         select(func.count()).select_from(Notification).where(*mine, Notification.read_at.is_(None))
     )
+    muted = await _muted_chats(db, user, rows)
     return {
         "unread": unread,
         "items": [
@@ -128,10 +131,32 @@ async def list_mine(
                 "link": link_for(user, n.link),
                 "read": n.read_at is not None,
                 "created_at": n.created_at,
+                # A mention from a chat you muted: in the bell as always, but no chime or shaking bell
+                "quiet": n.kind == "chat.mention" and _chat_of(n.link) in muted,
             }
             for n in rows
         ],
     }
+
+
+_CHAT_LINK = re.compile(r"[?&]c=(\d+)")
+
+
+def _chat_of(link: str) -> int | None:
+    """The chat a mention points to: its link is /employee/chat?c=<id> (chat_service._notify_mentions)."""
+    m = _CHAT_LINK.search(link or "")
+    return int(m.group(1)) if m else None
+
+
+async def _muted_chats(db: AsyncSession, user: User, rows) -> set[int]:
+    """Which of the chats these mentions come from this person has muted (as of now, not when it was sent)."""
+    ids = {c for n in rows if n.kind == "chat.mention" and (c := _chat_of(n.link)) is not None}
+    if not ids:
+        return set()
+    q = select(ChatMember.channel_id).where(
+        ChatMember.user_id == user.id, ChatMember.channel_id.in_(ids), ChatMember.muted.is_(True)
+    )
+    return set((await db.scalars(q)).all())
 
 
 async def mark_read(
