@@ -24,6 +24,7 @@ from app.models.user import User
 from app.services import (
     screen_data,
     screen_device_service,
+    screen_people_service,
     screen_sales,
     screen_settings_service,
     screen_support,
@@ -126,6 +127,32 @@ async def switch_off(
     db: AsyncSession = Depends(get_db),
 ):
     return await screen_device_service.switch_off(db, user, device_id)
+
+
+# ---------- People (Manage dashboard > People: who shows in "Working on now") ----------
+
+
+class PersonIn(_Strict):
+    user_id: Annotated[int, Strict(), Field(ge=1, le=2**31 - 1)]
+    show: StrictBool
+    show_work: StrictBool
+
+
+class PeopleIn(_Strict):
+    people: list[PersonIn] = Field(max_length=1000)
+
+
+@router.get("/people")
+async def people(_: User = Depends(require_permission(MANAGE)), db: AsyncSession = Depends(get_db)):
+    return await screen_people_service.list_people(db)
+
+
+@router.put("/people")
+async def save_people(
+    data: PeopleIn, user: User = Depends(require_permission(MANAGE)), db: AsyncSession = Depends(get_db)
+):
+    """Only the people whose switches changed."""
+    return await screen_people_service.save_people(db, user, [p.model_dump() for p in data.people])
 
 
 # ---------- The TV itself (tv_router: no login; a connected TV's key, or the super admin trying it) ----------
@@ -240,3 +267,10 @@ async def sales(_: object = Depends(viewer), db: AsyncSession = Depends(get_db))
 async def support(_: object = Depends(viewer), db: AsyncSession = Depends(get_db)):
     """{"off": true} when tickets are switched off: the TV skips this page."""
     return await screen_data.cached("support", lambda: screen_support.build(db))
+
+
+@tv_router.get("/working")
+async def working(_: object = Depends(viewer), db: AsyncSession = Depends(get_db)):
+    """The "Working on now" list: the people shown, their status and the ticket they picked up. Not kept: it is
+    short and should be up to date."""
+    return await screen_people_service.working_now(db)
