@@ -15,6 +15,7 @@ again after the bell is cleared. Switch: modules.ini `bot` (does nothing while c
 """
 
 import logging
+import re
 from datetime import datetime, timedelta, timezone
 
 from sqlalchemy import delete, select
@@ -51,6 +52,25 @@ async def bot_chat(db: AsyncSession, user_id: int) -> int:
         db.add(ChatMember(channel_id=channel_id, user_id=user_id, role="member", muted=True))
         await db.flush()
     return channel_id
+
+
+# Requests the bot chat can decide (B2): kind -> (what, the link's query key naming the request). The buttons call the
+# same API the Approvals page uses (frontend chat/BotActions.tsx), so the same permission checks apply.
+ACTIONS = {
+    "leave.request": ("leave", "leave"),
+    "attendance.request": ("punch", "punch"),
+    "file.delete_request": ("file", "file"),
+}
+_ID = {key: re.compile(rf"[?&]{key}=(\d+)") for _, key in ACTIONS.values()}
+
+
+def action_of(kind: str, link: str) -> dict | None:
+    """{"type": "leave", "id": 12} for a request the bot chat can approve or reject, else None."""
+    if kind not in ACTIONS:
+        return None
+    what, key = ACTIONS[kind]
+    m = _ID[key].search(link or "")
+    return {"type": what, "id": int(m.group(1))} if m else None
 
 
 def _text(n: Notification) -> str:
@@ -101,7 +121,12 @@ async def bot_copy(db: AsyncSession, now: datetime | None = None) -> dict:
                     sender_id=None,
                     body=_text(n),
                     created_at=n.created_at,
-                    meta={"link": n.link, "kind": n.kind, "notification_id": n.id},
+                    meta={
+                        "link": n.link,
+                        "kind": n.kind,
+                        "notification_id": n.id,
+                        "action": action_of(n.kind, n.link),
+                    },
                 )
                 db.add(m)
                 await db.flush()

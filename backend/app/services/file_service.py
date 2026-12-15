@@ -461,10 +461,10 @@ async def decide_delete(db: AsyncSession, approver: User, file_id: int, approve:
         entity_id=f.id,
         before={"name": f.name},
     )
-    # Decided: the request's bells go for everyone who got them, and emails not sent yet are not sent
-    link, owner_link, _ = await _delete_bells(db, f)
+    # Decided: the request's bells (and KJS Bot copies) go for everyone who got them; emails not sent yet are not sent
+    done, (link, owner_link, _) = f"Delete {f.delete_status} by {approver.name}", await _delete_bells(db, f)
     for each in filter(None, (link, owner_link)):
-        await notification_service.settle(db, "file.delete_request", each)
+        await notification_service.settle(db, "file.delete_request", each, done)
     if f.delete_requested_by:
         notification_service.notify(
             db, [f.delete_requested_by], "file.delete_decided", f"Delete {f.delete_status}: {f.name}", "", ""

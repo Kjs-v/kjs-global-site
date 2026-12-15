@@ -151,6 +151,84 @@ def test_skip_kinds_reads_prefixes_and_exact_names():
     assert not c.skipped("chat.mentioned") and not c.skipped("leave.decided")
 
 
+# ---------- B2: Approve / Reject from the bot chat ----------
+LEAVE = {
+    "leave_type": "casual",
+    "start_date": "2026-11-10",
+    "end_date": "2026-11-11",
+    "reason": "Family function",
+}
+
+
+async def _leave_request(client) -> int:
+    await login(client, "emp@kjsindia.com")
+    r = await client.post("/api/v1/attendance/leaves", json=LEAVE, headers=HDR)
+    assert r.status_code == 201, r.text
+    await _copy()
+    return r.json()["id"]
+
+
+async def _bot_messages(client) -> list[dict]:
+    cid = (await _bot_chat(client))["id"]
+    return (await client.get(f"{C}/channels/{cid}/messages", headers=HDR)).json()["messages"]
+
+
+async def test_a_request_in_the_bot_chat_carries_its_buttons_and_says_who_decided(client):
+    from tests.conftest import make_user
+
+    await make_user("emp@kjsindia.com")
+    await make_user("boss@kjsindia.com", role="admin")
+    leave_id = await _leave_request(client)
+    await login(client, "boss@kjsindia.com")
+    m = next(x for x in await _bot_messages(client) if x["meta"]["kind"] == "leave.request")
+    assert m["meta"]["action"] == {"type": "leave", "id": leave_id} and "done" not in m["meta"]
+    # The button calls the same API as the Approvals page
+    r = await client.post(
+        f"/api/v1/attendance/leaves/approvals/{leave_id}", json={"approve": True}, headers=HDR
+    )
+    assert r.status_code == 200
+    m = next(x for x in await _bot_messages(client) if x["meta"]["kind"] == "leave.request")
+    assert m["meta"]["done"] == f"Approved by {await _name('boss@kjsindia.com')}"
+    again = await client.post(
+        f"/api/v1/attendance/leaves/approvals/{leave_id}", json={"approve": False}, headers=HDR
+    )
+    assert again.status_code == 409  # the page then shows "Already decided"
+
+
+async def test_the_buttons_need_the_same_permission_as_the_page(client):
+    from tests.conftest import make_user
+
+    await make_user("emp@kjsindia.com")
+    await make_user("boss@kjsindia.com", role="admin")
+    await make_user("other@kjsindia.com")
+    leave_id = await _leave_request(client)
+    await login(client, "other@kjsindia.com")  # no attendance.manage
+    r = await client.post(
+        f"/api/v1/attendance/leaves/approvals/{leave_id}", json={"approve": True}, headers=HDR
+    )
+    assert r.status_code == 403
+
+
+def test_only_requests_with_an_id_get_buttons():
+    assert bot_service.action_of("leave.request", "/admin/team-attendance?leave=12") == {
+        "type": "leave",
+        "id": 12,
+    }
+    assert bot_service.action_of("attendance.request", "/admin/approvals?punch=3") == {
+        "type": "punch",
+        "id": 3,
+    }
+    assert bot_service.action_of("file.delete_request", "/admin/approvals?file=8") == {
+        "type": "file",
+        "id": 8,
+    }
+    assert (
+        bot_service.action_of("file.delete_request", "/employee/order-boards/2?tab=files&file=8")["id"] == 8
+    )
+    assert bot_service.action_of("leave.decided", "/employee/attendance") is None
+    assert bot_service.action_of("leave.request", "/admin/team-attendance") is None
+
+
 # ---------- Tried to break it ----------
 
 
@@ -222,12 +300,76 @@ async def test_a_bad_bot_setting_is_refused():
             BotIni(**bad)
 
 
+# ---------- B2: tried to break it ----------
+
+
+async def test_deciding_one_request_never_marks_another(client):
+    from tests.conftest import make_user
+
+    await make_user("emp@kjsindia.com")
+    await make_user("boss@kjsindia.com", role="admin")
+    first = await _leave_request(client)
+    await login(client, "emp@kjsindia.com")
+    second = (
+        await client.post(
+            "/api/v1/attendance/leaves",
+            json=LEAVE | {"start_date": "2026-11-16", "end_date": "2026-11-16"},
+            headers=HDR,
+        )
+    ).json()["id"]
+    await _copy()
+    await login(client, "boss@kjsindia.com")
+    await client.post(f"/api/v1/attendance/leaves/approvals/{first}", json={"approve": False}, headers=HDR)
+    by_id = {
+        m["meta"]["action"]["id"]: m["meta"] for m in await _bot_messages(client) if m["meta"].get("action")
+    }
+    assert by_id[first]["done"] == f"Rejected by {await _name('boss@kjsindia.com')}"
+    assert "done" not in by_id[second]  # its buttons stay
+
+
+async def test_a_manager_can_not_approve_their_own_request_from_the_bot(client):
+    # The page's rule: someone with attendance.manage who isn't an admin needs someone else to approve their leave
+    from tests.conftest import make_user
+
+    await make_user("lead@kjsindia.com", permissions=["leads.view", "attendance.manage"])
+    await login(client, "lead@kjsindia.com")
+    leave_id = (await client.post("/api/v1/attendance/leaves", json=LEAVE, headers=HDR)).json()["id"]
+    r = await client.post(
+        f"/api/v1/attendance/leaves/approvals/{leave_id}", json={"approve": True}, headers=HDR
+    )
+    assert r.status_code == 403 and r.json()["code"] == "own_request"  # the page shows the server's message
+
+
+async def test_a_reader_who_cant_open_the_request_gets_no_buttons(client, monkeypatch):
+    from tests.conftest import make_user
+
+    await make_user("emp@kjsindia.com")
+    await make_user("boss@kjsindia.com", role="admin")
+    await _leave_request(client)
+    monkeypatch.setenv("KJS__MODULES__ATTENDANCE", "off")
+    monkeypatch.setenv("KJS__MODULES__BATCHES", "off")  # batches needs attendance
+    monkeypatch.setenv("KJS__MODULES__MONITORING", "off")
+    monkeypatch.setenv("KJS__MODULES__BREAKS", "off")
+    monkeypatch.setenv("KJS__MODULES__PEOPLE", "off")
+    ini.reload_now()
+    await login(client, "boss@kjsindia.com")
+    m = next(x for x in await _bot_messages(client) if x["meta"]["kind"] == "leave.request")
+    assert m["meta"]["link"] == ""  # the page then hides the buttons (BotActions needs a link)
+
+
 async def test_switching_chat_off_alone_is_accepted_and_the_bot_then_does_nothing(monkeypatch):
     ids = await _team("ravi")
     monkeypatch.setenv("KJS__MODULES__CHAT", "off")  # bot stays "on": the file must not be refused
     assert ini.reload_now().modules.chat == "off"
     await _notify(ids["ravi"])
     assert await _copy() == {"copied": 0, "left_out": 1, "failed": 0}
+
+
+async def _name(email: str) -> str:
+    from app.models.user import User
+
+    async with AsyncSessionLocal() as db:
+        return await db.scalar(select(User.name).where(User.email == email))
 
 
 # ---------- Code review fixes (15 Dec) ----------

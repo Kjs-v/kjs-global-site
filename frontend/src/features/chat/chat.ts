@@ -23,7 +23,8 @@ export type ChatMessage = {
   deleted: boolean; edited_at: string | null; created_at: string;
   reactions?: ChatReaction[]; // from GET messages and live events; a message just sent has none yet
   files?: ChatFile[]; // sent with it (pictures and documents), in order
-  meta?: { link?: string; kind?: string; notification_id?: number } | null; // KJS Bot messages: where it points
+  // KJS Bot messages: where it points; action = Approve/Reject buttons (B2); done = "Approved by Asha"
+  meta?: { link?: string; kind?: string; notification_id?: number; action?: { type: 'leave' | 'punch' | 'file'; id: number } | null; done?: string } | null;
 };
 export type ChatReaction = { emoji: string; user_ids: number[] }; // oldest emoji first
 export type ChatPage = { messages: ChatMessage[]; has_more: boolean };

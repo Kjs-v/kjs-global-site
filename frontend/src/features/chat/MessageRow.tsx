@@ -9,6 +9,7 @@ import { errorText } from '@/shared/ui/LoadError';
 import Avatar from './Avatar';
 import { ReactButton, ReactionChips } from './Reactions';
 import MessageFiles from './MessageFiles';
+import BotActions from './BotActions';
 import { portalLink } from './botLink';
 
 const timeOf = (iso: string) => new Date(iso).toLocaleTimeString('en-IN', { hour: '2-digit', minute: '2-digit', timeZone: 'Asia/Kolkata' });
@@ -105,6 +106,7 @@ export default function MessageRow({ m, me, people, showName, readOnly, onChange
       {bot && portalLink(m.meta?.link) && (
         <Link href={m.meta!.link!} className="text-xs font-semibold text-forest underline">Open</Link>
       )}
+      {bot && <BotActions m={m} onChanged={onChanged} />}
       {!m.deleted && <ReactionChips reactions={m.reactions ?? []} meId={me.id} people={people} disabled={readOnly} onToggle={react} />}
       {!m.deleted && !editing && !readOnly && (
         <div className="absolute right-1 top-0 hidden items-center gap-1 rounded border bg-white px-1 text-xs shadow-sm group-focus-within:flex group-hover:flex">

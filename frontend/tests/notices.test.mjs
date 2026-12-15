@@ -311,6 +311,15 @@ test('chat profile: phone numbers become tel: links, spaces and dashes dropped',
   assert.equal(chatPeople.telHref('ask HR'), null);
 });
 
+// ---------- KJS Bot buttons call the same API as the Approvals page (features/chat/bot.ts) ----------
+const { decisionCall } = await load('bot');
+
+test('bot buttons: each request goes to its own decision API', () => {
+  assert.equal(decisionCall({ type: 'leave', id: 4 }), '/attendance/leaves/approvals/4');
+  assert.equal(decisionCall({ type: 'punch', id: 7 }), '/attendance/approvals/7');
+  assert.equal(decisionCall({ type: 'file', id: 9 }), '/files/9/delete-decision');
+});
+
 // ---------- KJS Bot: the "Open" link only goes to a portal page (features/chat/botLink.ts) ----------
 const { portalLink } = await load('botLink');
 
@@ -328,5 +337,14 @@ test('summary bodies show all lines; other notifications stay at two lines', asy
   assert.equal(bodyClass({ kind: 'summary.evening' }), 'whitespace-pre-line');
   assert.equal(bodyClass({ kind: 'leave.decided' }), 'line-clamp-2');
   assert.equal(bodyClass({ kind: 'summaryx' }), 'line-clamp-2');
+});
+
+// ---------- KJS Bot: approving a file delete asks first (features/chat/bot.ts confirmText) ----------
+test('bot buttons: only approving a file delete asks for confirmation', async () => {
+  const { confirmText } = await load('bot');
+  assert.equal(confirmText({ type: 'file', id: 9 }, true), 'Delete this file for good?');
+  assert.equal(confirmText({ type: 'file', id: 9 }, false), null); // rejecting keeps the file
+  assert.equal(confirmText({ type: 'leave', id: 4 }, true), null);
+  assert.equal(confirmText({ type: 'punch', id: 7 }, true), null);
 });
 
