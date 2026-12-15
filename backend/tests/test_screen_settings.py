@@ -221,3 +221,33 @@ def test_the_screen_pages_belong_to_the_area():
 
     assert area_of_link("/screen") == "screen" and area_of_link("/admin/screen") == "screen"
     assert area_of_link("/screenshots") is None  # only the page itself, not a look-alike start
+
+
+async def test_two_saves_at_once_the_second_is_refused():
+    """Both read version 1; the second waits on the row lock and must then see version 2 (not its cached copy)."""
+    import asyncio
+
+    await person("tech@kjsindia.com", "Super admin")
+    async with AsyncSessionLocal() as db:
+        await screen_settings_service.get_settings(db)
+        await db.commit()
+    start = screen_settings_service._filled(None)
+
+    both_read = asyncio.Barrier(2)
+
+    async def save(seconds: int):
+        async with AsyncSessionLocal() as db:
+            sup = await db.scalar(select(User).where(User.email == "tech@kjsindia.com"))
+            await screen_settings_service.get_row(db)  # the row is now cached in this session at version 1
+            await both_read.wait()  # neither saves before both have read
+            try:
+                return await screen_settings_service.save_settings(
+                    db, sup, start | {"rotate_seconds": seconds}, 1
+                )
+            except AppError as e:
+                return e.status_code
+
+    results = await asyncio.gather(save(15), save(60))
+    assert sorted(r if isinstance(r, int) else 200 for r in results) == [200, 409]
+    async with AsyncSessionLocal() as db:
+        assert (await screen_settings_service.get_settings(db))["version"] == 2

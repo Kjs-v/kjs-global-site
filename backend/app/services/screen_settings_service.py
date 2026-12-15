@@ -93,8 +93,16 @@ async def get_settings(db: AsyncSession) -> dict:
 async def save_settings(db: AsyncSession, user: User, data: dict, version: int) -> dict:
     """Saves the whole settings (the page sends everything; the route already checked the shape and the ranges).
     Refused: a stale version (someone saved meanwhile) or every page switched off (the TV would be blank)."""
-    await get_row(db)
-    row = await db.scalar(select(ScreenSettings).where(ScreenSettings.id == ROW_ID).with_for_update())
+    await get_row(
+        db
+    )  # made if missing; then read again UNDER the lock (populate_existing: never the cached copy
+    # from before the lock, or a save that waited on another would check and bump that save's old version)
+    row = await db.scalar(
+        select(ScreenSettings)
+        .where(ScreenSettings.id == ROW_ID)
+        .with_for_update()
+        .execution_options(populate_existing=True)
+    )
     if row.version != version:
         raise AppError(409, "settings_changed", "Someone saved the settings meanwhile. Reload and try again.")
     if not any(data["pages"].values()):
