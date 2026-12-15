@@ -51,6 +51,7 @@ export default function Links({ ticketId, label, prefix, w, onOpen, onChanged }:
       setLinks(await api<TicketLinkRow[]>(`/tickets/${ticketId}/links`, { method: 'POST', body: { ticket: ref, kind } }));
       linkDraft.clear();
       setRef('');
+      setKind('relates'); // back to how it started, or the empty box would count as a draft (PR #143 review)
       onChanged();
     }, 'Could not link. Check the number and try again.');
   };
