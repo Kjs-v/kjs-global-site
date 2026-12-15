@@ -20,6 +20,7 @@ from app.api.v1.endpoints import (
     people,
     public,
     roles,
+    screen,
     showcase,
     site_builder,
     site_insights,
@@ -97,3 +98,7 @@ api_router.include_router(
 api_router.include_router(monitoring.stream_router, prefix="/monitoring", tags=["Laptop monitoring"])
 # The Employees window on the attendance page (lists, trees, the Manage tab): people_service
 api_router.include_router(people.router, prefix="/people", tags=["People"], dependencies=area("people"))
+# The office TV screen: Super admin > Manage dashboard (screen.manage). The TV's own data comes in later steps
+api_router.include_router(
+    screen.router, prefix="/screen", tags=["Office TV screen"], dependencies=area("screen")
+)
