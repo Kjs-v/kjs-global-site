@@ -90,3 +90,13 @@ One subheading per task. Moved into the shared docs after the PR merges (see `do
 - Not asked: new tab (Ctrl / ⌘ / Shift / middle click), target=_blank, downloads, other sites, same page (#).
   Not caught: the browser Back button (the draft covers it). Log out keeps its own "See you soon" popup.
 - Tests: forms.test.mjs (leave guard part).
+
+## Drafts on lead and ticket forms (15 Dec 2026, branch feat/drafts-leads-tickets, on top of feat/leave-warning)
+- Step 4 of 6. About half the portal forms read their fields from the page (new FormData), not React state, so
+  useDraft can't see them: new shared/lib/useFormDraft.ts does the same for those (fields by name, else id;
+  never passwords, files or hidden fields; puts values back so React hears it). Agreed with Nishita, 15 Dec.
+- Leads: Add lead (waits for the category list; filled from a file = counts as typed), lead notes (contact page
+  and the leads list). Tickets: new ticket / sub-ticket, comments, links + link chat, the "Why?" reason box,
+  editing title / description. Each clears its draft when sent or cancelled.
+- useDraft fix: an edit form closed and opened again reads its record afresh.
+- Not done: editing an existing comment (inline). Not checked in a browser (no dev database on this laptop).

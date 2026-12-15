@@ -1,7 +1,7 @@
 'use client';
 // A ticket's comments. No reason asked. Type @ and a name to mention someone: they get a bell and an email.
 // Only the author edits or removes their comment.
-import { useRef, useState } from 'react';
+import { useMemo, useRef, useState } from 'react';
 import { api, type Colleague } from '@/shared/lib/api';
 import { useLoad } from '@/shared/lib/use-load';
 import { useMe } from '@/shared/lib/me';
@@ -9,6 +9,8 @@ import { matchPeople } from '@/shared/lib/people';
 import { Button, fmtIST } from '@/shared/ui/ui';
 import Loading from '@/shared/ui/Loading';
 import LoadError, { errorText } from '@/shared/ui/LoadError';
+import { useDraft } from '@/shared/lib/useDraft';
+import DraftNote from '@/shared/ui/DraftNote';
 import { keptMentions, mentionAt, type PersonRef, type TicketComment } from './tickets';
 
 export default function Comments({ ticketId, people, w, onChanged }: {
@@ -23,6 +25,9 @@ export default function Comments({ ticketId, people, w, onChanged }: {
   const [busy, setBusy] = useState(false);
   const [editing, setEditing] = useState<{ id: number; body: string } | null>(null);
   const box = useRef<HTMLTextAreaElement>(null);
+  // A comment typed and left: kept for draft_hours (with the people it mentions)
+  const typedNow = useMemo(() => ({ text, picked }), [text, picked]);
+  const draft = useDraft(`ticket-comment-${ticketId}`, typedNow, (v) => { setText(v.text); setPicked(v.picked); });
 
   const { data: list, error: loadErr, load } = useLoad<TicketComment[]>(`/tickets/${ticketId}/comments`);
 
@@ -50,6 +55,7 @@ export default function Comments({ ticketId, people, w, onChanged }: {
     setErr('');
     try {
       await api(`/tickets/${ticketId}/comments`, { method: 'POST', body: { body: text, mention_ids: keptMentions(text, picked) } });
+      draft.clear();
       setText('');
       setPicked([]);
       load();
@@ -111,6 +117,7 @@ export default function Comments({ ticketId, people, w, onChanged }: {
         ))}
       </ol>
       <form onSubmit={send} className="relative space-y-2">
+        <DraftNote draft={draft} />
         <label className="label" htmlFor="tc-new">{w('Add a comment')}</label>
         <textarea id="tc-new" ref={box} value={text} onChange={typed} rows={3} maxLength={max} className="input"
           placeholder="Type @ to mention someone" aria-autocomplete="list" aria-controls="tc-mentions"

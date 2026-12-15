@@ -115,3 +115,51 @@ export function restoredValue<T>(start: T, saved: unknown): T {
     return { ...start, ...(saved as object) } as T;
   return saved as T;
 }
+
+// ---------- Plain forms (fields read from the page, not from React state): useFormDraft.ts ----------
+
+/** The part of a form field the draft reads (an <input>, <select> or <textarea>; a stand-in in the tests). */
+export type FieldLike = {
+  tagName: string; type?: string; name?: string; id?: string; value: string; checked?: boolean; multiple?: boolean;
+  selectedOptions?: ArrayLike<{ value: string }>;
+};
+export type FieldValues = Record<string, string | boolean | string[]>;
+
+// Never kept: passwords and files, hidden fields (worked out by the page, e.g. the phone box's "+91 …") and buttons
+const SKIP_TYPES = new Set(['password', 'file', 'hidden', 'submit', 'button', 'reset', 'image']);
+
+/** A field's name in the draft: its `name`, else its `id` (the phone box's number field has only an id). */
+export function fieldKey(el: FieldLike): string | null {
+  const tag = el.tagName.toLowerCase();
+  if (!['input', 'select', 'textarea'].includes(tag)) return null;
+  if (tag === 'input' && SKIP_TYPES.has((el.type ?? 'text').toLowerCase())) return null;
+  const key = el.name || el.id;
+  return key && !isSecretField(key) ? key : null;
+}
+
+/** What is typed in a form, by field: text as text, a lone checkbox as yes / no, a group of checkboxes with one name
+ *  as the list of ticked values, a radio group as the picked value, a multi-select as the list of picked values. */
+export function readFields(elements: ArrayLike<FieldLike>): FieldValues {
+  const all = Array.from(elements);
+  const out: FieldValues = {};
+  const count: Record<string, number> = {};
+  for (const el of all) {
+    const k = fieldKey(el);
+    if (k && (el.type ?? '').toLowerCase() === 'checkbox') count[k] = (count[k] ?? 0) + 1;
+  }
+  for (const el of all) {
+    const k = fieldKey(el);
+    if (!k) continue;
+    const type = (el.type ?? '').toLowerCase();
+    if (type === 'checkbox') {
+      if (count[k] === 1) out[k] = !!el.checked;
+      else out[k] = [...((out[k] as string[] | undefined) ?? []), ...(el.checked ? [el.value] : [])];
+    } else if (type === 'radio') {
+      if (el.checked) out[k] = el.value;
+      else if (!(k in out)) out[k] = '';
+    } else if (el.tagName.toLowerCase() === 'select' && el.multiple) {
+      out[k] = Array.from(el.selectedOptions ?? []).map((o) => o.value);
+    } else out[k] = el.value;
+  }
+  return out;
+}

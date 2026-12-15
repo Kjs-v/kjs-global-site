@@ -1,12 +1,14 @@
 'use client';
 // A ticket's links (shown on both tickets: "blocks" here is "blocked by" there), a small picture of them, and the
 // chat under them. No reason asked. Clicking a linked ticket opens it.
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 import { api } from '@/shared/lib/api';
 import { useMe } from '@/shared/lib/me';
 import { Button, Chip, fmtIST } from '@/shared/ui/ui';
 import Loading from '@/shared/ui/Loading';
 import LoadError, { errorText } from '@/shared/ui/LoadError';
+import { useDraft } from '@/shared/lib/useDraft';
+import DraftNote from '@/shared/ui/DraftNote';
 import { LINK_WORDS, ringPoints, type LinkKind, type LinkMessage, type TicketLinkRow } from './tickets';
 
 const W = 360, H = 240;
@@ -24,6 +26,10 @@ export default function Links({ ticketId, label, prefix, w, onOpen, onChanged }:
   const [text, setText] = useState('');
   const [err, setErr] = useState('');
   const [busy, setBusy] = useState(false);
+  // What was typed is kept for draft_hours: the link being added, and the message
+  const linkNow = useMemo(() => ({ ref, kind }), [ref, kind]);
+  const linkDraft = useDraft(`ticket-link-${ticketId}`, linkNow, (v) => { setRef(v.ref); setKind(v.kind); });
+  const chatDraft = useDraft(`ticket-link-chat-${ticketId}`, text, setText);
 
   const load = useCallback(() => {
     setLoadErr(null);
@@ -43,6 +49,7 @@ export default function Links({ ticketId, label, prefix, w, onOpen, onChanged }:
     if (!ref.trim()) return setErr(`Write the other ticket's number, like ${prefix}12.`);
     run(async () => {
       setLinks(await api<TicketLinkRow[]>(`/tickets/${ticketId}/links`, { method: 'POST', body: { ticket: ref, kind } }));
+      linkDraft.clear();
       setRef('');
       onChanged();
     }, 'Could not link. Check the number and try again.');
@@ -57,6 +64,7 @@ export default function Links({ ticketId, label, prefix, w, onOpen, onChanged }:
     run(async () => {
       const m = await api<LinkMessage>(`/tickets/${ticketId}/link-messages`, { method: 'POST', body: { body: text } });
       setChat((c) => [...(c ?? []), m]);
+      chatDraft.clear();
       setText('');
     }, 'Could not send.');
   };
@@ -67,6 +75,7 @@ export default function Links({ ticketId, label, prefix, w, onOpen, onChanged }:
   return (
     <div className="space-y-5">
       {loadErr != null && <LoadError error={loadErr} onRetry={load} />}
+      <DraftNote draft={linkDraft} />
       <form onSubmit={add} className="flex flex-wrap items-end gap-2">
         <div><label className="label" htmlFor="ln-kind">{w('This ticket')}</label>
           <select id="ln-kind" value={kind} onChange={(e) => setKind(e.target.value as LinkKind)} className="input w-auto">
@@ -119,6 +128,7 @@ export default function Links({ ticketId, label, prefix, w, onOpen, onChanged }:
             </li>
           ))}
         </ol>
+        <DraftNote draft={chatDraft} />
         <form onSubmit={send} className="flex gap-2">
           <input aria-label={w('Message')} value={text} onChange={(e) => setText(e.target.value)} maxLength={max} className="input flex-1" placeholder={w('Write about these links…')} />
           <Button type="submit" disabled={busy || !text.trim()}>{w('Send')}</Button>

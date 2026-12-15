@@ -16,6 +16,8 @@ import Loading from '@/shared/ui/Loading';
 import LoadError from '@/shared/ui/LoadError';
 import PersonPicker from '@/shared/ui/PersonPicker';
 import ReasonDialog from './ReasonDialog';
+import { useDraft } from '@/shared/lib/useDraft';
+import DraftNote from '@/shared/ui/DraftNote';
 import Comments from './Comments';
 import Links from './Links';
 import SubTickets from './SubTickets';
@@ -60,6 +62,8 @@ export default function TicketPanel({ id, settings, people, onChanged, onClose, 
   const [pending, setPending] = useState<Pending | null>(null);
   const [dialog, setDialog] = useState(false); // a form open inside a tab (New sub-ticket): Escape is its own
   const [editing, setEditing] = useState<{ title: string; description: string } | null>(null);
+  // An edit of the title / description left half done: kept for draft_hours, back the next time Edit is clicked
+  const editDraft = useDraft(`ticket-edit-${id}`, editing, setEditing, { ready: editing !== null });
   const [events, setEvents] = useState<TicketEvent[] | null>(null);
   const menuRef = useRef<HTMLDivElement>(null);
   const closing = useRef(false);
@@ -143,6 +147,7 @@ export default function TicketPanel({ id, settings, people, onChanged, onClose, 
       send: async (reason) => {
         const next = await api<Ticket>(`/tickets/${id}`, { method: 'PATCH', body: { ...body, reason } });
         setT((old) => ({ ...next, can_decide_files: old?.can_decide_files, comment_count: old?.comment_count }));
+        if ('title' in body || 'description' in body) editDraft.clear(); // the edit is saved
         setEditing(null);
         load(); // GET again: who may decide file deletes follows the assignees (their managers)
         onChanged();
@@ -271,11 +276,12 @@ export default function TicketPanel({ id, settings, people, onChanged, onClose, 
                       if (Object.keys(body).length) ask(w('Edit ticket'), body);
                       else setEditing(null);
                     }}>
+                      <DraftNote draft={editDraft} />
                       <label className="label" htmlFor="tp-title">{w('Title')}</label>
                       <input id="tp-title" value={editing.title} maxLength={200} onChange={(e) => setEditing({ ...editing, title: e.target.value })} className="input" />
                       <label className="label" htmlFor="tp-desc">{w('Description')}</label>
                       <textarea id="tp-desc" rows={8} value={editing.description} maxLength={me.limits?.ticket_body_max ?? 5000} onChange={(e) => setEditing({ ...editing, description: e.target.value })} className="input" />
-                      <div className="flex gap-2"><Button type="submit" variant="primary" size="sm">Save</Button><Button size="sm" onClick={() => setEditing(null)}>Cancel</Button></div>
+                      <div className="flex gap-2"><Button type="submit" variant="primary" size="sm">Save</Button><Button size="sm" onClick={() => { editDraft.clear(); setEditing(null); }}>Cancel</Button></div>
                     </form>
                   ) : (
                     <>
@@ -389,7 +395,7 @@ export default function TicketPanel({ id, settings, people, onChanged, onClose, 
           <Button variant="dark" className="ml-auto sm:ml-0" onClick={close}>{w('Done')}</Button>
         </footer>
       </aside>
-      {pending && <ReasonDialog title={pending.title} action={pending.action} onSend={pending.send} onClose={() => setPending(null)} />}
+      {pending && <ReasonDialog title={pending.title} action={pending.action} onSend={pending.send} onClose={() => setPending(null)} draftName={`ticket-reason-${id}-${pending.title}`} />}
     </div>,
     document.body,
   );
