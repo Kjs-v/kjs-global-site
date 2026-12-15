@@ -68,3 +68,20 @@ class ScreenPerson(Base):
     updated_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), server_default=func.now(), onupdate=func.now()
     )
+
+
+class ScreenEvent(Base):
+    """A pop-up for the TV: a PC locked (monitoring lock.requested), a P1 ticket raised, the website or the portal
+    down or back up. `source` is unique, so the same alert from a push and from the catch-up job is one pop-up.
+    Names and ticket titles are put in when a TV reads it, so a person hidden later is never named."""
+
+    __tablename__ = "screen_events"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    kind: Mapped[str] = mapped_column(String(20))  # pc_locked | p1 | site_down | site_up
+    source: Mapped[str | None] = mapped_column(String(120), unique=True)
+    user_id: Mapped[int | None] = mapped_column(ForeignKey("users.id", ondelete="SET NULL"))
+    data: Mapped[dict] = mapped_column(JSONB, default=dict, server_default="{}")
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), server_default=func.now(), index=True
+    )
