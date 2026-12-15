@@ -32,6 +32,9 @@ class RemindersIni(BaseModel):
     # Still punched in this many minutes after the shift ended
     punch_out_on: bool = True
     punch_out_minutes: int = Field(15, ge=5, le=240)
+    # Punches from this long before a shift starts count for it (people who come early); an older open punch-in
+    # counts as "still at work" only if it is less than attendance.ini max_shift_hours old
+    early_minutes: int = Field(180, ge=30, le=480)
     # A ticket's resolve deadline is this many minutes away (to its assignees; not while on hold)
     ticket_due_on: bool = True
     ticket_due_minutes: int = Field(60, ge=10, le=1440)
