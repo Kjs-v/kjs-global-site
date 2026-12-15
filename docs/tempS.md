@@ -90,3 +90,6 @@ One subheading per task. Moved into the shared docs after the PR merges (see `do
   2. Migration 0066 marks every existing comment seen for every user (MARK_OLD_SEEN), so old tickets don't jump.
   3. Files tab hidden in ticket settings: New ticket shows no file picker, and the server refuses new ticket files
      (file_service "write"); reading existing ones still works. Tests: test_ticket_files_hidden_tab.py (2).
+- Review fix (#146): someone who joins after the release saw every old comment as new. unread_count: with no
+  "seen" record for the ticket, only comments written after the person's account was made (users.created_at, not
+  joined_on: that date can be set in the past or be empty) count. Test: a new user sees 0, then 1 for a newer one.

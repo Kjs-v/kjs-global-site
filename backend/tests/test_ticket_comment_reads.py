@@ -168,3 +168,27 @@ async def test_the_update_marks_old_comments_seen(client):
     await comment(client, t["id"], body="Written after the update")
     await login(client, "me@kjsindia.com")
     assert await badge(client, t["id"]) == 1
+
+
+async def test_someone_who_joins_later_does_not_see_old_comments_as_new(client):
+    t = await two_people(client)
+    await login(client, "you@kjsindia.com")
+    await comment(client, t["id"])
+    await comment(client, t["id"], body="Second look")
+    await login(client, "me@kjsindia.com")
+    assert (
+        await badge(client, t["id"]) == 2
+    )  # was here before: no record yet, every comment from others counts
+    await make_user("new@kjsindia.com")  # joins after those comments
+    await login(client, "new@kjsindia.com")
+    assert await badge(client, t["id"]) == 0
+    await login(client, "you@kjsindia.com")
+    await comment(client, t["id"], body="Written after they joined")
+    await login(client, "new@kjsindia.com")
+    assert await badge(client, t["id"]) == 1  # a comment since they joined counts
+    r = await seen(client, t["id"], BIG)
+    assert r.json() == {"unread_comments": 0}  # and opening the tab clears it, like for everyone
+    await login(client, "you@kjsindia.com")
+    await comment(client, t["id"], body="One more")
+    await login(client, "new@kjsindia.com")
+    assert await badge(client, t["id"]) == 1

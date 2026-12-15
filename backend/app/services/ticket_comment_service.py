@@ -47,22 +47,21 @@ async def _out(db: AsyncSession, rows: list[TicketComment]) -> list[dict]:
 
 async def unread_count(db: AsyncSession, user: User, ticket_id: int) -> int:
     """The Comments tab badge: comments from other people newer than the last time I opened the tab.
-    My own comments never count; removed ones don't either."""
-    seen = (
-        await db.scalar(
-            select(TicketCommentRead.last_comment_id).where(
-                TicketCommentRead.ticket_id == ticket_id, TicketCommentRead.user_id == user.id
-            )
+    Never opened it: only comments written since my account was made (someone who joins later doesn't see a
+    ticket's old comments as new). My own comments never count; removed ones don't either."""
+    seen = await db.scalar(
+        select(TicketCommentRead.last_comment_id).where(
+            TicketCommentRead.ticket_id == ticket_id, TicketCommentRead.user_id == user.id
         )
-        or 0
     )
+    newer = TicketComment.id > seen if seen is not None else TicketComment.created_at > user.created_at
     return await db.scalar(
         select(func.count())
         .select_from(TicketComment)
         .where(
             TicketComment.ticket_id == ticket_id,
             TicketComment.deleted_at.is_(None),
-            TicketComment.id > seen,
+            newer,
             TicketComment.author_id.is_distinct_from(user.id),  # a comment whose author is gone still counts
         )
     )
