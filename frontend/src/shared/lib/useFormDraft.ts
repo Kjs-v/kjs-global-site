@@ -91,10 +91,14 @@ export function useFormDraft(name: string, formRef: RefObject<HTMLFormElement | 
       }
     };
     // A reset changes the fields after its event. What is on the form after it is the new clean start.
-    const later = () => window.setTimeout(() => {
-      start.current = read(form);
-      check();
-    }, 0);
+    // Cancelled if this form goes first (another record's form took its place): it must not set the new one's start.
+    let timer = 0;
+    const later = () => {
+      timer = window.setTimeout(() => {
+        start.current = read(form);
+        check();
+      }, 0);
+    };
     form.addEventListener('input', check);
     form.addEventListener('change', check);
     form.addEventListener('reset', later);
@@ -109,6 +113,7 @@ export function useFormDraft(name: string, formRef: RefObject<HTMLFormElement | 
       form.removeEventListener('input', check);
       form.removeEventListener('change', check);
       form.removeEventListener('reset', later);
+      window.clearTimeout(timer);
     };
   }, [key, opts.version]); // eslint-disable-line react-hooks/exhaustive-deps
 
