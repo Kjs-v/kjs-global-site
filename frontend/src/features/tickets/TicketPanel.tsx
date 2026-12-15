@@ -65,19 +65,20 @@ export default function TicketPanel({ id, settings, people, onChanged, onClose, 
   const closing = useRef(false);
   const closeTimer = useRef<number | undefined>(undefined);
   const stopDrag = useRef<(() => void) | null>(null);
+  const fresh = useRef({ tab: 'Details' as Tab, gen: 0 }); // a count from before "seen", or while on the tab, is stale
   // Gone (another ticket took its place): no late close, no drag left listening
   useEffect(() => () => { window.clearTimeout(closeTimer.current); stopDrag.current?.(); }, []);
 
   const load = useCallback(() => {
     setErr(null);
-    api<Ticket>(`/tickets/${id}`).then(setT).catch(setErr);
+    const gen = fresh.current.gen;
+    api<Ticket>(`/tickets/${id}`).then((x) => setT(fresh.current.tab === 'Comments' || gen !== fresh.current.gen ? { ...x, unread_comments: 0 } : x)).catch(setErr);
     api<TicketEvent[]>(`/tickets/${id}/events`).then(setEvents).catch(() => setEvents(null));
   }, [id]);
   useEffect(load, [load]);
 
-  useEffect(() => { // opening the Comments tab marks them seen: the badge is 0 until someone else comments
-    if (tab === 'Comments') api(`/tickets/${id}/comments/seen`, { method: 'POST' }).then(() => setT((old) => old && { ...old, unread_comments: 0 })).catch(() => {});
-  }, [tab, id]);
+  // The Comments tab showed comments up to `upto`: seen, so the badge is 0 until someone else comments
+  const seen = useCallback((upto: number) => { api(`/tickets/${id}/comments/seen`, { method: 'POST', body: { upto } }).then(() => { fresh.current.gen++; setT((old) => old && { ...old, unread_comments: 0 }); }).catch(() => {}); }, [id]);
 
   // Slide in on the next frame (so the browser sees it start off screen)
   useEffect(() => {
@@ -248,7 +249,7 @@ export default function TicketPanel({ id, settings, people, onChanged, onClose, 
         <div className="flex-1 overflow-y-auto">
           <nav className="flex flex-wrap gap-x-6 border-b border-slate-200 px-6 pt-1.5" role="tablist">
             {tabs.map((x) => (
-              <button key={x} type="button" role="tab" aria-selected={tab === x} onClick={() => setTab(x)}
+              <button key={x} type="button" role="tab" aria-selected={tab === x} onClick={() => { fresh.current.tab = x; setTab(x); }}
                 className={`-mb-px border-b-2 py-3 text-sm font-semibold transition ${tab === x ? 'border-portal-gold text-portal-ink' : 'border-transparent text-slate-500 hover:text-portal-ink'}`}>
                 {w(x)}
                 {x === 'Comments' && tab !== 'Comments' && !!t?.unread_comments && (
@@ -354,7 +355,7 @@ export default function TicketPanel({ id, settings, people, onChanged, onClose, 
               </div>
             )}
 
-            {t && tab === 'Comments' && <Comments ticketId={id} people={people} w={w} onChanged={() => { load(); onChanged(); }} />}
+            {t && tab === 'Comments' && <Comments ticketId={id} people={people} w={w} onChanged={() => { load(); onChanged(); }} onSeen={seen} />}
             {t && tab === 'Files' && (
               <div className="space-y-2">
                 <p className="text-xs text-slate-500">{w('Deleting a file needs a manager to approve it.')}</p>

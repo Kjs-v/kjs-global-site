@@ -68,11 +68,17 @@ async def unread_count(db: AsyncSession, user: User, ticket_id: int) -> int:
     )
 
 
-async def mark_seen(db: AsyncSession, user: User, ticket_id: int) -> None:
-    """I opened the Comments tab: everything up to the newest comment is seen (the badge goes to 0)."""
+async def mark_seen(db: AsyncSession, user: User, ticket_id: int, upto: int) -> None:
+    """The Comments tab showed me the comments up to id `upto`: those are seen (newer ones still count).
+    Goes by this ticket's own comments: an id of another ticket or one that doesn't exist can't mark more."""
     await ticket_service.get_ticket(db, ticket_id)  # a missing or deleted ticket is a 404
     newest = (
-        await db.scalar(select(func.max(TicketComment.id)).where(TicketComment.ticket_id == ticket_id)) or 0
+        await db.scalar(
+            select(func.max(TicketComment.id)).where(
+                TicketComment.ticket_id == ticket_id, TicketComment.id <= upto
+            )
+        )
+        or 0
     )
     now = datetime.now(timezone.utc)
     await db.execute(

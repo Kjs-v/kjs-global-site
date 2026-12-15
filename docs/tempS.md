@@ -77,3 +77,7 @@ One subheading per task. Moved into the shared docs after the PR merges (see `do
 - New ticket form: file picker; files upload after the ticket is raised (uploadFiles, like AddLead). A failed file
   keeps the ticket and names the file; closing then still opens the new ticket.
 - Tests: backend/tests/test_ticket_comment_reads.py (5); 264 ticket backend tests pass. Not done: a look in a browser.
+- Review fix (#146 item 16, badge came back for read comments): POST .../comments/seen now takes {upto}, the newest
+  comment id the tab showed (Comments.tsx onSeen after every list load); the server marks only this ticket's
+  comments up to it, never backwards. The panel ignores a count loaded before "seen" or while on the Comments tab.
+  Tests: 8 in test_ticket_comment_reads.py.

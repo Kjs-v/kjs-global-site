@@ -26,6 +26,10 @@ class CommentEdit(BaseModel):
     body: str = Field(max_length=20000)
 
 
+class SeenIn(BaseModel):
+    upto: BodyId  # the newest comment id the Comments tab showed
+
+
 CommentId = Annotated[int, Path(ge=1, le=INT4)]
 
 
@@ -40,10 +44,10 @@ async def list_comments(
 
 @router.post("/{ticket_id}/comments/seen", status_code=204)
 async def comments_seen(
-    ticket_id: TicketId, user: User = Depends(current_user), db: AsyncSession = Depends(get_db)
+    ticket_id: TicketId, data: SeenIn, user: User = Depends(current_user), db: AsyncSession = Depends(get_db)
 ):
-    """I opened the Comments tab: the badge goes to 0 until someone else comments."""
-    await ticket_comment_service.mark_seen(db, user, ticket_id)
+    """The Comments tab showed me comments up to `upto`: the badge counts only newer ones from others."""
+    await ticket_comment_service.mark_seen(db, user, ticket_id, data.upto)
 
 
 @router.post("/{ticket_id}/comments", status_code=201)
