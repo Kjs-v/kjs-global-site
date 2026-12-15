@@ -9,6 +9,7 @@ from sqlalchemy import select, update
 
 from app.core.config import ini
 from app.core.database import AsyncSessionLocal
+from app.core.errors import AppError
 from app.main import app
 from app.models.audit import AuditLog
 from app.models.screen import ScreenDevice, ScreenPairing
@@ -122,7 +123,7 @@ async def test_staff_and_admins_cannot_connect_a_tv(client, tv):
         r = await client.post(f"{P}/devices", json={"code": code, "name": "TV"}, headers=HDR)
         assert r.status_code in (403, 404), who  # 404: the switch is at admin, staff don't see it
         assert (await client.get(f"{P}/devices")).status_code in (403, 404)
-        assert (await client.get(f"{P}/today")).status_code in (403, 404)
+        assert (await client.get(f"{P}/today")).status_code == 401
     assert (await tv.get(f"{P}/pair/status")).json() == {"status": "waiting"}
 
 
@@ -152,7 +153,8 @@ async def test_a_code_is_used_once(client, tv):
     r = await client.post(f"{P}/devices", json={"code": code, "name": "TV 2"}, headers=HDR)
     assert r.status_code == 404  # already used
     assert (await tv.get(f"{P}/pair/status")).json() == {"status": "ready"}
-    assert (await tv.get(f"{P}/pair/status")).json() == {"status": "expired"}  # the key is handed out once
+    assert (await tv.get(f"{P}/today")).status_code == 200  # the TV uses its key
+    assert (await tv.get(f"{P}/pair/status")).json() == {"status": "expired"}  # no second key after that
 
 
 async def test_only_the_tv_that_asked_gets_the_key(client, tv):
@@ -240,3 +242,64 @@ async def test_screen_off_closes_pairing_and_the_tv(client, tv, monkeypatch):
     assert (await tv.post(f"{P}/pair/start", headers=HDR)).status_code == 404
     assert (await tv.get(f"{P}/pair/status")).status_code == 404
     assert (await tv.get(f"{P}/today")).status_code == 404
+
+
+# ---------- Review fixes: a lost answer, an old login in the TV's browser, too many codes ----------
+
+
+async def test_a_lost_answer_can_be_asked_again_and_only_the_new_key_works(client, tv):
+    await _super(client)
+    code = await _code(tv)
+    await client.post(f"{P}/devices", json={"code": code, "name": "TV"}, headers=HDR)
+    assert (await tv.get(f"{P}/pair/status")).json() == {"status": "ready"}
+    first = tv.cookies.get(screen_device_service.DEVICE_COOKIE)
+    assert (await client.get(f"{P}/devices")).json()[0]["connected"] is False  # not used yet: not "connected"
+    assert (await tv.get(f"{P}/pair/status")).json() == {"status": "ready"}  # the first answer was lost
+    second = tv.cookies.get(screen_device_service.DEVICE_COOKIE)
+    assert first != second
+    async with AsyncClient(transport=ASGITransport(app=app), base_url="http://test") as old:
+        old.cookies.set(screen_device_service.DEVICE_COOKIE, first, path="/api/v1/screen")
+        assert (await old.get(f"{P}/today")).status_code == 401  # the earlier key stopped working
+    assert (await tv.get(f"{P}/today")).status_code == 200
+    assert (await client.get(f"{P}/devices")).json()[0]["connected"] is True
+
+
+async def test_asking_again_after_a_while_is_refused(client, tv):
+    await _super(client)
+    code = await _code(tv)
+    await client.post(f"{P}/devices", json={"code": code, "name": "TV"}, headers=HDR)
+    assert (await tv.get(f"{P}/pair/status")).json() == {"status": "ready"}
+    async with AsyncSessionLocal() as db:
+        late = datetime.now(timezone.utc) - screen_device_service.REPEAT - timedelta(seconds=1)
+        await db.execute(update(ScreenPairing).values(picked_up_at=late))
+        await db.commit()
+    assert (await tv.get(f"{P}/pair/status")).json() == {"status": "expired"}
+
+
+@pytest.mark.parametrize("who", ["ended", "staff"])
+async def test_a_tv_with_another_login_in_its_browser_still_gets_a_code(tv, who):
+    if who == "staff":
+        await make_user("e@kjsindia.com")
+        await login(tv, "e@kjsindia.com")
+    else:
+        tv.cookies.set("kjs_session", "an-old-login-that-ended")
+    r = await tv.get(f"{P}/today")
+    assert r.status_code == 401 and r.json()["code"] == "not_connected"
+
+
+async def test_too_many_waiting_codes_from_anywhere_are_refused(monkeypatch):
+    monkeypatch.setattr(screen_device_service, "LIVE_MAX", 3)
+    async with AsyncSessionLocal() as db:
+        for i in range(3):
+            await screen_device_service.start(db, f"network-{i}")
+        with pytest.raises(AppError) as e:
+            await screen_device_service.start(db, "network-new")
+    assert e.value.status_code == 429
+
+
+async def test_no_network_address_still_counts():
+    async with AsyncSessionLocal() as db:
+        for _ in range(10):
+            await screen_device_service.start(db, None)
+        with pytest.raises(AppError):
+            await screen_device_service.start(db, None)

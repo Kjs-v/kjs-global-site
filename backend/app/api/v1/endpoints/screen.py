@@ -18,6 +18,7 @@ from app.core.database import get_db
 from app.core.deps import CSRF_HEADER, client_ip, current_user, require_permission
 from app.core.errors import AppError
 from app.core.permissions import effective_permissions
+from app.core.security import rate_key
 from app.models.screen import ScreenDevice
 from app.models.user import User
 from app.services import (
@@ -155,8 +156,9 @@ def _set_key(response: Response, key: str) -> None:
 
 
 async def viewer(request: Request, response: Response, db: AsyncSession = Depends(get_db)) -> object:
-    """A connected TV (its key cookie), else a logged-in person with screen.manage (to try the screen). Neither:
-    401 not_connected, and the TV shows a new code."""
+    """A connected TV (its key cookie), else a logged-in person with screen.manage (to try the screen). Anything else
+    (no key, a switched-off key, an ended login, someone without screen.manage): 401 not_connected, so a TV whose
+    browser has some other login still shows a code."""
     key = request.cookies.get(screen_device_service.DEVICE_COOKIE)
     if key:
         device, renew = await screen_device_service.by_key(db, key)
@@ -165,11 +167,14 @@ async def viewer(request: Request, response: Response, db: AsyncSession = Depend
                 _set_key(response, key)
             return device
     if request.cookies.get(settings.SESSION_COOKIE_NAME):
-        user = await current_user(request, db)
-        modules.require_visible(user, "screen")
-        if MANAGE not in effective_permissions(user):
-            raise AppError(403, "forbidden", "You don't have permission to do this.", {"needs": MANAGE})
-        return user
+        try:
+            user = await current_user(request, db)
+        except AppError:
+            user = (
+                None  # a login that ended (an old one left in the TV's browser): the TV must still get a code
+            )
+        if user is not None and modules.visible(user, "screen") and MANAGE in effective_permissions(user):
+            return user
     raise AppError(
         401, "not_connected", "This TV is not connected. Enter the code on it in Manage dashboard."
     )
@@ -180,7 +185,7 @@ async def pair_start(request: Request, response: Response, db: AsyncSession = De
     """A new code to show on the TV; its secret goes in a cookie only this TV has."""
     if not request.headers.get(CSRF_HEADER):
         raise AppError(403, "csrf", "Missing request header.")
-    code, secret, expires = await screen_device_service.start(db, client_ip(request))
+    code, secret, expires = await screen_device_service.start(db, rate_key(client_ip(request)))
     response.set_cookie(
         screen_device_service.PAIR_COOKIE,
         secret,
@@ -193,13 +198,13 @@ async def pair_start(request: Request, response: Response, db: AsyncSession = De
 
 @tv_router.get("/pair/status")
 async def pair_status(request: Request, response: Response, db: AsyncSession = Depends(get_db)):
-    """waiting | expired (ask for a new code) | ready (the key is now this TV's cookie)."""
+    """waiting | expired (ask for a new code) | ready (the key is now this TV's cookie). The pairing cookie stays
+    until it runs out: if this answer is lost, the TV asks again (screen_device_service.REPEAT)."""
     state, key = await screen_device_service.status(
         db, request.cookies.get(screen_device_service.PAIR_COOKIE)
     )
     if key:
         _set_key(response, key)
-        response.delete_cookie(screen_device_service.PAIR_COOKIE, path="/api/v1/screen/pair")
     return {"status": state}
 
 

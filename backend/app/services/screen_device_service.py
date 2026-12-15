@@ -12,7 +12,7 @@ import hashlib
 import secrets
 from datetime import datetime, timedelta, timezone
 
-from sqlalchemy import delete, select
+from sqlalchemy import and_, delete, func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.errors import AppError
@@ -30,6 +30,8 @@ KEY_DAYS = (
 SEEN_EVERY = timedelta(minutes=1)  # last seen (and the cookie renewal) is saved at most this often
 NAME_MAX = 60
 DEVICES_MAX = 50  # connected TVs at once (a safety stop, far above any office)
+LIVE_MAX = 100  # codes waiting at once, from anywhere: nobody can fill the table
+REPEAT = timedelta(minutes=2)  # the TV may pick its key up again this long (its first answer was lost)
 DEVICE_COOKIE, PAIR_COOKIE = "kjs_screen", "kjs_screen_pair"
 # New codes per network, wrong codes per super admin: 10 in 10 minutes each
 start_limiter = RateLimiter(limit=lambda: 10, window_seconds=600)
@@ -50,20 +52,24 @@ def clean_code(code: str) -> str:
 
 
 async def start(db: AsyncSession, network: str | None) -> tuple[str, str, datetime]:
-    """A new code for a TV: (code, secret, expires_at). Old codes are deleted on the way."""
-    start_limiter.check(network, "Too many new codes from this network. Wait 10 minutes and reload.")
+    """A new code for a TV: (code, secret, expires_at). `network`: the rate key of the caller's network (a whole
+    IPv6 /64 counts once). Old codes are deleted on the way; too many live codes at once (from anywhere) are refused,
+    so nobody can fill the table."""
+    start_limiter.check(
+        network or "unknown", "Too many new codes from this network. Wait 10 minutes and reload."
+    )
     now = _now()
     await db.execute(delete(ScreenPairing).where(ScreenPairing.expires_at < now - timedelta(days=1)))
-    live = set(
-        await db.scalars(
-            select(ScreenPairing.code).where(
-                ScreenPairing.expires_at > now, ScreenPairing.device_id.is_(None)
-            )
+    waiting = and_(ScreenPairing.expires_at > now, ScreenPairing.device_id.is_(None))
+    if (await db.scalar(select(func.count()).select_from(ScreenPairing).where(waiting))) >= LIVE_MAX:
+        await db.commit()
+        raise AppError(
+            429, "too_many", "Too many TVs are waiting to be connected. Try again in a few minutes."
         )
-    )
-    code = "".join(secrets.choice(ALPHABET) for _ in range(CODE_LENGTH))
-    while code in live:  # two TVs never show the same live code
+    while True:  # two TVs never show the same live code
         code = "".join(secrets.choice(ALPHABET) for _ in range(CODE_LENGTH))
+        if not await db.scalar(select(ScreenPairing.id).where(waiting, ScreenPairing.code == code).limit(1)):
+            break
     secret = secrets.token_urlsafe(32)
     expires = now + timedelta(minutes=CODE_MINUTES)
     db.add(ScreenPairing(code=code, secret_hash=_hash(secret), expires_at=expires))
@@ -72,23 +78,24 @@ async def start(db: AsyncSession, network: str | None) -> tuple[str, str, dateti
 
 
 async def status(db: AsyncSession, secret: str | None) -> tuple[str, str | None]:
-    """The TV asks how its code is doing: ("waiting", None), ("expired", None), or ("ready", key) exactly once."""
+    """The TV asks how its code is doing: ("waiting", None), ("expired", None) or ("ready", key). If that answer is
+    lost, the same TV may ask again for REPEAT and gets a fresh key (the earlier one stops working)."""
     if not secret:
         return "expired", None
     p = await db.scalar(
         select(ScreenPairing).where(ScreenPairing.secret_hash == _hash(secret)).with_for_update()
     )
-    if p is None or p.picked_up_at is not None:
-        return "expired", None  # unknown, or the key was already handed out: a code is used once
+    now = _now()
+    if p is None or (p.picked_up_at is not None and now - p.picked_up_at > REPEAT):
+        return "expired", None  # unknown, or picked up a while ago: a code connects one TV once
     if p.device_id is None:
-        return ("waiting" if p.expires_at > _now() else "expired"), None
-    device = await db.get(ScreenDevice, p.device_id)
-    p.picked_up_at = _now()
-    if device is None or device.revoked_at is not None:  # switched off before the TV picked its key up
-        await db.commit()
-        return "expired", None
+        return ("waiting" if p.expires_at > now else "expired"), None
+    device = await db.scalar(select(ScreenDevice).where(ScreenDevice.id == p.device_id).with_for_update())
+    if device is None or device.revoked_at is not None or device.last_seen_at is not None:
+        return "expired", None  # switched off, or the TV already used its key (no second key for anyone)
+    p.picked_up_at = p.picked_up_at or now
     key = secrets.token_urlsafe(32)
-    device.key_hash, device.last_seen_at = _hash(key), _now()
+    device.key_hash = _hash(key)
     await db.commit()
     return "ready", key
 
@@ -106,7 +113,7 @@ def _out(d: ScreenDevice) -> dict:
     return {
         "id": d.id,
         "name": d.name,
-        "connected": d.key_hash is not None,  # false: activated, the TV hasn't picked its key up yet
+        "connected": d.last_seen_at is not None,  # false: activated, the TV hasn't used its key yet
         "created_at": d.created_at,
         "last_seen_at": d.last_seen_at,
         "switched_off_at": d.revoked_at,
