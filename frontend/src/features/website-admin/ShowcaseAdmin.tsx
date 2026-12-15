@@ -1,7 +1,9 @@
 'use client';
 // Admin > Website: Partner logos (the home page's sliding strip) and Pop-up activity (true, recent activity the
 // website shows as pop-ups, "A brand in Dubai requested a sample · 2 hours ago").
-import { useState } from 'react';
+import { useRef, useState } from 'react';
+import { useFormDraft } from '@/shared/lib/useFormDraft';
+import DraftNote from '@/shared/ui/DraftNote';
 import { Msg, Pill } from '@/shared/ui/ui';
 import { useToast } from '@/shared/ui/Toast';
 import Loading from '@/shared/ui/Loading';
@@ -30,6 +32,9 @@ export function PartnerLogosAdmin() {
   const [msg, setMsg] = useState<Note>(null);
   const [busy, setBusy] = useState(false);
   const [logo, setLogo] = useState<StoredFile | null>(null);
+  // What was typed is kept for draft_hours (not the logo: files are never kept). The form shows once the list has loaded.
+  const formEl = useRef<HTMLFormElement>(null);
+  const draft = useFormDraft('showcase-partner', formEl, { ready: !!data, skip: ['sort_order'] });
 
   if (err) return <LoadError error={err} onRetry={reload} />;
   if (!data) return <Loading />;
@@ -59,6 +64,7 @@ export function PartnerLogosAdmin() {
     try {
       await api('/content/showcase/partners', { method: 'POST', body: { name: f.name, logo_file_id: logo?.id ?? null, sort_order: Number(f.sort_order || 0) } });
       setMsg({ ok: true, text: 'Partner added.' });
+      draft.clear();
       form.reset();
       setLogo(null);
       reload();
@@ -84,7 +90,8 @@ export function PartnerLogosAdmin() {
         {on === 0 ? 'None switched on: the sliding strip on the home page shows the built-in names.' : `${on} of at most ${data.max_partners} switched on.`}
         {' '}Logos: PNG with a transparent background looks best. They are made smaller automatically.
       </p>
-      <form method="post" onSubmit={add} className="card grid gap-3 p-4 md:grid-cols-6">
+      <form ref={formEl} method="post" onSubmit={add} className="card grid gap-3 p-4 md:grid-cols-6">
+        <DraftNote draft={draft} className="md:col-span-6" />
         <div className="md:col-span-2"><label className="label" htmlFor="p-name">Name</label><input id="p-name" name="name" required minLength={2} maxLength={60} className="input" placeholder="Nestlé" /></div>
         <div className="md:col-span-2">
           <label className="label" htmlFor="p-logo">Logo (optional)</label>
@@ -136,6 +143,8 @@ export function ActivityAdmin() {
   const [adding, setAdding] = useState(false);
   // Read the clock once, when the page opens: Date.now() while drawing breaks react-hooks/purity
   const [openedAt] = useState(() => Date.now());
+  const lineForm = useRef<HTMLFormElement>(null);
+  const lineDraft = useFormDraft('showcase-activity', lineForm, { ready: !!data, skip: ['happened_at', 'sort_order'] }); // kept for draft_hours
 
   if (err) return <LoadError error={err} onRetry={reload} />;
   if (!data) return <Loading />;
@@ -150,6 +159,7 @@ export function ActivityAdmin() {
     try {
       await api('/content/showcase/activity', { method: 'POST', body: { text: f.text, happened_at: fromIST(f.happened_at), sort_order: Number(f.sort_order || 0) } });
       setMsg({ ok: true, text: 'Line added.' });
+      lineDraft.clear();
       form.reset();
       reload();
     } catch (e2) {
@@ -175,7 +185,8 @@ export function ActivityAdmin() {
         worked out from the time you enter. Lines older than {data.max_age_days} days stop showing by themselves.
         No names or company details of buyers.
       </p>
-      <form method="post" onSubmit={add} className="card grid gap-3 p-4 md:grid-cols-6">
+      <form ref={lineForm} method="post" onSubmit={add} className="card grid gap-3 p-4 md:grid-cols-6">
+        <DraftNote draft={lineDraft} className="md:col-span-6" />
         <div className="md:col-span-3"><label className="label" htmlFor="a-text">What happened</label><input id="a-text" name="text" required minLength={5} maxLength={120} className="input" placeholder="A brand in Dubai requested a sample" /></div>
         <div className="md:col-span-2"><label className="label" htmlFor="a-when">When (India time)</label><input id="a-when" type="datetime-local" name="happened_at" required defaultValue={nowIST()} className="input" /></div>
         <div className="flex items-end"><button disabled={adding} className="btn-dark w-full">Add</button></div>

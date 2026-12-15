@@ -1,7 +1,9 @@
 'use client';
 // Admin > Website > Hero: the numbers in the home page's numbers section ("400+ tons per day"). None switched on: the
 // section isn't shown. (The banner slides went at go-live, D10: the new home page has its own hero.)
-import { useState } from 'react';
+import { useRef, useState } from 'react';
+import { useFormDraft } from '@/shared/lib/useFormDraft';
+import DraftNote from '@/shared/ui/DraftNote';
 import { Msg, Pill } from '@/shared/ui/ui';
 import { useToast } from '@/shared/ui/Toast';
 import Loading from '@/shared/ui/Loading';
@@ -29,6 +31,8 @@ function Stats({ hero, onChange }: { hero: AdminHero; onChange: () => void }) {
   const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null);
   const [adding, setAdding] = useState(false);
   const active = hero.stats.filter((s) => s.is_active).length;
+  const formEl = useRef<HTMLFormElement>(null);
+  const draft = useFormDraft('hero-number', formEl, { skip: ['sort_order'] }); // a number typed and left: kept for draft_hours
 
   async function add(e: React.FormEvent<HTMLFormElement>) {
     e.preventDefault();
@@ -39,6 +43,7 @@ function Stats({ hero, onChange }: { hero: AdminHero; onChange: () => void }) {
     try {
       await api('/content/hero/stats', { method: 'POST', body: { number: f.number, label: f.label, sort_order: Number(f.sort_order || 0) } });
       setMsg({ ok: true, text: 'Number added.' });
+      draft.clear();
       form.reset();
       onChange();
     } catch (err) {
@@ -66,7 +71,8 @@ function Stats({ hero, onChange }: { hero: AdminHero; onChange: () => void }) {
           {' '}Whole numbers count up on the page; text like “0.9–3 g” shows as written.
         </p>
       </div>
-      <form method="post" onSubmit={add} className="card grid gap-3 p-4 md:grid-cols-6">
+      <form ref={formEl} method="post" onSubmit={add} className="card grid gap-3 p-4 md:grid-cols-6">
+        <DraftNote draft={draft} className="md:col-span-6" />
         <div><label className="label" htmlFor="s-number">Number</label><input id="s-number" name="number" required maxLength={12} className="input" placeholder="24" /></div>
         <div className="md:col-span-3"><label className="label" htmlFor="s-label">Label</label><input id="s-label" name="label" required minLength={2} maxLength={60} className="input" placeholder="items and pack sizes to choose from" /></div>
         <div><label className="label" htmlFor="s-order">Order</label><input id="s-order" type="number" name="sort_order" defaultValue={hero.stats.length} className="input" /></div>
