@@ -74,6 +74,7 @@ async def test_a_tv_connects_and_sees_the_numbers_without_an_account(client, tv)
         assert (await tv.get(f"{P}/{page}")).status_code == 200, page
     cfg_ = (await tv.get(f"{P}/config")).json()
     assert cfg_["name"] == "Sales floor" and cfg_["rotate_seconds"] == 25 and "targets" not in cfg_
+    assert cfg_["timezone"] == "Asia/Kolkata"
     devices = (await client.get(f"{P}/devices")).json()
     assert devices[0]["connected"] is True and devices[0]["last_seen_at"]
     async with AsyncSessionLocal() as db:
