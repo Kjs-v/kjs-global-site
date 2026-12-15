@@ -153,6 +153,7 @@ export const NAV: NavGroup[] = [
       { href: '/admin/settings/jobs', label: 'Background jobs', icon: 'settings', perm: page('/admin/settings/jobs') },
       { href: '/admin/settings/protected', label: 'Protected permissions', icon: 'users', perm: page('/admin/settings/protected') },
       { href: '/admin/ticket-settings', label: 'Ticket settings', icon: 'tasks', perm: page('/admin/ticket-settings') },
+      { href: '/admin/screen', label: 'Manage dashboard', icon: 'chart', perm: page('/admin/screen') }, // the office TV
     ],
   },
 ];
