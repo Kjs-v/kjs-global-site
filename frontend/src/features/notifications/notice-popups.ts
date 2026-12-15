@@ -80,3 +80,9 @@ export function sharedFor(accountId: number): Shared {
     add: (ids) => { try { localStorage.setItem(key, JSON.stringify([...read(), ...ids].slice(-REMEMBER))); } catch { /* as above */ } },
   };
 }
+
+/** A daily summary (summary.morning / summary.evening) is several lines: show all of them, each on its own line.
+ *  Any other notification: at most two lines (the bell and the pop-ups stay short). */
+export const bodyClass = (n: Pick<Notice, 'kind'>) =>
+  n.kind.startsWith('summary.') ? 'whitespace-pre-line' : 'line-clamp-2';
+

@@ -7,7 +7,7 @@ import Link from 'next/link';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { api, type Me } from '@/shared/lib/api';
 import { type Notice } from './api';
-import { createPopups, isUrgent, sharedFor, type Popups } from './notice-popups';
+import { bodyClass, createPopups, isUrgent, sharedFor, type Popups } from './notice-popups';
 import { accountEpoch } from '@/shared/lib/portal-session';
 import { pokeUpdates, useUpdates } from '@/shared/lib/updates';
 
@@ -90,7 +90,7 @@ function Popup({ n, seconds, paused, onClose, onOpen }: { n: Notice; seconds: nu
   const body = (
     <>
       <p className="text-sm font-semibold text-stone-900">{n.title}</p>
-      {n.body && <p className="line-clamp-2 text-xs text-stone-600">{n.body}</p>}
+      {n.body && <p className={`${bodyClass(n)} text-xs text-stone-600`}>{n.body}</p>}
     </>
   );
   return (
