@@ -123,8 +123,9 @@ export default function PortalShell({ children, requirePerm }: { children: React
     loadMe();
   }, [loadMe]);
   // A half-filled form (shared/lib/leave-guard): a click on any link that leaves the page (sidebar, heading, menu, a
-  // link in the page) asks "Leave anyway?" first. Listened to on the whole document before the link's own click
-  // (capture), so a No stops the link and the sidebar's own handler (opening the group) as well.
+  // link in the page) asks "Leave anyway?" first. Listened to on window in the capture phase: window comes before
+  // document, where React (the link, the sidebar's own handler) and other capture listeners (the loading bar,
+  // NavigationProgress; the Employees page) sit, so a No stops all of them (PR #142 review).
   useEffect(() => {
     const onClick = (e: MouseEvent) => {
       const a = (e.target as Element | null)?.closest?.('a[href]') as HTMLAnchorElement | null;
@@ -133,8 +134,8 @@ export default function PortalShell({ children, requirePerm }: { children: React
       e.preventDefault();
       e.stopPropagation();
     };
-    document.addEventListener('click', onClick, true);
-    return () => document.removeEventListener('click', onClick, true);
+    window.addEventListener('click', onClick, true);
+    return () => window.removeEventListener('click', onClick, true);
   }, []);
   // Drafts older than draft_hours go when the portal opens, anyone's (shared/lib/drafts.ts sweepOldDrafts)
   const draftHours = status.state === 'ready' ? status.me.draft_hours ?? FALLBACK_DRAFT_HOURS : null;
