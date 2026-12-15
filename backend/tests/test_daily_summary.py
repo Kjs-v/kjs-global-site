@@ -34,6 +34,10 @@ async def _run(d: str, hhmm: str) -> dict:
         return await ds.daily_summary(db, now=ist(d, hhmm))
 
 
+def _sent(out: dict) -> tuple[int, int]:
+    return out["morning"], out["evening"]
+
+
 async def _summary(email: str, kind: str) -> Notification | None:
     async with AsyncSessionLocal() as db:
         return await db.scalar(
@@ -43,7 +47,7 @@ async def _summary(email: str, kind: str) -> Notification | None:
 
 async def test_morning_and_evening_once_each_in_their_window_bell_only():
     await _worker("e@kjsindia.com")
-    assert await _run(MON, "09:00") == {"morning": 0, "evening": 0}  # too early
+    assert _sent(await _run(MON, "09:00")) == (0, 0)  # too early
     assert (await _run(MON, "09:31"))["morning"] == 1
     assert (await _run(MON, "10:00"))["morning"] == 0  # once
     assert await _run(MON, "13:00") == {
@@ -136,7 +140,7 @@ async def test_switched_off_or_moved(monkeypatch):
     monkeypatch.setenv("KJS__REMINDERS__SUMMARY_MORNING_ON", "false")
     monkeypatch.setenv("KJS__REMINDERS__SUMMARY_EVENING_AT", "17:00")
     ini.reload_now()
-    assert await _run(MON, "09:31") == {"morning": 0, "evening": 0}
+    assert _sent(await _run(MON, "09:31")) == (0, 0)
     assert (await _run(MON, "17:05"))["evening"] == 1
 
 
@@ -206,3 +210,56 @@ async def test_an_admin_on_leave_gets_nothing_and_a_disabled_person_neither():
         (await db.get(User, gone.id)).status = "disabled"
         await db.commit()
     assert (await _run(MON, "09:31"))["morning"] == 0
+
+
+# ---------- Code review fixes (15 Dec) ----------
+
+
+async def test_one_persons_failure_never_stops_the_others_and_is_not_retried_every_minute(monkeypatch):
+    a = await _worker("a@kjsindia.com")
+    await _worker("b@kjsindia.com")
+    real, calls = ds._morning, []
+
+    async def broken(db, u, *args):
+        calls.append(u.id)
+        if u.id == a.id:
+            raise RuntimeError("bad data for a")
+        return await real(db, u, *args)
+
+    monkeypatch.setattr(ds, "_morning", broken)
+    out = await _run(MON, "09:31")
+    assert (out["morning"], out["failed"]) == (1, 1)
+    assert await _summary("b@kjsindia.com", "summary.morning") is not None
+    calls.clear()
+    assert (await _run(MON, "09:32"))["failed"] == 0 and calls == []  # a is not tried again
+
+
+async def test_no_deadlines_means_nothing_is_late_and_on_hold_is_not_counted(client):
+    from tests.helpers.tickets_sla import settings
+
+    u = await _worker("e@kjsindia.com")
+    await make_user("raiser@kjsindia.com")
+    await login(client, "raiser@kjsindia.com")
+    held = await raise_(client, severity="Critical", assignee_ids=[u.id])
+    async with AsyncSessionLocal() as db:
+        t = await db.get(Ticket, held["id"])
+        t.created_at = ist(MON, "08:00")
+        t.sla_paused_at = ist(MON, "09:00")  # on hold: its clock isn't running
+        await db.commit()
+    await _run(MON, "09:31")
+    assert "Tickets due" not in (await _summary("e@kjsindia.com", "summary.morning")).body
+    await _run(MON, "18:31")
+    assert "Open tickets on you: 1" in (pm := (await _summary("e@kjsindia.com", "summary.evening")).body)
+    assert "late" not in pm
+    # No resolve hours on any severity: still nothing "late"
+    async with AsyncSessionLocal() as db:
+        (await db.get(Ticket, held["id"])).sla_paused_at = None
+        await db.commit()
+    from app.services import ticket_settings_service
+
+    async with AsyncSessionLocal() as db:
+        sev = (await ticket_settings_service.get_settings(db))["severities"]
+    await settings({"severities": [s | {"resolve_hours": None} for s in sev]})
+    async with AsyncSessionLocal() as db:
+        n, late = await ds._tickets(db, await db.get(User, u.id), ist(MON, "18:31"), None)
+    assert (n, late) == (1, 0)
