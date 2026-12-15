@@ -9,6 +9,8 @@
 // Fields are found by `name`, else `id`. Passwords, files and hidden fields are never kept.
 // `ready`: the form is on the page with its starting values (an edit form: the record is loaded and shown).
 // `version`: the form was drawn again (React key changed, e.g. Add lead filled from a file): it is read again.
+// `skip`: fields that fill themselves (a time that starts at now, an order number that follows the list): never
+// kept, and their changes never count as typing. After a reset (the form sent and emptied) the form is clean again.
 import { type RefObject, useContext, useEffect, useId, useRef, useState } from 'react';
 import { MeContext } from './me';
 import { setUnsaved } from './leave-guard';
@@ -43,7 +45,13 @@ function fillFields(form: HTMLFormElement, values: FieldValues) {
   }
 }
 
-export function useFormDraft(name: string, formRef: RefObject<HTMLFormElement | null>, opts: { ready?: boolean; version?: unknown } = {}): Draft {
+export function useFormDraft(name: string, formRef: RefObject<HTMLFormElement | null>, opts: { ready?: boolean; version?: unknown; skip?: string[] } = {}): Draft {
+  const skipped = (opts.skip ?? []).join(',');
+  const read = (form: HTMLFormElement): FieldValues => {
+    const all = readFields(fieldsOf(form) as unknown as FieldLike[]);
+    for (const k of skipped ? skipped.split(',') : []) delete all[k];
+    return all;
+  };
   const me = useContext(MeContext);
   const ready = opts.ready ?? true;
   const key = me && ready ? draftKey(me.id, name) : null;
@@ -68,12 +76,12 @@ export function useFormDraft(name: string, formRef: RefObject<HTMLFormElement | 
     const first = seen.current !== key;
     seen.current = key;
     if (first) {
-      start.current = readFields(fieldsOf(form) as unknown as FieldLike[]);
+      start.current = read(form);
       sent.current = null;
       setDirty(false); // another form (another record): nothing typed in it yet
     }
     const check = () => {
-      const now = readFields(fieldsOf(form) as unknown as FieldLike[]);
+      const now = read(form);
       if (sameValue(now, start.current) || (sent.current && sameValue(now, sent.current))) {
         removeDraft(s, key);
         setDirty(false);
@@ -82,7 +90,11 @@ export function useFormDraft(name: string, formRef: RefObject<HTMLFormElement | 
         setDirty(true);
       }
     };
-    const later = () => window.setTimeout(check, 0); // a reset changes the fields after its event
+    // A reset changes the fields after its event. What is on the form after it is the new clean start.
+    const later = () => window.setTimeout(() => {
+      start.current = read(form);
+      check();
+    }, 0);
     form.addEventListener('input', check);
     form.addEventListener('change', check);
     form.addEventListener('reset', later);
@@ -118,7 +130,7 @@ export function useFormDraft(name: string, formRef: RefObject<HTMLFormElement | 
     clear: () => {
       forget();
       const form = formRef.current;
-      sent.current = form ? readFields(fieldsOf(form) as unknown as FieldLike[]) : null;
+      sent.current = form ? read(form) : null;
     },
   };
 }

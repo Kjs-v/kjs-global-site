@@ -34,7 +34,7 @@ export function PartnerLogosAdmin() {
   const [logo, setLogo] = useState<StoredFile | null>(null);
   // What was typed is kept for draft_hours (not the logo: files are never kept). The form shows once the list has loaded.
   const formEl = useRef<HTMLFormElement>(null);
-  const draft = useFormDraft('showcase-partner', formEl, { ready: !!data });
+  const draft = useFormDraft('showcase-partner', formEl, { ready: !!data, skip: ['sort_order'] });
 
   if (err) return <LoadError error={err} onRetry={reload} />;
   if (!data) return <Loading />;
@@ -144,7 +144,7 @@ export function ActivityAdmin() {
   // Read the clock once, when the page opens: Date.now() while drawing breaks react-hooks/purity
   const [openedAt] = useState(() => Date.now());
   const lineForm = useRef<HTMLFormElement>(null);
-  const lineDraft = useFormDraft('showcase-activity', lineForm, { ready: !!data }); // kept for draft_hours
+  const lineDraft = useFormDraft('showcase-activity', lineForm, { ready: !!data, skip: ['happened_at', 'sort_order'] }); // kept for draft_hours
 
   if (err) return <LoadError error={err} onRetry={reload} />;
   if (!data) return <Loading />;

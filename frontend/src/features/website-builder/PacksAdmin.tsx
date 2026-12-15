@@ -46,7 +46,7 @@ export default function PacksAdmin() {
   const adding = useRef(false);
   // What was typed is kept for draft_hours (not the photo: files are never kept). The form shows once loaded.
   const formEl = useRef<HTMLFormElement>(null);
-  const draft = useFormDraft('new-pack', formEl, { ready: !!data });
+  const draft = useFormDraft('new-pack', formEl, { ready: !!data, skip: ['sort_order'] });
   const markRow = (id: number, on: boolean) => {
     if (on) busyRows.current.add(id); else busyRows.current.delete(id);
     setPending(new Set(busyRows.current));

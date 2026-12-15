@@ -32,7 +32,7 @@ function Stats({ hero, onChange }: { hero: AdminHero; onChange: () => void }) {
   const [adding, setAdding] = useState(false);
   const active = hero.stats.filter((s) => s.is_active).length;
   const formEl = useRef<HTMLFormElement>(null);
-  const draft = useFormDraft('hero-number', formEl); // a number typed and left: kept for draft_hours
+  const draft = useFormDraft('hero-number', formEl, { skip: ['sort_order'] }); // a number typed and left: kept for draft_hours
 
   async function add(e: React.FormEvent<HTMLFormElement>) {
     e.preventDefault();
