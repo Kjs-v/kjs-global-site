@@ -27,6 +27,7 @@ import Loading from '@/shared/ui/Loading';
 import { Icon } from '@/shared/ui/icons';
 import { asset } from '@/shared/lib/assets';
 import { MeContext } from '@/shared/lib/me';
+import { FALLBACK_DRAFT_HOURS, clearAllDrafts, draftStore, startDrafts, sweepOldDrafts } from '@/shared/lib/drafts';
 import { fullAccess } from '@/shared/lib/can';
 import '@/shared/ui/tokens.css'; // the new portal look's colours (on with config/portal.ini new_look)
 
@@ -120,6 +121,11 @@ export default function PortalShell({ children, requirePerm }: { children: React
   useEffect(() => {
     loadMe();
   }, [loadMe]);
+  // The portal opened for this login (startDrafts); drafts older than draft_hours go, anyone's (shared/lib/drafts.ts)
+  const draftHours = status.state === 'ready' ? status.me.draft_hours ?? FALLBACK_DRAFT_HOURS : null;
+  useEffect(() => {
+    if (draftHours !== null) { startDrafts(Date.now()); sweepOldDrafts(draftStore(), draftHours, Date.now()); }
+  }, [draftHours]);
   // The account we already have may not open this admin page: away at once, without waiting for the re-check
   // (which may also fail and would leave the page on Loading)
   const denied = status.state === 'ready' && !may(status.me);
@@ -217,6 +223,7 @@ export default function PortalShell({ children, requirePerm }: { children: React
     latest.current++; // a "who am I" still on its way is ignored (no page update, nothing remembered)
     forgetAccount();
     applyPortalTheme(false); // the next person to log in on this browser starts from light, not my choice
+    clearAllDrafts(draftStore()); // half-filled forms (shared/lib/drafts.ts) aren't left for the next person, other tabs keep no more
     await api('/auth/logout', { method: 'POST', timeoutMs: 5_000, safeToRepeat: true }).catch(() => undefined);
     router.replace('/employee/login?bye=1');
   }
