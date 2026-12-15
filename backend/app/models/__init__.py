@@ -22,7 +22,13 @@ from app.models.notification import Notification  # noqa: F401
 from app.models.order_board import BoardMember, BoardPerson, BoardStep, OrderBoard  # noqa: F401
 from app.models.protected_permission import ProtectedPermission  # noqa: F401
 from app.models.role import Role  # noqa: F401
-from app.models.screen import ScreenDevice, ScreenPairing, ScreenPerson, ScreenSettings  # noqa: F401
+from app.models.screen import (  # noqa: F401
+    ScreenDevice,
+    ScreenEvent,
+    ScreenPairing,
+    ScreenPerson,
+    ScreenSettings,
+)
 from app.models.sent_once import SentOnce  # noqa: F401
 from app.models.shift import Shift  # noqa: F401
 from app.models.showcase import ActivityLine, BrandPartner  # noqa: F401
