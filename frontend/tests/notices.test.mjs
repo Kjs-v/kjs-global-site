@@ -339,3 +339,12 @@ test('summary bodies show all lines; other notifications stay at two lines', asy
   assert.equal(bodyClass({ kind: 'summaryx' }), 'line-clamp-2');
 });
 
+// ---------- KJS Bot: approving a file delete asks first (features/chat/bot.ts confirmText) ----------
+test('bot buttons: only approving a file delete asks for confirmation', async () => {
+  const { confirmText } = await load('bot');
+  assert.equal(confirmText({ type: 'file', id: 9 }, true), 'Delete this file for good?');
+  assert.equal(confirmText({ type: 'file', id: 9 }, false), null); // rejecting keeps the file
+  assert.equal(confirmText({ type: 'leave', id: 4 }, true), null);
+  assert.equal(confirmText({ type: 'punch', id: 7 }, true), null);
+});
+

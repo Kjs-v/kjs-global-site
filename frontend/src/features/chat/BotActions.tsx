@@ -6,7 +6,7 @@ import { useState } from 'react';
 import { api, ApiFailure } from '@/shared/lib/api';
 import { errorText } from '@/shared/ui/LoadError';
 import type { ChatMessage } from './chat';
-import { decisionCall } from './bot';
+import { confirmText, decisionCall } from './bot';
 
 export default function BotActions({ m, onChanged }: { m: ChatMessage; onChanged: (m: ChatMessage) => void }) {
   const [busy, setBusy] = useState(false);
@@ -19,6 +19,8 @@ export default function BotActions({ m, onChanged }: { m: ChatMessage; onChanged
 
   async function decide(approve: boolean) {
     if (!action) return;
+    const ask = confirmText(action, approve);
+    if (ask && !window.confirm(ask)) return; // one tap must never delete a file
     setBusy(true);
     setErr('');
     const done = (text: string) => onChanged({ ...m, meta: { ...meta, done: text } });
