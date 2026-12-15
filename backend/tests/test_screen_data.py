@@ -94,7 +94,10 @@ async def test_logged_out_staff_and_admins_are_refused(client, page):
     await person("admin@kjsindia.com", "Admin")
     for who in ("e@kjsindia.com", "admin@kjsindia.com"):
         await login(client, who)
-        assert (await client.get(f"{P}/{page}")).status_code == 403, who
+        r = await client.get(f"{P}/{page}")
+        assert r.status_code == 401 and r.json()["code"] == "not_connected", (
+            who
+        )  # not the super admin: like no TV
 
 
 async def test_screen_switched_off_hides_every_page(client, monkeypatch):

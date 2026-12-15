@@ -98,7 +98,9 @@ api_router.include_router(
 api_router.include_router(monitoring.stream_router, prefix="/monitoring", tags=["Laptop monitoring"])
 # The Employees window on the attendance page (lists, trees, the Manage tab): people_service
 api_router.include_router(people.router, prefix="/people", tags=["People"], dependencies=area("people"))
-# The office TV screen: Super admin > Manage dashboard (screen.manage). The TV's own data comes in later steps
+# The office TV screen: Super admin > Manage dashboard (screen.manage); the TV's own routes (pairing, numbers) check
+# the switch and the TV's key themselves (a TV has no account)
 api_router.include_router(
     screen.router, prefix="/screen", tags=["Office TV screen"], dependencies=area("screen")
 )
+api_router.include_router(screen.tv_router, prefix="/screen", tags=["Office TV screen"])

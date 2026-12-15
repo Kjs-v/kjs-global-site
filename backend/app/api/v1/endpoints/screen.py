@@ -7,14 +7,28 @@ the version and the "at least one page" rule in screen_settings_service.save_set
 
 from typing import Annotated
 
-from fastapi import APIRouter, Depends
+from fastapi import APIRouter, Depends, Path, Request, Response
 from pydantic import BaseModel, Field, Strict, StrictBool
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.core import modules
+from app.core.config import settings
+from app.core.config.ini import cfg
 from app.core.database import get_db
-from app.core.deps import require_permission
+from app.core.deps import CSRF_HEADER, client_ip, current_user, require_permission
+from app.core.errors import AppError
+from app.core.permissions import effective_permissions
+from app.core.security import rate_key
+from app.models.screen import ScreenDevice
 from app.models.user import User
-from app.services import screen_data, screen_sales, screen_settings_service, screen_support, screen_today
+from app.services import (
+    screen_data,
+    screen_device_service,
+    screen_sales,
+    screen_settings_service,
+    screen_support,
+    screen_today,
+)
 from app.services.screen_settings_service import NUMBERS
 
 router = APIRouter()
@@ -84,20 +98,145 @@ async def save_settings(
     return await screen_settings_service.save_settings(db, user, body, version)
 
 
+# ---------- TV devices (Manage dashboard > TV devices) ----------
+
+
+class ConnectIn(_Strict):
+    code: Annotated[str, Field(max_length=20)]
+    name: Annotated[str, Field(max_length=200)]
+
+
+@router.get("/devices")
+async def devices(_: User = Depends(require_permission(MANAGE)), db: AsyncSession = Depends(get_db)):
+    return await screen_device_service.list_devices(db)
+
+
+@router.post("/devices")
+async def connect(
+    data: ConnectIn, user: User = Depends(require_permission(MANAGE)), db: AsyncSession = Depends(get_db)
+):
+    """Connect the TV showing this code."""
+    return await screen_device_service.activate(db, user, data.code, data.name)
+
+
+@router.post("/devices/{device_id}/off")
+async def switch_off(
+    device_id: Annotated[int, Path(ge=1, le=2**31 - 1)],
+    user: User = Depends(require_permission(MANAGE)),
+    db: AsyncSession = Depends(get_db),
+):
+    return await screen_device_service.switch_off(db, user, device_id)
+
+
+# ---------- The TV itself (tv_router: no login; a connected TV's key, or the super admin trying it) ----------
+# The `screen` switch is checked here, not by the router's area(): a TV has no account. "admin" counts as on.
+
+_SECURE = {"httponly": True, "samesite": "lax", "secure": settings.is_production}
+
+
+def screen_running() -> None:
+    """The TV routes' switch check (a TV has no account, so not area()): off = 404; admin counts as on."""
+    if modules.level("screen") == "off":
+        raise AppError(404, "module_off", "This page is not available yet.")
+
+
+# The route checks (tests/test_modules.py) then see these routes belong to the screen area
+screen_running.module = "screen"
+tv_router = APIRouter(dependencies=[Depends(screen_running)])
+
+
+def _set_key(response: Response, key: str) -> None:
+    response.set_cookie(
+        screen_device_service.DEVICE_COOKIE,
+        key,
+        max_age=screen_device_service.KEY_DAYS * 86400,
+        path="/api/v1/screen",
+        **_SECURE,
+    )
+
+
+async def viewer(request: Request, response: Response, db: AsyncSession = Depends(get_db)) -> object:
+    """A connected TV (its key cookie), else a logged-in person with screen.manage (to try the screen). Anything else
+    (no key, a switched-off key, an ended login, someone without screen.manage): 401 not_connected, so a TV whose
+    browser has some other login still shows a code."""
+    key = request.cookies.get(screen_device_service.DEVICE_COOKIE)
+    if key:
+        device, renew = await screen_device_service.by_key(db, key)
+        if device is not None:
+            if renew:  # keep the cookie alive while the TV is in use
+                _set_key(response, key)
+            return device
+    if request.cookies.get(settings.SESSION_COOKIE_NAME):
+        try:
+            user = await current_user(request, db)
+        except AppError:
+            user = (
+                None  # a login that ended (an old one left in the TV's browser): the TV must still get a code
+            )
+        if user is not None and modules.visible(user, "screen") and MANAGE in effective_permissions(user):
+            return user
+    raise AppError(
+        401, "not_connected", "This TV is not connected. Enter the code on it in Manage dashboard."
+    )
+
+
+@tv_router.post("/pair/start")
+async def pair_start(request: Request, response: Response, db: AsyncSession = Depends(get_db)):
+    """A new code to show on the TV; its secret goes in a cookie only this TV has."""
+    if not request.headers.get(CSRF_HEADER):
+        raise AppError(403, "csrf", "Missing request header.")
+    code, secret, expires = await screen_device_service.start(db, rate_key(client_ip(request)))
+    response.set_cookie(
+        screen_device_service.PAIR_COOKIE,
+        secret,
+        max_age=screen_device_service.CODE_MINUTES * 60 + 600,
+        path="/api/v1/screen/pair",
+        **_SECURE,
+    )
+    return {"code": code, "expires_at": expires}
+
+
+@tv_router.get("/pair/status")
+async def pair_status(request: Request, response: Response, db: AsyncSession = Depends(get_db)):
+    """waiting | expired (ask for a new code) | ready (the key is now this TV's cookie). The pairing cookie stays
+    until it runs out: if this answer is lost, the TV asks again (screen_device_service.REPEAT)."""
+    state, key = await screen_device_service.status(
+        db, request.cookies.get(screen_device_service.PAIR_COOKIE)
+    )
+    if key:
+        _set_key(response, key)
+    return {"status": state}
+
+
+@tv_router.get("/config")
+async def tv_config(who: object = Depends(viewer), db: AsyncSession = Depends(get_db)):
+    """What the TV needs to run: the super admin's choices (not the targets: they come with the Sales numbers) and
+    the timings from screen.ini."""
+    s = await screen_settings_service.get_settings(db)
+    c = cfg().screen
+    return {
+        "name": who.name if isinstance(who, ScreenDevice) else None,
+        "version": s["version"],
+        **{k: s[k] for k in ("pages", "rotate_seconds", "popups", "popup_seconds", "panel")},
+        **{k: getattr(c, k) for k in ("refresh_seconds", "popup_check_seconds", "count_up_ms")},
+        **{k: getattr(c, k) for k in ("night_from", "night_to", "reload_at")},
+    }
+
+
 # ---------- The TV's numbers, one answer per page (kept cache_seconds, the same for everyone) ----------
 
 
-@router.get("/today")
-async def today(_: User = Depends(require_permission(MANAGE)), db: AsyncSession = Depends(get_db)):
+@tv_router.get("/today")
+async def today(_: object = Depends(viewer), db: AsyncSession = Depends(get_db)):
     return await screen_data.cached("today", lambda: screen_today.build(db))
 
 
-@router.get("/sales")
-async def sales(_: User = Depends(require_permission(MANAGE)), db: AsyncSession = Depends(get_db)):
+@tv_router.get("/sales")
+async def sales(_: object = Depends(viewer), db: AsyncSession = Depends(get_db)):
     return await screen_sales.build(db)  # the counts are kept; the targets are read fresh
 
 
-@router.get("/support")
-async def support(_: User = Depends(require_permission(MANAGE)), db: AsyncSession = Depends(get_db)):
+@tv_router.get("/support")
+async def support(_: object = Depends(viewer), db: AsyncSession = Depends(get_db)):
     """{"off": true} when tickets are switched off: the TV skips this page."""
     return await screen_data.cached("support", lambda: screen_support.build(db))
