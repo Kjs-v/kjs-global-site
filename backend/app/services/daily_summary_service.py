@@ -147,6 +147,26 @@ async def _team(
     return [f"Didn't punch in today: {_names(missing)}"] if missing else []
 
 
+async def _safe_team(db: AsyncSession, *args) -> list[str]:
+    """The admins' extra lines; if they fail, the summaries still go out, without them."""
+    try:
+        async with db.begin_nested():
+            return await _team(db, *args)
+    except Exception:
+        log.exception("summary.team_failed")
+        return []
+
+
+async def _mark_done(db: AsyncSession, user_id: int, key: str) -> None:
+    """After a person's summary failed: remember it as done for today. If even that fails, only log it: the
+    others' summaries in this run must still be saved."""
+    try:
+        async with db.begin_nested():
+            await sent_once(db, user_id, key)
+    except Exception:
+        log.exception("summary.mark_failed", extra={"user_id": user_id})
+
+
 @job("daily_summary", any_time=True)
 async def daily_summary(db: AsyncSession, now: datetime | None = None) -> dict:
     """Sends the morning plan and the evening wrap-up (bell only), once a day each, on working days."""
@@ -169,7 +189,7 @@ async def daily_summary(db: AsyncSession, now: datetime | None = None) -> dict:
     away = await on_leave(db, list(people), {today})
     shifts = {s.id: s for s in (await db.scalars(select(Shift))).all()}
     for which in due:
-        team = await _team(db, which, today, now, workers, away, shifts) if admins else []
+        team = await _safe_team(db, which, today, now, workers, away, shifts) if admins else []
         build = _morning if which == "morning" else _evening
         for u in people.values():
             key = f"summary_{which}:{today.isoformat()}"
@@ -195,6 +215,6 @@ async def daily_summary(db: AsyncSession, now: datetime | None = None) -> dict:
             except Exception:
                 log.exception("summary.failed", extra={"user_id": u.id, "which": which})
                 out["failed"] += 1
-                await sent_once(db, u.id, key)  # logged once: not tried again every minute today
+                await _mark_done(db, u.id, key)  # logged once: not tried again every minute today
     await db.commit()
     return out

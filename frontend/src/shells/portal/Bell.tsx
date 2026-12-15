@@ -9,6 +9,7 @@ import Link from 'next/link';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { api } from '@/shared/lib/api';
 import { type Notice } from '@/features/notifications/api';
+import { bodyClass } from '@/features/notifications/notice-popups';
 import { mentionsSeen, useMentionsWaiting } from '@/features/notifications/useMentionAttention';
 import { pokeUpdates, useOnUpdate, useUpdates, type Updates } from '@/shared/lib/updates';
 import { fmtIST } from '@/shared/ui/ui';
@@ -150,7 +151,7 @@ export default function Bell({ meId, admin, shakeSeconds = 15 }: { meId: number;
             {list.shown.map((n) => (
               <Link key={n.id} href={n.link || '#'} onClick={() => readOne(n)} className="block border-b px-3 py-2 text-sm hover:bg-slate-50">
                 <p className="font-semibold">{n.title}</p>
-                {n.body && <p className="line-clamp-2 text-xs text-slate-500">{n.body}</p>}
+                {n.body && <p className={`${bodyClass(n)} text-xs text-slate-500`}>{n.body}</p>}
                 <p className="text-[11px] text-slate-400">{fmtIST(n.created_at)}</p>
               </Link>
             ))}
