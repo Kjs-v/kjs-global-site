@@ -59,6 +59,7 @@ export function WorkingPanel({ working, popup, popupSeconds }: { working: Workin
 
 function PopupCard({ popup, seconds }: { popup: Popup; seconds: number }) {
   const p = POP[popup.kind];
+  if (!p) return null; // a kind this page doesn't know: never break the TV
   const ms = { ['--pop-ms' as string]: `${seconds * 1000}ms` } as CSSProperties;
   return (
     <div
