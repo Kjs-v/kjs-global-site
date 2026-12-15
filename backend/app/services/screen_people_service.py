@@ -11,7 +11,7 @@ Hidden people (show = false) are never sent to the TV. The order: available, bus
 
 from datetime import datetime, timedelta
 
-from sqlalchemy import select, true
+from sqlalchemy import func, select
 from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -23,7 +23,12 @@ from app.models.breaks import Break
 from app.models.screen import ScreenPerson
 from app.models.ticket import Ticket, TicketAssignee
 from app.models.user import User
-from app.services import audit_service, screen_settings_service, ticket_service, ticket_settings_service
+from app.services import (
+    audit_service,
+    break_service,
+    screen_settings_service,
+    ticket_settings_service,
+)
 from app.services.people_service import department
 from app.services.screen_data import now_utc, on
 
@@ -87,7 +92,12 @@ async def save_people(db: AsyncSession, actor: User, changes: list[dict]) -> dic
             .values(user_id=c["user_id"], show=c["show"], show_work=c["show_work"], updated_by=actor.id)
             .on_conflict_do_update(
                 index_elements=["user_id"],
-                set_={"show": c["show"], "show_work": c["show_work"], "updated_by": actor.id},
+                set_={
+                    "show": c["show"],
+                    "show_work": c["show_work"],
+                    "updated_by": actor.id,
+                    "updated_at": func.now(),
+                },
             )
         )
     audit_service.record(
@@ -104,6 +114,20 @@ async def save_people(db: AsyncSession, actor: User, changes: list[dict]) -> dic
 
 
 # ---------- The TV's list ----------
+
+
+async def breaks_now(db: AsyncSession, now: datetime) -> dict[int, datetime]:
+    """user id -> when their break started, for everyone on a break right now by the attendance page's own rule
+    (break_service.current: a break left open on an earlier day is not). Only open breaks are looked at (few)."""
+    if not on("breaks"):
+        return {}
+    out = {}
+    q = select(Break.user_id).join(User, User.id == Break.user_id)
+    for uid in set(await db.scalars(q.where(Break.ended_at.is_(None), User.status == "active"))):
+        b = await break_service.current(db, uid, now)
+        if b is not None:
+            out[uid] = b.started_at
+    return out
 
 
 async def _checked_in(db: AsyncSession, now: datetime) -> set[int]:
@@ -140,36 +164,32 @@ async def _checked_in(db: AsyncSession, now: datetime) -> set[int]:
 
 
 async def _picked_up(db: AsyncSession, ids: list[int], details: bool) -> dict[int, dict]:
-    """user id -> the ticket they work on (the one assigned to them most recently that left the first status and
-    isn't finished)."""
+    """user id -> the ticket they work on: assigned to them, past the first status (Open), not finished and not in a
+    status that pauses the clock (On hold, Waiting for reply: nobody is working on it). The most recently changed one;
+    one row per person from the database."""
     if not ids or not on("tickets"):
         return {}
     settings = await ticket_settings_service.get_settings(db)
-    done = ticket_service._done_keys(settings)
-    first = settings["statuses"][0]["key"] if settings["statuses"] else None
+    statuses = settings["statuses"]
+    working = [x["key"] for x in statuses[1:] if not x.get("done") and not x.get("pause")]
+    if not working:
+        return {}
     terms = settings["terms"]
     q = (
         select(TicketAssignee.user_id, Ticket.number, Ticket.title, Ticket.status)
         .join(Ticket, Ticket.id == TicketAssignee.ticket_id)
-        .where(
-            TicketAssignee.user_id.in_(ids),
-            Ticket.deleted_at.is_(None),
-            Ticket.status.not_in(done) if done else true(),
-            Ticket.status != first if first else true(),
-        )
-        .order_by(TicketAssignee.assigned_at.desc(), Ticket.id.desc())
+        .where(TicketAssignee.user_id.in_(ids), Ticket.deleted_at.is_(None), Ticket.status.in_(working))
+        .order_by(TicketAssignee.user_id, Ticket.updated_at.desc(), Ticket.id.desc())
+        .distinct(TicketAssignee.user_id)
     )
-    out: dict[int, dict] = {}
-    for user_id, number, title, status in (await db.execute(q)).all():
-        out.setdefault(
-            user_id,
-            {
-                "number": f"{settings['prefix']}{number}",
-                "title": title if details else None,
-                "status": terms.get(status, status),
-            },
-        )
-    return out
+    return {
+        user_id: {
+            "number": f"{settings['prefix']}{number}",
+            "title": title if details else None,
+            "status": terms.get(status, status),
+        }
+        for user_id, number, title, status in (await db.execute(q)).all()
+    }
 
 
 async def working_now(db: AsyncSession) -> dict:
@@ -185,22 +205,13 @@ async def working_now(db: AsyncSession) -> dict:
         if picked.get(u.id, (True, True))[0]
     ]
     checked_in = await _checked_in(db, now) if on("attendance") else set()
-    on_break = set()
-    if on("breaks"):
-        on_break = set(
-            await db.scalars(
-                select(Break.user_id).where(
-                    Break.ended_at.is_(None),
-                    Break.started_at > now - timedelta(hours=cfg().attendance.max_shift_hours),
-                )
-            )
-        )
+    on_break = set(await breaks_now(db, now))
 
     def status(u: User) -> str:
+        if u.id in on_break:  # before "offline": monitoring may still count them at work (break_service)
+            return "break"
         if u.id not in checked_in:
             return "offline"
-        if u.id in on_break:
-            return "break"
         return "available" if u.is_available else "busy"
 
     rows = [(status(u), u) for u in users]

@@ -12,13 +12,12 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.core.clock import local_day, tz
 from app.core.config.ini import cfg
 from app.models.attendance import Attendance
-from app.models.breaks import Break
 from app.models.lead import Lead
 from app.models.shift import Shift
 from app.models.site_event import SiteEvent
 from app.models.task import Task
 from app.models.user import User
-from app.services import screen_support, ticket_settings_service
+from app.services import screen_people_service, screen_support, ticket_settings_service
 from app.services.calendar_service import holiday_set
 from app.services.people_service import _state
 from app.services.screen_data import count_per_day, day_start, days_back, now_utc, on, per_day
@@ -36,18 +35,7 @@ async def _people(db: AsyncSession, now: datetime) -> dict:
         _state(u, rows.get(u.id), today, holiday, local.time(), starts.get(u.shift_id) or default_start)
         for u in users
     ]
-    breaks = list(
-        await db.scalars(
-            select(Break.started_at)
-            .join(User, User.id == Break.user_id)
-            .where(
-                Break.ended_at.is_(None),
-                User.status == "active",
-                # older than a shift = a forgotten break, not someone on a break now (as break_service.remind)
-                Break.started_at > now - timedelta(hours=cfg().attendance.max_shift_hours),
-            )
-        )
-    )
+    breaks = list((await screen_people_service.breaks_now(db, now)).values())  # the attendance page's rule
     return {
         "staff": len(users),
         "in": states.count("present"),
