@@ -18,6 +18,7 @@ from app.services import (  # noqa: F401  (importing them registers their backgr
     assign,
     board,
     config_override_service,
+    daily_summary_service,
     file_service,
     jobs_service,
     leads,
