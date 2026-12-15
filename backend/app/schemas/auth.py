@@ -53,6 +53,7 @@ class MeOut(BaseModel):
     new_look: bool = False  # the new portal look is on (config/portal.ini)
     theme: str = "light"  # this person's portal colours: light | dark (users.theme)
     theme_toggle: bool = False  # the light / dark switch is on (config/portal.ini); off = always light
+    draft_hours: int = 8  # how long a half-filled form is kept in the browser (config/portal.ini)
 
 
 class UserOut(BaseModel):

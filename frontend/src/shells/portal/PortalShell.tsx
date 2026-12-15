@@ -27,6 +27,7 @@ import Loading from '@/shared/ui/Loading';
 import { Icon } from '@/shared/ui/icons';
 import { asset } from '@/shared/lib/assets';
 import { MeContext } from '@/shared/lib/me';
+import { clearAllDrafts } from '@/shared/lib/drafts';
 import { fullAccess } from '@/shared/lib/can';
 import '@/shared/ui/tokens.css'; // the new portal look's colours (on with config/portal.ini new_look)
 
@@ -217,6 +218,7 @@ export default function PortalShell({ children, requirePerm }: { children: React
     latest.current++; // a "who am I" still on its way is ignored (no page update, nothing remembered)
     forgetAccount();
     applyPortalTheme(false); // the next person to log in on this browser starts from light, not my choice
+    clearAllDrafts(window.localStorage); // half-filled forms (shared/lib/drafts.ts) aren't left for the next person
     await api('/auth/logout', { method: 'POST', timeoutMs: 5_000, safeToRepeat: true }).catch(() => undefined);
     router.replace('/employee/login?bye=1');
   }
