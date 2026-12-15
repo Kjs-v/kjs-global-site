@@ -209,7 +209,6 @@ export default function WriteTab({ me, selection, setSelection, custVersion, toa
                 {fileView.map((f) => <span key={f.id} className={cx("chip", !f.inside && "link")}><Icon name={f.inside ? "clip" : "link"} />{f.inside ? "" : "Download: "}{f.filename}</span>)}
               </div>
             )}
-            <div className={cx("small")} style={{ fontSize: 12 }}>Don&apos;t want these emails? <u>Unsubscribe</u> (added to every email)</div>
           </div>
         </div>
       </div>
