@@ -25,6 +25,7 @@ from app.services import (  # noqa: F401  (importing them registers their backgr
     monitoring_link_service,
     monitoring_service,
     notification_service,
+    reminder_service,
     site_insights_service,
     ticket_sla_service,
 )

@@ -10,6 +10,7 @@ from zoneinfo import ZoneInfo
 
 from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
 
+from app.core.config.ini_attendance import AttendanceIni, BreaksIni, RemindersIni
 from app.core.config.ini_chat import ChatIni
 from app.core.config.ini_portal import AuditIni, NotificationsIni, PortalIni
 
@@ -208,11 +209,6 @@ class LeadsIni(BaseModel):
     creator_file_minutes: int = Field(30, ge=1, le=1440)
 
 
-class AttendanceIni(BaseModel):
-    max_shift_hours: int = Field(16, ge=8, le=24)  # longest believable shift (check-out after midnight)
-    max_export_days: int = Field(366, ge=7, le=1100)  # longest date range for the Excel export
-
-
 class WebsiteBuilderIni(BaseModel):
     """Admin > Website builder (website_builder.ini): the sections of each page and the client packs."""
 
@@ -225,16 +221,6 @@ class RolesIni(BaseModel):
 
     roles_max: int = Field(20, ge=5, le=100)  # roles in all, the 5 starting ones included
     name_max: int = Field(40, ge=10, le=40)  # characters in a role name (the column holds 40)
-
-
-class BreaksIni(BaseModel):
-    click_wait_seconds: int = Field(5, ge=2, le=60)  # between starting and ending a break (a double tap)
-    remind_minutes: int = Field(
-        60, ge=10, le=240
-    )  # (well under max_shift_hours) a break this long: remind the person
-    manager_minutes: int = Field(
-        90, ge=10, le=240
-    )  # a break this long: tell the manager (admins if there is none)
 
 
 class PeopleIni(BaseModel):
@@ -570,6 +556,7 @@ class Config(BaseModel):
     chat: ChatIni = ChatIni()
     leads: LeadsIni = LeadsIni()
     attendance: AttendanceIni = AttendanceIni()
+    reminders: RemindersIni = RemindersIni()
     notifications: NotificationsIni = NotificationsIni()
     boards: BoardsIni = BoardsIni()
     analytics: AnalyticsIni = AnalyticsIni()
