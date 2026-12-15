@@ -17,7 +17,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.core.errors import AppError
 from app.models.screen import ScreenSettings
 from app.models.user import User
-from app.services import audit_service
+from app.services import audit_service, screen_data
 
 ROW_ID = 1
 
@@ -122,4 +122,5 @@ async def save_settings(db: AsyncSession, user: User, data: dict, version: int) 
     row.version = row.version + 1
     row.updated_by = user.id
     await db.commit()
+    screen_data.clear_cache()  # a new target shows at once, not after cache_seconds
     return await get_settings(db)
