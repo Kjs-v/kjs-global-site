@@ -174,7 +174,7 @@ export default function ManageScreen() {
   return (
     <div className="space-y-5 pb-24">
       <PageTitle title="Manage dashboard" sub="What the office TV shows and who is on it. Saved for every TV at once.">
-        <a href="/screen" target="_blank" rel="noopener" className="text-sm font-semibold text-portal-navy underline">Open the screen</a>
+        <a href="/screen" target="_blank" rel="noopener" className="text-sm font-semibold text-portal-ink underline">Open the screen</a>
         <Button variant="primary" onClick={save} disabled={busy || !dirty}>{busy ? 'Saving…' : 'Save changes'}</Button>
       </PageTitle>
       {err && <p role="alert" className="rounded-xl border border-red-200 bg-red-50 p-3 text-sm text-red-800">{err}</p>}
