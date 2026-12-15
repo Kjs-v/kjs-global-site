@@ -4,7 +4,7 @@ ticket they picked up (allowed, forbidden, hidden, defaults, every status, and w
 from datetime import datetime, timedelta, timezone
 
 import pytest
-from sqlalchemy import select
+from sqlalchemy import select, update
 
 from app.core.clock import local_day
 from app.core.config import ini
@@ -12,6 +12,7 @@ from app.core.database import AsyncSessionLocal
 from app.models.attendance import Attendance, AttendancePunch
 from app.models.audit import AuditLog
 from app.models.breaks import Break
+from app.models.screen import ScreenPerson
 from app.models.ticket import Ticket, TicketAssignee
 from app.models.user import User
 from app.services import screen_data
@@ -260,3 +261,61 @@ async def test_offline_people_and_tickets_switched_off_show_no_ticket(client, mo
     monkeypatch.setenv("KJS__MODULES__TICKETS", "off")
     ini.reload_now()
     assert _by_name(await _working(client))["Asha"]["ticket"] is None
+
+
+# ---------- Review fixes ----------
+
+
+async def test_a_break_left_open_yesterday_is_not_a_break_today(client):
+    await _super(client)
+    asha = await _staff("Asha")
+    now = _now()
+    async with AsyncSessionLocal() as db:
+        y = Attendance(
+            user_id=asha, day=local_day(now) - timedelta(days=1), check_in_at=now - timedelta(days=1)
+        )
+        db.add(y)
+        await db.flush()
+        db.add(
+            AttendancePunch(
+                attendance_id=y.id, user_id=asha, day=y.day, punch_type="in", punched_at=y.check_in_at
+            )
+        )
+        db.add(
+            AttendancePunch(
+                attendance_id=y.id,
+                user_id=asha,
+                day=y.day,
+                punch_type="out",
+                punched_at=now - timedelta(hours=20),
+            )
+        )
+        db.add(Break(user_id=asha, attendance_id=y.id, started_at=now - timedelta(hours=11)))
+        await db.commit()
+    await _check_in(asha)  # checked in today, no break today
+    assert _by_name(await _working(client))["Asha"]["status"] == "available"
+    assert (await client.get(f"{P}/today")).json()["people"]["on_break"] == 0
+
+
+async def test_the_ticket_being_worked_on_wins_over_one_on_hold(client):
+    await _super(client)
+    asha = await _staff("Asha")
+    await _check_in(asha)
+    await _ticket(asha, "In progress", title="The real work")
+    await _ticket(asha, "On hold", title="Waiting on a part")  # assigned later, but nobody works on it
+    assert _by_name(await _working(client))["Asha"]["ticket"]["title"] == "The real work"
+
+
+async def test_a_second_save_moves_the_time_it_was_changed(client):
+    await _super(client)
+    ravi = await _staff("Ravi")
+    body = {"people": [{"user_id": ravi, "show": False, "show_work": True}]}
+    await client.put(f"{P}/people", json=body, headers=HDR)
+    async with AsyncSessionLocal() as db:
+        first = (await db.get(ScreenPerson, ravi)).updated_at
+        await db.execute(update(ScreenPerson).values(updated_at=first - timedelta(days=4)))
+        await db.commit()
+    body["people"][0]["show"] = True
+    await client.put(f"{P}/people", json=body, headers=HDR)
+    async with AsyncSessionLocal() as db:
+        assert (await db.get(ScreenPerson, ravi)).updated_at > first - timedelta(minutes=1)
