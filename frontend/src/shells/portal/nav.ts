@@ -227,6 +227,10 @@ export function navFor(me: Pick<Me, 'permissions' | 'modules'>): NavGroup[] {
   })).filter((g) => g.items.length > 0);
 }
 
+/** Where a group's heading name goes: its first link this person sees. Give it a group from navFor (permissions and
+ *  switched-off areas already applied; a link with tabs already points at its first allowed tab). */
+export const firstPage = (g: NavGroup): string => g.items[0].href;
+
 /** Does this person get the Approvals button on Today? Yes if they approve something but can't open the admin
  *  dashboard (whose "All approvals" button is everyone else's way in, with the notifications). */
 export function approvalsOnToday(mine: readonly string[]): boolean {
