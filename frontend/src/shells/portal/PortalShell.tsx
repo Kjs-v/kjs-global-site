@@ -8,7 +8,7 @@ import { usePathname, useRouter } from 'next/navigation';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { api, ApiFailure, type Me } from '@/shared/lib/api';
 import { areaOfPath, canSee, onModuleOff } from '@/shared/lib/modules';
-import { accountEpoch, forgetAccount, rememberAccount, rememberedAccount } from '@/shared/lib/portal-session';
+import { accountEpoch, rememberAccount, rememberedAccount } from '@/shared/lib/portal-session';
 import AccountMenu, { Avatar, LogoutDialog, LogoutIcon, RoleBadge } from './AccountMenu';
 import Bell from './Bell';
 import MonitorBell from '@/features/monitoring/MonitorBell';
@@ -27,7 +27,8 @@ import Loading from '@/shared/ui/Loading';
 import { Icon } from '@/shared/ui/icons';
 import { asset } from '@/shared/lib/assets';
 import { MeContext } from '@/shared/lib/me';
-import { FALLBACK_DRAFT_HOURS, clearAllDrafts, draftStore, startDrafts, sweepOldDrafts } from '@/shared/lib/drafts';
+import { FALLBACK_DRAFT_HOURS, draftStore, startDrafts, sweepOldDrafts } from '@/shared/lib/drafts';
+import { forgetLoggedOutPerson } from '@/shared/lib/signed-out';
 import { fullAccess } from '@/shared/lib/can';
 import '@/shared/ui/tokens.css'; // the new portal look's colours (on with config/portal.ini new_look)
 
@@ -99,6 +100,7 @@ export default function PortalShell({ children, requirePerm }: { children: React
       .then((m) => {
         if (n !== latest.current) return; // an older question, or this frame is gone / logging out
         rememberAccount(m, askedAt);
+        startDrafts(Date.now()); // logged in (again, maybe after a log out in another tab): drafts are kept again
         // Every answer sets the theme (another device, or the admin turning the switch off, may have changed it),
         // unless it overlaps a save of the switch here: the person's newer choice stands
         if (!pickedSince(sentAt)) applyPortalTheme(accountWantsDark(m));
@@ -108,7 +110,7 @@ export default function PortalShell({ children, requirePerm }: { children: React
       .catch((e) => {
         if (n !== latest.current) return;
         if (e instanceof ApiFailure && e.status === 401) {
-          forgetAccount();
+          forgetLoggedOutPerson(); // the session ran out: like a log out (drafts too)
           applyPortalTheme(false); // the next person on this browser starts from light
           // With the query string, so /admin/leads?status=new comes back as it was (CR28)
           router.replace(`/employee/login?next=${encodeURIComponent(pathname + window.location.search)}`);
@@ -121,10 +123,10 @@ export default function PortalShell({ children, requirePerm }: { children: React
   useEffect(() => {
     loadMe();
   }, [loadMe]);
-  // The portal opened for this login (startDrafts); drafts older than draft_hours go, anyone's (shared/lib/drafts.ts)
+  // Drafts older than draft_hours go when the portal opens, anyone's (shared/lib/drafts.ts)
   const draftHours = status.state === 'ready' ? status.me.draft_hours ?? FALLBACK_DRAFT_HOURS : null;
   useEffect(() => {
-    if (draftHours !== null) { startDrafts(Date.now()); sweepOldDrafts(draftStore(), draftHours, Date.now()); }
+    if (draftHours !== null) sweepOldDrafts(draftStore(), draftHours, Date.now());
   }, [draftHours]);
   // The account we already have may not open this admin page: away at once, without waiting for the re-check
   // (which may also fail and would leave the page on Loading)
@@ -221,9 +223,8 @@ export default function PortalShell({ children, requirePerm }: { children: React
   async function logout() {
     setLoggingOut(true);
     latest.current++; // a "who am I" still on its way is ignored (no page update, nothing remembered)
-    forgetAccount();
+    forgetLoggedOutPerson(); // the account and every half-filled form (shared/lib/signed-out.ts)
     applyPortalTheme(false); // the next person to log in on this browser starts from light, not my choice
-    clearAllDrafts(draftStore()); // half-filled forms (shared/lib/drafts.ts) aren't left for the next person, other tabs keep no more
     await api('/auth/logout', { method: 'POST', timeoutMs: 5_000, safeToRepeat: true }).catch(() => undefined);
     router.replace('/employee/login?bye=1');
   }

@@ -94,3 +94,23 @@ test('drafts safety: an old edit draft puts back only what the person changed, n
   drafts.writeDraft(s, 'p', { name: 'n' }, 0, { name: '', password: 'secret' });
   assert.equal(JSON.parse(s.getItem('p')).start.password, undefined);
 });
+
+test('drafts safety: a Date, Map or Set is kept as it is, never emptied to {}', () => {
+  const when = new Date('2026-12-15T10:00:00Z');
+  const kept = drafts.keepable({ when, tags: new Set(['a']), note: 'x', inner: { pin: '1', ok: 1 } });
+  assert.equal(kept.when, when);
+  assert.ok(kept.tags instanceof Set);
+  assert.deepEqual(kept.inner, { ok: 1 }); // a plain object is still searched for secrets
+});
+
+test('drafts safety: every way out of the portal (Log out, a session that ran out) forgets the drafts', async () => {
+  const calls = [];
+  const out = await load('shared/lib/signed-out', `
+    function forgetAccount() { globalThis.__calls.push('account'); }
+    function draftStore() { return 'store'; }
+    function clearAllDrafts(s) { globalThis.__calls.push('drafts:' + s); }`);
+  globalThis.__calls = calls;
+  out.forgetLoggedOutPerson();
+  assert.deepEqual(calls, ['account', 'drafts:store']);
+  delete globalThis.__calls;
+});

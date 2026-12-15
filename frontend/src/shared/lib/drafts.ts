@@ -61,12 +61,15 @@ export function isSecretField(name: string): boolean {
 }
 
 const isFile = (v: unknown) => typeof Blob !== 'undefined' && v instanceof Blob;
+/** A plain {...} (not a Date, Map, Set or class: those are kept as they are, never emptied to {}) */
+const isPlainObject = (v: unknown): v is Record<string, unknown> =>
+  !!v && typeof v === 'object' && [Object.prototype, null].includes(Object.getPrototypeOf(v));
 
 /** The value without secret fields and picked files (at any depth). undefined = nothing left worth keeping. */
 export function keepable(value: unknown): unknown {
   if (isFile(value)) return undefined;
   if (Array.isArray(value)) return value.filter((v) => !isFile(v)).map(keepable);
-  if (value && typeof value === 'object') {
+  if (isPlainObject(value)) {
     const out: Record<string, unknown> = {};
     for (const [k, v] of Object.entries(value)) {
       if (isSecretField(k)) continue;
