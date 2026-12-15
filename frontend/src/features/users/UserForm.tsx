@@ -6,7 +6,7 @@
 // (only an admin sees it; everyone else is an employee whose permissions decide what they may do), and
 // Reporting To, searchable by name or employee code.
 import Link from 'next/link';
-import { useEffect, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { PhoneInput } from '@/shared/ui/CountryPicker';
 import { api } from '@/shared/lib/api';
 import { useLoad } from '@/shared/lib/use-load';
@@ -18,6 +18,8 @@ import { Msg, todayIST } from '@/shared/ui/ui';
 import LoadError, { errorText } from '@/shared/ui/LoadError';
 import Spinner from '@/shared/ui/Spinner';
 import { fullAccess } from '@/shared/lib/can';
+import { useDraft } from '@/shared/lib/useDraft';
+import DraftNote from '@/shared/ui/DraftNote';
 
 const DEPARTMENTS = ['Main Branch']; // suggestions only: any department can be typed (KJS to send the real list)
 const ADD_TITLE = '__add__';
@@ -41,6 +43,10 @@ export default function UserForm({ user, onSaved }: { user?: StaffUser; onSaved?
   const [newTitle, setNewTitle] = useState<string | null>(null); // typing a new job title (admin)
   const [titleErr, setTitleErr] = useState('');
   const [addingTitle, setAddingTitle] = useState(false);
+  // What was typed is kept for draft_hours, one draft for a new person and one per person edited. Never the admin
+  // choice (it asks first, and a draft must not give admin access) and never the photo.
+  const typedNow = useMemo(() => { const { role: _role, ...rest } = v; return rest; }, [v]); // eslint-disable-line @typescript-eslint/no-unused-vars
+  const draft = useDraft(user ? `edit-user-${user.id}` : 'new-user', typedNow, (d) => setV((x) => ({ ...x, ...d })));
 
   // The "Reporting to" list. If it fails the saved choice is kept (the form state holds it), but say so.
   const { data: staff, error: staffErr, load: loadStaff } = useLoad<StaffUser[]>('/admin/users?status=active', []);
@@ -100,13 +106,16 @@ export default function UserForm({ user, onSaved }: { user?: StaffUser; onSaved?
     setMsg(null);
     try {
       let id = user?.id;
+      const done = draft.clear; // called once the person is saved (whatever happens to the photo)
       if (user) {
         // Save first, then tell the page: inside onSaved?.(…) the save would be skipped without a callback
         const saved = await api<StaffUser>(`/admin/users/${user.id}`, { method: 'PATCH', body });
+        done();
         onSaved?.(saved);
       } else {
         const r = await api<{ user: StaffUser; temp_password: string }>('/admin/users', { method: 'POST', body: { ...body, email: v.email } });
         id = r.user.id;
+        done();
         setCreated({ name: r.user.name, email: r.user.email, password: r.temp_password });
       }
       if (file && id) {
@@ -146,6 +155,7 @@ export default function UserForm({ user, onSaved }: { user?: StaffUser; onSaved?
   return (
     <div className="grid gap-6 lg:grid-cols-2">
       <form method="post" onSubmit={submit} className="card space-y-4 p-6 shadow-lg">
+        <DraftNote draft={draft} />
         <h2 className="text-xl font-semibold">{user ? 'Edit User' : 'User Create Form'}</h2>
         <div className="grid gap-4 sm:grid-cols-2">
           <div><label className="label" htmlFor="u-name">Name<Star /></label><input id="u-name" value={v.name} onChange={set('name')} required minLength={2} maxLength={100} placeholder="Enter Name" className="input" /></div>
@@ -156,7 +166,8 @@ export default function UserForm({ user, onSaved }: { user?: StaffUser; onSaved?
             const box = e.currentTarget;
             requestAnimationFrame(() => setV((x) => ({ ...x, phone: box.querySelector<HTMLInputElement>('input[name="phone"]')?.value ?? x.phone })));
           }}>
-            <label className="label" htmlFor="u-phone">Phone Number<Star /></label><PhoneInput id="u-phone" defaultValue={user?.phone ?? ''} maxLength={20} placeholder="Phone number" />
+            <label className="label" htmlFor="u-phone">Phone Number<Star /></label>{/* A restored draft draws the phone box again with the drafted number (and its code) */}
+            <PhoneInput key={draft.restored ? 'draft' : 'saved'} id="u-phone" defaultValue={draft.restored ? v.phone : user?.phone ?? ''} maxLength={20} placeholder="Phone number" />
           </div>
           <div><label className="label" htmlFor="u-code">Employee Code<Star /></label><input id="u-code" value={v.employee_code} onChange={set('employee_code')} required maxLength={40} placeholder="Enter Employee Code" className="input" /></div>
           <div>

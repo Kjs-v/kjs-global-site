@@ -110,3 +110,13 @@ export function useDraft<T>(name: string, value: T, setValue: (v: T) => void, op
     },
   };
 }
+
+/** For a form's Close / Cancel that sits outside the form itself (it closes the form from its parent): forget that
+ *  form's draft by name. */
+export function useForgetDraft(): (name: string) => void {
+  const me = useContext(MeContext);
+  return (name) => {
+    const s = store();
+    if (me && s) removeDraft(s, draftKey(me.id, name));
+  };
+}
