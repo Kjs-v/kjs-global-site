@@ -310,3 +310,13 @@ test('chat profile: phone numbers become tel: links, spaces and dashes dropped',
   assert.equal(chatPeople.telHref('+'), null);
   assert.equal(chatPeople.telHref('ask HR'), null);
 });
+
+// ---------- Daily summaries show every line in the bell and pop-ups (notice-popups.ts bodyClass) ----------
+test('summary bodies show all lines; other notifications stay at two lines', async () => {
+  const { bodyClass } = await load('notice-popups');
+  assert.equal(bodyClass({ kind: 'summary.morning' }), 'whitespace-pre-line');
+  assert.equal(bodyClass({ kind: 'summary.evening' }), 'whitespace-pre-line');
+  assert.equal(bodyClass({ kind: 'leave.decided' }), 'line-clamp-2');
+  assert.equal(bodyClass({ kind: 'summaryx' }), 'line-clamp-2');
+});
+

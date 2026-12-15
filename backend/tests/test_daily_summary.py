@@ -260,3 +260,44 @@ async def test_no_deadlines_means_nothing_is_late_and_on_hold_is_not_counted(cli
     async with AsyncSessionLocal() as db:
         n, late = await ds._tickets(db, await db.get(User, u.id), ist(MON, "18:31"), None)
     assert (n, late) == (1, 0)
+
+
+# ---------- Second review (15 Dec): nothing can stop everyone's summary ----------
+
+
+async def test_a_broken_team_part_still_sends_everyones_summary(monkeypatch):
+    await _worker("e@kjsindia.com")
+    await make_user("boss@kjsindia.com", role="admin")
+
+    async def broken(*args):
+        raise RuntimeError("bad shift data")
+
+    monkeypatch.setattr(ds, "_team", broken)
+    out = await _run(MON, "09:31")
+    assert (out["morning"], out["failed"]) == (2, 0)  # both got theirs; the admin's just has no team lines
+    assert await _summary("boss@kjsindia.com", "summary.morning") is not None
+
+
+async def test_even_if_remembering_a_failure_fails_the_others_are_saved(monkeypatch):
+    a = await _worker("a@kjsindia.com")
+    await _worker("b@kjsindia.com")
+    real_build, real_once = ds._morning, ds.sent_once
+    failed_once = []
+
+    async def broken_build(db, u, *args):
+        if u.id == a.id:
+            raise RuntimeError("bad data for a")
+        return await real_build(db, u, *args)
+
+    async def flaky_once(db, user_id, key):
+        if user_id == a.id and failed_once:  # the second call for a: the "remember it failed" write
+            raise RuntimeError("db hiccup")
+        if user_id == a.id:
+            failed_once.append(1)
+        return await real_once(db, user_id, key)
+
+    monkeypatch.setattr(ds, "_morning", broken_build)
+    monkeypatch.setattr(ds, "sent_once", flaky_once)
+    out = await _run(MON, "09:31")
+    assert (out["morning"], out["failed"]) == (1, 1)
+    assert await _summary("b@kjsindia.com", "summary.morning") is not None  # b's summary was still saved
