@@ -2,7 +2,7 @@
 
 Everyone logged in sees every ticket and may work on it. Status, severity, type and project are keys from the super
 admin's lists (ticket_settings_service). SLA hours count every hour: response is due `respond_hours` after the ticket
-was raised (met when it leaves Open, or by the first comment of someone other than the raiser), resolution
+was raised (met by a status change, or by the first comment of someone other than the raiser), resolution
 `resolve_hours` after (met when it reaches a "done" status; paused On hold: ticket_pause_service).
 
 Every change asks "Why?": the reason is saved with the change in ticket_events (the Activity tab).

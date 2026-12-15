@@ -1,6 +1,6 @@
 """Tickets: change one (Assign to me, edit with a reason, reopen rules), delete, and its Activity tab.
 
-Assigning people or changing severity, type or project is not a response to the ticket: only leaving Open
+Assigning people or changing severity, type or project is not a response to the ticket: only a status change
 (ticket_pause_service.left_first) or someone else's comment (ticket_comment_service) meets the response SLA.
 """
 

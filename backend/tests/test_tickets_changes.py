@@ -10,6 +10,7 @@ from app.models.ticket import Ticket, TicketAssignee, TicketEvent
 from tests.conftest import HDR, login, make_user, signed_in
 from tests.helpers.tickets_foundation import person
 from tests.helpers.tickets_list import T, raise_, uid
+from tests.helpers.tickets_settings import body, boss, save
 
 
 async def patch(client, tid, **body):
@@ -232,3 +233,14 @@ async def test_the_raiser_moving_their_own_ticket_off_open_is_a_response(client)
     assert r.status_code in (200, 201), r.text
     assert (await client.get(f"{T}/{t['id']}")).json()["first_response_at"] is None  # own comment: no
     assert (await patch(client, t["id"], status="In progress")).json()["first_response_at"] is not None
+
+
+async def test_a_status_change_is_a_response_after_the_statuses_are_reordered(client):
+    """Old tickets stay in Open when the super admin puts another status first: moving them still counts."""
+    cur = await boss(client)
+    t = await raise_(client)  # Open, the first status today
+    order = sorted(cur["statuses"], key=lambda s: s["key"] != "In progress")  # In progress first, Open second
+    assert (await save(client, body(cur, statuses=order))).status_code == 200
+    got = await patch(client, t["id"], status="On hold")
+    assert got.status_code == 200, got.text
+    assert got.json()["first_response_at"] is not None

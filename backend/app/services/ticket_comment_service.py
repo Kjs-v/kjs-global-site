@@ -21,7 +21,7 @@ from app.services import file_service, ticket_service, ticket_settings_service
 
 def _responded(t: Ticket, user: User, now: datetime) -> None:
     """A comment by someone other than the raiser meets the response SLA (the raiser's own comment only adds
-    information). The other way is leaving Open (ticket_pause_service.left_first), by anyone."""
+    information). The other way is a status change (ticket_pause_service.left_first), by anyone."""
     if t.first_response_at is None and user.id != t.created_by:
         t.first_response_at = now
 
