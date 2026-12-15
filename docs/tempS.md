@@ -81,3 +81,5 @@ One subheading per task. Moved into the shared docs after the PR merges (see `do
   comment id the tab showed (Comments.tsx onSeen after every list load); the server marks only this ticket's
   comments up to it, never backwards. The panel ignores a count loaded before "seen" or while on the Comments tab.
   Tests: 8 in test_ticket_comment_reads.py.
+- Review fix (#146): the New ticket ✕ is disabled while raising/uploading and quit() does nothing while busy, so a
+  failed upload is always shown (Escape and Cancel already waited).

@@ -30,7 +30,8 @@ export default function NewTicket({ settings, people, parentId, start, onDone, o
   const [err, setErr] = useState('');
   const [busy, setBusy] = useState(false);
   const first = useRef<HTMLInputElement>(null);
-  const quit = () => (saved ? onDone(saved) : onClose()); // once raised, closing still shows the new ticket
+  // Not while raising or uploading (a failed file must be shown); once raised, closing still shows the new ticket
+  const quit = () => { if (busy) return; if (saved) onDone(saved); else onClose(); };
   useEffect(() => first.current?.focus(), []);
   const subs = settings.projects.find((p) => p.key === f.project)?.subs ?? [];
   const set = (k: keyof typeof f) => (e: React.ChangeEvent<HTMLInputElement | HTMLTextAreaElement | HTMLSelectElement>) =>
@@ -74,7 +75,7 @@ export default function NewTicket({ settings, people, parentId, start, onDone, o
       <form onSubmit={send} role="dialog" aria-modal="true" aria-labelledby="nt-title-h" className="max-h-[90dvh] w-full max-w-2xl space-y-3 overflow-y-auto rounded-xl bg-white shadow-xl">
         <div className="flex items-center justify-between rounded-t-xl bg-portal-navy px-5 py-3 text-white">
           <h2 id="nt-title-h" className="text-base font-semibold">{w(parentId ? 'New sub-ticket' : 'New ticket')}</h2>
-          <button type="button" onClick={quit} aria-label="Close" className="rounded px-2 text-lg hover:bg-white/10">✕</button>
+          <button type="button" onClick={quit} disabled={busy} aria-label="Close" className="rounded px-2 text-lg hover:bg-white/10 disabled:cursor-not-allowed disabled:opacity-50">✕</button>
         </div>
         <div className="grid gap-3 px-5 md:grid-cols-2">
           <div className="md:col-span-2">
