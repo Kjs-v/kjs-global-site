@@ -57,6 +57,7 @@ export const PAGES: { path: string; perm: Perm }[] = [
   { path: '/admin/settings/jobs', perm: 'jobs.manage' },
   { path: '/admin/settings/protected', perm: 'roles.manage' },
   { path: '/admin/ticket-settings', perm: 'tickets.manage' },
+  { path: '/admin/screen', perm: 'screen.manage' }, // Manage dashboard: the office TV (super admin)
 ];
 
 const permOf = (path: string): Perm | undefined => PAGES.find((p) => p.path === path)?.perm;
