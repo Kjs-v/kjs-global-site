@@ -10,8 +10,9 @@ import EmojiPicker from './EmojiPicker';
 type OnSend = (body: string, mentionIds: number[], fileIds: number[]) => Promise<void>;
 
 /** The message box. Enter sends, Shift+Enter adds a line, "@" opens the people picker. */
-export default function Composer({ me, chatId, people, onSend, onTyping }: {
+export default function Composer({ me, chatId, people, onSend, onTyping, hint }: {
   me: Me; chatId: number; people: ChatPerson[]; onSend: OnSend; onTyping: () => void; // onTyping: the page paces the signal
+  hint?: string; // the box's placeholder (the KJS Bot chat: "Type /help")
 }) {
   const [text, setText] = useState('');
   const [busy, setBusy] = useState(false);
@@ -141,7 +142,7 @@ export default function Composer({ me, chatId, people, onSend, onTyping }: {
         <textarea
           ref={area} value={text} rows={rows} maxLength={me.limits?.chat_body_max ?? BODY_MAX}
           onChange={(e) => changed(e.target.value)} onKeyDown={onKey} onPaste={pasted}
-          placeholder="Type a message. Enter sends, Shift+Enter for a new line, @ to mention."
+          placeholder={hint ?? 'Type a message. Enter sends, Shift+Enter for a new line, @ to mention.'}
           aria-label="Message" className="input resize-none"
         />
         <button type="button" onClick={() => setEmojiOpen(!emojiOpen)} aria-label="Add an emoji" aria-expanded={emojiOpen} title="Emoji" className="rounded-lg p-2 text-lg leading-none hover:bg-stone-100">😊</button>

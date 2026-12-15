@@ -130,8 +130,12 @@ async def send_message(
     """With files (chat_files.py), the text may be empty."""
     ch, me = await _membership(db, channel_id, user.id)
     _not_archived(ch)
-    if ch.kind == "bot":
-        raise AppError(422, "bot_read_only", "This is your KJS Bot chat: it only shows your notifications.")
+    if ch.kind == "bot":  # your own KJS Bot chat: commands only, answered by the bot (bot_commands.py)
+        if file_ids:
+            raise AppError(422, "bot_no_files", "KJS Bot reads commands only. Type /help.")
+        from app.services import bot_commands  # here: bot_commands imports this file
+
+        return await bot_commands.ask(db, user, ch, me, body)
     body = body.strip() if file_ids else _clean_body(body)
     chat_send_limiter.check(
         f"user:{user.id}", "You're sending messages too fast. Wait a moment and try again."
