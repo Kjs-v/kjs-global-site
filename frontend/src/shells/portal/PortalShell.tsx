@@ -27,7 +27,7 @@ import Loading from '@/shared/ui/Loading';
 import { Icon } from '@/shared/ui/icons';
 import { asset } from '@/shared/lib/assets';
 import { MeContext } from '@/shared/lib/me';
-import { clearAllDrafts } from '@/shared/lib/drafts';
+import { FALLBACK_DRAFT_HOURS, clearAllDrafts, sweepOldDrafts } from '@/shared/lib/drafts';
 import { fullAccess } from '@/shared/lib/can';
 import '@/shared/ui/tokens.css'; // the new portal look's colours (on with config/portal.ini new_look)
 
@@ -121,6 +121,11 @@ export default function PortalShell({ children, requirePerm }: { children: React
   useEffect(() => {
     loadMe();
   }, [loadMe]);
+  // Drafts older than draft_hours go when the portal opens, anyone's (shared/lib/drafts.ts sweepOldDrafts)
+  const draftHours = status.state === 'ready' ? status.me.draft_hours ?? FALLBACK_DRAFT_HOURS : null;
+  useEffect(() => {
+    if (draftHours !== null) sweepOldDrafts(window.localStorage, draftHours, Date.now());
+  }, [draftHours]);
   // The account we already have may not open this admin page: away at once, without waiting for the re-check
   // (which may also fail and would leave the page on Loading)
   const denied = status.state === 'ready' && !may(status.me);

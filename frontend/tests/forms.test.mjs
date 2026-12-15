@@ -447,3 +447,20 @@ test('drafts: storage full or blocked never breaks the form', () => {
   assert.doesNotThrow(() => drafts.removeDraft(blocked, 'k'));
   assert.doesNotThrow(() => drafts.clearAllDrafts(blocked));
 });
+
+test('drafts: short and joined secret names are caught too (pwd, mpin, cardNo, apiKey, aadhaar)', () => {
+  for (const secret of ['pwd', 'newPwd', 'mpin', 'tpin', 'cardNo', 'card_num', 'apiKey', 'private_key', 'aadhaar', 'aadhar_number'])
+    assert.equal(drafts.isSecretField(secret), true, secret);
+  for (const fine of ['key', 'keyword', 'cardTitle', 'api', 'privateNote', 'number'])
+    assert.equal(drafts.isSecretField(fine), false, fine);
+});
+
+test('drafts: opening the portal sweeps away anyone\'s drafts older than draft_hours (no log out needed)', () => {
+  const s = fakeStore();
+  drafts.writeDraft(s, drafts.draftKey(1, 'old'), { a: 1 }, 0);
+  drafts.writeDraft(s, drafts.draftKey(2, 'fresh'), { a: 2 }, 7 * HOUR);
+  s.setItem(drafts.draftKey(3, 'broken'), 'not json');
+  s.setItem('kjs_nav_open', '{}');
+  drafts.sweepOldDrafts(s, 8, 9 * HOUR);
+  assert.deepEqual([...s.map.keys()].sort(), [drafts.draftKey(2, 'fresh'), 'kjs_nav_open'].sort());
+});

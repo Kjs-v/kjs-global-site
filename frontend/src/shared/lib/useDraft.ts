@@ -7,8 +7,13 @@
 //   ...on a successful send, and on Cancel: draft.clear()
 //   <DraftNote draft={draft} />   (shared/ui/DraftNote: "Draft restored · Discard")
 //
-// An edit form names the record (`edit-user-${id}`) and passes `ready: false` until the record has loaded, so the
-// draft goes over the loaded record, not under it.
+// An edit form names the record (`edit-user-${id}`) and passes `ready` = "the record is ALREADY in my form state"
+// (not just "the record has arrived"): the value on that render is taken as the start, and the draft goes over it.
+//   Right: const [form, setForm] = useState<Form | null>(null); ...setForm(toForm(record));
+//          useDraft(`edit-user-${id}`, form, setForm, { ready: form !== null })
+//   Wrong: ready: !!record while an effect copies the record into the form one render later: the record would look
+//          like typing (kept as a draft) and could overwrite a real draft.
+// While another record loads (same form, new id), `ready` must be false again.
 import { useEffect, useContext, useRef, useState } from 'react';
 import { MeContext } from './me';
 import { FALLBACK_DRAFT_HOURS, draftKey, readDraft, removeDraft, restoredValue, sameValue, writeDraft } from './drafts';

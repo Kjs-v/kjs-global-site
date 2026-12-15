@@ -17,11 +17,13 @@ export const draftKey = (userId: number, form: string) => `${DRAFT_PREFIX}${user
 
 // A field is secret when one word of its name is one of these (newPassword, card_number, otp, pin…). By whole
 // words, so "shipping" or "spinner" don't count as a PIN.
-const SECRET_WORDS = new Set(['password', 'passwd', 'passcode', 'pass', 'pin', 'otp', 'cvv', 'cvc', 'secret', 'token', 'upi']);
+const SECRET_WORDS = new Set(['password', 'passwd', 'passcode', 'pass', 'pwd', 'pin', 'mpin', 'tpin', 'otp', 'cvv', 'cvc', 'secret', 'token', 'upi', 'aadhaar', 'aadhar']);
+// Two words together (cardNo, api_key)
+const SECRET_PAIRS = ['cardnumber', 'cardno', 'cardnum', 'apikey', 'privatekey'];
 const words = (name: string) => name.replace(/([a-z0-9])([A-Z])/g, '$1 $2').toLowerCase().split(/[^a-z0-9]+/).filter(Boolean);
 export function isSecretField(name: string): boolean {
   const w = words(name);
-  return w.some((x) => SECRET_WORDS.has(x)) || w.join('').includes('cardnumber');
+  return w.some((x, i) => SECRET_WORDS.has(x) || SECRET_PAIRS.includes(x) || SECRET_PAIRS.includes(x + (w[i + 1] ?? '')));
 }
 
 const isFile = (v: unknown) => typeof Blob !== 'undefined' && v instanceof Blob;
@@ -90,6 +92,19 @@ export function clearAllDrafts(store: DraftStore): void {
       if (k?.startsWith(DRAFT_PREFIX)) keys.push(k);
     }
     for (const k of keys) store.removeItem(k);
+  } catch {}
+}
+
+/** Each time the portal opens: drafts older than `hours` go, anyone's (a session that ran out, a closed browser:
+ *  nobody pressed Log out, but nothing is kept past draft_hours on a shared computer). */
+export function sweepOldDrafts(store: DraftStore, hours: number, now: number): void {
+  try {
+    const keys: string[] = [];
+    for (let i = 0; i < store.length; i++) {
+      const k = store.key(i);
+      if (k?.startsWith(DRAFT_PREFIX)) keys.push(k);
+    }
+    for (const k of keys) readDraft(store, k, hours, now); // reading removes an old or broken one
   } catch {}
 }
 
