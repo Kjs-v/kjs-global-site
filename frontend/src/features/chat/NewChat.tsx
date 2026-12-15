@@ -30,7 +30,11 @@ export default function NewChat({ meId, onDone, onClose }: {
   const [err, setErr] = useState('');
   const first = useRef<HTMLInputElement>(null);
   // What was typed (the kind of chat, its name, the people picked) is kept for draft_hours. Made or closed: gone.
-  const typedNow = useMemo(() => ({ mode, picked, name, description, isPrivate }), [mode, picked, name, description, isPrivate]);
+  // Only switching between Direct / Group / Channel is not typing: the kind is kept only with something else in it
+  const typedNow = useMemo(() => {
+    const any = picked.length > 0 || name.trim() !== '' || description.trim() !== '' || isPrivate;
+    return { mode: any ? mode : 'dm' as Mode, picked, name, description, isPrivate };
+  }, [mode, picked, name, description, isPrivate]);
   const draft = useDraft('new-chat', typedNow, (d) => { setMode(d.mode); setPicked(d.picked); setName(d.name); setDescription(d.description); setIsPrivate(d.isPrivate); });
   const cancel = () => { draft.clear(); onClose(); };
   const close = useRef(cancel);
@@ -124,7 +128,7 @@ export default function NewChat({ meId, onDone, onClose }: {
           </ul>
           {err && <p role="alert" className="text-sm text-red-600">{err}</p>}
           <div className="flex justify-end gap-2 pt-1">
-            <button type="button" onClick={onClose} className="btn-ghost">Cancel</button>
+            <button type="button" onClick={cancel} className="btn-ghost">Cancel</button>
             {mode !== 'dm' && (
               <button type="submit" disabled={busy || !canCreate} className="btn-gold">
                 {busy && <Spinner />}{busy ? 'Creating…' : mode === 'group' ? 'Start group chat' : 'Create channel'}
