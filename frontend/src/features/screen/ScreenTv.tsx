@@ -19,6 +19,7 @@ import { WorkingPanel } from './WorkingPanel';
 
 const TITLES: Record<PageKey, string> = { today: 'Today', sales: 'Sales', support: 'Support' };
 const ORDER: PageKey[] = ['today', 'sales', 'support'];
+const KNOWN = new Set<string>(['pc_locked', 'p1', 'site_down', 'site_up']); // pop-up kinds this page can show
 const PAIR_POLL_MS = 3000; // how often a TV showing a code asks whether it was entered
 const RETRY_MS = 60_000; // after "too many codes": wait this long before asking again
 
@@ -50,7 +51,12 @@ export function ScreenTv() {
   const [config, setConfig] = useState<ScreenConfig | null>(null);
 
   const [tries, setTries] = useState(0); // each new try reads the settings again (a TV just connected, or a retry)
+  const [pairRound, setPairRound] = useState(0); // a new round = a fresh Pairing (a new code), never a stuck one
   const connect = useCallback(() => setTries((t) => t + 1), []);
+  const disconnected = useCallback(() => {
+    setPairRound((r) => r + 1);
+    setMode('pair');
+  }, []);
 
   useEffect(() => {
     let stop = false;
@@ -64,20 +70,20 @@ export function ScreenTv() {
       })
       .catch((err) => {
         if (stop) return;
-        if (notConnected(err)) setMode('pair');
+        if (notConnected(err)) disconnected();
         else timer = setTimeout(connect, RETRY_MS / 4); // the server is away: try again soon
       });
     return () => {
       stop = true;
       clearTimeout(timer);
     };
-  }, [tries, connect]);
+  }, [tries, connect, disconnected]);
 
   return (
     <div className={styles.stage}>
       <div className={styles.canvas} style={{ transform: `translate(-50%, -50%) scale(${scale})` }}>
-        {mode === 'pair' && <Pairing onConnected={connect} />}
-        {mode === 'run' && config && <Dashboard config={config} setConfig={setConfig} onDisconnected={() => setMode('pair')} />}
+        {mode === 'pair' && <Pairing key={pairRound} onConnected={connect} />}
+        {mode === 'run' && config && <Dashboard config={config} setConfig={setConfig} onDisconnected={disconnected} />}
       </div>
     </div>
   );
@@ -159,6 +165,11 @@ function Dashboard({ config, setConfig, onDisconnected }: { config: ScreenConfig
   const after = useRef<number | null>(null);
   const started = useRef(0); // when this page opened (set once mounted)
   const elapsed = useRef(0); // how long the page on screen has shown (ms)
+  const panelOn = useRef(config.panel.show);
+  useEffect(() => {
+    panelOn.current = config.panel.show;
+    if (!config.panel.show) queue.current = [];
+  }, [config.panel.show]);
 
   const fail = useCallback(
     (err: unknown) => {
@@ -170,21 +181,32 @@ function Dashboard({ config, setConfig, onDisconnected }: { config: ScreenConfig
 
   // The numbers, the panel and the settings, every refresh_seconds
   const refresh = useCallback(async () => {
+    let c: ScreenConfig;
     try {
-      const c = await screenApi.config();
-      setConfig(c);
-      const want = ORDER.filter((k) => c.pages[k]);
-      const [pages, w] = await Promise.all([
-        Promise.all(want.map(async (k) => [k, await screenApi[k]()] as const)),
-        c.panel.show ? screenApi.working() : Promise.resolve(null),
-      ]);
-      setData(Object.fromEntries(pages) as Data);
-      setWorking(w);
-      setOffline(false);
-      setUpdated(new Date());
+      c = await screenApi.config();
     } catch (err) {
-      fail(err);
+      return fail(err);
     }
+    setConfig(c);
+    // Each page on its own: one that fails keeps its last good answer, the others still update
+    const want = ORDER.filter((k) => c.pages[k]);
+    const asks: Promise<unknown>[] = [...want.map((k) => screenApi[k]()), c.panel.show ? screenApi.working() : Promise.resolve(null)];
+    const got = await Promise.allSettled(asks);
+    const lost = got.find((r) => r.status === 'rejected' && notConnected(r.reason));
+    if (lost) return fail((lost as PromiseRejectedResult).reason);
+    setData((old) => {
+      const next: Data = {};
+      want.forEach((k, i) => {
+        const r = got[i];
+        const v = r.status === 'fulfilled' ? r.value : old[k];
+        if (v) (next as Record<PageKey, unknown>)[k] = v;
+      });
+      return next;
+    });
+    const w = got[want.length];
+    if (w.status === 'fulfilled') setWorking(w.value as Working | null);
+    setOffline(got.every((r) => r.status === 'rejected'));
+    if (got.some((r) => r.status === 'fulfilled')) setUpdated(new Date());
   }, [fail, setConfig]);
 
   useEffect(() => {
@@ -225,10 +247,11 @@ function Dashboard({ config, setConfig, onDisconnected }: { config: ScreenConfig
         if (stop) return;
         after.current = r.last_id;
         for (const p of r.popups) {
-          if (!seen.current.has(p.id)) {
-            seen.current.add(p.id);
-            queue.current.push(p);
-          }
+          if (seen.current.has(p.id)) continue;
+          seen.current.add(p.id);
+          // Shown only over the panel: with it off they are skipped (no backlog when it comes back); a kind this
+          // page doesn't know yet is skipped too (never a blank TV)
+          if (panelOn.current && KNOWN.has(p.kind)) queue.current.push(p);
         }
       } catch (err) {
         if (!stop) fail(err);
@@ -279,9 +302,11 @@ function Dashboard({ config, setConfig, onDisconnected }: { config: ScreenConfig
 
   const time = hhmm(now, config.timezone);
   // Once a day at reload_at (and not in the first minutes, so a reload never repeats itself)
+  // Only when the server answers: a reload while it is away would leave the browser's error page on the TV
   useEffect(() => {
-    if (time === config.reload_at && Date.now() - started.current > 120_000) window.location.reload();
-  }, [time, config.reload_at]);
+    if (time !== config.reload_at || offline || Date.now() - started.current < 120_000) return;
+    screenApi.config().then(() => window.location.reload(), () => {});
+  }, [time, config.reload_at, offline]);
 
   const night = between(time, config.night_from, config.night_to);
   const ago = updated ? Math.max(0, Math.round((now.getTime() - updated.getTime()) / 1000)) : null;
