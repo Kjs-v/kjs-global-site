@@ -54,13 +54,18 @@ export function useDraft<T>(name: string, value: T, setValue: (v: T) => void, op
   // Read the draft once per form (and again if the form's name changes: another record). localStorage exists only
   // in the browser, so this can only happen after the first render.
   useEffect(() => {
-    if (!key || base?.key === key) return;
+    // Not ready (an edit form closed): forget the start, so opening it again starts from the record as it is then
+    /* eslint-disable react-hooks/set-state-in-effect */
+    if (!key) {
+      setBase(null);
+      return;
+    }
+    if (base?.key === key) return;
     touched.current = false;
     const s = store();
     const saved = s ? readSaved(s, key, hours, Date.now()) : null;
     const merged = saved ? mergeDraft(value, saved) : null;
     const back = merged ? merged.value : value;
-    /* eslint-disable react-hooks/set-state-in-effect */
     setBase({ key, start: value });
     setSent(NOTHING);
     setRestored(!sameValue(back, value));

@@ -16,6 +16,8 @@ import { type Lead } from './api';
 import { type Category } from '@/features/catalogue/api';
 import LoadError, { errorText } from '@/shared/ui/LoadError';
 import Spinner from '@/shared/ui/Spinner';
+import { useFormDraft } from '@/shared/lib/useFormDraft';
+import DraftNote from '@/shared/ui/DraftNote';
 
 const BUYER_TYPES = ['Distributor', 'Retailer', 'Importer', 'Brand (private label)', 'Other']; // same list in lead_reader.py
 const NOT_SPECIFIED = 'Not specified'; // shown in a field the file didn't have; saved as empty
@@ -45,7 +47,11 @@ export default function AddLead({ onSaved }: { onSaved: () => void }) {
   const sameOk = useRef<string | null>(null);
   const sameAsked = useRef('');
   const [reading, setReading] = useState(false); // a file is being read: Save waits, so the two never mix
-  const { data: cats, error: loadErr, load: loadCats } = useLoad<Category[]>('/public/categories', []);
+  const { data: catList, error: loadErr, load: loadCats } = useLoad<Category[]>('/public/categories'); // null: still loading
+  const cats = catList ?? [];
+  // What was typed is kept for draft_hours (not the files). Filled from a file: the form is drawn again (fillKey),
+  // and the file's values count as typed. The "Interested in" list waits for its options, or its value would be lost.
+  const draft = useFormDraft('new-lead', form, { version: fillKey, ready: catList !== null || loadErr != null });
 
   function applyFileLead(lead: FileLead, source: File) {
     setFill(lead);
@@ -85,6 +91,7 @@ export default function AddLead({ onSaved }: { onSaved: () => void }) {
       });
       // Files go after the lead exists (they hang on its id). A failed file doesn't undo the lead:
       // we say which ones failed and the lead's Files tab takes them again.
+      draft.clear(); // the lead is saved: the draft is done with, whatever happens to the files
       const failed = await uploadFiles('lead', String(lead.id), sourceFile ? [sourceFile, ...files] : files);
       if (failed.length) {
         setSavedId(lead.id);
@@ -138,6 +145,7 @@ export default function AddLead({ onSaved }: { onSaved: () => void }) {
           )}
         </div>
       )}
+      <DraftNote draft={draft} />
       <form method="post" key={fillKey} ref={form} onSubmit={save} className="space-y-4">
         <div className="grid gap-3 sm:grid-cols-2">
           <div><label className="label" htmlFor="il-name">Name *</label><input id="il-name" name="name" required minLength={2} maxLength={120} className="input" defaultValue={v('name')} placeholder={ph('name')} /></div>
