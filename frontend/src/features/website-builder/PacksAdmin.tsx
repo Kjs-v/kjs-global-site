@@ -9,6 +9,8 @@ import LoadError from '@/shared/ui/LoadError';
 import { useToast } from '@/shared/ui/Toast';
 import { Msg, Pill } from '@/shared/ui/ui';
 import type { AdminPack, AdminPacks } from './api';
+import { useFormDraft } from '@/shared/lib/useFormDraft';
+import DraftNote from '@/shared/ui/DraftNote';
 
 type Note = { ok: boolean; text: string } | null;
 const fail = (e: unknown, fallback: string) => (e instanceof ApiFailure ? e.message : fallback);
@@ -42,6 +44,9 @@ export default function PacksAdmin() {
   // The guard reads a ref (updated at once): two clicks in the same moment both see the state from before the first
   const busyRows = useRef<Set<number>>(new Set());
   const adding = useRef(false);
+  // What was typed is kept for draft_hours (not the photo: files are never kept). The form shows once loaded.
+  const formEl = useRef<HTMLFormElement>(null);
+  const draft = useFormDraft('new-pack', formEl, { ready: !!data });
   const markRow = (id: number, on: boolean) => {
     if (on) busyRows.current.add(id); else busyRows.current.delete(id);
     setPending(new Set(busyRows.current));
@@ -107,6 +112,7 @@ export default function PacksAdmin() {
         addedOff = true;
       }
       setMsg({ ok: true, text: addedOff ? `Pack added, switched off: ${data.max_packs} packs are already on.` : 'Pack added.' });
+      draft.clear();
       form.reset();
       setPhoto(null);
       reload();
@@ -139,7 +145,8 @@ export default function PacksAdmin() {
         {on} of at most {data.max_packs} switched on; {shown} shown on the website (a pack needs a photo).
         {' '}Photos: PNG with a transparent background looks best. They are made smaller automatically.
       </p>
-      <form method="post" onSubmit={add} className="card grid gap-3 p-4 md:grid-cols-6">
+      <form ref={formEl} method="post" onSubmit={add} className="card grid gap-3 p-4 md:grid-cols-6">
+        <DraftNote draft={draft} className="md:col-span-6" />
         <div className="md:col-span-2"><label className="label" htmlFor="pk-name">Pack name</label>
           <input id="pk-name" name="name" required minLength={2} maxLength={data.name_max} className="input" placeholder="Nescafé Sunrise" /></div>
         <div><label className="label" htmlFor="pk-client">Client</label>

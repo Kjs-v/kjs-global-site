@@ -107,3 +107,14 @@ One subheading per task. Moved into the shared docs after the PR merges (see `do
   useForgetDraft in useDraft.ts).
 - Not drafted: auto-assign's import (a file and one list: files are never kept), the run size boxes.
 - Not checked in a browser.
+
+## Drafts on the remaining portal forms (15 Dec 2026, branch feat/drafts-rest, on top of feat/drafts-admin)
+- Step 6 of 6. Attendance (leave, missed punch; FormModal passes a form ref), website admin (hero number,
+  partner logos, activity lines), website builder packs, new chat, Report a problem (while open), my profile
+  details. Each clears its draft when sent or closed.
+- Never drafted: the profile's password form, login / forgot password, the mailing PIN box, the public website's
+  forms (enquiry, partner), search / filter boxes (monitoring), the mailing compose (has its own draft).
+- Known small gaps (reviews): the phone's country code is not kept (only the number); Add lead's Discard after a
+  file fill leaves the "Filled from the file" note; Back button isn't asked (the draft covers it); log out clears
+  drafts without asking.
+- Not checked in a browser.
