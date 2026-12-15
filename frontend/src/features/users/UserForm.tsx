@@ -46,7 +46,8 @@ export default function UserForm({ user, onSaved }: { user?: StaffUser; onSaved?
   // What was typed is kept for draft_hours, one draft for a new person and one per person edited. Never the admin
   // choice (it asks first, and a draft must not give admin access) and never the photo.
   const typedNow = useMemo(() => { const { role: _role, ...rest } = v; return rest; }, [v]); // eslint-disable-line @typescript-eslint/no-unused-vars
-  const draft = useDraft(user ? `edit-user-${user.id}` : 'new-user', typedNow, (d) => setV((x) => ({ ...x, ...d })));
+  const draft = useDraft(user ? `edit-user-${user.id}` : 'new-user', typedNow, ({ role: _r, ...d }: typeof typedNow & { role?: unknown }) => setV((x) => ({ ...x, ...d }))); // eslint-disable-line @typescript-eslint/no-unused-vars
+  // (role taken off again on the way back: even a hand-edited draft can never give admin access)
 
   // The "Reporting to" list. If it fails the saved choice is kept (the form state holds it), but say so.
   const { data: staff, error: staffErr, load: loadStaff } = useLoad<StaffUser[]>('/admin/users?status=active', []);

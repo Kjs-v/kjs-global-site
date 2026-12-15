@@ -47,7 +47,11 @@ function NewBoard({ onDone }: { onDone: () => void }) {
   const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null);
   // What was typed (the board and its steps) is kept for draft_hours
   const typedNow = useMemo(() => ({ head, steps }), [head, steps]);
-  const draft = useDraft(NEW_BOARD_DRAFT, typedNow, (d) => { setHead(d.head); setSteps(d.steps); });
+  const draft = useDraft(NEW_BOARD_DRAFT, typedNow, (d) => {
+    // A draft from an earlier day never plans the board from a past date: the start is today at the earliest
+    setHead({ ...d.head, start: d.head.start < todayIST() ? todayIST() : d.head.start });
+    setSteps(d.steps);
+  });
 
   const { data: staff, error: staffErr, load: loadStaff } = useLoad<Colleague[]>('/employee/colleagues', []);
 
