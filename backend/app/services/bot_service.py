@@ -14,6 +14,7 @@ again after the bell is cleared. Switch: modules.ini `bot` (does nothing while c
 - bot_purge deletes bot messages older than keep_days.
 """
 
+import logging
 from datetime import datetime, timedelta, timezone
 
 from sqlalchemy import delete, select
@@ -21,13 +22,14 @@ from sqlalchemy.dialects.postgresql import insert as pg_insert
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.config.ini import cfg
-from app.core.modules import visible
+from app.core.modules import link_for, visible
 from app.jobs.runner import job
 from app.models.chat import ChatChannel, ChatMember, ChatMessage
 from app.models.notification import Notification
 from app.models.user import User
 from app.services.chat_service import _push
 
+log = logging.getLogger(__name__)
 BOT_NAME = "KJS Bot"
 
 
@@ -59,7 +61,7 @@ def _text(n: Notification) -> str:
 async def bot_copy(db: AsyncSession, now: datetime | None = None) -> dict:
     """Copies new notifications into each person's KJS Bot chat."""
     now = now or datetime.now(timezone.utc)
-    c, out = cfg().bot, {"copied": 0, "left_out": 0}
+    c, out = cfg().bot, {"copied": 0, "left_out": 0, "failed": 0}
     rows = (
         await db.scalars(
             select(Notification)
@@ -75,7 +77,7 @@ async def bot_copy(db: AsyncSession, now: datetime | None = None) -> dict:
         u.id: u for u in (await db.scalars(select(User).where(User.id.in_({n.user_id for n in rows})))).all()
     }
     chats: dict[int, int] = {}
-    new: list[ChatMessage] = []
+    new: list[tuple[ChatMessage, User]] = []
     too_old = now - timedelta(hours=c.max_age_hours)
     for n in rows:
         n.bot_copied_at = now
@@ -90,28 +92,47 @@ async def bot_copy(db: AsyncSession, now: datetime | None = None) -> dict:
         ):
             out["left_out"] += 1
             continue
-        if u.id not in chats:
-            chats[u.id] = await bot_chat(db, u.id)
-        m = ChatMessage(
-            channel_id=chats[u.id],
-            sender_id=None,
-            body=_text(n),
-            created_at=n.created_at,
-            meta={"link": n.link, "kind": n.kind, "notification_id": n.id},
-        )
-        db.add(m)
-        new.append(m)
-        out["copied"] += 1
+        try:  # one bad notification never blocks the queue: logged, marked looked at, skipped
+            async with db.begin_nested():
+                if u.id not in chats:
+                    chats[u.id] = await bot_chat(db, u.id)
+                m = ChatMessage(
+                    channel_id=chats[u.id],
+                    sender_id=None,
+                    body=_text(n),
+                    created_at=n.created_at,
+                    meta={"link": n.link, "kind": n.kind, "notification_id": n.id},
+                )
+                db.add(m)
+                await db.flush()
+            new.append((m, u))
+            out["copied"] += 1
+        except Exception:
+            log.exception("bot.copy_failed", extra={"notification_id": n.id})
+            chats.pop(u.id, None)  # a chat made in the failed step is gone with it
+            n.bot_copied_at = now
+            out["failed"] += 1
     await db.commit()
-    for m in new:  # live: an open chat page shows it at once
-        await _push(db, m.channel_id, {"type": "message.new", "message": message_out(m)})
+    for m, u in new:  # live: an open chat page shows it at once, with the link checked for that person
+        await _push(db, m.channel_id, {"type": "message.new", "message": message_out(m, u)})
     return out
 
 
-def message_out(m: ChatMessage) -> dict:
+def for_reader(meta: dict | None, reader: User) -> dict | None:
+    """A bot message's meta as this person may see it: the link only if they can open it (as the bell does), and
+    no buttons without a link. Used for the list (chat_messages.list_messages) and for live pushes alike."""
+    if not meta or not meta.get("link"):
+        return meta
+    link = link_for(reader, meta["link"])
+    return meta | {"link": link} | ({} if link else {"action": None})
+
+
+def message_out(m: ChatMessage, reader: User | None = None) -> dict:
+    """A bot message for the page; with `reader`, its link checked for that person."""
     from app.services.chat_messages import _msg_out  # here, not at the top: chat_messages imports this file
 
-    return _msg_out(m, BOT_NAME)
+    out = _msg_out(m, BOT_NAME)
+    return out | {"meta": for_reader(out["meta"], reader)} if reader is not None else out
 
 
 @job("bot_purge", any_time=True, module="bot")

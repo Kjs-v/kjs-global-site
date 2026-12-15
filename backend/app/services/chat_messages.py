@@ -9,12 +9,11 @@ from sqlalchemy import and_, select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.errors import AppError
-from app.core.modules import link_for
 from app.core.rate_limit import chat_send_limiter
 from app.models.chat import ChatChannel, ChatMember, ChatMessage
 from app.models.user import User
 from app.services import chat_files, notification_service
-from app.services.bot_service import BOT_NAME
+from app.services.bot_service import BOT_NAME, for_reader
 from app.services.chat_hub import hub
 from app.services.chat_service import _members_of, _membership, _newest_id, _not_archived, _push, _title
 
@@ -114,11 +113,9 @@ async def list_messages(
     if after is None:
         rows.reverse()
     messages = await chat_files.attach(db, [_msg_out(m, name or BOT_NAME) for m, name in rows])
-    for (
-        m
-    ) in messages:  # a bot message's link, for this reader now (as the bell does): "" if they can't open it
-        if m["meta"] and m["meta"].get("link"):
-            m["meta"] = m["meta"] | {"link": link_for(user, m["meta"]["link"])}
+    # A bot message's link (and buttons) for this reader now, as the bell does: none if they can't open it
+    for m in messages:
+        m["meta"] = for_reader(m["meta"], user)
     return {"messages": messages, "has_more": has_more}
 
 
