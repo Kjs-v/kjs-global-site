@@ -200,9 +200,11 @@ export default function SidebarNav({ me, pathname, onNavigate }: { me: Me; pathn
                 >
                   <Icon name="grip" className="h-4 w-4" />
                 </button>
-                {/* The name goes to the group's first page (and opens the group); the arrow only opens / closes it */}
+                {/* The name goes to the group's first page (and opens the group); the arrow only opens / closes it.
+                    Not draggable: dragging the name must not start a link drag (moving a group is the grip's job) */}
                 <Link
-                  href={firstPage(g)}
+                  href={firstPage(g) ?? pathname}
+                  draggable={false}
                   onClick={() => {
                     openOnly(g.group);
                     onNavigate();

@@ -300,6 +300,8 @@ test('sidebar heading: goes to the first page of its group that this person may 
   for (const perms of [[], ['leads.view'], ['monitoring.view'], ['calendar.edit'], EVERY_PERM])
     for (const g of nav.navFor({ permissions: perms, modules: {} }))
       assert.ok(nav.mayOpen(nav.firstPage(g), perms), `${g.group} heading goes to ${nav.firstPage(g)}, refused for ${perms}`);
+  // A group with no links (never from navFor, but just in case) gives null, not a crash
+  assert.equal(nav.firstPage({ group: 'Empty', items: [] }), null);
 });
 
 test('menu: each person sees only links they may open; empty groups are left out', async () => {
