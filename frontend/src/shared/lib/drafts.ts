@@ -5,6 +5,9 @@
 //   - Kept `draft_hours` (config/portal.ini, sent in /auth/me); older ones are thrown away when read.
 //   - Never kept: passwords, PINs, OTPs, card numbers and the like (by field name), and picked files.
 //   - Removed when the form is sent or cancelled (useDraft's clear), and all of them on log out (clearAllDrafts).
+//   - Storage blocked by the browser: no drafts, nothing else breaks (draftStore). Logged out in another tab: this
+//     tab stops keeping drafts (startDrafts). An edit form's draft puts back only what the person changed, so it
+//     never undoes someone else's newer change (mergeDraft).
 
 export const DRAFT_PREFIX = 'kjs_draft:';
 /** Used until /auth/me says otherwise (config/portal.ini draft_hours is the real value). */
@@ -14,6 +17,37 @@ export const FALLBACK_DRAFT_HOURS = 8;
 export type DraftStore = Pick<Storage, 'getItem' | 'setItem' | 'removeItem' | 'key' | 'length'>;
 
 export const draftKey = (userId: number, form: string) => `${DRAFT_PREFIX}${userId}:${form}`;
+
+/** This browser's storage for drafts, or null: on the server, or when the browser blocks it (site data turned off,
+ *  some private windows), where even reaching it throws. Then drafts just aren't kept; the portal works on. */
+export function draftStore(): DraftStore | null {
+  try {
+    if (typeof window === 'undefined') return null;
+    const s = window.localStorage;
+    void s.length; // some browsers only refuse on first use
+    return s;
+  } catch {
+    return null;
+  }
+}
+
+// Log out in one tab while the portal is still open in another (a shared computer): the other tab must not go on
+// keeping drafts. Log out notes the time here (in this browser, so every tab sees it); a tab whose portal opened
+// before that keeps nothing more, until it opens again (logged in again).
+const LOGGED_OUT_KEY = 'kjs_drafts_logged_out_at';
+let openedAt = 0; // when this tab's portal opened (0: not yet known, nothing is held back)
+/** The portal opened in this tab, for this login. */
+export function startDrafts(now: number): void {
+  openedAt = now;
+}
+function loggedOutSinceOpened(store: DraftStore): boolean {
+  if (!openedAt) return false;
+  try {
+    return Number(store.getItem(LOGGED_OUT_KEY) ?? 0) >= openedAt;
+  } catch {
+    return false;
+  }
+}
 
 // A field is secret when one word of its name is one of these (newPassword, card_number, otp, pin…). By whole
 // words, so "shipping" or "spinner" don't count as a PIN.
@@ -47,35 +81,44 @@ export function keepable(value: unknown): unknown {
 const text = (v: unknown) => JSON.stringify(v ?? null);
 export const sameValue = (a: unknown, b: unknown) => text(a) === text(b);
 
-type Saved = { at: number; value: unknown };
+/** A draft as kept: when, what was typed, and what the form showed before the typing (to see later what the person
+ *  changed and what changed in the record since). */
+export type Saved = { at: number; value: unknown; start?: unknown };
 
-/** The draft, if there is one younger than `hours`. An old or broken one is removed. */
-export function readDraft<T>(store: DraftStore, key: string, hours: number, now: number): T | null {
+/** The kept draft, if there is one younger than `hours`. An old, broken or empty one is removed. */
+export function readSaved(store: DraftStore, key: string, hours: number, now: number): Saved | null {
   try {
     const raw = store.getItem(key);
     if (!raw) return null;
     const saved = JSON.parse(raw) as Saved;
-    if (typeof saved?.at !== 'number' || now - saved.at > hours * 3_600_000 || now < saved.at) {
+    if (typeof saved?.at !== 'number' || now - saved.at > hours * 3_600_000 || now < saved.at || saved.value == null) {
       store.removeItem(key);
       return null;
     }
-    return saved.value as T;
+    return saved;
   } catch {
     try { store.removeItem(key); } catch {}
     return null;
   }
 }
 
-/** Keeps the value (secrets and files left out). The same value already kept: nothing changes, so its age
- *  still counts from when it was typed. Storage full or blocked: nothing is kept, no error. */
-export function writeDraft(store: DraftStore, key: string, value: unknown, now: number): void {
+/** Only what was typed (readSaved has the rest). */
+export function readDraft<T>(store: DraftStore, key: string, hours: number, now: number): T | null {
+  return (readSaved(store, key, hours, now)?.value as T | undefined) ?? null;
+}
+
+/** Keeps the value and the form's start (secrets and files left out of both). The same value already kept: nothing
+ *  changes, so its age still counts from when it was typed. Storage full or blocked, or logged out since this tab's
+ *  portal opened: nothing is kept, no error. */
+export function writeDraft(store: DraftStore, key: string, value: unknown, now: number, start?: unknown): void {
+  if (loggedOutSinceOpened(store)) return;
   const kept = keepable(value);
   try {
     const raw = store.getItem(key);
     if (raw && sameValue((JSON.parse(raw) as Saved).value, kept)) return;
   } catch {}
   try {
-    store.setItem(key, JSON.stringify({ at: now, value: kept } satisfies Saved));
+    store.setItem(key, JSON.stringify({ at: now, value: kept, start: start === undefined ? undefined : keepable(start) } satisfies Saved));
   } catch {}
 }
 
@@ -83,8 +126,11 @@ export function removeDraft(store: DraftStore, key: string): void {
   try { store.removeItem(key); } catch {}
 }
 
-/** Log out: every draft in this browser goes, whoever's it was (the next person may be someone else). */
-export function clearAllDrafts(store: DraftStore): void {
+/** Log out: every draft in this browser goes, whoever's it was (the next person may be someone else), and tabs
+ *  still open keep no more (startDrafts). No storage: nothing to do. */
+export function clearAllDrafts(store: DraftStore | null, now = Date.now()): void {
+  if (!store) return;
+  try { store.setItem(LOGGED_OUT_KEY, String(now)); } catch {}
   try {
     const keys: string[] = [];
     for (let i = 0; i < store.length; i++) {
@@ -97,7 +143,8 @@ export function clearAllDrafts(store: DraftStore): void {
 
 /** Each time the portal opens: drafts older than `hours` go, anyone's (a session that ran out, a closed browser:
  *  nobody pressed Log out, but nothing is kept past draft_hours on a shared computer). */
-export function sweepOldDrafts(store: DraftStore, hours: number, now: number): void {
+export function sweepOldDrafts(store: DraftStore | null, hours: number, now: number): void {
+  if (!store) return;
   try {
     const keys: string[] = [];
     for (let i = 0; i < store.length; i++) {
@@ -108,10 +155,28 @@ export function sweepOldDrafts(store: DraftStore, hours: number, now: number): v
   } catch {}
 }
 
+const isPlain = (v: unknown): v is Record<string, unknown> => !!v && typeof v === 'object' && !Array.isArray(v);
+
 /** What the form gets back: the kept fields over the form's starting value, so a field left out (a password, a
- *  file, a field added since) keeps its starting value. */
+ *  file, a field added since) keeps its starting value. A draft of another shape than the form (an old version of
+ *  the form, a broken entry) is not used: the form keeps its start. */
 export function restoredValue<T>(start: T, saved: unknown): T {
-  if (start && saved && typeof start === 'object' && typeof saved === 'object' && !Array.isArray(start) && !Array.isArray(saved))
-    return { ...start, ...(saved as object) } as T;
+  if (saved == null) return start;
+  if (isPlain(start)) return isPlain(saved) ? ({ ...start, ...saved } as T) : start;
+  if (Array.isArray(start)) return Array.isArray(saved) ? (saved as T) : start;
+  if (start != null && typeof saved !== typeof start) return start;
   return saved as T;
+}
+
+/** The form's value with the draft put back, and whether the form's start changed since the draft was typed
+ *  (`changed`: the record was edited by someone else, or the form's defaults moved on). Then only the fields the
+ *  person changed come back; every other field shows the form's start as it is now, so a draft never undoes a newer
+ *  change it didn't make. */
+export function mergeDraft<T>(start: T, saved: Pick<Saved, 'value' | 'start'>): { value: T; changed: boolean } {
+  const was = saved.start;
+  const changed = was !== undefined && !sameValue(was, keepable(start));
+  if (!changed || !isPlain(start) || !isPlain(saved.value) || !isPlain(was)) return { value: restoredValue(start, saved.value), changed };
+  const out: Record<string, unknown> = { ...start };
+  for (const [k, v] of Object.entries(saved.value)) if (!sameValue(v, was[k])) out[k] = v;
+  return { value: out as T, changed };
 }

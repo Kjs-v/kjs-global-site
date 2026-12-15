@@ -412,7 +412,8 @@ test('drafts: log out removes every draft in this browser and nothing else', () 
   drafts.writeDraft(s, drafts.draftKey(2, 'b'), { t: 2 }, 0);
   s.setItem('kjs_nav_order', '[]');
   drafts.clearAllDrafts(s);
-  assert.deepEqual([...s.map.keys()], ['kjs_nav_order']);
+  // Only the time of the log out is added (so tabs still open keep no more drafts: drafts-safety.test.mjs)
+  assert.deepEqual([...s.map.keys()].sort(), ['kjs_drafts_logged_out_at', 'kjs_nav_order']);
 });
 
 // ---------- Edge cases and things that must fail ----------
