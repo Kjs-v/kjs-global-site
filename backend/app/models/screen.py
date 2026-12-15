@@ -1,6 +1,6 @@
 from datetime import datetime
 
-from sqlalchemy import DateTime, ForeignKey, Integer, String, func
+from sqlalchemy import Boolean, DateTime, ForeignKey, Integer, String, func
 from sqlalchemy.dialects.postgresql import JSONB
 from sqlalchemy.orm import Mapped, mapped_column
 
@@ -53,3 +53,18 @@ class ScreenPairing(Base):
     expires_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
     device_id: Mapped[int | None] = mapped_column(ForeignKey("screen_devices.id", ondelete="CASCADE"))
     picked_up_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+
+
+class ScreenPerson(Base):
+    """Who shows in the TV's "Working on now" list (Manage dashboard > People). No row = shown, with what they work on
+    (a new person is shown by default). show = in the list at all; show_work = their picked-up ticket too."""
+
+    __tablename__ = "screen_people"
+
+    user_id: Mapped[int] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), primary_key=True)
+    show: Mapped[bool] = mapped_column(Boolean, default=True, server_default="true")
+    show_work: Mapped[bool] = mapped_column(Boolean, default=True, server_default="true")
+    updated_by: Mapped[int | None] = mapped_column(ForeignKey("users.id", ondelete="SET NULL"))
+    updated_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), server_default=func.now(), onupdate=func.now()
+    )
