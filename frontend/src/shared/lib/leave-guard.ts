@@ -6,6 +6,7 @@
 export const LEAVE_TEXT = 'You have unsaved changes. Leave anyway?';
 
 const unsaved = new Set<string>();
+let leaving = false; // "Yes, leave" was just answered: this move asks nothing more (the browser's "Leave site?" too)
 
 function onBeforeUnload(e: BeforeUnloadEvent) {
   e.preventDefault(); // the browser shows its own "Leave site?" (it doesn't show our text)
@@ -13,7 +14,7 @@ function onBeforeUnload(e: BeforeUnloadEvent) {
 }
 function syncTabClose() {
   if (typeof window === 'undefined') return;
-  if (unsaved.size) window.addEventListener('beforeunload', onBeforeUnload);
+  if (unsaved.size && !leaving) window.addEventListener('beforeunload', onBeforeUnload);
   else window.removeEventListener('beforeunload', onBeforeUnload);
 }
 
@@ -26,15 +27,24 @@ export function setUnsaved(id: string, on: boolean): void {
 
 export const hasUnsaved = () => unsaved.size > 0;
 
-/** Ask before leaving, only when something is unsaved. Yes: the marks are dropped (the pages are going away), so
- *  the person isn't asked a second time on the way out. */
+/** Ask before leaving, only when something is unsaved. Yes: this one move asks nothing more (a second check on
+ *  the way, the browser's "Leave site?"), but the forms stay marked: a form still on screen afterwards (a ?tab=
+ *  link, a move that didn't happen) still asks the next time. */
 export function okToLeave(ask: (text: string) => boolean = (t) => window.confirm(t)): boolean {
-  if (!hasUnsaved()) return true;
+  if (!hasUnsaved() || leaving) return true;
   if (!ask(LEAVE_TEXT)) return false;
-  unsaved.clear();
+  leaving = true;
   syncTabClose();
+  setTimeout(() => {
+    leaving = false; // the move has started (a page load has already passed its "Leave site?" by now)
+    syncTabClose();
+  }, 0);
   return true;
 }
+
+/** A link marked `data-in-page` only changes what is shown on this page (its own click handler stops the move), so
+ *  leaving is never asked for it. */
+export const IN_PAGE = 'data-in-page';
 
 /** Does this click on a link take the person away from the page in this tab? Not: another button than the left,
  *  Ctrl / ⌘ / Shift / Alt (new tab or window), target=_blank, a download, another site, or the same page (only the

@@ -482,7 +482,23 @@ test('leave guard: asks only when a form has something unsaved, and only once on
   assert.equal(guard.hasUnsaved(), true);
   assert.equal(guard.okToLeave(yes), true);
   assert.deepEqual(asked, ['You have unsaved changes. Leave anyway?']);
-  assert.equal(guard.hasUnsaved(), false); // Yes: not asked again by the next check on the way
+  assert.equal(guard.okToLeave(yes), true); // Yes: the same move isn't asked again by the next check on the way
+  assert.equal(asked.length, 1);
+  guard.setUnsaved('a', false);
+});
+
+test('leave guard: after a Yes the form stays marked, so a form still on screen asks again next time', async () => {
+  const asked = [];
+  const yes = (t) => (asked.push(t), true);
+  await new Promise((r) => setTimeout(r, 5)); // the move from the test above has gone
+  guard.setUnsaved('f', true);
+  assert.equal(guard.okToLeave(yes), true);
+  await new Promise((r) => setTimeout(r, 5)); // the move has gone (a ?tab= link: the form is still there)
+  assert.equal(guard.hasUnsaved(), true);
+  assert.equal(guard.okToLeave(yes), true);
+  assert.equal(asked.length, 2); // asked again
+  await new Promise((r) => setTimeout(r, 5));
+  guard.setUnsaved('f', false);
 });
 
 test('leave guard: a form that is sent or closed stops counting; two forms count apart', () => {

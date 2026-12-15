@@ -1,11 +1,10 @@
 'use client';
 // Ctrl K (⌘K on a Mac) quick find: type part of a page's name, Enter opens it. Only the pages this person may open
 // (navFor, the menu's own rules). A native <dialog>: it keeps the focus inside and Escape closes it.
-import { useRouter } from 'next/navigation';
+import { useLeaveRouter } from '@/shared/lib/useLeaveRouter';
 import { useEffect, useId, useMemo, useRef, useState } from 'react';
 import type { Me } from '@/shared/lib/api';
 import { Icon } from '@/shared/ui/icons';
-import { okToLeave } from '@/shared/lib/leave-guard';
 import { navFor } from './nav';
 import { findPlaces, placesOf } from './quick-find';
 
@@ -17,7 +16,7 @@ export default function QuickFind({ me, openRef, onOpen, onClose }: {
 }) {
   const box = useRef<HTMLDialogElement>(null);
   const input = useRef<HTMLInputElement>(null);
-  const router = useRouter();
+  const router = useLeaveRouter();
   const [text, setText] = useState('');
   const [at, setAt] = useState(0);
   const id = useId();
@@ -48,8 +47,7 @@ export default function QuickFind({ me, openRef, onOpen, onClose }: {
 
   function go(href: string) {
     box.current?.close();
-    if (!okToLeave()) return; // a half-filled form: "Leave anyway?" (shared/lib/leave-guard)
-    router.push(href);
+    router.push(href); // a half-filled form: "Leave anyway?" first (useLeaveRouter)
   }
   function onKey(e: React.KeyboardEvent) {
     if (e.nativeEvent.isComposing) return; // Enter that finishes typing a Hindi / IME word is not "open"

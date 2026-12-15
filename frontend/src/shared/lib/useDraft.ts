@@ -109,6 +109,7 @@ export function useDraft<T>(name: string, value: T, setValue: (v: T) => void, op
     clear: () => {
       forget();
       setSent(value);
+      setUnsaved(id, false); // now, not after the next render: a move right after a save asks nothing
     },
   };
 }

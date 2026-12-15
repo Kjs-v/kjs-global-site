@@ -2,7 +2,7 @@
 // "Leave anyway?" on links (shared/lib/leave-guard.ts): while a form has something typed and not sent, a click on
 // any link that leaves the page (sidebar, heading, menu, a link in the page) asks first. Used once, by PortalShell.
 import { useEffect } from 'react';
-import { hasUnsaved, leavesPage, okToLeave } from '@/shared/lib/leave-guard';
+import { IN_PAGE, hasUnsaved, leavesPage, okToLeave } from '@/shared/lib/leave-guard';
 
 export function useLeaveWarning() {
   // Listened to on window in the capture phase: window comes before document, where React (the link, the sidebar's
@@ -11,7 +11,7 @@ export function useLeaveWarning() {
   useEffect(() => {
     const onClick = (e: MouseEvent) => {
       const a = (e.target as Element | null)?.closest?.('a[href]') as HTMLAnchorElement | null;
-      if (!a || !hasUnsaved() || !leavesPage(e, { href: a.href, target: a.target, download: a.hasAttribute('download') }, window.location.href)) return;
+      if (!a || !hasUnsaved() || a.closest(`[${IN_PAGE}]`) || !leavesPage(e, { href: a.href, target: a.target, download: a.hasAttribute('download') }, window.location.href)) return;
       if (okToLeave()) return;
       e.preventDefault();
       e.stopPropagation();
