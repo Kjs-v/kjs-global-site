@@ -12,10 +12,10 @@
 import { type RefObject, useContext, useEffect, useId, useRef, useState } from 'react';
 import { MeContext } from './me';
 import { setUnsaved } from './leave-guard';
-import { FALLBACK_DRAFT_HOURS, type FieldLike, type FieldValues, draftKey, fieldKey, readDraft, readFields, removeDraft, sameValue, writeDraft } from './drafts';
+import { FALLBACK_DRAFT_HOURS, type FieldLike, type FieldValues, draftKey, draftStore, fieldKey, mergeDraft, readFields, readSaved, removeDraft, sameValue, writeDraft } from './drafts';
 import type { Draft } from './useDraft';
 
-const store = () => (typeof window === 'undefined' ? null : window.localStorage);
+const store = draftStore; // null when the browser blocks storage: no drafts, nothing breaks
 type Field = HTMLInputElement | HTMLSelectElement | HTMLTextAreaElement;
 const fieldsOf = (form: HTMLFormElement) => Array.from(form.elements).filter((e): e is Field => fieldKey(e as unknown as FieldLike) !== null);
 
@@ -53,6 +53,7 @@ export function useFormDraft(name: string, formRef: RefObject<HTMLFormElement | 
   const sent = useRef<FieldValues | null>(null); // what was on the form at the last clear
   const seen = useRef<string | null>(null); // the key the draft was read for
   const [restored, setRestored] = useState(false);
+  const [changed, setChanged] = useState(false);
   const [dirty, setDirty] = useState(false);
 
   const id = useId();
@@ -77,7 +78,7 @@ export function useFormDraft(name: string, formRef: RefObject<HTMLFormElement | 
         removeDraft(s, key);
         setDirty(false);
       } else {
-        writeDraft(s, key, now, Date.now());
+        writeDraft(s, key, now, Date.now(), start.current ?? undefined);
         setDirty(true);
       }
     };
@@ -86,11 +87,13 @@ export function useFormDraft(name: string, formRef: RefObject<HTMLFormElement | 
     form.addEventListener('change', check);
     form.addEventListener('reset', later);
     if (first) {
-      const saved = readDraft<FieldValues>(s, key, hours, Date.now());
-      if (saved && typeof saved === 'object' && !Array.isArray(saved) && !sameValue({ ...start.current, ...saved }, start.current)) {
-        fillFields(form, saved);
-        setRestored(true);
-      } else setRestored(false);
+      // Only what the person changed comes back when the form's start moved on since (drafts.ts mergeDraft)
+      const saved = readSaved(s, key, hours, Date.now());
+      const merged = saved && start.current ? mergeDraft(start.current, saved) : null;
+      const back = merged && !sameValue(merged.value, start.current);
+      if (back) fillFields(form, merged.value);
+      setRestored(!!back);
+      setChanged(!!back && merged.changed);
     } else check(); // drawn again with new values (filled from a file): they count as typed
     return () => {
       form.removeEventListener('input', check);
@@ -103,11 +106,13 @@ export function useFormDraft(name: string, formRef: RefObject<HTMLFormElement | 
     const s = store();
     if (key && s) removeDraft(s, key);
     setRestored(false);
+    setChanged(false);
     setDirty(false);
   };
 
   return {
     restored,
+    changed,
     dirty,
     discard: () => {
       forget();
