@@ -121,3 +121,38 @@ export const screenApi = {
   pairStart: () => api<{ code: string; expires_at: string }>('/screen/pair/start', { method: 'POST', safeToRepeat: true }),
   pairStatus: () => api<{ status: 'waiting' | 'expired' | 'ready' }>('/screen/pair/status'),
 };
+
+// ---------- Super admin > Manage dashboard (screen.manage) ----------
+
+export type ScreenSettings = {
+  version: number;
+  pages: Record<PageKey, boolean>;
+  rotate_seconds: number;
+  popups: { pc_locked: boolean; p1: boolean; site_down: boolean };
+  popup_seconds: number;
+  panel: { show: boolean; details: boolean; breaks: boolean };
+  targets: { leads_month: number; orders_month: number; reply_on_time: number; solved_on_time: number };
+};
+
+export type ScreenPerson = { id: number; name: string; department: string | null; show: boolean; show_work: boolean };
+export type ScreenPeople = { departments: string[]; people: ScreenPerson[] };
+
+export type TvDevice = {
+  id: number;
+  name: string;
+  connected: boolean;
+  created_at: string;
+  last_seen_at: string | null;
+  switched_off_at: string | null;
+};
+
+export const manageApi = {
+  settings: () => api<ScreenSettings>('/screen/settings'),
+  saveSettings: (s: ScreenSettings) => api<ScreenSettings>('/screen/settings', { method: 'PUT', body: s }),
+  people: () => api<ScreenPeople>('/screen/people'),
+  savePeople: (people: { user_id: number; show: boolean; show_work: boolean }[]) =>
+    api<ScreenPeople>('/screen/people', { method: 'PUT', body: { people } }),
+  devices: () => api<TvDevice[]>('/screen/devices'),
+  connect: (code: string, name: string) => api<TvDevice>('/screen/devices', { method: 'POST', body: { code, name } }),
+  switchOff: (id: number) => api<TvDevice>(`/screen/devices/${id}/off`, { method: 'POST' }),
+};
