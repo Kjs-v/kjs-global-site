@@ -6,3 +6,5 @@ export { default as NoticePopups } from './NoticePopups';
 export { default as ReportProblem } from './ReportProblem';
 export * from './api';
 export * from './notice-popups';
+export * from './attention';
+export { mentionsSeen, useMentionAttention, useMentionsWaiting, useTabHidden } from './useMentionAttention';

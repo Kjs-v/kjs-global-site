@@ -212,3 +212,15 @@ html.portal-dark body:has(.portal-new, .portal-wait) .newlook\:border-portal-lin
 html.portal-dark body:has(.portal-new, .portal-wait) :is(.btn-gold, .bg-gold, .bg-gold-light, .bg-portal-gold, .bg-portal-gold-2, .from-portal-gold-2, .newlook\:from-portal-gold-2, .bg-amber-300, .bg-amber-400, .bg-yellow-400):not(#_),
 html.portal-dark body:has(.portal-new, .portal-wait) :is(.btn-gold, .bg-gold, .bg-gold-light, .bg-portal-gold, .bg-portal-gold-2, .from-portal-gold-2, .newlook\:from-portal-gold-2, .bg-amber-300, .bg-amber-400, .bg-yellow-400) :is(.text-ink, .text-slate-900, .text-slate-800, .text-portal-ink):not(#_) { color: #0b1220; }
 } /* end @media screen (portal dark mode) */
+
+/* The bell shakes when someone @mentions you (shells/portal/Bell.tsx) */
+@keyframes bell-shake {
+  0%, 100% { transform: rotate(0); }
+  15% { transform: rotate(14deg); }
+  30% { transform: rotate(-12deg); }
+  45% { transform: rotate(9deg); }
+  60% { transform: rotate(-6deg); }
+  75% { transform: rotate(3deg); }
+}
+.bell-shake { animation: bell-shake 0.6s ease-in-out; transform-origin: 50% 15%; }
+@media (prefers-reduced-motion: reduce) { .bell-shake { animation: none; } }
