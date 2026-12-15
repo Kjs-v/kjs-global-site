@@ -1,5 +1,6 @@
 'use client';
-// The sidebar's list of links. Groups (My work, Admin, People, …) open and close like a dropdown, and can be
+// The sidebar's list of links. A group's name opens its first page; its arrow opens and closes it like a dropdown.
+// Groups (My work, Admin, People, …) can be
 // put in any order by dragging their grip (⋮⋮) or with the arrow keys on it. Both choices are remembered in
 // this browser (localStorage: a per-person convenience, nothing on the server).
 import Link from 'next/link';
@@ -9,7 +10,7 @@ import { moveGroup, sortByOrder } from '@/shells/portal/nav-order';
 import { useMonitorCount } from '@/features/monitoring/monitoring';
 import { useUpdates } from '@/shared/lib/updates';
 import { Icon } from '@/shared/ui/icons';
-import { NAV, navFor, pagesOf, renamedOpen, renamedOrder, type NavItem } from '@/shells/portal/nav';
+import { NAV, firstPage, navFor, pagesOf, renamedOpen, renamedOrder, type NavItem } from '@/shells/portal/nav';
 
 const DEFAULT_ORDER = NAV.map((g) => g.group);
 
@@ -77,6 +78,12 @@ export default function SidebarNav({ me, pathname, onNavigate }: { me: Me; pathn
 
   function toggle(g: string) {
     const next = isOpen(g) ? { ...open, [g]: false } : onlyOpen(g);
+    setOpen(next);
+    save(OPEN_KEY, next);
+  }
+  // The heading's name: open this group (and close the others), whatever it was before
+  function openOnly(g: string) {
+    const next = onlyOpen(g);
     setOpen(next);
     save(OPEN_KEY, next);
   }
@@ -193,11 +200,13 @@ export default function SidebarNav({ me, pathname, onNavigate }: { me: Me; pathn
                 >
                   <Icon name="grip" className="h-4 w-4" />
                 </button>
-                <button
-                  type="button"
-                  onClick={() => toggle(g.group)}
-                  aria-expanded={shown}
-                  aria-controls={listId}
+                {/* The name goes to the group's first page (and opens the group); the arrow only opens / closes it */}
+                <Link
+                  href={firstPage(g)}
+                  onClick={() => {
+                    openOnly(g.group);
+                    onNavigate();
+                  }}
                   className="flex flex-1 items-center gap-2 rounded-md py-2 pl-1 pr-2 text-left text-[11px] font-bold uppercase tracking-widest text-[#d93030] hover:bg-white/5 hover:brightness-125 newlook:text-[10.5px] newlook:tracking-[0.09em] newlook:text-[#8a94a6] newlook:hover:text-white newlook:hover:brightness-100"
                 >
                   {/* Small bar before the group name, same colour as the name */}
@@ -210,6 +219,15 @@ export default function SidebarNav({ me, pathname, onNavigate }: { me: Me; pathn
                       <span className="sr-only"> waiting</span>
                     </span>
                   )}
+                </Link>
+                <button
+                  type="button"
+                  onClick={() => toggle(g.group)}
+                  aria-expanded={shown}
+                  aria-controls={listId}
+                  aria-label={`${shown ? 'Close' : 'Open'} ${g.group}`}
+                  className="flex h-8 w-8 shrink-0 items-center justify-center rounded-md text-[#d93030] hover:bg-white/5 hover:brightness-125 newlook:text-[#8a94a6] newlook:hover:text-white newlook:hover:brightness-100"
+                >
                   <Icon name="chevron" className={`h-4 w-4 transition-transform duration-200 motion-reduce:transition-none ${shown ? 'rotate-180' : ''}`} />
                 </button>
               </div>
