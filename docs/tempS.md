@@ -100,3 +100,10 @@ One subheading per task. Moved into the shared docs after the PR merges (see `do
   editing title / description. Each clears its draft when sent or cancelled.
 - useDraft fix: an edit form closed and opened again reads its record afresh.
 - Not done: editing an existing comment (inline). Not checked in a browser (no dev database on this laptop).
+
+## Drafts on admin forms (15 Dec 2026, branch feat/drafts-admin, on top of feat/drafts-leads-tickets)
+- Step 5 of 6. Users (new + edit; never the Admin access tick or the photo; a restored phone redraws the phone box),
+  products (add + edit, waits for the categories), holidays, new order board (Close form forgets it, like Cancel:
+  useForgetDraft in useDraft.ts).
+- Not drafted: auto-assign's import (a file and one list: files are never kept), the run size boxes.
+- Not checked in a browser.

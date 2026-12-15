@@ -77,6 +77,7 @@ export function useFormDraft(name: string, formRef: RefObject<HTMLFormElement | 
     if (first) {
       start.current = readFields(fieldsOf(form) as unknown as FieldLike[]);
       sent.current = null;
+      setDirty(false); // another form (another record): nothing typed in it yet
     }
     const check = () => {
       const now = readFields(fieldsOf(form) as unknown as FieldLike[]);
