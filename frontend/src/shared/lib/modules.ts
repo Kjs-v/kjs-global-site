@@ -6,7 +6,7 @@ import type { Me } from './api';
 
 export type Area =
   | 'batches' | 'order_boards' | 'attendance' | 'website_admin' | 'analytics' | 'alerts' | 'audit' | 'chat' | 'site_insights' | 'monitoring' | 'breaks'
-  | 'website_builder' | 'roles' | 'people' | 'tickets' | 'bot';
+  | 'website_builder' | 'roles' | 'people' | 'tickets' | 'bot' | 'screen';
 
 // Portal pages of each area (the start of the path). Keep in step with AREA_PAGES in app/core/modules.py.
 const AREA_PAGES: Record<Area, string[]> = {
@@ -26,6 +26,7 @@ const AREA_PAGES: Record<Area, string[]> = {
   people: ['/admin/people'], // Employees › Team (also opened from the attendance page's bottom bar)
   tickets: ['/employee/tasks', '/admin/ticket-settings'], // Tasks & Track is the ticket list
   bot: [], // no page of its own: the KJS Bot chat inside Chat
+  screen: ['/screen', '/admin/screen'], // the office TV and Super admin › Manage dashboard
 };
 
 /** Can this person use the area? Not in the answer (an older server) = yes, except people (its API may not be there). */
