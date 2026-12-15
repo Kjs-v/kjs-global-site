@@ -188,7 +188,7 @@ Sections:
 
    What   A list of who did what and when. Nobody can edit or delete it (a database trigger blocks it).
    Why    Trust and accountability.
-   Where  `audit_service.py`, table `audit_log`, Admin > Audit.
+   Where  `audit_service.py`, table `audit_log`, Admin > Audit (pages of `config/audit.ini page_size`).
 
 
 ### Role / permission
@@ -881,6 +881,19 @@ Sections:
           once (a new chat message) instead of the browser asking again and again.
    Why    Live chat. Sending still uses normal requests; the socket only pushes events.
    Where  `WS /api/v1/chat/ws`, `useChatSocket` in `frontend/src/features/chat/chat.ts`, nginx chat block.
+
+
+### Presence (chat status dot)
+
+   What   The dot on a chat profile icon: online (chat page open), on break (open break today), offline.
+   Why    So people see who can answer now (memory decision 93).
+   Where  `services/chat_sidebar.py`, GET /chat/presence, the live `presence` event.
+
+
+### Draft file (chat)
+
+   What   A file uploaded in the message box but not sent yet. Only its owner sees it; sending moves it to the chat.
+   Where  `services/chat_files.py` (file owners `chat_draft` and `chat`).
 
 
 ### Hub (chat)
@@ -1583,7 +1596,8 @@ Sections:
 ### EXIF
 
    What   Extra data inside a photo: camera, date, and sometimes the GPS location where it was taken.
-   Why    We plan to remove it from uploaded photos, so we don't publish where a photo was taken (backlog R43).
+   Why    We remove it from uploaded photos (profile and chat pictures), so we don't publish where a photo was
+          taken (backlog R43).
 
 
 ### Race condition / row lock (FOR UPDATE)
