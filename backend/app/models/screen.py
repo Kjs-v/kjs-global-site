@@ -1,6 +1,6 @@
 from datetime import datetime
 
-from sqlalchemy import DateTime, ForeignKey, Integer, func
+from sqlalchemy import DateTime, ForeignKey, Integer, String, func
 from sqlalchemy.dialects.postgresql import JSONB
 from sqlalchemy.orm import Mapped, mapped_column
 
@@ -21,3 +21,35 @@ class ScreenSettings(Base):
     updated_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), server_default=func.now(), onupdate=func.now()
     )
+
+
+class ScreenDevice(Base):
+    """A TV connected with a pairing code (Super admin > Manage dashboard > TV devices). Not a user: it never counts
+    as staff, gets no leads or tickets and is not in chat. Its key opens the /screen numbers only. Only the key's
+    SHA-256 is stored; switching it off (revoked_at) refuses the key at once."""
+
+    __tablename__ = "screen_devices"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    name: Mapped[str] = mapped_column(String(60))
+    key_hash: Mapped[str | None] = mapped_column(String(64), unique=True)  # set when the TV picks its key up
+    created_by: Mapped[int | None] = mapped_column(ForeignKey("users.id", ondelete="SET NULL"))
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+    last_seen_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    revoked_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    revoked_by: Mapped[int | None] = mapped_column(ForeignKey("users.id", ondelete="SET NULL"))
+
+
+class ScreenPairing(Base):
+    """One "Connect this TV" code. The TV holds a secret (only its SHA-256 here) that alone can pick up the key once
+    the super admin enters the code. Codes are single use and short-lived; old rows are deleted."""
+
+    __tablename__ = "screen_pairings"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    code: Mapped[str] = mapped_column(String(6), index=True)
+    secret_hash: Mapped[str] = mapped_column(String(64), unique=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+    expires_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+    device_id: Mapped[int | None] = mapped_column(ForeignKey("screen_devices.id", ondelete="CASCADE"))
+    picked_up_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
