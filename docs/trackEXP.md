@@ -278,3 +278,11 @@ Add changes here, newest at the bottom, like this:
    Chat got an upgrade: search, profile icons, a dot showing who is online, on a break or offline, emoji
    reactions, "is typing…", files and pictures, an emoji picker, and a click on a person shows their profile. The
    Activity log now shows 10 rows a page with page numbers.
+
+19. 15 Dec
+
+   When someone @mentions you, the portal now plays a short sound, the bell shakes and the tab title blinks, even
+   if you are in another window. You get reminders if you forget to punch in or out, and before a ticket is due.
+   Every morning and evening a short summary of your day appears in the bell. A new "KJS Bot" chat keeps all your
+   notifications, lets managers approve or reject requests right there, and answers /today, /leaves, /tickets,
+   /leads and /hours.

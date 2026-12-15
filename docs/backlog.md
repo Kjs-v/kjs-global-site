@@ -2964,3 +2964,70 @@ R172. First admin password in `.env` no longer works  🟢
 
    i.    Firebase refuses `FIRST_ADMIN_PASSWORD` for the first admin (the password was changed after the account
          was made). Not reset. Use the current password, or an admin makes a separate account for Kunal.
+
+
+
+## 43. Follow-ups of the mention alert, reminders and KJS Bot (15 Dec; PRs #132-#138)
+
+From the two code reviews; the crucial findings were fixed before merging. None of these loses data.
+
+
+R173. Bot chat stays after the bot is switched off  🟢
+
+   i.    With `modules.ini bot` off (or admin-only), people still see their KJS Bot chat and its old messages,
+         and `bot_purge` stops running (it is gated by the switch). Hide bot chats when the bot is hidden; run the purge anyway.
+
+
+R174. Admins' "On leave today" misses long leave  🟢
+
+   i.    The summary builds it from people who punched in the last 30 days, so someone on leave longer than that drops
+         out. Build it from every active person's approved leave.
+
+
+R175. Your /commands stay after the bot's answers are deleted  🟢
+
+   i.    `bot_purge` deletes only messages with no sender; the questions typed in the bot chat stay forever. Delete
+         everything in `bot` chats older than `keep_days`.
+
+
+R176. Buttons on a request decided before it reached the bot  🟢
+
+   i.    Decided within about a minute (before `bot_copy` runs): the copy still shows Approve / Reject; a click says
+         "Already decided". Mark it done at copy time.
+
+
+R177. Approving scans chat_messages  🟢
+
+   i.    `settle()` updates bot copies by `meta->>'kind'` and `meta->>'link'` with no index. Add a partial index
+         (e.g. on `meta->>'link'` WHERE sender_id IS NULL) before the chat table gets big.
+
+
+R178. Bot switched on after a long time off is slow to catch up  🟢
+
+   i.    `bot_copy` works oldest first, 200 a minute; a month of notifications takes hours. Bulk-mark rows older than
+         `max_age_hours` first.
+
+
+R179. Two bot_copy runs could block each other  🟢
+
+   i.    Only with two API processes (the job lock prevents it today): both making bot chats can deadlock and drop one
+         notification. Make the bot chats first, in their own step.
+
+
+R180. Night shifts: summary and commands use the calendar day  🟢
+
+   i.    A summary time after 21:00 can be missed past midnight; "Didn't punch in" for a 00:00 shift; /today and /hours
+         use the calendar day, not the shift day (reminders already use punch times).
+
+
+R181. Mention alert small cases  🟢
+
+   i.    The bell keeps shaking after a mention arrived while it was open; opening the bell in one tab doesn't stop the
+         others; with 30+ unread a mention read elsewhere can keep waiting; Safari may stop the chime after an audio
+         interruption.
+
+
+R182. Rejecting leave from the bot gives no reason  🟢
+
+   i.    The Approvals page asks for one. Ask in the bot chat too, or send people to the page to reject.
+

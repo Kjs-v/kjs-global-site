@@ -280,6 +280,21 @@ The simple version for KJS is `trackEXP.md`. Keep both in step.
    ii.   Follow-ups: `backlog.md` section 42 (R168-R172).
 
 
+4zi. Code clean-up P1-P33 (Vineet): merged 14 Dec
+
+   i.    34 stacked PRs (#88-#122): ruff in CI, a 400-line file size check, the big services split into packages,
+         shared test helpers, frontend pages moved into features. No behaviour change. #123 updated
+         `scripts/file-size-allow.txt` after the splits.
+
+4zj. Mention alert, reminders, daily summary, KJS Bot (Vineet): merged 15 Dec
+
+   i.    #132 mention alert, #133 reminders, #134 daily summary, #136 KJS Bot chat, #137 Approve / Reject in it,
+         #138 bot commands. Decisions 94-96. Migrations 0064 (`sent_once`), 0065 (bot chat): run
+         `alembic upgrade head` after pulling, and on the server.
+   ii.   New config: `reminders.ini`, `bot.ini`, `modules.ini bot = on`, three lines in `notifications.ini`.
+   iii.  Follow-ups: `backlog.md` section 43 (R173-R182).
+
+
 5. Waiting on
 
    i.    Vineet: review the assumptions in `backlog.md` section 3 (A1–A66). Decide D20.
@@ -412,7 +427,8 @@ The simple version for KJS is `trackEXP.md`. Keep both in step.
     look switched on (4zc). 9 Dec: the repo moved to Kjs-v/kjs-global-site.
     10 Dec: Excel / CSV preview in the browser (4ze). 11 Dec: tickets replace Tasks & Track (4zd).
     11-13 Dec: jobs back on, outcomes, batch tickets, leads page (4zf). 13 Dec: one Leads page, one row per
-    buyer, no lead timers (4zg). 14 Dec: Activity log in pages, chat upgrade (4zh).
+    buyer, no lead timers (4zg). 14 Dec: Activity log in pages, chat upgrade (4zh), code clean-up P1-P33 (4zi). 15 Dec: mention alert,
+    reminders, daily summary, KJS Bot (4zj).
 
 15. 18 Nov: coffee-only switch: photo upload when adding a product (#93), Show/Hide per category (#97,
     migration 0030, Neon migrated), the site follows the switches (#99). Coffee-only = hide Confectionery,

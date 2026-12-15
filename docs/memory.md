@@ -4,7 +4,7 @@ The project's long-term memory: short facts, rules and decisions.
 
 Anyone joining (person or AI) reads this first.
 
-Last updated: 14 Dec 2026.
+Last updated: 15 Dec 2026.
 
 Don't know a word in here? Search for it in `kb.md` (Ctrl + F).
 
@@ -770,6 +770,40 @@ Don't know a word in here? Search for it in `kb.md` (Ctrl + F).
     vi.   `chat_service.py` and `ini_models.py` are off the file-size allow-list: new code went to
           `services/chat_sidebar.py`, `chat_reactions.py`, `chat_files.py`, `chat_messages.py`, `chat_people.py`
           and `core/config/ini_chat.py`.
+
+94. 15 Dec. Mention alert (Vineet, #132). No migration.
+    i.    A new chat.mention / ticket.mention: a short chime (Web Audio, no file), the bell shakes every
+          `notifications.ini bell_shake_seconds` (15) until opened, and the tab title blinks while hidden.
+          Not for a chat you muted (the list marks those `quiet`; they still show in the bell).
+    ii.   A hidden tab checks every `hidden_check_seconds` (60, 0 = off) and stops after a 401. Its answers reach
+          only the mention watcher (`updates.ts` subscribeAny): background pages never reload.
+    iii.  The chime plays once per browser, in a tab that can play sound (browsers need one click on the page
+          first); `mention_sound` switches it off. Taskbar flash, Windows pop-up and a mute switch: dropped.
+
+95. 15 Dec. Reminders and daily summary (Vineet, #133-#134; migration 0064 `sent_once`).
+    i.    Not punched in: shift start + 30 min. Still punched in: shift end + 15 min. Ticket due: 60 min before its
+          resolve deadline, to its assignees (not on hold). Settings in `config/reminders.ini`.
+    ii.   Punches are matched by punch TIME (from `early_minutes`, 180, before the shift), not by the attendance day
+          they are filed under: night shifts after midnight, overtime after the shift and an open punch-in younger
+          than `attendance.ini max_shift_hours` all count right.
+    iii.  Only people who punched in the last 30 days and can see Attendance; working days, not on leave.
+    iv.   Daily summary 09:30 and 18:30 (bell only, no email: `notify(..., email=False)`); admins also get who is
+          on leave / didn't punch in and waiting leave requests. "Late" only for tickets with a deadline, not on hold.
+    v.    Every reminder and summary goes once (`sent_once`, unique person + key). Each person is handled in its
+          own savepoint: one failure is logged and never stops the others.
+
+96. 15 Dec. KJS Bot (Vineet, #136-#138; migration 0065). Agreed 14 Dec.
+    i.    Every new notification is also posted in the person's own "KJS Bot" chat (chat kind `bot`, one member,
+          messages with no sender), so it can be read again after the bell is cleared. Not copied: chat mentions
+          (already in their chat), monitoring alerts, admins' Team activity copies, ones older than 24 h when first
+          seen (only new notifications: existing ones were marked at migration). Kept 90 days.
+    ii.   Switch `modules.ini bot` (does nothing while chat is hidden; never needs changing to switch chat off).
+          Settings `config/bot.ini`.
+    iii.  Links are checked for the reader (as the bell does), for the list and for live messages alike.
+    iv.   Approve / Reject under leave, missed-punch and file-delete requests: the same APIs as the Approvals page.
+          A decision anywhere marks every bot copy "Approved by X". Approving a file delete asks first.
+    v.    Commands (no AI): /help, /today, /leaves (taken this year; there is no leave balance data), /tickets,
+          /leads, /hours. Same data and permissions as the pages.
 
 
 ---------------------------------------------------------------------------------------------------
