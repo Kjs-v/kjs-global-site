@@ -248,6 +248,7 @@ async def tv_config(who: object = Depends(viewer), db: AsyncSession = Depends(ge
         **{k: s[k] for k in ("pages", "rotate_seconds", "popups", "popup_seconds", "panel")},
         **{k: getattr(c, k) for k in ("refresh_seconds", "popup_check_seconds", "count_up_ms")},
         **{k: getattr(c, k) for k in ("night_from", "night_to", "reload_at")},
+        "timezone": cfg().app.timezone,  # the clock, night hours and the daily reload are office time
     }
 
 
