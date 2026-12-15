@@ -28,6 +28,7 @@ import { Icon } from '@/shared/ui/icons';
 import { asset } from '@/shared/lib/assets';
 import { MeContext } from '@/shared/lib/me';
 import { FALLBACK_DRAFT_HOURS, clearAllDrafts, sweepOldDrafts } from '@/shared/lib/drafts';
+import { hasUnsaved, leavesPage, okToLeave } from '@/shared/lib/leave-guard';
 import { fullAccess } from '@/shared/lib/can';
 import '@/shared/ui/tokens.css'; // the new portal look's colours (on with config/portal.ini new_look)
 
@@ -121,6 +122,20 @@ export default function PortalShell({ children, requirePerm }: { children: React
   useEffect(() => {
     loadMe();
   }, [loadMe]);
+  // A half-filled form (shared/lib/leave-guard): a click on any link that leaves the page (sidebar, heading, menu, a
+  // link in the page) asks "Leave anyway?" first. Listened to on the whole document before the link's own click
+  // (capture), so a No stops the link and the sidebar's own handler (opening the group) as well.
+  useEffect(() => {
+    const onClick = (e: MouseEvent) => {
+      const a = (e.target as Element | null)?.closest?.('a[href]') as HTMLAnchorElement | null;
+      if (!a || !hasUnsaved() || !leavesPage(e, { href: a.href, target: a.target, download: a.hasAttribute('download') }, window.location.href)) return;
+      if (okToLeave()) return;
+      e.preventDefault();
+      e.stopPropagation();
+    };
+    document.addEventListener('click', onClick, true);
+    return () => document.removeEventListener('click', onClick, true);
+  }, []);
   // Drafts older than draft_hours go when the portal opens, anyone's (shared/lib/drafts.ts sweepOldDrafts)
   const draftHours = status.state === 'ready' ? status.me.draft_hours ?? FALLBACK_DRAFT_HOURS : null;
   useEffect(() => {

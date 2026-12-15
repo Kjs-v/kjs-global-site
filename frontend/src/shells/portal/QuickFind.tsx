@@ -5,6 +5,7 @@ import { useRouter } from 'next/navigation';
 import { useEffect, useId, useMemo, useRef, useState } from 'react';
 import type { Me } from '@/shared/lib/api';
 import { Icon } from '@/shared/ui/icons';
+import { okToLeave } from '@/shared/lib/leave-guard';
 import { navFor } from './nav';
 import { findPlaces, placesOf } from './quick-find';
 
@@ -47,6 +48,7 @@ export default function QuickFind({ me, openRef, onOpen, onClose }: {
 
   function go(href: string) {
     box.current?.close();
+    if (!okToLeave()) return; // a half-filled form: "Leave anyway?" (shared/lib/leave-guard)
     router.push(href);
   }
   function onKey(e: React.KeyboardEvent) {

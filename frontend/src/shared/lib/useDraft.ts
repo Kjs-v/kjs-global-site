@@ -14,8 +14,9 @@
 //   Wrong: ready: !!record while an effect copies the record into the form one render later: the record would look
 //          like typing (kept as a draft) and could overwrite a real draft.
 // While another record loads (same form, new id), `ready` must be false again.
-import { useEffect, useContext, useRef, useState } from 'react';
+import { useEffect, useContext, useId, useRef, useState } from 'react';
 import { MeContext } from './me';
+import { setUnsaved } from './leave-guard';
 import { FALLBACK_DRAFT_HOURS, draftKey, readDraft, removeDraft, restoredValue, sameValue, writeDraft } from './drafts';
 
 export type Draft = {
@@ -76,6 +77,14 @@ export function useDraft<T>(name: string, value: T, setValue: (v: T) => void, op
     writeDraft(s, key, value, Date.now());
   }, [key, loaded, value]); // eslint-disable-line react-hooks/exhaustive-deps
 
+  // Something typed and not sent: the portal asks before leaving the page (leave-guard.ts)
+  const id = useId();
+  const dirty = loaded && !clean(value);
+  useEffect(() => {
+    setUnsaved(id, dirty);
+    return () => setUnsaved(id, false);
+  }, [id, dirty]);
+
   const forget = () => {
     const s = store();
     if (key && s) removeDraft(s, key);
@@ -85,7 +94,7 @@ export function useDraft<T>(name: string, value: T, setValue: (v: T) => void, op
 
   return {
     restored,
-    dirty: loaded && !clean(value),
+    dirty,
     discard: () => {
       forget();
       if (loaded) setValue(base.start);
