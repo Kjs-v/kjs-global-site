@@ -13,6 +13,7 @@ copies these too.
 Each line only when it applies to the person (tickets only for someone who can see Tickets, and so on).
 """
 
+import logging
 from datetime import date, datetime, timedelta, timezone
 
 from sqlalchemy import func, select
@@ -38,6 +39,7 @@ from app.services.calendar_service import CalendarService, holiday_set
 from app.services.monitoring_link.shift_math import _shift_end, _shift_start
 from app.services.reminder_service import attendance_users, on_leave, sent_once
 
+log = logging.getLogger(__name__)
 SEND_WINDOW = timedelta(hours=3)
 NAMES_MAX = 10  # names listed in the admins' lines, then "+N more"
 TITLES = {"morning": "Good morning: your day", "evening": "Your day: wrap-up"}
@@ -54,12 +56,14 @@ def _hm(at: datetime) -> str:
 
 
 async def _tickets(db: AsyncSession, u: User, now: datetime, by: datetime | None) -> tuple[int, int]:
-    """(open tickets on this person [due by `by`], of those already late)."""
+    """(open tickets on this person [with a deadline by `by`], of those already late). Late and "due by" only count
+    tickets that have a deadline (a severity with resolve hours) and are not on hold (their clock isn't running)."""
     settings = await ticket_settings_service.get_settings(db)
     hours, done = ticket_service._hours(settings, "resolve_hours"), ticket_service._done_keys(settings)
     due = ticket_service._due(settings, "resolve_hours", now)
+    timed = Ticket.severity.in_(list(hours)) & Ticket.sla_paused_at.is_(None)
     q = (
-        select(func.count(), func.count().filter(due < now))
+        select(func.count(), func.count().filter(timed & (due < now)))
         .select_from(Ticket)
         .join(TicketAssignee, TicketAssignee.ticket_id == Ticket.id)
         .where(TicketAssignee.user_id == u.id, Ticket.deleted_at.is_(None))
@@ -67,9 +71,9 @@ async def _tickets(db: AsyncSession, u: User, now: datetime, by: datetime | None
     if done:
         q = q.where(Ticket.status.not_in(done))
     if by is not None:
-        q = q.where(Ticket.severity.in_(list(hours)), due <= by)
+        q = q.where(timed, due <= by)
     total, late = (await db.execute(q)).one()
-    return total or 0, late or 0
+    return total or 0, (late or 0) if hours else 0
 
 
 async def _morning(db: AsyncSession, u: User, now: datetime, today: date, worker: bool, shift) -> list[str]:
@@ -147,7 +151,7 @@ async def _team(
 async def daily_summary(db: AsyncSession, now: datetime | None = None) -> dict:
     """Sends the morning plan and the evening wrap-up (bell only), once a day each, on working days."""
     now = now or datetime.now(timezone.utc)
-    c, today, out = cfg().reminders, local_day(now), {"morning": 0, "evening": 0}
+    c, today, out = cfg().reminders, local_day(now), {"morning": 0, "evening": 0, "failed": 0}
     due = [
         which
         for which, on, at in (
@@ -168,20 +172,29 @@ async def daily_summary(db: AsyncSession, now: datetime | None = None) -> dict:
         team = await _team(db, which, today, now, workers, away, shifts) if admins else []
         build = _morning if which == "morning" else _evening
         for u in people.values():
-            if (u.id, today) in away or not await sent_once(db, u.id, f"summary_{which}:{today.isoformat()}"):
+            key = f"summary_{which}:{today.isoformat()}"
+            if (u.id, today) in away:
                 continue
-            lines = await build(db, u, now, today, u.id in worker_ids, shifts.get(u.shift_id))
-            if u.role == "admin":
-                lines += team
-            notification_service.notify(
-                db,
-                [u.id],
-                f"summary.{which}",
-                TITLES[which],
-                "\n".join(lines) or "Nothing waiting for you.",
-                "/employee/dashboard",
-                email=False,
-            )
-            out[which] += 1
+            try:  # one person's problem never stops the others' summaries
+                async with db.begin_nested():
+                    if not await sent_once(db, u.id, key):
+                        continue
+                    lines = await build(db, u, now, today, u.id in worker_ids, shifts.get(u.shift_id))
+                    if u.role == "admin":
+                        lines += team
+                    notification_service.notify(
+                        db,
+                        [u.id],
+                        f"summary.{which}",
+                        TITLES[which],
+                        "\n".join(lines) or "Nothing waiting for you.",
+                        "/employee/dashboard",
+                        email=False,
+                    )
+                    out[which] += 1
+            except Exception:
+                log.exception("summary.failed", extra={"user_id": u.id, "which": which})
+                out["failed"] += 1
+                await sent_once(db, u.id, key)  # logged once: not tried again every minute today
     await db.commit()
     return out
