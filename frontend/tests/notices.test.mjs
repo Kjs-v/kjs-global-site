@@ -311,6 +311,16 @@ test('chat profile: phone numbers become tel: links, spaces and dashes dropped',
   assert.equal(chatPeople.telHref('ask HR'), null);
 });
 
+// ---------- KJS Bot: the "Open" link only goes to a portal page (features/chat/botLink.ts) ----------
+const { portalLink } = await load('botLink');
+
+test('bot link: portal pages only, never another site or a script', () => {
+  assert.ok(portalLink('/employee/attendance') && portalLink('/admin/approvals?punch=3'));
+  for (const bad of ['', null, undefined, 'https://evil.example', '//evil.example/x', 'javascript:alert(1)', '/\\evil.example']) {
+    assert.equal(portalLink(bad), false, String(bad));
+  }
+});
+
 // ---------- Daily summaries show every line in the bell and pop-ups (notice-popups.ts bodyClass) ----------
 test('summary bodies show all lines; other notifications stay at two lines', async () => {
   const { bodyClass } = await load('notice-popups');

@@ -152,7 +152,7 @@ function ChatPageInner() {
       case 'message.new': {
         const m = e.message;
         const here = e.channel_id === activeRef.current;
-        stoppedTyping(e.channel_id, m.sender_id); // their message is here: no longer "typing…"
+        if (m.sender_id !== null) stoppedTyping(e.channel_id, m.sender_id); // their message is here: no longer "typing…"
         if (here) setMessages((list) => upsert(list, m));
         if (!chatsRef.current?.some((c) => c.id === e.channel_id)) {
           soon('chats'); // a chat I was just added to

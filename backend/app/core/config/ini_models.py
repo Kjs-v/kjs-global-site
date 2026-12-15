@@ -12,7 +12,7 @@ from pydantic import BaseModel, ConfigDict, Field, field_validator, model_valida
 
 from app.core.config.ini_attendance import AttendanceIni, BreaksIni, RemindersIni
 from app.core.config.ini_chat import ChatIni
-from app.core.config.ini_portal import AuditIni, NotificationsIni, PortalIni
+from app.core.config.ini_portal import AuditIni, BotIni, NotificationsIni, PortalIni
 
 # ---------- The shape of every file (types, ranges, defaults) ----------
 HHMM = r"^([01]\d|2[0-3]):[0-5]\d$"  # 24-hour time like 09:30. A typo ("09.30") is refused, not used.
@@ -524,6 +524,7 @@ class ModulesIni(BaseModel):
     roles: ModuleLevel = "on"  # Settings > Roles; on by default: people's access depends on roles
     people: ModuleLevel = "off"  # the Employees window on the attendance page. Off when the line is missing.
     tickets: ModuleLevel = "off"  # Tasks & Track (tickets) and Ticket settings. Off when the line is missing.
+    bot: ModuleLevel = "off"  # KJS Bot: a chat of your own with your notifications; nothing while chat is hidden. Off if missing.
 
     @field_validator("*", mode="before")
     @classmethod
@@ -557,6 +558,7 @@ class Config(BaseModel):
     leads: LeadsIni = LeadsIni()
     attendance: AttendanceIni = AttendanceIni()
     reminders: RemindersIni = RemindersIni()
+    bot: BotIni = BotIni()
     notifications: NotificationsIni = NotificationsIni()
     boards: BoardsIni = BoardsIni()
     analytics: AnalyticsIni = AnalyticsIni()

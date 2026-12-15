@@ -2,12 +2,14 @@
 // One message in the chat: name line (with the person's icon), text, edit and delete for your own.
 // Messages are shown as plain text only (React escapes them), never as HTML: that blocks XSS.
 import { useState } from 'react';
+import Link from 'next/link';
 import { api, type Me } from '@/shared/lib/api';
 import { BODY_MAX, mentionIds, mentionParts, type ChatMessage, type ChatPerson, type ChatReaction } from './chat';
 import { errorText } from '@/shared/ui/LoadError';
 import Avatar from './Avatar';
 import { ReactButton, ReactionChips } from './Reactions';
 import MessageFiles from './MessageFiles';
+import { portalLink } from './botLink';
 
 const timeOf = (iso: string) => new Date(iso).toLocaleTimeString('en-IN', { hour: '2-digit', minute: '2-digit', timeZone: 'Asia/Kolkata' });
 
@@ -22,6 +24,8 @@ export default function MessageRow({ m, me, people, showName, readOnly, onChange
   onChanged: (m: ChatMessage) => void; onPerson: (userId: number) => void;
 }) {
   const mine = m.sender_id === me.id;
+  const bot = m.sender_id === null; // KJS Bot: no profile to open, and a link to what it is about
+  const sender = m.sender_id ?? 0;
   const [editing, setEditing] = useState(false);
   const [text, setText] = useState(m.body);
   const [askDelete, setAskDelete] = useState(false);
@@ -66,14 +70,18 @@ export default function MessageRow({ m, me, people, showName, readOnly, onChange
 
   return (
     <div className={`group relative rounded py-px pl-10 pr-2 ${showName ? 'mt-2 pt-1' : ''} ${mentionsMe && !m.deleted ? 'bg-amber-50' : 'hover:bg-stone-50'}`}>
-      {showName && (
-        <button type="button" onClick={() => onPerson(m.sender_id)} aria-label={`${m.sender_name}: profile`} className="absolute left-1 top-1.5 rounded-full">
-          <Avatar id={m.sender_id} name={m.sender_name} />
+      {showName && (bot ? (
+        <span className="absolute left-1 top-1.5"><Avatar id={0} name={m.sender_name} /></span>
+      ) : (
+        <button type="button" onClick={() => onPerson(sender)} aria-label={`${m.sender_name}: profile`} className="absolute left-1 top-1.5 rounded-full">
+          <Avatar id={sender} name={m.sender_name} />
         </button>
-      )}
+      ))}
       {showName && (
         <p className="text-xs">
-          <button type="button" onClick={() => onPerson(m.sender_id)} className="font-semibold text-slate-800 hover:underline">{m.sender_name}</button>
+          {bot
+            ? <span className="font-semibold text-slate-800">{m.sender_name}</span>
+            : <button type="button" onClick={() => onPerson(sender)} className="font-semibold text-slate-800 hover:underline">{m.sender_name}</button>}
           <span className="ml-2 text-slate-400">{timeOf(m.created_at)}</span>
         </p>
       )}
@@ -94,6 +102,9 @@ export default function MessageRow({ m, me, people, showName, readOnly, onChange
         </p>
       ) : null}
       {!m.deleted && !editing && <MessageFiles files={m.files ?? []} />}
+      {bot && portalLink(m.meta?.link) && (
+        <Link href={m.meta!.link!} className="text-xs font-semibold text-forest underline">Open</Link>
+      )}
       {!m.deleted && <ReactionChips reactions={m.reactions ?? []} meId={me.id} people={people} disabled={readOnly} onToggle={react} />}
       {!m.deleted && !editing && !readOnly && (
         <div className="absolute right-1 top-0 hidden items-center gap-1 rounded border bg-white px-1 text-xs shadow-sm group-focus-within:flex group-hover:flex">

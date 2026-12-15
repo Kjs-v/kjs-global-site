@@ -64,7 +64,7 @@ def _not_archived(ch: ChatChannel) -> None:
 
 
 def _not_dm(ch: ChatChannel) -> None:
-    if ch.kind == "dm":
+    if ch.kind in ("dm", "bot"):  # a KJS Bot chat (bot_service.py) can't be renamed, joined or left either
         raise AppError(
             422, "not_for_dm", "A direct message always has exactly two people. Start a group chat instead."
         )
@@ -122,6 +122,8 @@ async def _push(db: AsyncSession, channel_id: int, event: dict, *, also: tuple[i
 def _title(ch: ChatChannel, members: list[dict], my_id: int) -> str:
     """What the list shows: the name; for a DM the other person; for an unnamed group, the people."""
     others = [m["name"] for m in members if m["id"] != my_id]
+    if ch.kind == "bot":
+        return ch.name
     if ch.kind == "dm":
         return others[0] if others else "Direct message"
     if ch.name:
@@ -160,7 +162,7 @@ async def _unread(db: AsyncSession, user_id: int) -> dict[int, tuple[int, int, b
             ChatMessage.channel_id == ChatMember.channel_id,
             ChatMessage.id > ChatMember.last_read_message_id,
             ChatMessage.deleted_at.is_(None),
-            ChatMessage.sender_id != user_id,
+            ChatMessage.sender_id.is_distinct_from(user_id),  # a KJS Bot message (no sender) is unread too
         )
         .correlate(ChatMember)
         .scalar_subquery()

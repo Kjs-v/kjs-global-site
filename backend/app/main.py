@@ -17,6 +17,7 @@ from app.jobs import runner
 from app.services import (  # noqa: F401  (importing them registers their background jobs)
     assign,
     board,
+    bot_service,
     config_override_service,
     daily_summary_service,
     file_service,

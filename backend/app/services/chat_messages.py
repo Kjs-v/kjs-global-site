@@ -13,6 +13,7 @@ from app.core.rate_limit import chat_send_limiter
 from app.models.chat import ChatChannel, ChatMember, ChatMessage
 from app.models.user import User
 from app.services import chat_files, notification_service
+from app.services.bot_service import BOT_NAME, for_reader
 from app.services.chat_hub import hub
 from app.services.chat_service import _members_of, _membership, _newest_id, _not_archived, _push, _title
 
@@ -27,6 +28,7 @@ def _msg_out(m: ChatMessage, sender_name: str) -> dict:
         "body": "" if deleted else m.body,
         "mentions": [] if deleted else m.mentions,
         "file_ids": [] if deleted else m.file_ids,  # chat_files.attach turns these into `files`
+        "meta": m.meta,  # KJS Bot messages only: link, kind, notification_id (bot_service.py)
         "deleted": deleted,
         "edited_at": m.edited_at,
         "created_at": m.created_at,
@@ -96,7 +98,7 @@ async def list_messages(
     limit = max(1, limit)  # the route already keeps it at most chat.ini page_max
     q = (
         select(ChatMessage, User.name)
-        .join(User, User.id == ChatMessage.sender_id)
+        .outerjoin(User, User.id == ChatMessage.sender_id)  # no sender: KJS Bot
         .where(ChatMessage.channel_id == channel_id)
     )
     if after is not None:
@@ -110,7 +112,10 @@ async def list_messages(
     rows = rows[:limit]
     if after is None:
         rows.reverse()
-    messages = await chat_files.attach(db, [_msg_out(m, name) for m, name in rows])
+    messages = await chat_files.attach(db, [_msg_out(m, name or BOT_NAME) for m, name in rows])
+    # A bot message's link (and buttons) for this reader now, as the bell does: none if they can't open it
+    for m in messages:
+        m["meta"] = for_reader(m["meta"], user)
     return {"messages": messages, "has_more": has_more}
 
 
@@ -125,6 +130,8 @@ async def send_message(
     """With files (chat_files.py), the text may be empty."""
     ch, me = await _membership(db, channel_id, user.id)
     _not_archived(ch)
+    if ch.kind == "bot":
+        raise AppError(422, "bot_read_only", "This is your KJS Bot chat: it only shows your notifications.")
     body = body.strip() if file_ids else _clean_body(body)
     chat_send_limiter.check(
         f"user:{user.id}", "You're sending messages too fast. Wait a moment and try again."

@@ -7,7 +7,7 @@ import { pokeUpdates } from '@/shared/lib/updates';
 import type { Presence } from './people';
 import type { ChatFile } from './files';
 
-type ChatKind = 'channel' | 'group' | 'dm';
+type ChatKind = 'channel' | 'group' | 'dm' | 'bot'; // bot: your own KJS Bot chat (read-only, backend bot_service.py)
 export type ChatPerson = { id: number; name: string; role: 'owner' | 'member' };
 export type ChatChannel = {
   id: number; kind: ChatKind; title: string; name: string; description: string; is_private: boolean;
@@ -17,12 +17,13 @@ export type ChatChannel = {
   last?: ChatLast | null; // in the list only: the newest message, cut short (config/chat.ini preview_chars)
   members?: ChatPerson[]; // in GET /chat/channels/{id} only
 };
-export type ChatLast = { text: string; at: string; sender_id: number; sender_name: string; deleted: boolean; files?: number };
+export type ChatLast = { text: string; at: string; sender_id: number | null; sender_name: string; deleted: boolean; files?: number };
 export type ChatMessage = {
-  id: number; channel_id: number; sender_id: number; sender_name: string; body: string; mentions: number[];
+  id: number; channel_id: number; sender_id: number | null; sender_name: string; body: string; mentions: number[]; // sender_id null = KJS Bot
   deleted: boolean; edited_at: string | null; created_at: string;
   reactions?: ChatReaction[]; // from GET messages and live events; a message just sent has none yet
   files?: ChatFile[]; // sent with it (pictures and documents), in order
+  meta?: { link?: string; kind?: string; notification_id?: number } | null; // KJS Bot messages: where it points
 };
 export type ChatReaction = { emoji: string; user_ids: number[] }; // oldest emoji first
 export type ChatPage = { messages: ChatMessage[]; has_more: boolean };
