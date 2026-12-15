@@ -3,3 +3,4 @@
 // public file (frontend/CLAUDE.md item 6).
 export { ScreenTv } from './ScreenTv';
 export type { ScreenConfig } from './api';
+export { default as ManageScreen } from './ManageScreen';
