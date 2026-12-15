@@ -20,6 +20,13 @@ class ScreenIni(BaseModel):
     # the server reuses a page's numbers this long (many TVs, one database read)
     cache_seconds: int = Field(15, ge=5, le=120)
     people_max: int = Field(40, ge=5, le=200)  # most people in the "Working on now" list
+    chart_days: int = Field(
+        14, ge=7, le=31
+    )  # days in the per-day charts (new leads, tickets opened and closed)
+    on_time_days: int = Field(7, ge=1, le=31)  # the Support page's on-time numbers count this many days back
+    breach_soon_hours: int = Field(
+        2, ge=1, le=24
+    )  # "About to miss its time": tickets due within this many hours
     site_check_seconds: int = Field(60, ge=30, le=3600)  # the website and the portal are checked this often
     site_check_timeout_seconds: int = Field(10, ge=2, le=60)  # a check slower than this counts as a failure
     site_down_after: int = Field(2, ge=1, le=10)  # failed checks in a row before the "down" pop-up

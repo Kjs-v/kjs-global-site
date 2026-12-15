@@ -1,4 +1,5 @@
-"""The office TV screen: Super admin > Manage dashboard reads and saves what the TV shows (screen.manage).
+"""The office TV screen: Super admin > Manage dashboard reads and saves what the TV shows, and the TV's numbers per
+page (screen.manage for now; a connected TV's own key comes in a later step).
 
 The shape is checked here (strict: true is not 1, "5" is not 5, unknown keys refused; numbers within their limits);
 the version and the "at least one page" rule in screen_settings_service.save_settings.
@@ -13,7 +14,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.core.database import get_db
 from app.core.deps import require_permission
 from app.models.user import User
-from app.services import screen_settings_service
+from app.services import screen_data, screen_sales, screen_settings_service, screen_support, screen_today
 from app.services.screen_settings_service import NUMBERS
 
 router = APIRouter()
@@ -81,3 +82,22 @@ async def save_settings(
     body = data.model_dump()
     version = body.pop("version")
     return await screen_settings_service.save_settings(db, user, body, version)
+
+
+# ---------- The TV's numbers, one answer per page (kept cache_seconds, the same for everyone) ----------
+
+
+@router.get("/today")
+async def today(_: User = Depends(require_permission(MANAGE)), db: AsyncSession = Depends(get_db)):
+    return await screen_data.cached("today", lambda: screen_today.build(db))
+
+
+@router.get("/sales")
+async def sales(_: User = Depends(require_permission(MANAGE)), db: AsyncSession = Depends(get_db)):
+    return await screen_data.cached("sales", lambda: screen_sales.build(db))
+
+
+@router.get("/support")
+async def support(_: User = Depends(require_permission(MANAGE)), db: AsyncSession = Depends(get_db)):
+    """{"off": true} when tickets are switched off: the TV skips this page."""
+    return await screen_data.cached("support", lambda: screen_support.build(db))
