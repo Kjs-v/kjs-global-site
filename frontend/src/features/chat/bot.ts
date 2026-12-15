@@ -7,3 +7,9 @@ export function decisionCall(a: BotAction): string {
   if (a.type === 'punch') return `/attendance/approvals/${a.id}`;
   return `/files/${a.id}/delete-decision`;
 }
+
+/** Approving a file delete removes the file for good: ask first, as the Approvals page does. Nothing else asks. */
+export function confirmText(a: BotAction, approve: boolean): string | null {
+  return approve && a.type === 'file' ? 'Delete this file for good?' : null;
+}
+
