@@ -22,7 +22,7 @@ import SubTickets from './SubTickets';
 import SlaText from './SlaText';
 import FileList from '@/shared/ui/FileList';
 import {
-  clampWidth, eventText, initials, isDone, panelWidths, ticketSla, widthAt, word,
+  clampWidth, eventText, initials, isDone, newest, panelWidths, ticketSla, widthAt, word,
   type Ticket, type TicketChange, type TicketEvent, type TicketSettings,
 } from './tickets';
 
@@ -65,20 +65,20 @@ export default function TicketPanel({ id, settings, people, onChanged, onClose, 
   const closing = useRef(false);
   const closeTimer = useRef<number | undefined>(undefined);
   const stopDrag = useRef<(() => void) | null>(null);
-  const fresh = useRef({ tab: 'Details' as Tab, gen: 0 }); // a count from before "seen", or while on the tab, is stale
+  const order = useRef({ sent: 0, shown: 0 }); // the Comments badge: the newest request's count wins (newest())
   // Gone (another ticket took its place): no late close, no drag left listening
   useEffect(() => () => { window.clearTimeout(closeTimer.current); stopDrag.current?.(); }, []);
 
   const load = useCallback(() => {
     setErr(null);
-    const gen = fresh.current.gen;
-    api<Ticket>(`/tickets/${id}`).then((x) => setT(fresh.current.tab === 'Comments' || gen !== fresh.current.gen ? { ...x, unread_comments: 0 } : x)).catch(setErr);
+    const n = ++order.current.sent;
+    api<Ticket>(`/tickets/${id}`).then((x) => { const ok = newest(order.current, n); setT((old) => (ok || !old ? x : { ...x, unread_comments: old.unread_comments })); }).catch(setErr);
     api<TicketEvent[]>(`/tickets/${id}/events`).then(setEvents).catch(() => setEvents(null));
   }, [id]);
   useEffect(load, [load]);
 
-  // The Comments tab showed comments up to `upto`: seen, so the badge is 0 until someone else comments
-  const seen = useCallback((upto: number) => { api(`/tickets/${id}/comments/seen`, { method: 'POST', body: { upto } }).then(() => { fresh.current.gen++; setT((old) => old && { ...old, unread_comments: 0 }); }).catch(() => {}); }, [id]);
+  // The Comments tab showed comments up to `upto`: the answer is the real count (a comment since then still counts)
+  const seen = useCallback((upto: number) => { const n = ++order.current.sent; api<{ unread_comments: number }>(`/tickets/${id}/comments/seen`, { method: 'POST', body: { upto } }).then((r) => { if (newest(order.current, n)) setT((old) => old && { ...old, unread_comments: r.unread_comments }); }).catch(() => {}); }, [id]);
 
   // Slide in on the next frame (so the browser sees it start off screen)
   useEffect(() => {
@@ -249,7 +249,7 @@ export default function TicketPanel({ id, settings, people, onChanged, onClose, 
         <div className="flex-1 overflow-y-auto">
           <nav className="flex flex-wrap gap-x-6 border-b border-slate-200 px-6 pt-1.5" role="tablist">
             {tabs.map((x) => (
-              <button key={x} type="button" role="tab" aria-selected={tab === x} onClick={() => { fresh.current.tab = x; setTab(x); }}
+              <button key={x} type="button" role="tab" aria-selected={tab === x} onClick={() => setTab(x)}
                 className={`-mb-px border-b-2 py-3 text-sm font-semibold transition ${tab === x ? 'border-portal-gold text-portal-ink' : 'border-transparent text-slate-500 hover:text-portal-ink'}`}>
                 {w(x)}
                 {x === 'Comments' && tab !== 'Comments' && !!t?.unread_comments && (

@@ -68,9 +68,10 @@ async def unread_count(db: AsyncSession, user: User, ticket_id: int) -> int:
     )
 
 
-async def mark_seen(db: AsyncSession, user: User, ticket_id: int, upto: int) -> None:
+async def mark_seen(db: AsyncSession, user: User, ticket_id: int, upto: int) -> int:
     """The Comments tab showed me the comments up to id `upto`: those are seen (newer ones still count).
-    Goes by this ticket's own comments: an id of another ticket or one that doesn't exist can't mark more."""
+    Goes by this ticket's own comments: an id of another ticket or one that doesn't exist can't mark more.
+    Returns the badge count after that (a comment that came after `upto` still counts)."""
     await ticket_service.get_ticket(db, ticket_id)  # a missing or deleted ticket is a 404
     newest = (
         await db.scalar(
@@ -93,7 +94,9 @@ async def mark_seen(db: AsyncSession, user: User, ticket_id: int, upto: int) -> 
             },
         )
     )
+    left = await unread_count(db, user, ticket_id)
     await db.commit()
+    return left
 
 
 async def list_comments(db: AsyncSession, ticket_id: int) -> list[dict]:
@@ -178,10 +181,13 @@ def _ticket_id(owner_id: str) -> int | None:
 
 
 async def _files_access(db: AsyncSession, user: User, owner_id: str, action: str) -> bool:
-    """Everyone sees every ticket, so everyone may see and add its files, while the ticket exists."""
+    """Everyone sees every ticket, so everyone may see and add its files, while the ticket exists.
+    No new files while the super admin hides the Files tab: nobody could see or remove them."""
     tid = _ticket_id(owner_id)
     t = await db.get(Ticket, tid) if tid else None
-    return t is not None and t.deleted_at is None
+    if t is None or t.deleted_at is not None:
+        return False
+    return action != "write" or "Files" not in (await ticket_settings_service.get_settings(db))["hidden_tabs"]
 
 
 async def _files_approvers(db: AsyncSession, owner_id: str) -> tuple[set[int], str]:

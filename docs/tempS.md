@@ -83,3 +83,10 @@ One subheading per task. Moved into the shared docs after the PR merges (see `do
   Tests: 8 in test_ticket_comment_reads.py.
 - Review fix (#146): the New ticket ✕ is disabled while raising/uploading and quit() does nothing while busy, so a
   failed upload is always shown (Escape and Cancel already waited).
+- Review fixes (#146, must-fix list):
+  1. Badge never a guessed 0: POST .../comments/seen returns {unread_comments} (the real count after marking);
+     the panel takes the count from the newest request sent (tickets.ts newest()), an older answer arriving late
+     is ignored. A failed comment list sends no "seen", so the badge stays right.
+  2. Migration 0066 marks every existing comment seen for every user (MARK_OLD_SEEN), so old tickets don't jump.
+  3. Files tab hidden in ticket settings: New ticket shows no file picker, and the server refuses new ticket files
+     (file_service "write"); reading existing ones still works. Tests: test_ticket_files_hidden_tab.py (2).

@@ -260,3 +260,11 @@ export function ticketSla(
     resolution: cell(t.resolution_due, t.done_at),
   };
 }
+
+/** The Comments badge: request n (a ticket load or "seen", numbered as sent) may show its count only if no newer
+ *  request's count is already on screen. Remembers n when it may. */
+export function newest(order: { shown: number }, n: number): boolean {
+  if (n < order.shown) return false;
+  order.shown = n;
+  return true;
+}

@@ -26,6 +26,7 @@ export default function NewTicket({ settings, people, parentId, start, onDone, o
   });
   const [who, setWho] = useState<number[]>([]);
   const [files, setFiles] = useState<File[]>([]);
+  const filesOn = !settings.hidden_tabs.includes('Files'); // Files tab hidden: no picker (the server refuses them too)
   const [saved, setSaved] = useState<Ticket | null>(null); // raised, but a file failed: show which, then Done
   const [err, setErr] = useState('');
   const [busy, setBusy] = useState(false);
@@ -46,7 +47,7 @@ export default function NewTicket({ settings, people, parentId, start, onDone, o
     setErr('');
     try {
       const t = await api<Ticket>('/tickets', { method: 'POST', body: { ...f, sub_project: f.sub_project || null, assignee_ids: who, parent_id: parentId ?? null } });
-      const failed = files.length ? await uploadFiles('ticket', String(t.id), files) : [];
+      const failed = filesOn && files.length ? await uploadFiles('ticket', String(t.id), files) : [];
       if (failed.length) {
         setSaved(t);
         setErr(`${t.label} raised, but some files did not upload. ${failed.join(' ')} Add them from the ticket's Files tab.`);
@@ -104,7 +105,7 @@ export default function NewTicket({ settings, people, parentId, start, onDone, o
             <PersonPicker id="nt-who" people={people.filter((p) => !who.includes(p.id))} value="" emptyLabel="Add a person…"
               onChange={(id) => id && setWho([...who, Number(id)])} />
           </div>
-          <div className="md:col-span-2">
+          {filesOn && <div className="md:col-span-2">
             <span className="label">{w('Files')}</span>
             {/* The browser's own file button is hidden; this box opens it. Sent after the ticket is raised. */}
             <label htmlFor="nt-files" aria-disabled={saved != null}
@@ -119,7 +120,7 @@ export default function NewTicket({ settings, people, parentId, start, onDone, o
               <input id="nt-files" type="file" multiple className="sr-only" disabled={saved != null || busy}
                 onChange={(e) => setFiles(Array.from(e.target.files ?? []))} />
             </label>
-          </div>
+          </div>}
         </div>
         {err && <p role="alert" className="px-5 text-sm text-red-700">{err}</p>}
         <div className="flex justify-end gap-2 border-t border-slate-100 px-5 py-3">

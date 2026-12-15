@@ -42,12 +42,13 @@ async def list_comments(
     return out
 
 
-@router.post("/{ticket_id}/comments/seen", status_code=204)
+@router.post("/{ticket_id}/comments/seen")
 async def comments_seen(
     ticket_id: TicketId, data: SeenIn, user: User = Depends(current_user), db: AsyncSession = Depends(get_db)
 ):
-    """The Comments tab showed me comments up to `upto`: the badge counts only newer ones from others."""
-    await ticket_comment_service.mark_seen(db, user, ticket_id, data.upto)
+    """The Comments tab showed me comments up to `upto`: the badge counts only newer ones from others.
+    Sends back the real count (a comment that came in meanwhile still counts)."""
+    return {"unread_comments": await ticket_comment_service.mark_seen(db, user, ticket_id, data.upto)}
 
 
 @router.post("/{ticket_id}/comments", status_code=201)

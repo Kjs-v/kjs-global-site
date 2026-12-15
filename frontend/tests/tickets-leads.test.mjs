@@ -228,3 +228,11 @@ test('tickets: one SLA answer for the list and the panel', () => {
   assert.deepEqual(tk.ticketSla({ ...base, response_due: null, resolution_due: null, done_at: at(0) }, now), { response: null, resolution: null });
   assert.equal(tk.ticketSla({ ...base, response_due: 'junk', done_at: at(0) }, now).response, null);
 });
+
+test('newest: an older answer arriving late never replaces a newer badge count', () => {
+  const o = { shown: 0 };
+  assert.equal(tk.newest(o, 2), true); // "seen" (sent second) answers first
+  assert.equal(tk.newest(o, 1), false); // the ticket load sent before it answers late: ignored
+  assert.equal(tk.newest(o, 3), true); // a newer load counts again
+  assert.equal(o.shown, 3);
+});

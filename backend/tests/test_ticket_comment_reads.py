@@ -1,6 +1,13 @@
 """Tickets: the Comments tab badge counts only new comments from other people, and clears once the tab is opened.
 The tab sends the newest comment id it showed (upto): only those count as seen."""
 
+import importlib.util
+from pathlib import Path
+
+from sqlalchemy import delete, text
+
+from app.core.database import AsyncSessionLocal
+from app.models.ticket import TicketCommentRead
 from tests.conftest import HDR, login, make_user
 from tests.helpers.tickets_foundation import person
 from tests.helpers.tickets_list import T, raise_
@@ -36,9 +43,9 @@ async def test_badge_clears_when_the_tab_is_opened_and_comes_back_for_a_new_comm
     c = await comment(client, t["id"], body="Second look")
     await login(client, "me@kjsindia.com")
     assert await badge(client, t["id"]) == 2
-    assert (await seen(client, t["id"], c["id"])).status_code == 204
+    assert (await seen(client, t["id"], c["id"])).json() == {"unread_comments": 0}
     assert await badge(client, t["id"]) == 0
-    assert (await seen(client, t["id"], c["id"])).status_code == 204  # again: still fine, still 0
+    assert (await seen(client, t["id"], c["id"])).json() == {"unread_comments": 0}  # again: still 0
     assert await badge(client, t["id"]) == 0
     await login(client, "you@kjsindia.com")
     await comment(client, t["id"], body="One more thing")
@@ -52,7 +59,8 @@ async def test_only_what_the_tab_showed_is_seen(client):
     first = await comment(client, t["id"])
     await comment(client, t["id"], body="Came in after the tab loaded")
     await login(client, "me@kjsindia.com")
-    await seen(client, t["id"], first["id"])
+    r = await seen(client, t["id"], first["id"])
+    assert r.status_code == 200 and r.json() == {"unread_comments": 1}  # the answer has the real count
     assert await badge(client, t["id"]) == 1  # the newer one was not shown yet: still new
 
 
@@ -136,3 +144,27 @@ async def test_seen_needs_a_real_ticket_a_login_and_a_good_id(client):
     r = await client.request("DELETE", f"{T}/{t['id']}", json={"reason": "Duplicate of another"}, headers=HDR)
     assert r.status_code == 204
     assert (await seen(client, t["id"], 1)).status_code == 404  # a deleted ticket can't be marked seen
+
+
+async def test_the_update_marks_old_comments_seen(client):
+    """Migration 0066 runs MARK_OLD_SEEN: after the update, old comments are not new; later ones are."""
+    path = Path(__file__).parents[1] / "alembic" / "versions" / "0066_ticket_comment_reads.py"
+    spec = importlib.util.spec_from_file_location("m0066", path)
+    m = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(m)
+    t = await two_people(client)
+    await login(client, "you@kjsindia.com")
+    await comment(client, t["id"])
+    await comment(client, t["id"], body="Second look")
+    await login(client, "me@kjsindia.com")
+    assert await badge(client, t["id"]) == 2  # before the update step
+    async with AsyncSessionLocal() as db:
+        await db.execute(delete(TicketCommentRead))  # as on the day of the update: no rows yet
+        await db.execute(text(m.MARK_OLD_SEEN))
+        await db.commit()
+    assert await badge(client, t["id"]) == 0
+    await login(client, "you@kjsindia.com")
+    assert await badge(client, t["id"]) == 0  # for everyone, also the people who wrote them
+    await comment(client, t["id"], body="Written after the update")
+    await login(client, "me@kjsindia.com")
+    assert await badge(client, t["id"]) == 1

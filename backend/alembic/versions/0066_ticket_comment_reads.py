@@ -5,7 +5,8 @@ Revises: 0065
 
 - New table ticket_comment_reads: one row per person and ticket, with the newest comment id they had seen when
   they last opened the Comments tab. The badge counts only newer comments from other people.
-- No rows to start with: every comment that exists now counts as new once (then opening the tab clears it).
+- Every comment that exists now is marked seen for every person (MARK_OLD_SEEN): without it, a ticket read long
+  ago would suddenly show all its old comments as new. Only comments written after the update count.
 - Down: the table goes (the badge then has nothing to go by).
 """
 
@@ -20,6 +21,14 @@ down_revision: Union[str, None] = "0065"
 branch_labels: Union[str, Sequence[str], None] = None
 depends_on: Union[str, Sequence[str], None] = None
 
+# Each person has seen every comment that exists now, on every ticket with comments (tested in
+# tests/test_ticket_comment_reads.py)
+MARK_OLD_SEEN = (
+    "INSERT INTO ticket_comment_reads (ticket_id, user_id, last_comment_id) "
+    "SELECT c.ticket_id, u.id, max(c.id) FROM ticket_comments c CROSS JOIN users u "
+    "GROUP BY c.ticket_id, u.id ON CONFLICT (ticket_id, user_id) DO NOTHING"
+)
+
 
 def upgrade() -> None:
     op.create_table(
@@ -32,6 +41,7 @@ def upgrade() -> None:
         sa.Column("seen_at", sa.DateTime(timezone=True), nullable=False, server_default=sa.func.now()),
     )
     op.create_index("ix_ticket_comment_reads_user_id", "ticket_comment_reads", ["user_id"])
+    op.execute(MARK_OLD_SEEN)
 
 
 def downgrade() -> None:
