@@ -65,3 +65,15 @@ One subheading per task. Moved into the shared docs after the PR merges (see `do
 - Removed the "N of 100 wide · drag the left edge to resize" text; dragging the edge still works.
 - Tests: test_ticket_counts_its_comments_for_the_tab_badge; 83 backend + 260 frontend pass.
 - Not done: a look in a browser (no dev database on this laptop).
+
+## Ticket comments badge, footer text, files on new ticket (15 Dec 2026, branch fix/ticket-comments-and-upload)
+- Comments badge = new comments from others since I last opened the tab (was: every comment). New table
+  ticket_comment_reads (migration 0066), ticket_comment_service.unread_count/mark_seen, GET /tickets/{id} sends
+  unread_comments (comment_count is gone), POST /tickets/{id}/comments/seen when the tab opens. Own comments never
+  count. Existing comments count as new once after the migration.
+- Comment routes moved to endpoints/ticket_comments.py (same /tickets address and area): tickets.py was over its
+  size limit. tickets.py is now 383 lines, so it left scripts/file-size-allow.txt.
+- Removed "Every change is saved with its reason" next to Done.
+- New ticket form: file picker; files upload after the ticket is raised (uploadFiles, like AddLead). A failed file
+  keeps the ticket and names the file; closing then still opens the new ticket.
+- Tests: backend/tests/test_ticket_comment_reads.py (5); 264 ticket backend tests pass. Not done: a look in a browser.

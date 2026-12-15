@@ -9,12 +9,13 @@ anyone with files.approve).
 from datetime import datetime, timezone
 
 from sqlalchemy import func, select
+from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.config.ini import cfg
 from app.core.errors import AppError
 from app.core.modules import visible
-from app.models.ticket import Ticket, TicketAssignee, TicketComment
+from app.models.ticket import Ticket, TicketAssignee, TicketComment, TicketCommentRead
 from app.models.user import User
 from app.services import file_service, ticket_service, ticket_settings_service
 
@@ -44,13 +45,49 @@ async def _out(db: AsyncSession, rows: list[TicketComment]) -> list[dict]:
     ]
 
 
-async def count(db: AsyncSession, ticket_id: int) -> int:
-    """Every comment on the ticket, removed ones not counted (the badge on the Comments tab)."""
+async def unread_count(db: AsyncSession, user: User, ticket_id: int) -> int:
+    """The Comments tab badge: comments from other people newer than the last time I opened the tab.
+    My own comments never count; removed ones don't either."""
+    seen = (
+        await db.scalar(
+            select(TicketCommentRead.last_comment_id).where(
+                TicketCommentRead.ticket_id == ticket_id, TicketCommentRead.user_id == user.id
+            )
+        )
+        or 0
+    )
     return await db.scalar(
         select(func.count())
         .select_from(TicketComment)
-        .where(TicketComment.ticket_id == ticket_id, TicketComment.deleted_at.is_(None))
+        .where(
+            TicketComment.ticket_id == ticket_id,
+            TicketComment.deleted_at.is_(None),
+            TicketComment.id > seen,
+            TicketComment.author_id.is_distinct_from(user.id),  # a comment whose author is gone still counts
+        )
     )
+
+
+async def mark_seen(db: AsyncSession, user: User, ticket_id: int) -> None:
+    """I opened the Comments tab: everything up to the newest comment is seen (the badge goes to 0)."""
+    await ticket_service.get_ticket(db, ticket_id)  # a missing or deleted ticket is a 404
+    newest = (
+        await db.scalar(select(func.max(TicketComment.id)).where(TicketComment.ticket_id == ticket_id)) or 0
+    )
+    now = datetime.now(timezone.utc)
+    await db.execute(
+        insert(TicketCommentRead)
+        .values(ticket_id=ticket_id, user_id=user.id, last_comment_id=newest, seen_at=now)
+        .on_conflict_do_update(
+            index_elements=["ticket_id", "user_id"],
+            # never backwards: an older tab sending "seen" late doesn't bring old comments back
+            set_={
+                "last_comment_id": func.greatest(TicketCommentRead.last_comment_id, newest),
+                "seen_at": now,
+            },
+        )
+    )
+    await db.commit()
 
 
 async def list_comments(db: AsyncSession, ticket_id: int) -> list[dict]:

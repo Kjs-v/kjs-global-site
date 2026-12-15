@@ -16,7 +16,7 @@ export type Ticket = {
   created_at: string; updated_at: string; created_by: PersonRef | null; assignees: PersonRef[];
   first_response_at: string | null; done_at: string | null; response_due: string | null; resolution_due: string | null;
   can_decide_files?: boolean; // only on GET /tickets/{id}: may approve this ticket's file delete requests
-  comment_count?: number; // only on GET /tickets/{id}: every comment on the ticket (the Comments tab badge)
+  unread_comments?: number; // only on GET /tickets/{id}: new comments from others since I last opened the Comments tab (its badge)
 };
 type TicketCounts = { open: number; breached: number; unassigned: number; mine: number; by_status: Record<string, number> };
 export type TicketPage = { items: Ticket[]; total: number; page: number; size: number; counts: TicketCounts };

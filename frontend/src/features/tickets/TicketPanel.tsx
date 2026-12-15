@@ -75,6 +75,10 @@ export default function TicketPanel({ id, settings, people, onChanged, onClose, 
   }, [id]);
   useEffect(load, [load]);
 
+  useEffect(() => { // opening the Comments tab marks them seen: the badge is 0 until someone else comments
+    if (tab === 'Comments') api(`/tickets/${id}/comments/seen`, { method: 'POST' }).then(() => setT((old) => old && { ...old, unread_comments: 0 })).catch(() => {});
+  }, [tab, id]);
+
   // Slide in on the next frame (so the browser sees it start off screen)
   useEffect(() => {
     const f = requestAnimationFrame(() => setShown(true));
@@ -142,7 +146,7 @@ export default function TicketPanel({ id, settings, people, onChanged, onClose, 
       title, action,
       send: async (reason) => {
         const next = await api<Ticket>(`/tickets/${id}`, { method: 'PATCH', body: { ...body, reason } });
-        setT((old) => ({ ...next, can_decide_files: old?.can_decide_files, comment_count: old?.comment_count }));
+        setT((old) => ({ ...next, can_decide_files: old?.can_decide_files, unread_comments: old?.unread_comments }));
         setEditing(null);
         load(); // GET again: who may decide file deletes follows the assignees (their managers)
         onChanged();
@@ -247,9 +251,9 @@ export default function TicketPanel({ id, settings, people, onChanged, onClose, 
               <button key={x} type="button" role="tab" aria-selected={tab === x} onClick={() => setTab(x)}
                 className={`-mb-px border-b-2 py-3 text-sm font-semibold transition ${tab === x ? 'border-portal-gold text-portal-ink' : 'border-transparent text-slate-500 hover:text-portal-ink'}`}>
                 {w(x)}
-                {x === 'Comments' && !!t?.comment_count && (
+                {x === 'Comments' && tab !== 'Comments' && !!t?.unread_comments && (
                   <span className="ml-1.5 inline-flex min-w-5 items-center justify-center rounded-full bg-portal-gold px-1.5 text-xs font-bold leading-5 text-portal-ink">
-                    {t.comment_count}
+                    {t.unread_comments}
                   </span>
                 )}
               </button>
@@ -385,8 +389,7 @@ export default function TicketPanel({ id, settings, people, onChanged, onClose, 
               send: async (reason) => { await api(`/tickets/${id}`, { method: 'DELETE', body: { reason } }); onChanged(); close(); },
             })}>{w('Delete ticket')}</Button>
           )}
-          <span className="ml-auto hidden text-xs text-slate-500 sm:inline">{w('Every change is saved with its reason')}</span>
-          <Button variant="dark" className="ml-auto sm:ml-0" onClick={close}>{w('Done')}</Button>
+          <Button variant="dark" className="ml-auto" onClick={close}>{w('Done')}</Button>
         </footer>
       </aside>
       {pending && <ReasonDialog title={pending.title} action={pending.action} onSend={pending.send} onClose={() => setPending(null)} />}
