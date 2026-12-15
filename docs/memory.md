@@ -4,7 +4,7 @@ The project's long-term memory: short facts, rules and decisions.
 
 Anyone joining (person or AI) reads this first.
 
-Last updated: 13 Dec 2026.
+Last updated: 14 Dec 2026.
 
 Don't know a word in here? Search for it in `kb.md` (Ctrl + F).
 
@@ -738,6 +738,39 @@ Don't know a word in here? Search for it in `kb.md` (Ctrl + F).
     iii.  Old data is safe: an old sla_check job row, old `sla.*` portal overrides, leftover leads.ini lines and
           an old ?sla= link are ignored. Server: remove any `KJS__SLA__*` line from `.env`.
 
+92. 14 Dec. Activity log in pages (Kunal, #124; from Kunal's ticket #11). No migration.
+    i.    `config/audit.ini page_size` (10, allowed 5 to 100). GET /admin/audit/page?page=N gives
+          {rows, total, page, page_size} (audit.view + audit area; `audit_service.page`). The old GET /admin/audit
+          stays for the dashboard's Recent activity card.
+    ii.   Page numbers: first, last, current ±1, "…" for gaps, Previous / Next. A Details cell shows 2 lines;
+          "Read more" / "Show less" only when it is longer (measured, so it follows the window width).
+    iii.  Code in `features/audit/`; the app page is thin.
+
+93. 14 Dec. Chat upgrade (Kunal, #127-#130; migrations 0062, 0063). Four stacked PRs, agreed 14 Dec.
+    i.    Sidebar (#127): search box (chats, and colleagues without a DM: "Start a chat"); each chat shows its last
+          message (cut to `chat.ini preview_chars`, 80), time and "You:" / first name. Profile icons = initials on
+          a colour per person (`Avatar.tsx` is the one place to add photos later).
+    ii.   Status dots (#127): online = chat page open (a chat_hub connection), break = open break on TODAY's
+          attendance, offline = neither; break beats online. Only for people who share a chat with you
+          (GET /chat/presence). Live `presence` event when the first tab opens / last closes and from the break and
+          check-out routes; the page also asks again every `presence_refresh_seconds` (60).
+    iii.  Reactions and typing (#128, migration 0062 `chat_reactions`): any member; emoji only (max 16 chars), up
+          to `reaction_kinds_max` kinds per message, `reactions_per_minute` per person; deleted message or
+          archived chat = 409. Typing goes over the WebSocket at most once per `typing_send_seconds`, shown
+          `typing_show_seconds`; hard stop MAX_TYPING_FRAMES = 60 per 30 s in `chat_hub.py` (security, not ini).
+    iv.   Files and emoji picker (#129, migration 0063 `chat_messages.file_ids`): an upload is a private draft
+          (owner `chat_draft`, only me); sending moves it to owner `chat` (members read it, others 404, nobody
+          asks to delete it). At most `files_per_message` (10); text may be empty. Pictures shrunk, EXIF / GPS
+          removed. Deleting the message moves its files back to the sender's drafts. Emoji: our own list
+          (`emoji.ts`, about 260, no package). GIFs only as uploaded files: no GIF search (by choice).
+    v.    Profile panel (#130): click a person's icon or name; GET /chat/people/{id} (`services/chat_people.py`),
+          any logged-in staff: name, job title, department, manager, email, phone, employee code, photo. Phone
+          and email for every colleague: decided by Kunal 14 Dec. Nothing else (no birthday, role, attendance).
+          Disabled / waiting / unknown = 404. The photo shows only in the panel; initials elsewhere (by choice).
+    vi.   `chat_service.py` and `ini_models.py` are off the file-size allow-list: new code went to
+          `services/chat_sidebar.py`, `chat_reactions.py`, `chat_files.py`, `chat_messages.py`, `chat_people.py`
+          and `core/config/ini_chat.py`.
+
 
 ---------------------------------------------------------------------------------------------------
 
@@ -752,7 +785,7 @@ Don't know a word in here? Search for it in `kb.md` (Ctrl + F).
    v.    `api/v1/endpoints/`: thin routes. Read the request, call a service, return the result.
    vi.   `jobs/`: the background loop.
    vii.  `knowledge/kjs_facts.md`: Koko's facts (now also editable in Admin > Koko).
-   viii. `alembic/versions/`: migrations 0001 to 0058 on `main` (13 Dec; 0048a follows 0048, 0049 follows 0048a). Check open PRs before taking a number.
+   viii. `alembic/versions/`: migrations 0001 to 0063 on `main` (14 Dec; 0048a follows 0048, 0049 follows 0048a). Check open PRs before taking a number.
    ix.   `backend/CLAUDE.md` and `frontend/CLAUDE.md`: how to run, test and typecheck each part.
 
 
@@ -835,6 +868,17 @@ Don't know a word in here? Search for it in `kb.md` (Ctrl + F).
 ---------------------------------------------------------------------------------------------------
 
 ## 9. Session log (newest first)
+
+1. 14 Dec 2026 (Activity log in pages, chat upgrade; Kunal)
+
+   i.    PRs #124 (audit pages) and #127-#130 (chat, stacked). Decisions 92-93; backlog section 42.
+   ii.   After pulling: `alembic upgrade head` (0062, 0063) in `backend/` and `npm ci` in `frontend/`.
+   iii.  The shared Neon dev database was upgraded 0045 -> 0060, then 0060 -> 0062, to test the branches
+         (Kunal approved). Tell Vineet: a branch with older code may not match it any more.
+   iv.   CI fixes: live chat tests skip keep-alive pings (`tests/helpers/chat.py next_event`); the "offline"
+         announce now runs as its own task (`chat_sidebar.announce_later`), because a cancelled socket handler
+         took the awaited one down with it. Cleanup lists know `chat_reactions` and the chat file owners.
+   v.    Backend tests were not run locally (no Docker) and no page was checked in a browser: CI only.
 
 1. 13 Dec 2026 (one Leads page, one row per buyer, no lead timers; Vineet)
 
