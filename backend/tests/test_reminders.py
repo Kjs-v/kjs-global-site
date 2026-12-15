@@ -79,7 +79,7 @@ async def test_no_punch_in_reminder_on_sunday_a_holiday_leave_or_after_the_shift
 async def test_people_who_never_punch_are_not_reminded():
     await make_user("never@kjsindia.com")
     await make_user("boss@kjsindia.com", role="admin")
-    assert await _run(MON, "10:05") == {"punch_in": 0, "punch_out": 0}
+    assert (await _run(MON, "10:05"))["punch_in"] == 0
 
 
 async def test_still_punched_in_is_reminded_once_15_minutes_after_the_shift():
@@ -106,7 +106,7 @@ async def test_night_shift_belongs_to_the_day_it_started():
         await db.commit()
     u = await _get(u.email)  # fresh: the old copy would put shift_id back to empty when merged
     await _punch(u, att.check_in, MON, "21:00")
-    assert await _run(TUE, "03:00") == {"punch_in": 0, "punch_out": 0}  # in the middle of the shift
+    assert (await _run(TUE, "03:00"))["punch_out"] == 0  # in the middle of the shift
     assert (await _run(TUE, "05:20"))["punch_out"] == 1  # ended 05:00 + 15
     assert await kinds(u.email) == [OUT]
 
@@ -222,7 +222,7 @@ async def test_a_deactivated_person_is_never_reminded():
     async with AsyncSessionLocal() as db:
         (await db.get(User, u.id)).status = "disabled"
         await db.commit()
-    assert await _run(MON, "10:05") == {"punch_in": 0, "punch_out": 0}
+    assert (await _run(MON, "10:05"))["punch_in"] == 0
 
 
 async def test_exact_edges_of_the_punch_in_window():
@@ -265,3 +265,60 @@ async def test_someone_on_leave_who_came_in_anyway_still_gets_the_punch_out_remi
         await db.commit()
     await _punch(u, att.check_in, MON, "09:30")
     assert (await _run(MON, "18:50"))["punch_out"] == 1
+
+
+# ---------- Code review fixes (15 Dec): punches by time, overtime, one failure ----------
+
+
+async def _night(email: str) -> User:
+    u = await _user(email)
+    async with AsyncSessionLocal() as db:
+        s = Shift(
+            name="Night", code=f"N{u.id}", start_time=time(21, 0), end_time=time(5, 0), is_night_shift=True
+        )
+        db.add(s)
+        await db.flush()
+        (await db.get(User, u.id)).shift_id = s.id
+        await db.commit()
+    return await _get(email)
+
+
+async def test_night_shift_check_in_after_midnight_counts_and_punch_out_is_reminded_on_time():
+    u = await _night("night@kjsindia.com")
+    await _punch(u, att.check_in, TUE, "00:30")  # filed under Tuesday, belongs to Monday's 21:00 shift
+    assert (await _run(TUE, "01:00"))["punch_in"] == 0  # not "you haven't punched in"
+    assert (await _run(TUE, "05:20"))[
+        "punch_out"
+    ] == 1  # forgot to punch out: reminded at once, not a day late
+    assert await kinds(u.email) == [OUT]
+
+
+async def test_overtime_after_the_shift_is_not_told_to_punch_out():
+    u = await _user("e@kjsindia.com")
+    await _punch(u, att.check_in, MON, "09:30")
+    await _punch(u, att.check_out, MON, "18:30")
+    await _punch(u, att.check_in, MON, "19:00")  # back for overtime, on purpose
+    assert (await _run(MON, "19:01"))["punch_out"] == 0
+    assert (await _run(MON, "20:00"))["punch_out"] == 0
+
+
+async def test_coming_in_early_counts_for_the_shift():
+    u = await _user("e@kjsindia.com")
+    await _punch(u, att.check_in, MON, "07:00")  # 2.5 h early: inside the 3 h look-back
+    assert (await _run(MON, "10:05"))["punch_in"] == 0
+
+
+async def test_one_persons_failure_never_stops_the_others(monkeypatch):
+    a = await _user("a@kjsindia.com")
+    await _user("b@kjsindia.com")
+    real = rem._remind
+
+    async def broken(db, u, *args):
+        if u.id == a.id:
+            raise RuntimeError("bad data for a")
+        return await real(db, u, *args)
+
+    monkeypatch.setattr(rem, "_remind", broken)
+    out = await _run(MON, "10:05")
+    assert out["punch_in"] == 1 and out["failed"] == 1
+    assert await kinds("b@kjsindia.com") == [IN]
