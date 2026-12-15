@@ -51,7 +51,16 @@ export default function AddLead({ onSaved }: { onSaved: () => void }) {
   const cats = catList ?? [];
   // What was typed is kept for draft_hours (not the files). Filled from a file: the form is drawn again (fillKey),
   // and the file's values count as typed. The "Interested in" list waits for its options, or its value would be lost.
-  const draft = useFormDraft('new-lead', form, { version: fillKey, ready: catList !== null || loadErr != null });
+  // Until then the fields are locked: anything typed earlier would count as the form's start (never kept) and an
+  // older draft could write over it.
+  const loading = catList === null && loadErr == null;
+  const typed = useFormDraft('new-lead', form, { version: fillKey, ready: !loading });
+  // Discard also lets go of a file the form was filled from (its note and the file kept for the lead)
+  const draft = { ...typed, discard: () => {
+    typed.discard();
+    if (!fill) return;
+    setFill(null); setDecision(null); setAsking(false); setSourceFile(null); setFillKey((k) => k + 1);
+  } };
 
   function applyFileLead(lead: FileLead, source: File) {
     setFill(lead);
@@ -126,7 +135,7 @@ export default function AddLead({ onSaved }: { onSaved: () => void }) {
       {loadErr != null && <LoadError error={loadErr} onRetry={loadCats} />}
       <div className="flex flex-wrap items-center justify-between gap-3">
         <h2 className="font-semibold">New internal lead</h2>
-        {savedId == null && <FillFromFile onPick={applyFileLead} disabled={busy} onReading={setReading} />}
+        {savedId == null && <FillFromFile onPick={applyFileLead} disabled={busy || loading} onReading={setReading} />}
       </div>
       {asking && fill && (
         <ExtraColumns columns={extraColumns([fill])} onDone={(d) => { setDecision(d); setAsking(false); }} />
@@ -147,6 +156,7 @@ export default function AddLead({ onSaved }: { onSaved: () => void }) {
       )}
       <DraftNote draft={draft} />
       <form method="post" key={fillKey} ref={form} onSubmit={save} className="space-y-4">
+        <fieldset disabled={loading} aria-busy={loading} className="min-w-0 space-y-4 border-0 p-0">
         <div className="grid gap-3 sm:grid-cols-2">
           <div><label className="label" htmlFor="il-name">Name *</label><input id="il-name" name="name" required minLength={2} maxLength={120} className="input" defaultValue={v('name')} placeholder={ph('name')} /></div>
           <div><label className="label" htmlFor="il-company">Company</label><input id="il-company" name="company" maxLength={200} className="input" defaultValue={v('company')} placeholder={ph('company')} /></div>
@@ -170,6 +180,7 @@ export default function AddLead({ onSaved }: { onSaved: () => void }) {
           <div><label className="label" htmlFor="il-qty">Quantity</label><input id="il-qty" name="quantity" maxLength={120} placeholder={ph('quantity', 'e.g. 2 tonnes a month')} className="input" defaultValue={v('quantity')} /></div>
         </div>
         <div><label className="label" htmlFor="il-msg">What they need</label><textarea id="il-msg" name="message" maxLength={4000} rows={3} className="input" defaultValue={v('message')} placeholder={ph('message')} /></div>
+        </fieldset>
         <div>
           <span className="label">Files</span>
           {sourceFile && savedId == null && (
@@ -206,7 +217,7 @@ export default function AddLead({ onSaved }: { onSaved: () => void }) {
         <Msg msg={msg} />
         {savedId != null
           ? <Link href={`/employee/contacts/${savedId}`} className="btn-dark inline-block">Open the lead</Link>
-          : <button disabled={busy || reading || asking} className="btn-dark">{(busy || reading) && <Spinner />}{busy ? 'Saving…' : reading ? 'Reading the file…' : 'Save lead'}</button>}
+          : <button disabled={busy || reading || asking || loading} className="btn-dark">{(busy || reading) && <Spinner />}{busy ? 'Saving…' : reading ? 'Reading the file…' : 'Save lead'}</button>}
       </form>
     </div>
   );

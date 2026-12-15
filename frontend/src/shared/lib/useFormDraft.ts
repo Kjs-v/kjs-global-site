@@ -30,7 +30,13 @@ function fillFields(form: HTMLFormElement, values: FieldValues) {
     if (type === 'checkbox' || type === 'radio') {
       const input = el as HTMLInputElement;
       const on = typeof want === 'boolean' ? want : Array.isArray(want) ? want.includes(input.value) : want === input.value;
-      if (input.checked !== on && (on || type === 'checkbox')) input.click();
+      if (input.checked === on) continue;
+      if (on || type === 'checkbox') input.click();
+      else {
+        // A radio can't be unticked by a click (Discard back to "none picked"): set it, then say so
+        Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'checked')?.set?.call(input, false);
+        input.dispatchEvent(new Event('change', { bubbles: true }));
+      }
     } else if (el instanceof HTMLSelectElement && el.multiple && Array.isArray(want)) {
       for (const o of Array.from(el.options)) o.selected = want.includes(o.value);
       el.dispatchEvent(new Event('change', { bubbles: true }));
@@ -123,6 +129,7 @@ export function useFormDraft(name: string, formRef: RefObject<HTMLFormElement | 
       forget();
       const form = formRef.current;
       sent.current = form ? readFields(fieldsOf(form) as unknown as FieldLike[]) : null;
+      setUnsaved(id, false); // now, not after the next render: a move right after a save asks nothing
     },
   };
 }
