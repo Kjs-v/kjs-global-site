@@ -40,7 +40,12 @@ async def _people(db: AsyncSession, now: datetime) -> dict:
         await db.scalars(
             select(Break.started_at)
             .join(User, User.id == Break.user_id)
-            .where(Break.ended_at.is_(None), User.status == "active")
+            .where(
+                Break.ended_at.is_(None),
+                User.status == "active",
+                # older than a shift = a forgotten break, not someone on a break now (as break_service.remind)
+                Break.started_at > now - timedelta(hours=cfg().attendance.max_shift_hours),
+            )
         )
     )
     return {

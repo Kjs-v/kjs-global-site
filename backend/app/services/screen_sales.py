@@ -15,7 +15,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.core.clock import local_day
 from app.models.batch import BuyerRecord
 from app.models.lead import Lead
-from app.services import screen_settings_service
+from app.services import screen_data, screen_settings_service
 from app.services.screen_data import count_per_day, day_start, now_utc, on
 from app.services.screen_today import leads_tile
 
@@ -24,7 +24,7 @@ OFFERED = ("quote_sent", "sample_sent", WON)
 TOP = 5  # sources and countries shown (the card's size, not a tunable)
 
 
-async def _month(db: AsyncSession, now: datetime, target: int) -> dict:
+async def _month(db: AsyncSession, now: datetime) -> dict:
     """Leads so far this month, as a running total per day, and where today's pace ends the month."""
     today = local_day(now)
     first = today.replace(day=1)
@@ -36,7 +36,6 @@ async def _month(db: AsyncSession, now: datetime, target: int) -> dict:
         running.append(total)
     return {
         "count": total,
-        "target": target or None,  # 0 = no target line
         "running": running,  # one per day so far, 1st first
         "days_in_month": days_in,
         "on_pace_for": round(total / today.day * days_in),
@@ -99,17 +98,28 @@ async def _follow_ups(db: AsyncSession, now: datetime) -> dict | None:
     return {"due_today": row[0], "missed": row[1]}
 
 
-async def build(db: AsyncSession) -> dict:
+async def _counts(db: AsyncSession) -> dict:
+    """Everything but the targets (kept cache_seconds)."""
     now = now_utc()
-    targets = (await screen_settings_service.get_settings(db))["targets"]
     funnel = await _funnel(db, now)
     return {
         "leads": await leads_tile(db, now),
         "waiting": await _waiting(db, now),
-        "month": await _month(db, now, targets["leads_month"]),
-        "won": {"count": funnel[-1]["count"], "target": targets["orders_month"] or None},
+        "month": await _month(db, now),
+        "won": {"count": funnel[-1]["count"]},
         "funnel": funnel,
         "sources": await _week_top(db, now, Lead.source),
         "countries": await _week_top(db, now, Lead.country),
         "follow_ups": await _follow_ups(db, now),
+    }
+
+
+async def build(db: AsyncSession) -> dict:
+    """The kept counts plus the targets read fresh, so a new target shows at once on every server process (each keeps
+    its own copy of the counts). 0 = no target line."""
+    out = await screen_data.cached("sales", lambda: _counts(db))
+    targets = (await screen_settings_service.get_settings(db))["targets"]
+    return out | {
+        "month": out["month"] | {"target": targets["leads_month"] or None},
+        "won": out["won"] | {"target": targets["orders_month"] or None},
     }

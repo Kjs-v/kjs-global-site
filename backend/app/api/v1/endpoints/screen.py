@@ -94,7 +94,7 @@ async def today(_: User = Depends(require_permission(MANAGE)), db: AsyncSession 
 
 @router.get("/sales")
 async def sales(_: User = Depends(require_permission(MANAGE)), db: AsyncSession = Depends(get_db)):
-    return await screen_data.cached("sales", lambda: screen_sales.build(db))
+    return await screen_sales.build(db)  # the counts are kept; the targets are read fresh
 
 
 @router.get("/support")

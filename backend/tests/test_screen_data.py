@@ -4,13 +4,17 @@ off, cached, and counted right)."""
 from datetime import datetime, timedelta, timezone
 
 import pytest
+from sqlalchemy import select
 
 from app.core.clock import local_day
 from app.core.config import ini
 from app.core.database import AsyncSessionLocal
+from app.models.attendance import Attendance
 from app.models.batch import BuyerRecord, RecordList
+from app.models.breaks import Break
 from app.models.lead import Lead
 from app.models.ticket import Ticket
+from app.models.user import User
 from app.services import screen_data
 from tests.conftest import HDR, login, make_user
 from tests.helpers.tickets_foundation import person
@@ -27,7 +31,16 @@ def screen_on(monkeypatch):
     screen_data.clear_cache()
     yield
     screen_data.clear_cache()
-    for area in ("SCREEN", "TICKETS", "ATTENDANCE", "SITE_INSIGHTS", "BATCHES", "BREAKS"):
+    for area in (
+        "SCREEN",
+        "TICKETS",
+        "ATTENDANCE",
+        "SITE_INSIGHTS",
+        "BATCHES",
+        "BREAKS",
+        "MONITORING",
+        "PEOPLE",
+    ):
         monkeypatch.delenv(f"KJS__MODULES__{area}", raising=False)
     ini.reload_now()
 
@@ -251,3 +264,35 @@ async def test_answers_are_kept_and_a_save_clears_them(client):
     assert (await client.put(f"{P}/settings", json=s, headers=HDR)).status_code == 200
     assert (await client.get(f"{P}/sales")).json()["month"]["target"] == 400
     assert (await client.get(f"{P}/today")).json()["leads"]["today"] == 1
+
+
+async def test_a_forgotten_break_from_days_ago_is_not_on_a_break_now(client):
+    await _super(client)
+    now = _now()
+    async with AsyncSessionLocal() as db:
+        me = await db.scalar(select(User).where(User.email == "tech@kjsindia.com"))
+        other = User(name="b", email="b@kjsindia.com", firebase_uid="b-uid", status="active", permissions=[])
+        db.add(other)
+        await db.flush()
+        days = []
+        for who, ago in ((me.id, timedelta(minutes=20)), (other.id, timedelta(days=3))):
+            a = Attendance(user_id=who, day=local_day(now - ago), check_in_at=now - ago - timedelta(hours=1))
+            db.add(a)
+            await db.flush()
+            days.append(Break(user_id=who, attendance_id=a.id, started_at=now - ago))
+        db.add_all(days)
+        await db.commit()
+    p = (await client.get(f"{P}/today")).json()["people"]
+    assert p["on_break"] == 1 and 19 <= p["longest_break_minutes"] <= 21
+
+
+async def test_a_new_target_shows_at_once_even_where_the_counts_are_kept(client, monkeypatch):
+    """Another server process keeps its own counts and never hears of the save: the target must still be new."""
+    await _super(client)
+    assert (await client.get(f"{P}/sales")).json()["month"]["target"] == 250
+    monkeypatch.setattr(screen_data, "clear_cache", lambda: None)  # as if the save ran in another process
+    s = (await client.get(f"{P}/settings")).json()
+    s["targets"] |= {"leads_month": 0, "orders_month": 12}
+    assert (await client.put(f"{P}/settings", json=s, headers=HDR)).status_code == 200
+    out = (await client.get(f"{P}/sales")).json()
+    assert out["month"]["target"] is None and out["won"]["target"] == 12
