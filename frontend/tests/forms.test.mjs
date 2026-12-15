@@ -465,3 +465,49 @@ test('drafts: opening the portal sweeps away anyone\'s drafts older than draft_h
   drafts.sweepOldDrafts(s, 8, 9 * HOUR);
   assert.deepEqual([...s.map.keys()].sort(), [drafts.draftKey(2, 'fresh'), 'kjs_nav_open'].sort());
 });
+
+// ---------- "Leave anyway?" (shared/lib/leave-guard.ts) ----------
+const guard = await load('leave-guard');
+const plain = { button: 0, ctrlKey: false, metaKey: false, shiftKey: false, altKey: false, defaultPrevented: false };
+const link = (href, more = {}) => ({ href, target: '', download: false, ...more });
+const HERE = 'https://twins.kjsindia.com/employee/leads?tab=new';
+
+test('leave guard: asks only when a form has something unsaved, and only once on the way out', () => {
+  const asked = [];
+  const yes = (t) => (asked.push(t), true);
+  assert.equal(guard.okToLeave(yes), true);
+  assert.equal(asked.length, 0); // nothing typed: no question
+  guard.setUnsaved('a', true);
+  assert.equal(guard.okToLeave(() => false), false); // No: stay, still unsaved
+  assert.equal(guard.hasUnsaved(), true);
+  assert.equal(guard.okToLeave(yes), true);
+  assert.deepEqual(asked, ['You have unsaved changes. Leave anyway?']);
+  assert.equal(guard.hasUnsaved(), false); // Yes: not asked again by the next check on the way
+});
+
+test('leave guard: a form that is sent or closed stops counting; two forms count apart', () => {
+  guard.setUnsaved('a', true);
+  guard.setUnsaved('b', true);
+  guard.setUnsaved('a', false);
+  assert.equal(guard.hasUnsaved(), true);
+  guard.setUnsaved('b', false);
+  assert.equal(guard.hasUnsaved(), false);
+});
+
+test('leave guard: a plain click to another page of the portal leaves it', () => {
+  assert.equal(guard.leavesPage(plain, link('/employee/dashboard'), HERE), true);
+  assert.equal(guard.leavesPage(plain, link('/employee/leads?tab=all'), HERE), true); // another tab of the page
+});
+
+// ---------- Edge cases and things that must fail ----------
+
+test('leave guard: new tab, other site, download or the same page never ask', () => {
+  for (const k of ['ctrlKey', 'metaKey', 'shiftKey', 'altKey']) assert.equal(guard.leavesPage({ ...plain, [k]: true }, link('/x'), HERE), false, k);
+  assert.equal(guard.leavesPage({ ...plain, button: 1 }, link('/x'), HERE), false); // middle click
+  assert.equal(guard.leavesPage({ ...plain, defaultPrevented: true }, link('/x'), HERE), false);
+  assert.equal(guard.leavesPage(plain, link('/x', { target: '_blank' }), HERE), false);
+  assert.equal(guard.leavesPage(plain, link('/files/a.pdf', { download: true }), HERE), false);
+  assert.equal(guard.leavesPage(plain, link('https://wa.me/91000'), HERE), false);
+  assert.equal(guard.leavesPage(plain, link('/employee/leads?tab=new#top'), HERE), false);
+  assert.equal(guard.leavesPage(plain, link('http://['), HERE), false); // broken address: leave it to the browser
+});
