@@ -4,6 +4,8 @@
 //   you logged in stays in the bell, quietly (the first list is only a starting point, as for the pop-ups).
 // - Not one from a chat you muted (`quiet`): it stays in the bell, but no chime and no shaking bell.
 // - The chime once per person: several tabs or windows of one browser share which ones rang (localStorage).
+//   Only a tab that can play sound claims one (canRing): a tab never clicked can't, so it leaves the chime to one
+//   that can. If no tab can (none clicked since it opened), there is no chime; the bell and the title still work.
 // - "Waiting" (the bell shakes, the title blinks) until you open the bell, or the mention is read somewhere else.
 import type { Notice } from './api';
 
@@ -24,7 +26,7 @@ export function createAttention(rung: Rung) {
 
   return {
     /** The unread notifications (what GET /employee/notifications?unread=1 gives). */
-    update(unread: Notice[]): Attention {
+    update(unread: Notice[], canRing = true): Attention {
       const ids = new Set(unread.map((n) => n.id));
       const oldest = unread.length >= LIST_SIZE ? Math.min(...ids) : 0;
       // Read here, in another tab, or on another computer: it no longer waits
@@ -39,7 +41,7 @@ export function createAttention(rung: Rung) {
       ids.forEach((id) => seen.add(id));
       fresh.forEach((n) => waiting.add(n.id));
       // Every tab claims each one; only the first tab to claim it rings (filter, not some: claim them all)
-      const ring = fresh.filter((n) => rung.claim(n.id)).length > 0;
+      const ring = canRing && fresh.filter((n) => rung.claim(n.id)).length > 0;
       return { ring, waiting: waiting.size };
     },
     /** The bell was opened: you have seen them, nothing waits any more. */

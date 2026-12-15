@@ -204,6 +204,14 @@ test('attention: two tabs of one browser ring once, but both show it waiting', (
   assert.deepEqual(tab2.update([att({ id: 3 })]), { ring: false, waiting: 1 });
 });
 
+test('attention: a tab that cannot play sound leaves the chime to one that can (never lost)', () => {
+  const shared = rungMemory();
+  const silent = createAttention(shared), clicked = createAttention(shared);
+  silent.update([]); clicked.update([]);
+  assert.deepEqual(silent.update([att({ id: 8 })], false), { ring: false, waiting: 1 }); // seen it first, can't play
+  assert.deepEqual(clicked.update([att({ id: 8 })], true), { ring: true, waiting: 1 }); // still free: it rings here
+});
+
 test('attention: it stops waiting when the bell is opened or the mention is read elsewhere', () => {
   const a = createAttention(rungMemory());
   a.update([]);

@@ -6,7 +6,7 @@
 import { useEffect, useState, useSyncExternalStore } from 'react';
 import { api, type Me } from '@/shared/lib/api';
 import { accountEpoch } from '@/shared/lib/portal-session';
-import { setHiddenCheck, useUpdates } from '@/shared/lib/updates';
+import { setHiddenCheck, useAnyUpdates } from '@/shared/lib/updates';
 import { type Notice } from './api';
 import { createAttention, rungFor } from './attention';
 
@@ -79,7 +79,7 @@ export function useTabHidden(): boolean {
 }
 
 export function useMentionAttention(me: Me) {
-  const updates = useUpdates(me.id);
+  const updates = useAnyUpdates(me.id); // hidden-tab checks too: a mention must reach you in another window
   const sound = (me.limits?.mention_sound ?? 1) === 1;
   const hiddenSeconds = me.limits?.hidden_check_seconds ?? 60;
   const key = `${me.id}:${accountEpoch()}`;
@@ -108,9 +108,9 @@ export function useMentionAttention(me: Me) {
     api<{ items: Notice[] }>('/employee/notifications?unread=1').then(
       (r) => inLock(() => {
         if (gone || a !== attention) return;
-        const now = a.update(r.items);
+        const now = a.update(r.items, sound && audio?.state === 'running'); // only a tab that can play it claims it
         setWaiting(now.waiting);
-        if (now.ring && sound) chime();
+        if (now.ring) chime();
       }),
       () => undefined, // the next change asks again
     );

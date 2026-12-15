@@ -8,6 +8,8 @@
 // late; server push over the live connection makes them instant later (next task).
 // A tab you don't look at checks too, but only every hidden_check_seconds (config/notifications.ini, 0 = never),
 // so a mention can reach you in another window. After "not logged in" (401) it stops until you look again.
+// A hidden tab's answers go ONLY to the mention watcher (subscribeAny / useAnyUpdates): the lists, badges and
+// pages of a tab you don't look at never reload in the background; they catch up when you come back.
 import { useEffect, useRef, useSyncExternalStore } from 'react';
 import { api } from '@/shared/lib/api';
 
@@ -43,8 +45,16 @@ export function createUpdatesStore(env: Env, every = UPDATE_EVERY_MS) {
   let signedOut = false; // the last check said 401: a hidden tab waits until you come back
   const now = env.now ?? Date.now;
   const listeners = new Set<() => void>();
+  let any: Updates | null = null; // the newest answer, hidden checks included (the mention watcher only)
+  const anyListeners = new Set<() => void>();
 
+  const setAny = (next: Updates | null) => {
+    if (JSON.stringify(next) === JSON.stringify(any)) return;
+    any = next;
+    anyListeners.forEach((fn) => fn());
+  };
   const set = (next: Updates | null) => {
+    setAny(next);
     if (JSON.stringify(next) === JSON.stringify(value)) return; // same numbers: nobody reloads
     value = next;
     listeners.forEach((fn) => fn());
@@ -52,11 +62,11 @@ export function createUpdatesStore(env: Env, every = UPDATE_EVERY_MS) {
 
   /** Asks now. Only the newest answer counts (a slow older one can't put an old number back). Resolves to true
    *  when this answer's numbers are now the current ones; false when it failed or a newer one took over. */
-  function check(): Promise<boolean> {
+  function check(hidden = false): Promise<boolean> {
     const mine = ++latest;
     lastAsked = now();
     return env.fetch().then(
-      (r) => { signedOut = false; if (mine !== latest) return false; set(r); return true; },
+      (r) => { signedOut = false; if (mine !== latest) return false; if (hidden) setAny(r); else set(r); return true; },
       (e: unknown) => { // a failed check changes nothing
         if ((e as { status?: number } | null)?.status === 401) signedOut = true;
         return false;
@@ -67,18 +77,25 @@ export function createUpdatesStore(env: Env, every = UPDATE_EVERY_MS) {
   // Hidden: half a tick of slack, so 60 s means every second 30-second tick, not every third
   const tick = () => {
     if (env.isVisible()) check();
-    else if (hiddenEvery > 0 && !signedOut && now() - lastAsked >= hiddenEvery - every / 2) check();
+    else if (hiddenEvery > 0 && !signedOut && now() - lastAsked >= hiddenEvery - every / 2) check(true);
   };
 
-  return {
+  const store = {
     get: () => value,
-    check,
+    getAny: () => any,
+    check: () => check(),
     /** Coming back to the tab: ask at once instead of waiting for the next tick. */
     onVisible: () => { if (env.isVisible()) check(); },
     /** How often a hidden tab checks, in ms (0 = never). */
     setHiddenEvery: (ms: number) => { hiddenEvery = Math.max(0, ms); },
     /** Another account (log out / log in): forget the old numbers. */
     reset: () => { latest++; set(null); },
+    /** Hears every answer, hidden-tab checks too (the mention watcher). Keeps the timer going like subscribe. */
+    subscribeAny(fn: () => void) {
+      anyListeners.add(fn);
+      const stop = store.subscribe(() => {});
+      return () => { anyListeners.delete(fn); stop(); };
+    },
     subscribe(fn: () => void) {
       listeners.add(fn);
       if (listeners.size === 1) {
@@ -94,6 +111,7 @@ export function createUpdatesStore(env: Env, every = UPDATE_EVERY_MS) {
       };
     },
   };
+  return store;
 }
 
 // ----- The one store of this tab -----
@@ -137,6 +155,14 @@ export function useUpdates(accountId: number): Updates | null {
     s.check();
   }, [accountId, s]);
   const v = useSyncExternalStore(s.subscribe, s.get, () => null);
+  return storeFor === accountId ? v : null;
+}
+
+/** Like useUpdates, but also hears the checks a hidden tab makes (only the mention watcher should use this). */
+export function useAnyUpdates(accountId: number): Updates | null {
+  const s = theStore();
+  useUpdates(accountId); // the account switch (and the timer) as for everyone else
+  const v = useSyncExternalStore(s.subscribeAny, s.getAny, () => null);
   return storeFor === accountId ? v : null;
 }
 

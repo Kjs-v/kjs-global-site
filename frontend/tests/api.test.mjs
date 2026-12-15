@@ -226,6 +226,29 @@ test('updates: after "not logged in" (401) a hidden tab stops asking; looking at
   assert.equal(env.calls, 3);
 });
 
+test('updates: the answers of a hidden tab reach only the mention watcher, never the page lists', async () => {
+  let clock = 0;
+  const env = fakeEnv([counters(0), counters(5), counters(5)]);
+  env.now = () => clock;
+  const s = createUpdatesStore(env);
+  s.setHiddenEvery(60_000);
+  let page = 0, watcher = 0;
+  s.subscribe(() => page++);
+  s.subscribeAny(() => watcher++);
+  await settle();
+  assert.deepEqual([page, watcher], [1, 1]); // first answer: both
+  env.visible = false;
+  clock += 60_000; env.timers[0].fn();
+  await settle();
+  assert.equal(s.getAny().notifications, 5);
+  assert.deepEqual([page, watcher], [1, 2]); // hidden: the page didn't reload
+  assert.equal(s.get().notifications, 0);
+  env.visible = true;
+  s.onVisible();
+  await settle();
+  assert.deepEqual([page, s.get().notifications], [2, 5]); // back on the tab: the page catches up
+});
+
 test('updates: listeners hear only real changes; a failed check changes nothing', async () => {
   const env = fakeEnv([counters(2), counters(2), 'fail', counters(3)]);
   const s = createUpdatesStore(env);
