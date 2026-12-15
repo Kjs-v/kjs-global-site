@@ -17,11 +17,13 @@
 import { useEffect, useContext, useId, useRef, useState } from 'react';
 import { MeContext } from './me';
 import { setUnsaved } from './leave-guard';
-import { FALLBACK_DRAFT_HOURS, draftKey, readDraft, removeDraft, restoredValue, sameValue, writeDraft } from './drafts';
+import { FALLBACK_DRAFT_HOURS, draftKey, draftStore, mergeDraft, readSaved, removeDraft, sameValue, writeDraft } from './drafts';
 
 export type Draft = {
   /** The form was filled in from a draft (show DraftNote). */
   restored: boolean;
+  /** ...and the form's data changed since the draft was typed: only the fields the person changed came back. */
+  changed: boolean;
   /** Something typed that isn't sent yet. */
   dirty: boolean;
   /** Throw the draft away and put the form back to how it started. */
@@ -30,7 +32,7 @@ export type Draft = {
   clear: () => void;
 };
 
-const store = () => (typeof window === 'undefined' ? null : window.localStorage);
+const store = draftStore; // null when the browser blocks storage: no drafts, nothing breaks
 const NOTHING = Symbol('nothing'); // "no value yet" (a form's value may itself be null or '')
 
 export function useDraft<T>(name: string, value: T, setValue: (v: T) => void, opts: { ready?: boolean } = {}): Draft {
@@ -44,6 +46,7 @@ export function useDraft<T>(name: string, value: T, setValue: (v: T) => void, op
   const [base, setBase] = useState<{ key: string; start: T } | null>(null);
   const [sent, setSent] = useState<T | typeof NOTHING>(NOTHING);
   const [restored, setRestored] = useState(false);
+  const [changed, setChanged] = useState(false);
   const touched = useRef(false); // a draft was written since the start or the last clear
   const loaded = base !== null && base.key === key;
   const clean = (v: T) => !loaded || sameValue(v, base.start) || (sent !== NOTHING && sameValue(v, sent));
@@ -54,12 +57,14 @@ export function useDraft<T>(name: string, value: T, setValue: (v: T) => void, op
     if (!key || base?.key === key) return;
     touched.current = false;
     const s = store();
-    const saved = s ? readDraft<unknown>(s, key, hours, Date.now()) : null;
-    const back = saved === null ? value : restoredValue(value, saved);
+    const saved = s ? readSaved(s, key, hours, Date.now()) : null;
+    const merged = saved ? mergeDraft(value, saved) : null;
+    const back = merged ? merged.value : value;
     /* eslint-disable react-hooks/set-state-in-effect */
     setBase({ key, start: value });
     setSent(NOTHING);
     setRestored(!sameValue(back, value));
+    setChanged(!!merged?.changed && !sameValue(back, value));
     if (!sameValue(back, value)) setValue(back);
     /* eslint-enable react-hooks/set-state-in-effect */
   }, [key]); // eslint-disable-line react-hooks/exhaustive-deps
@@ -74,7 +79,7 @@ export function useDraft<T>(name: string, value: T, setValue: (v: T) => void, op
       return;
     }
     touched.current = true;
-    writeDraft(s, key, value, Date.now());
+    writeDraft(s, key, value, Date.now(), base?.start);
   }, [key, loaded, value]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // Something typed and not sent: the portal asks before leaving the page (leave-guard.ts)
@@ -90,10 +95,12 @@ export function useDraft<T>(name: string, value: T, setValue: (v: T) => void, op
     if (key && s) removeDraft(s, key);
     touched.current = false;
     setRestored(false);
+    setChanged(false);
   };
 
   return {
     restored,
+    changed,
     dirty,
     discard: () => {
       forget();
