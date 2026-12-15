@@ -65,6 +65,8 @@ export default function ManageScreen() {
   const [code, setCode] = useState('');
   const [tvName, setTvName] = useState('');
   const [tvErr, setTvErr] = useState('');
+  const [connecting, setConnecting] = useState(false);
+  const [typing, setTyping] = useState<Partial<Record<keyof ScreenSettings['targets'], string>>>({}); // a target being typed
 
   const keyOf = (p: ScreenPerson) => `${p.show}:${p.show_work}`;
 
@@ -104,9 +106,11 @@ export default function ManageScreen() {
     setBusy(true);
     setErr('');
     try {
-      const st = await manageApi.saveSettings(s);
-      setS(st);
-      setSaved(JSON.stringify(st));
+      if (JSON.stringify(s) !== saved) {
+        const st = await manageApi.saveSettings(s);
+        setS(st);
+        setSaved(JSON.stringify(st));
+      }
       if (changedPeople.length) {
         const pp = await manageApi.savePeople(changedPeople.map((p) => ({ user_id: p.id, show: p.show, show_work: p.show_work })));
         setPeople(pp.people);
@@ -120,27 +124,44 @@ export default function ManageScreen() {
     }
   }
 
+  /** The list again; a failure here never says the action failed (it worked). */
+  async function reloadDevices() {
+    try {
+      setDevices(await manageApi.devices());
+    } catch {
+      setTvErr('Done, but the list could not be refreshed. Reload the page to see it.');
+    }
+  }
+
   async function connect() {
+    if (connecting) return; // a double click must not send the code twice (the second would count as wrong)
+    setConnecting(true);
     setTvErr('');
     try {
-      await manageApi.connect(code, tvName);
+      const d = await manageApi.connect(code, tvName);
       setCode('');
       setTvName('');
-      setDevices(await manageApi.devices());
+      setDevices((list) => [...list.filter((x) => x.id !== d.id), d]);
       toast('Connected. The TV starts showing the screen in a few seconds.');
     } catch (x) {
       setTvErr(errorText(x, 'Could not connect the TV.'));
+      setConnecting(false);
+      return;
     }
+    setConnecting(false);
+    await reloadDevices();
   }
 
   async function switchOff(d: TvDevice) {
     if (!window.confirm(`Switch off "${d.name}"? It stops showing the screen at once and shows a new code.`)) return;
+    setTvErr('');
     try {
-      await manageApi.switchOff(d.id);
-      setDevices(await manageApi.devices());
+      const off = await manageApi.switchOff(d.id);
+      setDevices((list) => list.map((x) => (x.id === off.id ? off : x)));
     } catch (x) {
-      setTvErr(errorText(x, 'Could not switch the TV off.'));
+      return setTvErr(errorText(x, 'Could not switch the TV off.'));
     }
+    await reloadDevices();
   }
 
   const q = search.trim().toLowerCase();
@@ -158,6 +179,7 @@ export default function ManageScreen() {
       </PageTitle>
       {err && <p role="alert" className="rounded-xl border border-red-200 bg-red-50 p-3 text-sm text-red-800">{err}</p>}
 
+      <fieldset disabled={busy} className="contents">
       <div className="grid gap-5 lg:grid-cols-2">
         <Card title="Pages on the screen" sub="They take turns on the TV. Keep at least one on.">
           {PAGES.map((p) => (
@@ -200,16 +222,20 @@ export default function ManageScreen() {
               <label htmlFor={`t-${t.key}`} className="text-sm">{t.name} <span className="text-xs text-portal-muted">{t.hint}</span></label>
               <input
                 id={`t-${t.key}`} type="number" inputMode="numeric" className="input w-32" min={t.min} max={t.max}
-                value={s.targets[t.key]}
+                value={typing[t.key] ?? String(s.targets[t.key])}
                 onChange={(e) => {
-                  const n = Math.round(Number(e.target.value));
-                  set({ targets: { ...s.targets, [t.key]: Number.isFinite(n) ? Math.min(t.max, Math.max(t.min, n)) : t.min } });
+                  setTyping({ ...typing, [t.key]: e.target.value });
+                  const n = Number(e.target.value);
+                  if (e.target.value.trim() && Number.isInteger(n) && n >= t.min && n <= t.max) set({ targets: { ...s.targets, [t.key]: n } });
                 }}
+                onBlur={() => setTyping({ ...typing, [t.key]: undefined })}
               />
             </Row>
           ))}
         </Card>
       </div>
+
+      </fieldset>
 
       <Card title="TV devices" sub="A TV shows a 6-character code at /screen. Type it here with a name to connect it.">
         <div className="flex flex-wrap items-end gap-3">
@@ -219,7 +245,7 @@ export default function ManageScreen() {
           <label className="text-sm">Name
             <input className="input mt-1 block w-60" value={tvName} maxLength={60} onChange={(e) => setTvName(e.target.value)} placeholder="Sales floor" />
           </label>
-          <Button variant="primary" onClick={connect} disabled={!code.trim() || !tvName.trim()}>Connect a TV</Button>
+          <Button variant="primary" onClick={connect} disabled={connecting || !code.trim() || !tvName.trim()}>{connecting ? 'Connecting…' : 'Connect a TV'}</Button>
         </div>
         {tvErr && <p role="alert" className="mt-2 text-sm text-red-700">{tvErr}</p>}
         <div className="mt-4">
@@ -237,6 +263,7 @@ export default function ManageScreen() {
         </div>
       </Card>
 
+      <fieldset disabled={busy} className="contents">
       <Card
         title="People on the screen"
         sub={`${people.filter((p) => p.show).length} shown · ${people.filter((p) => !p.show).length} hidden. New people are shown by default.`}
@@ -270,6 +297,7 @@ export default function ManageScreen() {
           </Row>
         ))}
       </Card>
+      </fieldset>
     </div>
   );
 }
