@@ -224,7 +224,7 @@ export default function UserForm({ user, onSaved }: { user?: StaffUser; onSaved?
         {staffErr != null && <LoadError error={staffErr} onRetry={loadStaff} />}
         <Msg msg={msg} />
         <div className="flex justify-end gap-2">
-          <Link href="/admin/users" className="btn-ghost">Cancel</Link>
+          <Link href="/admin/users" onClick={draft.clear} className="btn-ghost">Cancel</Link>
           <button disabled={busy || addingTitle} className="btn-dark">{busy && <Spinner />}{busy ? 'Saving…' : 'Submit'}</button>
         </div>
       </form>

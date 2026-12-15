@@ -58,6 +58,14 @@ export function useFormDraft(name: string, formRef: RefObject<HTMLFormElement | 
   const start = useRef<FieldValues | null>(null); // the form before any typing (kept when the form is drawn again)
   const sent = useRef<FieldValues | null>(null); // what was on the form at the last clear
   const seen = useRef<string | null>(null); // the key the draft was read for
+  const bound = useRef<{ form: HTMLFormElement | null; version: unknown }>({ form: null, version: undefined });
+  // The form on the page: one drawn again (after a load error and Retry, the page put it back) is watched again
+  const [formNow, setFormNow] = useState<HTMLFormElement | null>(null);
+  // After every render on purpose (a ref changes without one); it settles at once: set only when it differs
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  useEffect(() => {
+    if (formRef.current !== formNow) setFormNow(formRef.current);
+  });
   const [restored, setRestored] = useState(false);
   const [changed, setChanged] = useState(false);
   const [dirty, setDirty] = useState(false);
@@ -71,9 +79,14 @@ export function useFormDraft(name: string, formRef: RefObject<HTMLFormElement | 
   useEffect(() => {
     const form = formRef.current;
     const s = store();
+    if (!key) seen.current = null; // not ready (a load error, another record loading): start afresh after
     if (!key || !form || !s) return;
-    const first = seen.current !== key;
+    // Read afresh for another key, or for the same form put back on the page (not when it was drawn again on
+    // purpose with new values: a new `version`, e.g. Add lead filled from a file; those count as typed)
+    const putBack = bound.current.form !== form && bound.current.version === opts.version;
+    const first = seen.current !== key || putBack;
     seen.current = key;
+    bound.current = { form, version: opts.version };
     if (first) {
       start.current = readFields(fieldsOf(form) as unknown as FieldLike[]);
       sent.current = null;
@@ -107,7 +120,7 @@ export function useFormDraft(name: string, formRef: RefObject<HTMLFormElement | 
       form.removeEventListener('change', check);
       form.removeEventListener('reset', later);
     };
-  }, [key, opts.version]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [key, opts.version, formNow]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const forget = () => {
     const s = store();
