@@ -71,6 +71,7 @@ const page = (path: string): Perm => {
 export const ATTENDANCE_TABS: Tab[] = [
   { href: '/employee/attendance', label: 'Mine', perm: null, alone: 'Attendance' },
   { href: '/admin/team-attendance', label: 'Team', perm: page('/admin/team-attendance'), alone: 'Attendance' },
+  { href: '/employee/meetings', label: 'Meetings', perm: null, alone: 'Meetings' }, // the meetings area decides
 ];
 
 // Employees (Vineet, 7 Dec): one home for everything about staff. People = Manage employees; Team = the Employees

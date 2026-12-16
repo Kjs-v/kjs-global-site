@@ -92,10 +92,16 @@ export function useAttendance() {
     }
   }
 
+  // The Meeting button saved a start or an end: its answer is the new "today"
+  function handleMeeting(today: Today) {
+    setTodayData(today);
+    loadWorkspace();
+  }
+
   return {
     todayData, notes, setNotes, weekStart, setWeekStart, curMonth, setCurMonth,
     weekData, monthData, leaves, regs, shifts, holidays,
     busy, msg, setMsg, loadErr, loadWorkspace,
-    isCheckedIn, isOnLeave, handlePunch, handleBreak,
+    isCheckedIn, isOnLeave, handlePunch, handleBreak, handleMeeting,
   };
 }

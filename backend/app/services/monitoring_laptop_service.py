@@ -81,6 +81,58 @@ async def _change(
     return out
 
 
+async def open_links(db: AsyncSession, user: User) -> dict:
+    """Install links not used yet and not expired, with the person's name. Admins only: a link enrolls a laptop."""
+    if user.role != "admin":
+        raise AppError(403, "forbidden", "Only an admin can see this.")
+    try:
+        rows = await svc.call("GET", "/api/crm/enroll-tokens", actor=user)
+        if not isinstance(rows, list) or not all(isinstance(r, dict) for r in rows):
+            raise ValueError("unexpected answer")
+        ids = {int(r["crm_employee_id"]) for r in rows if str(r.get("crm_employee_id", "")).isdigit()}
+    except AppError as e:
+        if e.code == "monitoring_forbidden":
+            raise AppError(
+                403, "not_linked", "Your admin account is not linked to a monitoring account yet."
+            ) from e
+        raise
+    except (ValueError, TypeError, KeyError) as e:
+        log.warning("monitoring.bad_answer", extra={"path": "/api/crm/enroll-tokens"})
+        raise AppError(
+            503, "monitoring_unreachable", "The monitoring server is not answering. Try again in a minute."
+        ) from e
+    names = dict((await db.execute(select(User.id, User.name).where(User.id.in_(ids)))).all()) if ids else {}
+    links = [
+        {
+            "id": r.get("id"),
+            "name": names.get(int(r["crm_employee_id"]))
+            if str(r.get("crm_employee_id", "")).isdigit()
+            else None,
+            "created_at": r.get("created_at"),
+            "expires_at": r.get("expires_at"),
+        }
+        for r in rows
+    ]
+    return {"links": links}
+
+
+async def cancel_link(db: AsyncSession, user: User, link_id: int) -> dict:
+    """An unused install link stops working at once."""
+    try:
+        return await _change(
+            db,
+            user,
+            "monitoring.link_cancelled",
+            "enroll_link",
+            link_id,
+            f"/api/crm/enroll-tokens/{link_id}/cancel",
+        )
+    except AppError as e:
+        if e.code == "monitoring_not_found":
+            raise AppError(404, "not_found", "This link was already used, cancelled or has expired.") from e
+        raise
+
+
 async def remove(db: AsyncSession, user: User, laptop_id: int) -> dict:
     return await _change(
         db, user, "monitoring.laptop_removed", "laptop", laptop_id, f"/api/crm/devices/{laptop_id}/revoke"
@@ -99,22 +151,30 @@ async def alert_done(db: AsyncSession, user: User, alert_id: int) -> dict:
     )
 
 
-async def add(db: AsyncSession, user: User, person_id: int) -> dict:
-    """The one-time install command for this person's laptop. It is shown once and never kept here."""
+async def add(db: AsyncSession, user: User, person_id: int, valid_hours: int | None) -> dict:
+    """The one-time install command for this person's laptop. It is shown once and never kept here.
+    valid_hours None = the link never expires (it still works once, and an admin can cancel it)."""
     person = await db.get(User, person_id)
     if person is None or person.status != "active":
         raise AppError(404, "not_found", "No such active employee.")
     try:
-        return await _change(
+        out = await _change(
             db,
             user,
             "monitoring.laptop_added",
             "user",
             person.id,
             "/api/crm/enroll-tokens",
-            {"crm_employee_id": str(person.id)},
-            needs=("install_command", "expires_at"),
+            {"crm_employee_id": str(person.id), "valid_hours": valid_hours},
+            needs=("install_command",),
         )
+        if not (out.get("expires_at") is None or isinstance(out.get("expires_at"), str)):
+            raise AppError(
+                503,
+                "monitoring_unreachable",
+                "The monitoring server is not answering. Try again in a minute.",
+            )
+        return out
     except AppError as e:
         if e.code == "monitoring_not_found":
             raise AppError(

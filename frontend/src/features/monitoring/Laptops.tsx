@@ -57,38 +57,104 @@ function Status({ d, stale }: { d: Answer; stale: boolean }) {
   );
 }
 
+// How long an install link works. 'never' = until it is used or cancelled. The server checks the same bounds.
+const VALIDITY: { value: string; label: string; hours: number | null }[] = [
+  { value: '24', label: '1 day', hours: 24 },
+  { value: '72', label: '3 days', hours: 72 },
+  { value: '168', label: '7 days', hours: 168 },
+  { value: '720', label: '30 days', hours: 720 },
+  { value: 'custom', label: 'Custom hours', hours: null },
+  { value: 'never', label: 'Never expires', hours: null },
+];
+const MAX_HOURS = 24 * 365 * 10;
+
 function Add({ ok }: { ok: boolean }) {
   const toast = useToast();
   const [people, setPeople] = useState<Person[]>([]);
   const [who, setWho] = useState('');
+  const [valid, setValid] = useState('72');
+  const [custom, setCustom] = useState('');
   const [busy, setBusy] = useState(false);
-  const [made, setMade] = useState<{ name: string; install_command: string; expires_at: string } | null>(null);
+  const [made, setMade] = useState<{ name: string; install_command: string; expires_at: string | null } | null>(null);
+  const [links, setLinks] = useState(0); // bumped after a new link, so the open links list reloads
   useEffect(() => {
     api<{ people: Person[] }>('/monitoring/people').then((x) => setPeople(x.people)).catch(() => {}); // only the search box needs it
   }, []);
+  const customHours = Number(custom);
+  const customOk = Number.isInteger(customHours) && customHours >= 1 && customHours <= MAX_HOURS;
+  const hours = valid === 'never' ? null : valid === 'custom' ? customHours : Number(valid);
   const add = () => {
     const name = people.find((x) => String(x.id) === who)?.name ?? '';
     setBusy(true);
     setMade(null);
-    api<{ install_command: string; expires_at: string }>('/monitoring/laptops', { method: 'POST', body: { user_id: Number(who) } })
-      .then((x) => setMade({ ...x, name })).catch((e) => toast(said(e), 'error')).finally(() => setBusy(false));
+    api<{ install_command: string; expires_at: string | null }>('/monitoring/laptops', { method: 'POST', body: { user_id: Number(who), valid_hours: hours } })
+      .then((x) => { setMade({ ...x, name }); setLinks((n) => n + 1); }).catch((e) => toast(said(e), 'error')).finally(() => setBusy(false));
   };
   return (
+    <>
     <section className="card space-y-3 p-4">
       <h2 className="font-bold">Add a laptop</h2>
       <div className="flex flex-wrap items-end gap-3">
         {/* Locked while asking, so a command never shows under someone else's name */}
         <div className="w-72" inert={busy}><label htmlFor="laptop-person" className="mb-1 block text-sm text-slate-600">For</label>
           <PersonPicker id="laptop-person" people={people} value={who} emptyLabel="Choose an employee" onChange={(v) => { setWho(v); setMade(null); }} /></div>
-        <button className="btn-dark" disabled={!ok || !who || busy} onClick={add}>{busy ? 'Making...' : 'Make install command'}</button>
+        <div className="w-40" inert={busy}><label htmlFor="laptop-valid" className="mb-1 block text-sm text-slate-600">Link works for</label>
+          <select id="laptop-valid" className="input" value={valid} onChange={(e) => setValid(e.target.value)}>
+            {VALIDITY.map((v) => <option key={v.value} value={v.value}>{v.label}</option>)}
+          </select></div>
+        {valid === 'custom' && (
+          <div className="w-28" inert={busy}><label htmlFor="laptop-hours" className="mb-1 block text-sm text-slate-600">Hours</label>
+            <input id="laptop-hours" className="input" type="number" min={1} max={MAX_HOURS} step={1} value={custom} onChange={(e) => setCustom(e.target.value)} /></div>
+        )}
+        <button className="btn-dark" disabled={!ok || !who || busy || (valid === 'custom' && !customOk)} onClick={add}>{busy ? 'Making...' : 'Make install command'}</button>
       </div>
+      {valid === 'never' && <p className="text-sm text-amber-800">A link that never expires still works only once. If it is shared by mistake, cancel it below.</p>}
       {made && (
         <div className="space-y-2 text-sm">
-          <p>For <strong>{made.name}</strong> only. Run this once on their laptop, in PowerShell as administrator, in the agent&apos;s folder. It works once, until {fmtIST(made.expires_at)} IST and is not shown again.</p>
+          <p>For <strong>{made.name}</strong> only. Run this once on their laptop, in PowerShell as administrator, in the agent&apos;s folder. It works once, {made.expires_at ? <>until {fmtIST(made.expires_at)} IST</> : 'with no end date'}, and is not shown again.</p>
           <code className="block overflow-x-auto whitespace-pre rounded bg-slate-900 p-3 text-slate-100">{made.install_command}</code>
           <button className="btn-ghost" onClick={() => navigator.clipboard.writeText(made.install_command).then(() => toast('Copied'), () => toast('Could not copy. Select the text instead.', 'error'))}>Copy</button>
         </div>
       )}
+    </section>
+    {ok && <OpenLinks reloadKey={links} />}
+    </>
+  );
+}
+
+type OpenLink = { id: number; name: string | null; created_at: string; expires_at: string | null };
+
+function OpenLinks({ reloadKey }: { reloadKey: number }) {
+  const toast = useToast();
+  const [rows, setRows] = useState<OpenLink[] | null>(null);
+  const [err, setErr] = useState<unknown>(null);
+  const [busy, setBusy] = useState<number | null>(null);
+  const load = () => {
+    api<{ links: OpenLink[] }>('/monitoring/laptop-links').then((x) => { setErr(null); setRows(x.links); }).catch(setErr);
+  };
+  useEffect(load, [reloadKey]);
+  const cancel = (id: number) => {
+    setBusy(id);
+    api(`/monitoring/laptop-links/${id}/cancel`, { method: 'POST' })
+      .then(() => toast('Link cancelled')).catch((e) => toast(said(e), 'error'))
+      .finally(() => { setBusy(null); load(); });
+  };
+  return (
+    <section className="card">
+      <h2 className="border-b px-4 py-3 font-bold">Install links not used yet</h2>
+      {rows === null ? (err ? <div className="p-3"><LoadError error={err} onRetry={load} /></div> : <Loading />)
+        : rows.length === 0 ? <p className="px-4 py-4 text-sm text-slate-600">No open links.</p> : (
+          <ul className="divide-y text-sm">
+            {rows.map((r) => (
+              <li key={r.id} className="flex flex-wrap items-center gap-3 px-4 py-2">
+                <span className="flex-1 font-semibold">{r.name ?? 'Unknown person'}</span>
+                <span className="text-xs text-slate-500">Made {fmtIST(r.created_at)} IST</span>
+                <span>{r.expires_at ? `Works until ${fmtIST(r.expires_at)} IST` : 'Never expires'}</span>
+                <button className="btn-ghost" disabled={busy !== null} onClick={() => cancel(r.id)}>{busy === r.id ? 'Cancelling...' : 'Cancel link'}</button>
+              </li>
+            ))}
+          </ul>
+        )}
     </section>
   );
 }

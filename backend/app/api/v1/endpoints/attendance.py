@@ -4,7 +4,7 @@ Team views and approvals: the `attendance.manage` permission."""
 import urllib.parse
 from datetime import date, time
 
-from fastapi import APIRouter, Depends, Query
+from fastapi import APIRouter, Depends, Path, Query
 from fastapi.responses import StreamingResponse
 from pydantic import BaseModel, Field
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -14,7 +14,14 @@ from app.core.deps import current_user, require_permission
 from app.core.modules import area
 from app.models.user import User
 from app.services import attendance_service as svc
-from app.services import break_service, calendar_service, chat_sidebar, leave_service, shift_service
+from app.services import (
+    break_service,
+    calendar_service,
+    chat_sidebar,
+    leave_service,
+    meeting_service,
+    shift_service,
+)
 from app.services.attendance import export as attendance_export
 from app.services.attendance import regularization
 
@@ -60,6 +67,72 @@ async def break_end(user: User = Depends(current_user), db: AsyncSession = Depen
     await break_service.end(db, user)
     await chat_sidebar.announce(user.id)
     return await svc.today(db, user)
+
+
+class MeetingStartIn(BaseModel):
+    kind: str = Field(max_length=20)  # online | office | outside
+    title: str = Field(max_length=1000)  # the real limit is meetings.title_max (checked in the service)
+
+
+class MomIn(BaseModel):
+    mom: str = Field(max_length=50_000)  # the real limit is meetings.mom_max_chars
+
+
+class MeetingDecisionIn(BaseModel):
+    decision: str = Field(pattern="^(approved|rejected)$")
+    comment: str | None = Field(default=None, max_length=500)
+
+
+MEETING_ID = Path(ge=1, le=2**31 - 1)
+
+
+@router.post("/meeting/start", dependencies=area("meetings"))
+async def meeting_start(
+    data: MeetingStartIn, user: User = Depends(current_user), db: AsyncSession = Depends(get_db)
+):
+    await meeting_service.start(db, user, data.kind, data.title)
+    return await svc.today(db, user)
+
+
+# No `meetings` area on purpose: switching meetings off must never leave someone stuck in one
+@router.post("/meeting/end")
+async def meeting_end(data: MomIn, user: User = Depends(current_user), db: AsyncSession = Depends(get_db)):
+    await meeting_service.end(db, user, data.mom)
+    return await svc.today(db, user)
+
+
+@router.get("/meetings", dependencies=area("meetings"))
+async def meetings(
+    start: date,
+    end: date,
+    user_id: int | None = Query(default=None, ge=1, le=2**31 - 1),
+    user: User = Depends(current_user),
+    db: AsyncSession = Depends(get_db),
+):
+    return await meeting_service.listing(db, user, start, end, user_id)
+
+
+# No area: the minutes of a meeting can always be written
+@router.post("/meetings/{meeting_id}/mom")
+async def meeting_mom(
+    data: MomIn,
+    meeting_id: int = MEETING_ID,
+    user: User = Depends(current_user),
+    db: AsyncSession = Depends(get_db),
+):
+    m = await meeting_service.write_mom(db, user, meeting_id, data.mom)
+    return {"id": m.id, "mom_pending": False}
+
+
+@router.post("/meetings/{meeting_id}/decision", dependencies=area("meetings"))
+async def meeting_decision(
+    data: MeetingDecisionIn,
+    meeting_id: int = MEETING_ID,
+    user: User = Depends(current_user),
+    db: AsyncSession = Depends(get_db),
+):
+    m = await meeting_service.decide(db, user, meeting_id, data.decision, data.comment)
+    return {"id": m.id, "approval": m.approval}
 
 
 @router.get("/week")
