@@ -6,7 +6,7 @@ import { useMonitorChanges, type Change } from './monitoring';
 import type { NowState } from './team';
 
 export const NOW_STYLE: Record<NowState, string> = {
-  WORKING: 'bg-forest text-white', IN: 'bg-emerald-100 text-emerald-900', BREAK: 'bg-amber-100 text-amber-900', LOCKED: 'bg-red-800 text-white',
+  WORKING: 'bg-forest text-white', IN: 'bg-emerald-100 text-emerald-900', BREAK: 'bg-amber-100 text-amber-900', MEETING: 'bg-blue-100 text-blue-800', LOCKED: 'bg-red-800 text-white',
   OUT: 'bg-slate-200 text-slate-700', OFF_DUTY: 'bg-slate-200 text-slate-700', LEAVE: 'bg-sky-100 text-sky-900', UNKNOWN: 'bg-slate-100 text-slate-600',
 };
 export const ALERT_LABEL: Record<string, string> = {

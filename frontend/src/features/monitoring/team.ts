@@ -2,11 +2,11 @@
 // Backend: app/services/monitoring_team_service.py (GET /monitoring/team).
 import type { DayReport } from './monitoring';
 
-export type NowState = 'WORKING' | 'BREAK' | 'LOCKED' | 'IN' | 'OUT' | 'LEAVE' | 'OFF_DUTY' | 'UNKNOWN';
+export type NowState = 'WORKING' | 'BREAK' | 'MEETING' | 'LOCKED' | 'IN' | 'OUT' | 'LEAVE' | 'OFF_DUTY' | 'UNKNOWN';
 export type TeamPerson = {
   user_id: number; name: string; department: string; job_title: string;
   now: NowState | null; // null = a past day
-  attendance: { state: string; check_in: string | null; check_out: string | null; in_now: boolean; worked_min: number; break_min: number; on_break: boolean } | null;
+  attendance: { state: string; check_in: string | null; check_out: string | null; in_now: boolean; worked_min: number; break_min: number; on_break: boolean; meeting_min?: number; in_meeting?: boolean } | null;
   work: { calls: number; emails: number; notes: number; tasks_done: number; open_leads: number } | null;
   laptop: { status: string; online: boolean; hostname: string | null; last_seen_at: string | null; using: string | null; day: DayReport | null } | null;
 };
@@ -16,7 +16,7 @@ export type TeamDay = {
 };
 
 export const NOW_LABEL: Record<NowState, string> = {
-  WORKING: 'Working', BREAK: 'On a break', LOCKED: 'Locked', IN: 'Checked in', OUT: 'Not in', LEAVE: 'On leave', OFF_DUTY: 'Off duty', UNKNOWN: 'Unknown',
+  WORKING: 'Working', BREAK: 'On a break', MEETING: 'In a meeting', LOCKED: 'Locked', IN: 'Checked in', OUT: 'Not in', LEAVE: 'On leave', OFF_DUTY: 'Off duty', UNKNOWN: 'Unknown',
 };
 /** The filter buttons above the list, with who each one keeps. */
 export const FILTERS: { key: string; label: string; keep: (p: TeamPerson) => boolean }[] = [
@@ -27,6 +27,8 @@ export const FILTERS: { key: string; label: string; keep: (p: TeamPerson) => boo
   { key: 'out', label: 'Not in', keep: (p) => p.now === 'OUT' || p.now === 'OFF_DUTY' },
   { key: 'leave', label: 'On leave', keep: (p) => p.now === 'LEAVE' },
   { key: 'nolaptop', label: 'No laptop', keep: (p) => p.laptop === null },
+  // Last: totals() reads the ones above by position
+  { key: 'meeting', label: 'In a meeting', keep: (p) => p.now === 'MEETING' },
 ];
 
 export function pick(people: TeamPerson[], filter: string, q: string): TeamPerson[] {

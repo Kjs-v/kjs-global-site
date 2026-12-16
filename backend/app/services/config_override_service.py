@@ -38,6 +38,9 @@ JOB_KEYS: dict[str, list[tuple[str, str]]] = {
     "send_emails": [("notifications", "email_attempts"), ("notifications", "stuck_retry_minutes")],
     "notification_copies_purge": [("notifications", "admin_copy_days")],
     "break_reminders": [("breaks", "remind_minutes"), ("breaks", "manager_minutes")],
+    "break_limit": [("breaks", "daily_limit_minutes"), ("breaks", "limit_grace_minutes")],
+    "meeting_approval": [("meetings", "approval_after_minutes")],
+    "meeting_mom_reminders": [("meetings", "mom_remind_hours")],
     "monitoring_auto_out": [
         ("monitoring_link", "auto_out_grace_minutes"),
         ("monitoring_link", "overtime_auto_out_hours"),

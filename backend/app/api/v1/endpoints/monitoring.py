@@ -114,6 +114,8 @@ async def screenshot(
 
 class LaptopIn(BaseModel):
     user_id: int = Field(ge=1, le=2_147_483_647)
+    # How long the install link works. None = never expires. The monitoring server checks the same bounds.
+    valid_hours: int | None = Field(default=72, ge=1, le=24 * 365 * 10)
 
 
 @router.get("/laptops")
@@ -130,7 +132,24 @@ async def add_laptop(
 ):
     """A one-time install command for this person's laptop. Admins only."""
     response.headers["Cache-Control"] = "private, no-store"
-    return await laptop_svc.add(db, user, data.user_id)
+    return await laptop_svc.add(db, user, data.user_id, data.valid_hours)
+
+
+@router.get("/laptop-links")
+async def laptop_links(
+    user: User = Depends(require_permission(svc.VIEW)), db: AsyncSession = Depends(get_db)
+):
+    """Install links not used yet. Admins only."""
+    return await laptop_svc.open_links(db, user)
+
+
+@router.post("/laptop-links/{link_id}/cancel")
+async def cancel_laptop_link(
+    link_id: int = Path(ge=1, le=2**53),
+    user: User = Depends(require_permission(svc.VIEW)),
+    db: AsyncSession = Depends(get_db),
+):
+    return await laptop_svc.cancel_link(db, user, link_id)
 
 
 @router.post("/laptops/{laptop_id}/remove")

@@ -1,7 +1,7 @@
 'use client';
 // A ticket's comments. No reason asked. Type @ and a name to mention someone: they get a bell and an email.
 // Only the author edits or removes their comment.
-import { useMemo, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { api, type Colleague } from '@/shared/lib/api';
 import { useLoad } from '@/shared/lib/use-load';
 import { useMe } from '@/shared/lib/me';
@@ -13,8 +13,9 @@ import { useDraft } from '@/shared/lib/useDraft';
 import DraftNote from '@/shared/ui/DraftNote';
 import { keptMentions, mentionAt, type PersonRef, type TicketComment } from './tickets';
 
-export default function Comments({ ticketId, people, w, onChanged }: {
+export default function Comments({ ticketId, people, w, onChanged, onSeen }: {
   ticketId: number; people: Colleague[]; w: (x: string) => string; onChanged: () => void;
+  onSeen: (upto: number) => void; // the newest comment shown: those count as seen (the tab badge)
 }) {
   const me = useMe();
   const max = me.limits?.ticket_body_max ?? 5000;
@@ -30,6 +31,11 @@ export default function Comments({ ticketId, people, w, onChanged }: {
   const draft = useDraft(`ticket-comment-${ticketId}`, typedNow, (v) => { setText(v.text); setPicked(v.picked); });
 
   const { data: list, error: loadErr, load } = useLoad<TicketComment[]>(`/tickets/${ticketId}/comments`);
+
+  useEffect(() => {
+    const top = Math.max(0, ...(list ?? []).map((c) => c.id));
+    if (top) onSeen(top);
+  }, [list, onSeen]);
 
   const matches = mention ? matchPeople(people, mention.query, 6) : [];
 
