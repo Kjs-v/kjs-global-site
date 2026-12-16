@@ -127,6 +127,7 @@ const { areaOfPath, canSee } = await load('modules');
 test('areaOfPath finds the area of a portal page, with or without a language prefix', () => {
   assert.equal(areaOfPath('/employee/order-boards'), 'order_boards');
   assert.equal(areaOfPath('/en/employee/order-boards/ABC1'), 'order_boards');
+  assert.equal(areaOfPath('/en/employee/meetings'), 'meetings'); // the Meetings tab goes when meetings is off
   assert.equal(areaOfPath('/admin/holidays?year=2026'), null); // always on: ticket and board deadlines need holidays
   assert.equal(areaOfPath('/admin/auto-assign'), 'batches');
   assert.equal(areaOfPath('/admin/koko'), 'website_admin');

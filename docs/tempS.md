@@ -97,3 +97,30 @@ One subheading per task. Moved into the shared docs after the PR merges (see `do
 - Another person logged in on this browser while a tab stayed open: the portal content restarts (key={me.id}), so the
   last person's half-typed form is never kept as the new person's draft.
 - Tests: drafts-safety.test.mjs (two new cases).
+## Ticket comments badge, footer text, files on new ticket (15 Dec 2026, branch fix/ticket-comments-and-upload)
+- Comments badge = new comments from others since I last opened the tab (was: every comment). New table
+  ticket_comment_reads (migration 0066), ticket_comment_service.unread_count/mark_seen, GET /tickets/{id} sends
+  unread_comments (comment_count is gone), POST /tickets/{id}/comments/seen when the tab opens. Own comments never
+  count. Existing comments count as new once after the migration.
+- Comment routes moved to endpoints/ticket_comments.py (same /tickets address and area): tickets.py was over its
+  size limit. tickets.py is now 383 lines, so it left scripts/file-size-allow.txt.
+- Removed "Every change is saved with its reason" next to Done.
+- New ticket form: file picker; files upload after the ticket is raised (uploadFiles, like AddLead). A failed file
+  keeps the ticket and names the file; closing then still opens the new ticket.
+- Tests: backend/tests/test_ticket_comment_reads.py (5); 264 ticket backend tests pass. Not done: a look in a browser.
+- Review fix (#146 item 16, badge came back for read comments): POST .../comments/seen now takes {upto}, the newest
+  comment id the tab showed (Comments.tsx onSeen after every list load); the server marks only this ticket's
+  comments up to it, never backwards. The panel ignores a count loaded before "seen" or while on the Comments tab.
+  Tests: 8 in test_ticket_comment_reads.py.
+- Review fix (#146): the New ticket ✕ is disabled while raising/uploading and quit() does nothing while busy, so a
+  failed upload is always shown (Escape and Cancel already waited).
+- Review fixes (#146, must-fix list):
+  1. Badge never a guessed 0: POST .../comments/seen returns {unread_comments} (the real count after marking);
+     the panel takes the count from the newest request sent (tickets.ts newest()), an older answer arriving late
+     is ignored. A failed comment list sends no "seen", so the badge stays right.
+  2. Migration 0066 marks every existing comment seen for every user (MARK_OLD_SEEN), so old tickets don't jump.
+  3. Files tab hidden in ticket settings: New ticket shows no file picker, and the server refuses new ticket files
+     (file_service "write"); reading existing ones still works. Tests: test_ticket_files_hidden_tab.py (2).
+- Review fix (#146): someone who joins after the release saw every old comment as new. unread_count: with no
+  "seen" record for the ticket, only comments written after the person's account was made (users.created_at, not
+  joined_on: that date can be set in the past or be empty) count. Test: a new user sees 0, then 1 for a newer one.
