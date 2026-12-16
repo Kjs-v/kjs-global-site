@@ -10,7 +10,7 @@ from zoneinfo import ZoneInfo
 
 from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
 
-from app.core.config.ini_attendance import AttendanceIni, BreaksIni, RemindersIni
+from app.core.config.ini_attendance import AttendanceIni, BreaksIni, MeetingsIni, RemindersIni
 from app.core.config.ini_chat import ChatIni
 from app.core.config.ini_portal import AuditIni, BotIni, NotificationsIni, PortalIni
 from app.core.config.ini_screen import ScreenIni
@@ -495,6 +495,7 @@ MODULE_NEEDS = {
     "site_insights": ("analytics",),
     "monitoring": ("attendance",),  # insights: a tab on Reports
     "breaks": ("attendance",),
+    "meetings": ("attendance",),
     "people": ("attendance",),
 }  # people: in the attendance page's bar
 
@@ -519,6 +520,8 @@ class ModulesIni(BaseModel):
     # Laptop monitoring: the attendance feed for its server (and, later, its pages). Off when the line is missing.
     monitoring: ModuleLevel = "off"
     breaks: ModuleLevel = "off"  # starting a break (ending one always works). Off when the line is missing.
+    # starting a meeting and the Meetings page (ending one and writing its MoM always work). Off when missing.
+    meetings: ModuleLevel = "off"
     # Admin > Website builder (page sections, client packs). Off when the line is missing. The public site still
     # reads its layout when off: it then gets the default order.
     website_builder: ModuleLevel = "off"
@@ -571,6 +574,7 @@ class Config(BaseModel):
     roles: RolesIni = RolesIni()
     monitoring_link: MonitoringLinkIni = MonitoringLinkIni()
     breaks: BreaksIni = BreaksIni()
+    meetings: MeetingsIni = MeetingsIni()
     people: PeopleIni = PeopleIni()
     portal: PortalIni = PortalIni()
     audit: AuditIni = AuditIni()

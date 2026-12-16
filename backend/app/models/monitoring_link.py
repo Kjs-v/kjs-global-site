@@ -29,6 +29,8 @@ class AttendanceEvent(Base):
     at: Mapped[datetime] = mapped_column(DateTime(timezone=True))  # when it happened (UTC)
     source: Mapped[str] = mapped_column(String(20))  # punch | break | auto | regularization | backfill
     ref: Mapped[str] = mapped_column(String(60), default="", server_default="")  # e.g. reg:12, shift_end
+    # On a break_start: "meeting" for a meeting (migration 0071), empty for a break
+    break_type: Mapped[str | None] = mapped_column(String(20))
     # When it was written: the feed's cursor. clock_timestamp() (the moment of the insert), not now() (the
     # transaction's start); a row still commits a moment later, so the feed reads back feed_overlap_seconds.
     created_at: Mapped[datetime] = mapped_column(

@@ -1,3 +1,5 @@
+import type { OpenMeeting } from '@/features/meetings/meetings';
+
 // Attendance: punches, the week and month views, regularizations, holidays, shifts and leave.
 
 type PunchItem = { id?: number; type: string; time: string; notes?: string | null; at?: string };
@@ -5,6 +7,7 @@ export type Today = {
   day: string; check_in: string | null; check_out: string | null; status: string | null;
   hours: number; shift: string; shift_name?: string; shift_code?: string; is_available: boolean;
   is_checked_in?: boolean; punches?: PunchItem[]; on_break_since?: string | null;
+  meeting?: OpenMeeting | null;
 };
 type WeekDay = {
   day: string; state: string; check_in: string | null; check_out: string | null;

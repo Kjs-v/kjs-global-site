@@ -75,7 +75,7 @@ def _out(ev: AttendanceEvent) -> dict:
         "employee_id": str(ev.user_id),
         "event": ev.event,
         "at": _iso(ev.at),
-        "break_type": None,
+        "break_type": ev.break_type,
     }
 
 

@@ -1,7 +1,9 @@
 """Tickets: remember how far each person has read a ticket's comments (the Comments tab badge)
 
-Revision ID: 0066
-Revises: 0065
+Revision ID: 0070
+Revises: 0069
+
+(First merged as a second 0066 next to 0066_screen_settings: two heads. Renumbered after 0069.)
 
 - New table ticket_comment_reads: one row per person and ticket, with the newest comment id they had seen when
   they last opened the Comments tab. The badge counts only newer comments from other people.
@@ -16,8 +18,8 @@ import sqlalchemy as sa
 
 from alembic import op
 
-revision: str = "0066"
-down_revision: Union[str, None] = "0065"
+revision: str = "0070"
+down_revision: Union[str, None] = "0069"
 branch_labels: Union[str, Sequence[str], None] = None
 depends_on: Union[str, Sequence[str], None] = None
 
@@ -31,6 +33,11 @@ MARK_OLD_SEEN = (
 
 
 def upgrade() -> None:
+    # A database that ran this as the old 0066 (on the branch, before the renumbering) has the table already: only
+    # the marking runs again (it skips rows that exist).
+    if sa.inspect(op.get_bind()).has_table("ticket_comment_reads"):
+        op.execute(MARK_OLD_SEEN)
+        return
     op.create_table(
         "ticket_comment_reads",
         sa.Column(

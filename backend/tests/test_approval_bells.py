@@ -149,7 +149,14 @@ async def test_an_approver_asking_for_themselves_is_not_rung(people):
 
 
 async def test_attendance_switched_off_rings_nobody_for_leaves_or_punches(people, monkeypatch):
-    for area in ("ATTENDANCE", "BREAKS", "MONITORING", "BATCHES", "PEOPLE"):  # the others need attendance
+    for area in (
+        "ATTENDANCE",
+        "BREAKS",
+        "MEETINGS",
+        "MONITORING",
+        "BATCHES",
+        "PEOPLE",
+    ):  # the others need attendance
         monkeypatch.setenv(f"KJS__MODULES__{area}", "off")
     ini.reload_now()
     p = people
