@@ -102,7 +102,11 @@ export function useFormDraft(name: string, formRef: RefObject<HTMLFormElement | 
         setDirty(true);
       }
     };
-    const later = () => window.setTimeout(check, 0); // a reset changes the fields after its event
+    // A reset changes the fields after its event. A check still waiting when this form is gone (another record, a
+    // new form under the same component) is dropped: it would read the old fields and keep them as the new key's
+    // draft (start and sent belong to the new form by then).
+    let live = true;
+    const later = () => window.setTimeout(() => { if (live) check(); }, 0);
     form.addEventListener('input', check);
     form.addEventListener('change', check);
     form.addEventListener('reset', later);
@@ -116,6 +120,7 @@ export function useFormDraft(name: string, formRef: RefObject<HTMLFormElement | 
       setChanged(!!back && merged.changed);
     } else check(); // drawn again with new values (filled from a file): they count as typed
     return () => {
+      live = false;
       form.removeEventListener('input', check);
       form.removeEventListener('change', check);
       form.removeEventListener('reset', later);
