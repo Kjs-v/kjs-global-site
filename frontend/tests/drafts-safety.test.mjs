@@ -137,3 +137,19 @@ test('drafts safety: every way out of the portal (Log out, a session that ran ou
   assert.deepEqual(calls, ['account', 'drafts:store']);
   delete globalThis.__calls;
 });
+
+test('drafts safety: a late check from a form that is gone is dropped (useFormDraft)', () => {
+  // No React test setup: the rule is checked in the source. A reset's check runs a moment later; by then the form may
+  // be another record's, and the old fields would be kept as its draft (a saved product edit coming back).
+  const hook = readFileSync(fileURLToPath(new URL('../src/shared/lib/useFormDraft.ts', import.meta.url)), 'utf8');
+  assert.match(hook, /setTimeout\(\(\) => \{ if \(live\) check\(\); \}, 0\)/);
+  assert.match(hook, /return \(\) => \{\s*live = false;/);
+});
+
+test('drafts safety: a saved product edit is not undone by its draft, and each user gets a fresh edit form', () => {
+  const src = (p) => readFileSync(fileURLToPath(new URL(`../src/app/[locale]/(admin)/admin/${p}`, import.meta.url)), 'utf8');
+  const products = src('products/page.tsx');
+  // After an edit is saved, no form.reset() just before load(): it put the old values back as the product's draft
+  assert.doesNotMatch(products, /form\.reset\(\);\s*load\(\);\s*\} catch/);
+  assert.match(src('users/[id]/page.tsx'), /<UserForm key=\{user\.id\}/);
+});

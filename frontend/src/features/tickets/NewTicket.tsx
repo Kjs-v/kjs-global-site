@@ -2,7 +2,7 @@
 // New ticket: title, description, severity, type, project (and sub project), and none, one or more assignees.
 // Without assignees the ticket waits in the queue (auto-assign picks someone later, if the super admin turned it on).
 // Files picked here upload once the ticket exists (they hang on its id); a failed file doesn't undo the ticket.
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { api, type Colleague } from '@/shared/lib/api';
 import { useMe } from '@/shared/lib/me';
 import { Button } from '@/shared/ui/ui';
@@ -10,6 +10,8 @@ import { uploadFiles } from '@/shared/ui/FileList';
 import { Icon } from '@/shared/ui/icons';
 import PersonPicker from '@/shared/ui/PersonPicker';
 import { errorText } from '@/shared/ui/LoadError';
+import { useDraft } from '@/shared/lib/useDraft';
+import DraftNote from '@/shared/ui/DraftNote';
 import { countWords, word, type Ticket, type TicketSettings } from './tickets';
 
 export default function NewTicket({ settings, people, parentId, start, onDone, onClose }: {
@@ -30,9 +32,14 @@ export default function NewTicket({ settings, people, parentId, start, onDone, o
   const [saved, setSaved] = useState<Ticket | null>(null); // raised, but a file failed: show which, then Done
   const [err, setErr] = useState('');
   const [busy, setBusy] = useState(false);
+  // What was typed is kept for draft_hours: one draft for a ticket, one for each parent's sub-ticket, one for each
+  // lead's task (start). Sent or cancelled: gone.
+  const typedNow = useMemo(() => ({ ...f, who }), [f, who]);
+  const draft = useDraft(`new-ticket${parentId ? `-under-${parentId}` : ''}${start ? `-for-${start.title}` : ''}`, typedNow, ({ who: w2, ...rest }) => { setF(rest); setWho(w2); });
+  const close = () => { draft.clear(); onClose(); };
   const first = useRef<HTMLInputElement>(null);
   // Not while raising or uploading (a failed file must be shown); once raised, closing still shows the new ticket
-  const quit = () => { if (busy) return; if (saved) onDone(saved); else onClose(); };
+  const quit = () => { if (busy) return; if (saved) onDone(saved); else close(); };
   useEffect(() => first.current?.focus(), []);
   const subs = settings.projects.find((p) => p.key === f.project)?.subs ?? [];
   const set = (k: keyof typeof f) => (e: React.ChangeEvent<HTMLInputElement | HTMLTextAreaElement | HTMLSelectElement>) =>
@@ -47,6 +54,7 @@ export default function NewTicket({ settings, people, parentId, start, onDone, o
     setErr('');
     try {
       const t = await api<Ticket>('/tickets', { method: 'POST', body: { ...f, sub_project: f.sub_project || null, assignee_ids: who, parent_id: parentId ?? null } });
+      draft.clear(); // the ticket exists now: its draft goes, even if a file fails below
       const failed = filesOn && files.length ? await uploadFiles('ticket', String(t.id), files) : [];
       if (failed.length) {
         setSaved(t);
@@ -78,6 +86,7 @@ export default function NewTicket({ settings, people, parentId, start, onDone, o
           <h2 id="nt-title-h" className="text-base font-semibold">{w(parentId ? 'New sub-ticket' : 'New ticket')}</h2>
           <button type="button" onClick={quit} disabled={busy} aria-label="Close" className="rounded px-2 text-lg hover:bg-white/10 disabled:cursor-not-allowed disabled:opacity-50">✕</button>
         </div>
+        <DraftNote draft={draft} className="mx-5" />
         <div className="grid gap-3 px-5 md:grid-cols-2">
           <div className="md:col-span-2">
             <label className="label" htmlFor="nt-title">{w('Title')}</label>
@@ -124,7 +133,7 @@ export default function NewTicket({ settings, people, parentId, start, onDone, o
         </div>
         {err && <p role="alert" className="px-5 text-sm text-red-700">{err}</p>}
         <div className="flex justify-end gap-2 border-t border-slate-100 px-5 py-3">
-          {!saved && <Button onClick={onClose} disabled={busy}>Cancel</Button>}
+          {!saved && <Button onClick={close} disabled={busy}>Cancel</Button>}
           <Button type="submit" variant="primary" disabled={busy}>{saved ? 'Done' : busy ? 'Raising…' : w('Raise ticket')}</Button>
         </div>
       </form>

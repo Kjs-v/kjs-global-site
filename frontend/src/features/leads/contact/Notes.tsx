@@ -4,17 +4,22 @@ import { fmtIST, Msg } from '@/shared/ui/ui';
 import Loading from '@/shared/ui/Loading';
 import { api } from '@/shared/lib/api';
 import { errorText } from '@/shared/ui/LoadError';
+import { useFormDraft } from '@/shared/lib/useFormDraft';
+import DraftNote from '@/shared/ui/DraftNote';
 import { type Lead, type LeadNote } from '../api';
 
 export default function Notes({ lead, notes, onChange }: { lead: Lead; notes: LeadNote[] | null; onChange: () => void }) {
   const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null);
   const box = useRef<HTMLTextAreaElement>(null);
+  const formEl = useRef<HTMLFormElement>(null);
+  const draft = useFormDraft(`lead-note-${lead.id}`, formEl); // a note typed and left: kept for draft_hours
   useEffect(() => box.current?.focus(), []); // opened from the quick action: ready to type
   async function add(e: React.FormEvent<HTMLFormElement>) {
     e.preventDefault();
     const form = e.currentTarget;
     try {
       await api(`/employee/leads/${lead.id}/notes`, { method: 'POST', body: Object.fromEntries(new FormData(form)) });
+      draft.clear();
       form.reset();
       setMsg(null);
       onChange();
@@ -25,7 +30,8 @@ export default function Notes({ lead, notes, onChange }: { lead: Lead; notes: Le
   const shown = (notes ?? []).filter((n) => ['note', 'call', 'email'].includes(n.kind)).reverse();
   return (
     <div className="space-y-4">
-      <form method="post" onSubmit={add} className="space-y-2">
+      <form ref={formEl} method="post" onSubmit={add} className="space-y-2">
+        <DraftNote draft={draft} />
         <textarea ref={box} name="text" required maxLength={2000} rows={3} placeholder="What happened? e.g. Called, wants samples of 3-in-1" className="input" />
         <div className="flex items-center gap-2">
           {/* A call or email also counts as the first reply (stops the respond timer) */}

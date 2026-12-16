@@ -1,6 +1,8 @@
 'use client';
 // Order boards (admin): every board with its state, and the "new board" form with a live plan preview.
-import { useEffect, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
+import { useDraft, useForgetDraft } from '@/shared/lib/useDraft';
+import DraftNote from '@/shared/ui/DraftNote';
 import { BoardList } from '@/features/boards/BoardDetail';
 import { fmtDay, Msg, PageTitle, todayIST } from '@/shared/ui/ui';
 import { api, type Colleague } from '@/shared/lib/api';
@@ -15,6 +17,7 @@ const NEW_STEP: StepDraft = { name: '', size: 0, member_ids: [], head_ids: [], t
 export default function AdminBoards() {
   const [showFinished, setShowFinished] = useState(false);
   const [creating, setCreating] = useState(false);
+  const forgetDraft = useForgetDraft();
 
   const { data: boards, error: loadErr, load } = useLoad<BoardSummary[]>(`/boards?include_finished=${showFinished}`);
 
@@ -23,7 +26,7 @@ export default function AdminBoards() {
       <PageTitle title="All order boards" sub="Steps are planned on working days (Mon–Sat minus holidays). Alerts at 50, 85 and 100% of a step's time. You own the boards you create.">
         <div className="flex items-center gap-3">
           <label className="flex items-center gap-2 text-sm"><input type="checkbox" checked={showFinished} onChange={(e) => setShowFinished(e.target.checked)} /> Show finished</label>
-          <button onClick={() => setCreating(!creating)} className="btn-dark">{creating ? 'Close form' : 'New board'}</button>
+          <button onClick={() => { if (creating) forgetDraft(NEW_BOARD_DRAFT); setCreating(!creating); }} className="btn-dark">{creating ? 'Close form' : 'New board'}</button>
         </div>
       </PageTitle>
       {creating && <NewBoard onDone={() => { setCreating(false); load(); }} />}
@@ -31,6 +34,8 @@ export default function AdminBoards() {
     </div>
   );
 }
+
+const NEW_BOARD_DRAFT = 'new-board'; // Close form forgets it, like a Cancel
 
 function NewBoard({ onDone }: { onDone: () => void }) {
   const [head, setHead] = useState({ code: '', name: '', client: '', priority: 'medium', start: todayIST(), deadline: '', split_mode: 'percent', notes: '' });
@@ -40,6 +45,13 @@ function NewBoard({ onDone }: { onDone: () => void }) {
   const [preview, setPreview] = useState<{ steps: { start: string; end: string }[]; plan_late: boolean } | null>(null);
   const [previewErr, setPreviewErr] = useState('');
   const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null);
+  // What was typed (the board and its steps) is kept for draft_hours
+  const typedNow = useMemo(() => ({ head, steps }), [head, steps]);
+  const draft = useDraft(NEW_BOARD_DRAFT, typedNow, (d) => {
+    // A draft from an earlier day never plans the board from a past date: the start is today at the earliest
+    setHead({ ...d.head, start: d.head.start < todayIST() ? todayIST() : d.head.start });
+    setSteps(d.steps);
+  });
 
   const { data: staff, error: staffErr, load: loadStaff } = useLoad<Colleague[]>('/employee/colleagues', []);
 
@@ -75,6 +87,7 @@ function NewBoard({ onDone }: { onDone: () => void }) {
           })),
         },
       });
+      draft.clear();
       onDone();
     } catch (err) {
       setMsg({ ok: false, text: errorText(err, 'Could not save.') });
@@ -87,6 +100,7 @@ function NewBoard({ onDone }: { onDone: () => void }) {
   return (
     <form method="post" onSubmit={save} className="card space-y-4 p-5">
       {staffErr != null && <LoadError error={staffErr} onRetry={loadStaff} />}
+      <DraftNote draft={draft} />
       <div className="grid gap-3 md:grid-cols-4">
         <div><label className="label">Board code</label><input value={head.code} onChange={h('code')} required placeholder="ABC117-3" className="input uppercase" /></div>
         <div className="md:col-span-2"><label className="label">Order name</label><input value={head.name} onChange={h('name')} required minLength={2} placeholder="3-in-1 coffee sticks, 18 g" className="input" /></div>

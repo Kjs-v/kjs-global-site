@@ -91,12 +91,39 @@ One subheading per task. Moved into the shared docs after the PR merges (see `do
   Not caught: the browser Back button (the draft covers it). Log out keeps its own "See you soon" popup.
 - Tests: forms.test.mjs (leave guard part).
 
+## Drafts on lead and ticket forms (15 Dec 2026, branch feat/drafts-leads-tickets, on top of feat/leave-warning)
+- Step 4 of 6. About half the portal forms read their fields from the page (new FormData), not React state, so
+  useDraft can't see them: new shared/lib/useFormDraft.ts does the same for those (fields by name, else id;
+  never passwords, files or hidden fields; puts values back so React hears it). Agreed with Nishita, 15 Dec.
+- Leads: Add lead (waits for the category list; filled from a file = counts as typed), lead notes (contact page
+  and the leads list). Tickets: new ticket / sub-ticket, comments, links + link chat, the "Why?" reason box,
+  editing title / description. Each clears its draft when sent or cancelled.
+- useDraft fix: an edit form closed and opened again reads its record afresh.
+- Not done: editing an existing comment (inline). Not checked in a browser (no dev database on this laptop).
+
+## Drafts on admin forms (15 Dec 2026, branch feat/drafts-admin, on top of feat/drafts-leads-tickets)
+- Step 5 of 6. Users (new + edit; never the Admin access tick or the photo; a restored phone redraws the phone box),
+  products (add + edit, waits for the categories), holidays, new order board (Close form forgets it, like Cancel:
+  useForgetDraft in useDraft.ts).
+- Not drafted: auto-assign's import (a file and one list: files are never kept), the run size boxes.
+- Not checked in a browser.
 ## Review fixes on #149 (16 Dec 2026)
 - A "who am I" answer starts drafts from when it was SENT (startDrafts(sentAt)), so a slow answer to a question asked
   before a log out in another tab can't switch drafts back on.
 - Another person logged in on this browser while a tab stayed open: the portal content restarts (key={me.id}), so the
   last person's half-typed form is never kept as the new person's draft.
 - Tests: drafts-safety.test.mjs (two new cases).
+
+## Review fix on #151 (16 Dec 2026), for #152
+- useFormDraft: a check waiting after a reset is dropped once that form is gone (`live` flag), so it can't keep the
+  old fields as another record's draft. Test: drafts-safety.test.mjs (source check; no React test setup).
+
+## Review fixes on #152 (16 Dec 2026)
+- Products: no form.reset() after an edit is saved (the key change already draws a fresh form); the reset put the old
+  values back as the product's draft, so "Draft restored" undid the edit. With the #151 `live` fix as a second guard.
+- Edit user: <UserForm key={user.id}> so another user's page never keeps the last user's fields (safety; Next
+  remounts the page anyway).
+- Tests: drafts-safety.test.mjs (source checks). Not checked in a browser (no dev database on this laptop).
 ## Ticket comments badge, footer text, files on new ticket (15 Dec 2026, branch fix/ticket-comments-and-upload)
 - Comments badge = new comments from others since I last opened the tab (was: every comment). New table
   ticket_comment_reads (migration 0066), ticket_comment_service.unread_count/mark_seen, GET /tickets/{id} sends

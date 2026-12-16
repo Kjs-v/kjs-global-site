@@ -1,6 +1,8 @@
 'use client';
 // Holiday calendar: used by attendance, order-board deadlines and auto-assign.
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
+import { useFormDraft } from '@/shared/lib/useFormDraft';
+import DraftNote from '@/shared/ui/DraftNote';
 import { useToast } from '@/shared/ui/Toast';
 import { Button, Msg, PageTitle, fmtDay } from '@/shared/ui/ui';
 import { api } from '@/shared/lib/api';
@@ -22,6 +24,9 @@ export default function HolidaysPage() {
     load();
   }, [load]);
 
+  const formEl = useRef<HTMLFormElement>(null);
+  const draft = useFormDraft('new-holiday', formEl); // a holiday typed and left: kept for draft_hours
+
   async function add(e: React.FormEvent<HTMLFormElement>) {
     e.preventDefault();
     const form = e.currentTarget;
@@ -30,6 +35,7 @@ export default function HolidaysPage() {
       await api('/admin/holidays', { method: 'POST', body: f });
       setMsg(null);
       toast(`Added ${f.name} to the holidays`);
+      draft.clear();
       form.reset();
       load();
     } catch (err) {
@@ -52,7 +58,8 @@ export default function HolidaysPage() {
           <Button size="sm" aria-label="Next year" onClick={() => setYear(year + 1)}><span aria-hidden>→</span></Button>
         </div>
       </PageTitle>
-      <form method="post" onSubmit={add} className="card flex flex-wrap items-end gap-3 p-4">
+      <form ref={formEl} method="post" onSubmit={add} className="card flex flex-wrap items-end gap-3 p-4">
+        <DraftNote draft={draft} className="w-full" />
         <div><label className="label">Date</label><input type="date" name="day" required className="input" /></div>
         <div className="min-w-[14rem] flex-1"><label className="label">Name</label><input name="name" required minLength={2} maxLength={120} className="input" placeholder="Diwali" /></div>
         <Button type="submit" variant="primary">Add holiday</Button>
