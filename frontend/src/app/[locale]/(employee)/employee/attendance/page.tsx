@@ -36,7 +36,7 @@ export default function AttendancePage() {
 
   const {
     todayData, notes, setNotes, weekStart, setWeekStart, setCurMonth, weekData, monthData, leaves, regs, shifts,
-    busy, msg, setMsg, loadErr, loadWorkspace, isCheckedIn, isOnLeave, handlePunch, handleBreak,
+    busy, msg, setMsg, loadErr, loadWorkspace, isCheckedIn, isOnLeave, handlePunch, handleBreak, handleMeeting,
   } = useAttendance();
 
   // Week range string: "05-Jan-2026 - 11-Jan-2026"
@@ -76,6 +76,8 @@ export default function AttendancePage() {
           liveClock={liveClock}
           handlePunch={handlePunch}
           handleBreak={handleBreak}
+          onMeeting={handleMeeting}
+          setMsg={setMsg}
         />
 
         {loadErr != null && <div className="px-6 pt-2 shrink-0"><LoadError error={loadErr} onRetry={loadWorkspace} /></div>}

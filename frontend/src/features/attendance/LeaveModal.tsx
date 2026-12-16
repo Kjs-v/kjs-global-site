@@ -3,6 +3,9 @@
 import { api } from '@/shared/lib/api';
 import { errorText } from '@/shared/ui/LoadError';
 import FormModal from './FormModal';
+import { useRef } from 'react';
+import { useFormDraft } from '@/shared/lib/useFormDraft';
+import DraftNote from '@/shared/ui/DraftNote';
 
 export type PageMsg = { ok: boolean; text: string } | null;
 
@@ -15,6 +18,11 @@ export default function LeaveModal({
   onClose: () => void;
   onSaved: () => void;
 }) {
+  // What was typed is kept for draft_hours. Sent or cancelled: gone.
+  const formEl = useRef<HTMLFormElement>(null);
+  const draft = useFormDraft('leave-request', formEl);
+  const cancel = () => { draft.clear(); onClose(); };
+
   async function handleApplyLeave(e: React.FormEvent<HTMLFormElement>) {
     e.preventDefault();
     setMsg(null);
@@ -33,6 +41,7 @@ export default function LeaveModal({
         },
       });
       setMsg({ ok: true, text: 'Leave application submitted!' });
+      draft.clear();
       onClose();
       onSaved();
     } catch (err) {
@@ -41,7 +50,8 @@ export default function LeaveModal({
   }
 
   return (
-    <FormModal title="Apply for Leave" submitLabel="Submit Application" onClose={onClose} onSubmit={handleApplyLeave}>
+    <FormModal title="Apply for Leave" submitLabel="Submit Application" onClose={cancel} onSubmit={handleApplyLeave} formRef={formEl}>
+      <DraftNote draft={draft} />
       <div>
         <label className="label">Leave Type</label>
         <select name="leave_type" required className="input">

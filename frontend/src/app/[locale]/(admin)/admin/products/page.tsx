@@ -3,7 +3,9 @@
 // (tick "Show on website").
 // No prices yet (backlog I3).
 import Link from 'next/link';
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
+import { useFormDraft } from '@/shared/lib/useFormDraft';
+import DraftNote from '@/shared/ui/DraftNote';
 import FileList, { uploadOne } from '@/shared/ui/FileList';
 import { useToast } from '@/shared/ui/Toast';
 import { Msg, PageTitle, Pill } from '@/shared/ui/ui';
@@ -40,6 +42,10 @@ export default function AdminProducts() {
   const [loadErr, setLoadErr] = useState<unknown>(null);
   const [catBusy, setCatBusy] = useState(false); // a category switch is being saved
   const toast = useToast();
+  // What was typed is kept for draft_hours: one draft for a new product, one per product edited (never the photo).
+  // Waits for the categories, or the Category list would have nothing to pick the drafted one from.
+  const formEl = useRef<HTMLFormElement>(null);
+  const draft = useFormDraft(editing ? `edit-product-${editing.id}` : 'new-product', formEl, { ready: cats.length > 0, version: editing?.id ?? 'new' });
   // On the public site? Unknown until the categories have loaded: then no (no View link to a page that may 404)
   const catVisible = (slug: string) => cats.some((c) => c.slug === slug && c.visible);
 
@@ -79,6 +85,7 @@ export default function AdminProducts() {
         const changed = Object.fromEntries(Object.entries(body).filter(([k, v]) => !same(v, before[k])));
         if (Object.keys(changed).length === 0) {
           setMsg(null);
+          draft.clear();
           setEditing(null);
           toast('Nothing changed');
           return;
@@ -86,10 +93,12 @@ export default function AdminProducts() {
         await api(`/admin/products/${editing.id}`, { method: 'PATCH', body: changed });
         setMsg(null);
         toast(`Saved "${f.name}". The website shows it within a minute if its category is shown`);
+        draft.clear();
         setEditing(null);
       } else {
         const added = await api<Product>('/admin/products', { method: 'POST', body });
         setMsg(null);
+        draft.clear();
         // The product is saved: clear the form now, so typing the next product while the photo
         // uploads isn't wiped when the upload finishes.
         form.reset();
@@ -109,7 +118,9 @@ export default function AdminProducts() {
         load();
         return;
       }
-      form.reset();
+      // An edit was saved: no form.reset() here. setEditing(null) already draws a fresh "new product" form (key),
+      // and resetting the old one would put its old values back just as it goes: they'd be kept as this product's
+      // draft, and "Draft restored" would undo the edit the next time it opens.
       load();
     } catch (err) {
       setMsg({ ok: false, text: err instanceof ApiFailure ? (fieldProblems(err.body?.details, FIELD_LABELS) ?? err.message) : 'Could not save.' });
@@ -166,8 +177,9 @@ export default function AdminProducts() {
     <div className="space-y-6">
       <PageTitle title="All Products" sub="Changes show on the website within a minute." />
       <CategoryPicker cats={cats} products={products} busy={catBusy} onSet={setCategories} />
-      <form method="post" key={e?.id ?? 'new'} onSubmit={save} className="card grid gap-3 p-5 md:grid-cols-2">
+      <form ref={formEl} method="post" key={e?.id ?? 'new'} onSubmit={save} className="card grid gap-3 p-5 md:grid-cols-2">
         <h2 className="font-semibold md:col-span-2">{e ? `Edit: ${e.name}` : 'Add a product'}</h2>
+        <DraftNote draft={draft} className="md:col-span-2" />
         <div><label className="label">Category</label>
           <select name="category_slug" defaultValue={e?.category_slug} className="input" required>{cats.map((c) => <option key={c.slug} value={c.slug}>{c.name}</option>)}</select>
         </div>
@@ -203,7 +215,7 @@ export default function AdminProducts() {
         <div className="md:col-span-2"><Msg msg={msg} /></div>
         <div className="flex gap-2 md:col-span-2">
           <button className="btn-dark">{e ? 'Save changes' : 'Add product'}</button>
-          {e && <button type="button" onClick={() => setEditing(null)} className="btn-ghost">Cancel</button>}
+          {e && <button type="button" onClick={() => { draft.clear(); setEditing(null); }} className="btn-ghost">Cancel</button>}
         </div>
       </form>
 

@@ -7,6 +7,7 @@ import { roleLabel } from '@/shared/lib/can';
 import { useEffect, useRef, useState } from 'react';
 import type { Me } from '@/shared/lib/api';
 import Spinner from '@/shared/ui/Spinner';
+import { LEAVE_TEXT, hasUnsaved } from '@/shared/lib/leave-guard';
 
 /** "Nishita Shirvi" -> "NS", "Vineet" -> "V". */
 function initials(name: string) {
@@ -167,6 +168,8 @@ export function LogoutDialog({ open, name, busy, onConfirm, onClose }: {
         </span>
         <h2 id="logout-title" className="mt-4 text-lg font-bold">See you soon, {name.split(' ')[0]}!</h2>
         <p className="mt-1 text-sm text-slate-500">You will need to log in again to use the portal.</p>
+        {/* A half-filled form: said here, in this one popup (log out also throws its draft away) */}
+        {open && hasUnsaved() && <p className="mt-2 text-sm font-medium text-red-700">{LEAVE_TEXT.replace(' Leave anyway?', ' They will be lost.')}</p>}
         <div className="mt-6 grid grid-cols-2 gap-2">
           <button onClick={onClose} disabled={busy} className="btn-ghost">Stay</button>
           <button onClick={onConfirm} disabled={busy} aria-busy={busy} className="btn bg-red-600 text-white hover:bg-red-700">

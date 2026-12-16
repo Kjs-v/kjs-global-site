@@ -20,10 +20,12 @@ from app.api.v1.endpoints import (
     people,
     public,
     roles,
+    screen,
     showcase,
     site_builder,
     site_insights,
     tasks,
+    ticket_comments,
     ticket_links,
     tickets,
 )
@@ -52,6 +54,9 @@ api_router.include_router(
 )
 api_router.include_router(tasks.router, prefix="/tasks", tags=["Tasks"])
 api_router.include_router(tickets.router, prefix="/tickets", tags=["Tickets"], dependencies=area("tickets"))
+api_router.include_router(
+    ticket_comments.router, prefix="/tickets", tags=["Tickets"], dependencies=area("tickets")
+)
 api_router.include_router(
     ticket_links.router, prefix="/tickets", tags=["Tickets"], dependencies=area("tickets")
 )
@@ -101,3 +106,9 @@ api_router.include_router(
 api_router.include_router(monitoring.stream_router, prefix="/monitoring", tags=["Laptop monitoring"])
 # The Employees window on the attendance page (lists, trees, the Manage tab): people_service
 api_router.include_router(people.router, prefix="/people", tags=["People"], dependencies=area("people"))
+# The office TV screen: Super admin > Manage dashboard (screen.manage); the TV's own routes (pairing, numbers) check
+# the switch and the TV's key themselves (a TV has no account)
+api_router.include_router(
+    screen.router, prefix="/screen", tags=["Office TV screen"], dependencies=area("screen")
+)
+api_router.include_router(screen.tv_router, prefix="/screen", tags=["Office TV screen"])

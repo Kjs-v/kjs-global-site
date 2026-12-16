@@ -20,6 +20,9 @@ class PortalIni(BaseModel):
     # true = each person can pick light or dark colours on their Profile page (saved on their account);
     # false = everyone sees light. Off when the line is missing, like new_look.
     theme_toggle: bool = False
+    # A half-filled portal form is kept in the browser this long, so it can be picked up again after leaving it
+    # by mistake (frontend shared/lib/drafts.ts). Cleared on send, cancel and log out.
+    draft_hours: int = Field(8, ge=1, le=72)
 
 
 class NotificationsIni(BaseModel):

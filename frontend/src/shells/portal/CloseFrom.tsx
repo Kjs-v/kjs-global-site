@@ -4,16 +4,17 @@
 // (safeNext: never another website, never the login page); anything else goes to the person's start page.
 // Pages that are not in the menu (opened only from a button or a notification) show × even without ?from=:
 // it goes to the start page, so there is always a way out.
-import { usePathname, useRouter, useSearchParams } from 'next/navigation';
+import { usePathname, useSearchParams } from 'next/navigation';
 import { Suspense } from 'react';
 import { safeNext } from '@/shared/lib/safe-url';
 import { useMe } from '@/shared/lib/me';
+import { useLeaveRouter } from '@/shared/lib/useLeaveRouter';
 import { mayOpen, OFF_MENU } from './nav';
 
 function Close() {
   const from = useSearchParams().get('from');
   const path = usePathname().replace(/^\/[^/]+(?=\/(admin|employee)(\/|$))/, ''); // a locale prefix
-  const router = useRouter();
+  const router = useLeaveRouter(); // a half-filled form: "Leave anyway?" first
   const me = useMe();
   if (from === null && !OFF_MENU.some((p) => path === p || path.startsWith(p + '/'))) return null;
   const home = mayOpen('/admin/dashboard', me.permissions) ? '/admin/dashboard' : '/employee/dashboard';

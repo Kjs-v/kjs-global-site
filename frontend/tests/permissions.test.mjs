@@ -52,6 +52,7 @@ const BEFORE = {
   '/admin/settings/protected': ['roles.manage'], // new 11 Dec (plan F): Settings › Protected permissions
   '/admin/ticket-settings': ['tickets.manage'], // new 11 Dec: Settings › Ticket settings (super admin)
   '/admin/leads-hub': ['leads.view', 'leads.view_all', 'leads.assign'], // 12 Dec; 13 Dec: only redirects
+  '/admin/screen': ['screen.manage'], // new 15 Dec: Manage dashboard, the office TV (super admin)
 };
 const EVERY_PERM = [...new Set(Object.values(BEFORE).flat())];
 
@@ -277,13 +278,31 @@ test('Attendance (My work): Mine for everyone, Team for attendance.manage; the l
   const me = (perms) => ({ permissions: perms, modules: {} });
   const work = (perms) => nav.navFor(me(perms)).find((g) => g.group === 'My work').items;
   const att = (perms) => work(perms).find((i) => i.href === '/employee/attendance' || i.href === '/admin/team-attendance');
-  assert.deepEqual([att([]).label, att([]).href], ['Attendance', '/employee/attendance']); // staff: Mine only, no tab bar
-  assert.deepEqual(nav.tabsFor(nav.ATTENDANCE_TABS, me([])).map((t) => t.label), ['Mine']);
-  assert.deepEqual(nav.tabsFor(nav.ATTENDANCE_TABS, me(['attendance.manage'])).map((t) => t.label), ['Mine', 'Team']);
+  assert.deepEqual([att([]).label, att([]).href], ['Attendance', '/employee/attendance']); // staff: Mine and Meetings
+  assert.deepEqual(nav.tabsFor(nav.ATTENDANCE_TABS, me([])).map((t) => t.label), ['Mine', 'Meetings']);
+  assert.deepEqual(nav.tabsFor(nav.ATTENDANCE_TABS, me(['attendance.manage'])).map((t) => t.label), ['Mine', 'Team', 'Meetings']);
   assert.deepEqual([att(['attendance.manage']).label, att(['attendance.manage']).href], ['Attendance', '/employee/attendance']);
   assert.equal(nav.mayOpen('/admin/team-attendance', []), false);
   // No more "My attendance"
   assert.ok(!nav.NAV.flatMap((g) => g.items).some((i) => i.label === 'My attendance'));
+});
+
+test('sidebar heading: goes to the first page of its group that this person may open', async () => {
+  const nav = await navLib();
+  const first = (perms) => Object.fromEntries(nav.navFor({ permissions: perms, modules: {} }).map((g) => [g.group, nav.firstPage(g)]));
+  // Staff: My work opens Today, Lead & Task opens Leads
+  assert.deepEqual(first(['leads.view']), { 'My work': '/employee/dashboard', 'Lead & Task': '/employee/leads' });
+  // Only monitoring: Employees opens Employee Monitoring (its only tab), not People
+  assert.equal(first(['monitoring.view'])['Employees'], '/admin/monitoring');
+  // Not allowed the first link of a group: the next one it can open
+  assert.equal(first(['catalog.edit', 'content.edit'])['Global Site'], '/admin/products');
+  assert.equal(first(['content.edit'])['Global Site'], '/admin/website');
+  // Every heading leads to a page this person may open
+  for (const perms of [[], ['leads.view'], ['monitoring.view'], ['calendar.edit'], EVERY_PERM])
+    for (const g of nav.navFor({ permissions: perms, modules: {} }))
+      assert.ok(nav.mayOpen(nav.firstPage(g), perms), `${g.group} heading goes to ${nav.firstPage(g)}, refused for ${perms}`);
+  // A group with no links (never from navFor, but just in case) gives null, not a crash
+  assert.equal(nav.firstPage({ group: 'Empty', items: [] }), null);
 });
 
 test('menu: each person sees only links they may open; empty groups are left out', async () => {

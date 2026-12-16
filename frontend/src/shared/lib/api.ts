@@ -15,7 +15,8 @@ export type PortalLimits = {
   hidden_check_seconds?: number; mention_sound?: number; bell_shake_seconds?: number;
 };
 export type Me = { id: number; name: string; email: string; role: 'admin' | 'employee'; role_name?: string | null; permissions: string[]; modules?: Record<string, boolean>; limits?: PortalLimits; new_look?: boolean;
-  theme?: 'light' | 'dark'; theme_toggle?: boolean }; // theme: this person's portal colours; theme_toggle: the switch is on (portal.ini)
+  theme?: 'light' | 'dark'; theme_toggle?: boolean; // theme: this person's portal colours; theme_toggle: the switch is on (portal.ini)
+  draft_hours?: number }; // how long a half-filled form is kept in this browser (portal.ini; shared/lib/drafts.ts)
 
 export type ApiError = { code: string; message: string; details: Record<string, unknown>; request_id: string | null };
 

@@ -88,3 +88,99 @@ One subheading per task. Moved into the shared docs after the PR merges (see `do
 - Overlap with open PR #146 (fix/ticket-comments-and-upload): both touch endpoints/tickets.py imports, router.py,
   ticket_comment_service.py and this file. Small conflicts for whichever merges second.
 - Not done: a look in a browser.
+## Sidebar heading opens its first page (15 Dec 2026, branch feat/sidebar-heading-first-page)
+- Step 1 of 6 (sidebar headings → draft saving → "Leave anyway?" → forms in 3 PRs).
+- The group name is now a link to the group's first page this person may open (nav.ts firstPage(), from navFor,
+  so permissions and switched-off areas count) and opens that group. The arrow (⌄) only opens / closes.
+- Test: permissions.test.mjs "sidebar heading: goes to the first page…".
+- Not done: a look in a browser (no dev database on this laptop).
+
+## Form drafts: the shared helper (15 Dec 2026, branch feat/form-drafts, on top of feat/sidebar-heading-first-page)
+- Step 2 of 6. config/portal.ini draft_hours = 8 (1 to 72), sent in /auth/me as draft_hours.
+- frontend shared/lib/drafts.ts (plain rules, tested) + shared/lib/useDraft.ts (the hook forms call) +
+  shared/ui/DraftNote.tsx ("Draft restored · Discard"). One draft per person and form (kjs_draft:<id>:<form>).
+  Never kept: password / pin / otp / cvv / card number / token / upi fields (whole words) and picked files.
+  Log out clears every draft in the browser. Edit forms: name with the record id, ready: false until loaded.
+- Not used by any form yet (steps 4-6). The mailing page keeps its own older draft (features/mailing/useDraft.ts).
+- Tests: backend test_portal_drafts.py; frontend forms.test.mjs (drafts part). The hook itself has no test
+  (no React test setup); checked by hand in steps 4-6.
+
+## "Leave anyway?" (15 Dec 2026, branch feat/leave-warning, on top of feat/form-drafts)
+- Step 3 of 6. shared/lib/leave-guard.ts: forms with unsaved typing (useDraft's dirty) mark themselves; a click on
+  any link that leaves the page (sidebar, heading, menus, links in pages; caught once in PortalShell, capture phase)
+  and Quick Find ask "You have unsaved changes. Leave anyway?". Closing / reloading the tab: the browser's own warning.
+- Not asked: new tab (Ctrl / ⌘ / Shift / middle click), target=_blank, downloads, other sites, same page (#).
+  Not caught: the browser Back button (the draft covers it). Log out keeps its own "See you soon" popup.
+- Tests: forms.test.mjs (leave guard part).
+
+## Drafts on lead and ticket forms (15 Dec 2026, branch feat/drafts-leads-tickets, on top of feat/leave-warning)
+- Step 4 of 6. About half the portal forms read their fields from the page (new FormData), not React state, so
+  useDraft can't see them: new shared/lib/useFormDraft.ts does the same for those (fields by name, else id;
+  never passwords, files or hidden fields; puts values back so React hears it). Agreed with Nishita, 15 Dec.
+- Leads: Add lead (waits for the category list; filled from a file = counts as typed), lead notes (contact page
+  and the leads list). Tickets: new ticket / sub-ticket, comments, links + link chat, the "Why?" reason box,
+  editing title / description. Each clears its draft when sent or cancelled.
+- useDraft fix: an edit form closed and opened again reads its record afresh.
+- Not done: editing an existing comment (inline). Not checked in a browser (no dev database on this laptop).
+
+## Drafts on admin forms (15 Dec 2026, branch feat/drafts-admin, on top of feat/drafts-leads-tickets)
+- Step 5 of 6. Users (new + edit; never the Admin access tick or the photo; a restored phone redraws the phone box),
+  products (add + edit, waits for the categories), holidays, new order board (Close form forgets it, like Cancel:
+  useForgetDraft in useDraft.ts).
+- Not drafted: auto-assign's import (a file and one list: files are never kept), the run size boxes.
+- Not checked in a browser.
+
+## Drafts on the remaining portal forms (15 Dec 2026, branch feat/drafts-rest, on top of feat/drafts-admin)
+- Step 6 of 6. Attendance (leave, missed punch; FormModal passes a form ref), website admin (hero number,
+  partner logos, activity lines), website builder packs, new chat, Report a problem (while open), my profile
+  details. Each clears its draft when sent or closed.
+- Never drafted: the profile's password form, login / forgot password, the mailing PIN box, the public website's
+  forms (enquiry, partner), search / filter boxes (monitoring), the mailing compose (has its own draft).
+- Known small gaps (reviews): the phone's country code is not kept (only the number); Add lead's Discard after a
+  file fill leaves the "Filled from the file" note; Back button isn't asked (the draft covers it); log out clears
+  drafts without asking.
+- Not checked in a browser.
+## Review fixes on #149 (16 Dec 2026)
+- A "who am I" answer starts drafts from when it was SENT (startDrafts(sentAt)), so a slow answer to a question asked
+  before a log out in another tab can't switch drafts back on.
+- Another person logged in on this browser while a tab stayed open: the portal content restarts (key={me.id}), so the
+  last person's half-typed form is never kept as the new person's draft.
+- Tests: drafts-safety.test.mjs (two new cases).
+
+## Review fix on #151 (16 Dec 2026), for #152
+- useFormDraft: a check waiting after a reset is dropped once that form is gone (`live` flag), so it can't keep the
+  old fields as another record's draft. Test: drafts-safety.test.mjs (source check; no React test setup).
+
+## Review fixes on #152 (16 Dec 2026)
+- Products: no form.reset() after an edit is saved (the key change already draws a fresh form); the reset put the old
+  values back as the product's draft, so "Draft restored" undid the edit. With the #151 `live` fix as a second guard.
+- Edit user: <UserForm key={user.id}> so another user's page never keeps the last user's fields (safety; Next
+  remounts the page anyway).
+- Tests: drafts-safety.test.mjs (source checks). Not checked in a browser (no dev database on this laptop).
+## Ticket comments badge, footer text, files on new ticket (15 Dec 2026, branch fix/ticket-comments-and-upload)
+- Comments badge = new comments from others since I last opened the tab (was: every comment). New table
+  ticket_comment_reads (migration 0066), ticket_comment_service.unread_count/mark_seen, GET /tickets/{id} sends
+  unread_comments (comment_count is gone), POST /tickets/{id}/comments/seen when the tab opens. Own comments never
+  count. Existing comments count as new once after the migration.
+- Comment routes moved to endpoints/ticket_comments.py (same /tickets address and area): tickets.py was over its
+  size limit. tickets.py is now 383 lines, so it left scripts/file-size-allow.txt.
+- Removed "Every change is saved with its reason" next to Done.
+- New ticket form: file picker; files upload after the ticket is raised (uploadFiles, like AddLead). A failed file
+  keeps the ticket and names the file; closing then still opens the new ticket.
+- Tests: backend/tests/test_ticket_comment_reads.py (5); 264 ticket backend tests pass. Not done: a look in a browser.
+- Review fix (#146 item 16, badge came back for read comments): POST .../comments/seen now takes {upto}, the newest
+  comment id the tab showed (Comments.tsx onSeen after every list load); the server marks only this ticket's
+  comments up to it, never backwards. The panel ignores a count loaded before "seen" or while on the Comments tab.
+  Tests: 8 in test_ticket_comment_reads.py.
+- Review fix (#146): the New ticket ✕ is disabled while raising/uploading and quit() does nothing while busy, so a
+  failed upload is always shown (Escape and Cancel already waited).
+- Review fixes (#146, must-fix list):
+  1. Badge never a guessed 0: POST .../comments/seen returns {unread_comments} (the real count after marking);
+     the panel takes the count from the newest request sent (tickets.ts newest()), an older answer arriving late
+     is ignored. A failed comment list sends no "seen", so the badge stays right.
+  2. Migration 0066 marks every existing comment seen for every user (MARK_OLD_SEEN), so old tickets don't jump.
+  3. Files tab hidden in ticket settings: New ticket shows no file picker, and the server refuses new ticket files
+     (file_service "write"); reading existing ones still works. Tests: test_ticket_files_hidden_tab.py (2).
+- Review fix (#146): someone who joins after the release saw every old comment as new. unread_count: with no
+  "seen" record for the ticket, only comments written after the person's account was made (users.created_at, not
+  joined_on: that date can be set in the past or be empty) count. Test: a new user sees 0, then 1 for a newer one.

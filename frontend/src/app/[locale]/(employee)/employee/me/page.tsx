@@ -2,7 +2,9 @@
 // Profile: my details, notification settings, password. On the right, my profile card (same look as the
 // admin's User Creation Form). Employee code, branch, role and reporting to are set by the admin: shown
 // here, not editable. My photo I can change myself.
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
+import { useFormDraft } from '@/shared/lib/useFormDraft';
+import DraftNote from '@/shared/ui/DraftNote';
 import { Msg, PageTitle } from '@/shared/ui/ui';
 import ThemeSwitch from '@/shells/portal/ThemeSwitch';
 import UserCard, { uploadPhoto, usePhoto } from '@/features/users/UserCard';
@@ -28,6 +30,9 @@ export default function ProfilePage() {
   const [photoVersion, setPhotoVersion] = useState(0);
   const photo = usePhoto(p?.id ?? null, photoVersion);
   const [loadErr, setLoadErr] = useState<unknown>(null);
+  // My details typed and not saved: kept for draft_hours. The password form never is.
+  const detailsForm = useRef<HTMLFormElement>(null);
+  const draft = useFormDraft('my-profile', detailsForm, { ready: p !== null });
   const load = useCallback(() => {
     setLoadErr(null);
     api<Profile>('/auth/profile').then(setP).catch(setLoadErr);
@@ -63,6 +68,7 @@ export default function ProfilePage() {
           notify_email: f.get('notify_email') === 'on', notify_whatsapp: f.get('notify_whatsapp') === 'on',
         },
       }));
+      draft.clear();
       setMsg({ ok: true, text: 'Saved.' });
     } catch (err) {
       setMsg({ ok: false, text: errorText(err, 'Could not save.') });
@@ -109,7 +115,8 @@ export default function ProfilePage() {
       </PageTitle>
       <div className="grid gap-6 lg:grid-cols-2">
       <div className="space-y-6">
-      <form method="post" onSubmit={save} className="card space-y-3 p-5">
+      <form ref={detailsForm} method="post" onSubmit={save} className="card space-y-3 p-5">
+        <DraftNote draft={draft} />
         <div className="grid gap-3 sm:grid-cols-2">
           <div><label className="label">Name</label><input name="name" defaultValue={p.name} required minLength={2} className="input" /></div>
           <div><label className="label" htmlFor="me-phone">Phone / WhatsApp *</label><PhoneInput id="me-phone" defaultValue={p.phone} maxLength={20} /></div>

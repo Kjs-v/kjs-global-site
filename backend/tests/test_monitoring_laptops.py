@@ -22,6 +22,7 @@ H = {"X-Requested-With": "kjs"}  # every save needs it
 class FakeMonitoring:
     def __init__(self):
         self.calls, self.status, self.devices = [], 200, []
+        self.links, self.sent = [], []
 
     def __call__(self, r):
         if r.url.path.endswith("/push"):
@@ -33,14 +34,18 @@ class FakeMonitoring:
             return httpx.Response(self.status, json={"detail": "no"})
         if r.url.path.endswith("/devices"):
             return httpx.Response(200, json={"devices": self.devices, "screenshot_interval_min": 10})
+        if r.url.path.endswith("/enroll-tokens") and r.method == "GET":
+            return httpx.Response(200, json=self.links)
         if r.url.path.endswith("/enroll-tokens"):
+            sent = json.loads(r.content)
+            self.sent.append(sent)
             return httpx.Response(
                 200,
                 json={
                     "enroll_token": TOKEN,
                     "install_command": f"install {TOKEN}",
-                    "expires_at": "2026-12-04T00:00:00Z",
-                    "crm_employee_id": json.loads(r.content)["crm_employee_id"],
+                    "expires_at": None if sent.get("valid_hours", 72) is None else "2026-12-04T00:00:00Z",
+                    "crm_employee_id": sent["crm_employee_id"],
                 },
             )
         return httpx.Response(200, json={"ok": True})
@@ -109,7 +114,12 @@ async def test_the_page_says_when_the_server_is_down(client, mon, status):
 
 @pytest.mark.parametrize(
     "path, body",
-    [(f"{URL}/5/remove", None), ("/api/v1/monitoring/alerts/5/done", None), (URL, {"user_id": 1})],
+    [
+        (f"{URL}/5/remove", None),
+        ("/api/v1/monitoring/alerts/5/done", None),
+        (URL, {"user_id": 1}),
+        ("/api/v1/monitoring/laptop-links/5/cancel", None),
+    ],
 )
 async def test_only_admins_change_anything(client, mon, path, body):
     await _person("boss@kjsindia.com", permissions=["leads.view", "monitoring.view", "monitoring.approve"])
@@ -193,3 +203,53 @@ async def test_switched_off(client, mon, monkeypatch):
     ini.reload_now()
     assert (await client.get(URL)).status_code == 404
     assert (await client.post(f"{URL}/5/remove", headers=H)).status_code == 404
+
+
+async def test_an_install_link_that_never_expires_or_lasts_custom_hours(client, mon):
+    me = await _person("me@kjsindia.com")
+    await _admin_in(client)
+    r = await client.post(URL, json={"user_id": me.id, "valid_hours": None}, headers=H)
+    assert r.status_code == 200 and r.json()["expires_at"] is None
+    assert (
+        await client.post(URL, json={"user_id": me.id, "valid_hours": 24 * 90}, headers=H)
+    ).status_code == 200
+    assert (await client.post(URL, json={"user_id": me.id}, headers=H)).status_code == 200
+    assert [x["valid_hours"] for x in mon.sent] == [None, 24 * 90, 72]  # left out = 3 days, as before
+    for bad in (0, 24 * 365 * 10 + 1):
+        assert (
+            await client.post(URL, json={"user_id": me.id, "valid_hours": bad}, headers=H)
+        ).status_code == 422
+
+
+async def test_open_install_links_are_listed_for_admins_only_and_can_be_cancelled(client, mon):
+    me = await _person("me@kjsindia.com")
+    mon.links = [
+        {"id": 7, "crm_employee_id": str(me.id), "created_at": "2026-12-01T00:00:00Z", "expires_at": None},
+        {
+            "id": 8,
+            "crm_employee_id": "EMP-X",
+            "created_at": "2026-12-01T00:00:00Z",
+            "expires_at": "2026-12-04T00:00:00Z",
+        },
+    ]
+    await _person("boss@kjsindia.com", permissions=["leads.view", "monitoring.view", "monitoring.approve"])
+    await login(client, "boss@kjsindia.com")
+    r = await client.get("/api/v1/monitoring/laptop-links")
+    assert (r.status_code, r.json()["code"]) == (403, "forbidden")
+    admin = await _admin_in(client)
+    r = await client.get("/api/v1/monitoring/laptop-links")
+    assert r.status_code == 200
+    assert [(x["id"], x["name"], x["expires_at"]) for x in r.json()["links"]] == [
+        (7, me.name, None),
+        (8, None, "2026-12-04T00:00:00Z"),
+    ]
+    assert mon.calls[-1].headers["x-actor"] == str(admin)
+    assert (await client.post("/api/v1/monitoring/laptop-links/7/cancel", headers=H)).status_code == 200
+    assert mon.calls[-1].url.path == "/api/crm/enroll-tokens/7/cancel"
+    assert [(a.action, a.entity_id) for a in await _log()] == [
+        ("monitoring.link_cancelled_sent", "7"),
+        ("monitoring.link_cancelled", "7"),
+    ]
+    mon.status = 404
+    r = await client.post("/api/v1/monitoring/laptop-links/7/cancel", headers=H)
+    assert (r.status_code, r.json()["code"]) == (404, "not_found")

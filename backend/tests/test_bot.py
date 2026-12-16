@@ -352,6 +352,7 @@ async def test_a_reader_who_cant_open_the_request_gets_no_buttons(client, monkey
     monkeypatch.setenv("KJS__MODULES__BATCHES", "off")  # batches needs attendance
     monkeypatch.setenv("KJS__MODULES__MONITORING", "off")
     monkeypatch.setenv("KJS__MODULES__BREAKS", "off")
+    monkeypatch.setenv("KJS__MODULES__MEETINGS", "off")
     monkeypatch.setenv("KJS__MODULES__PEOPLE", "off")
     ini.reload_now()
     await login(client, "boss@kjsindia.com")

@@ -3,7 +3,9 @@
 // The page it is sent from and the date and time are added by themselves (the time by the server).
 // With tickets on it raises a ticket (the type, project, severity and people set in Settings > Ticket settings);
 // the screenshot goes on the ticket's Files. With tickets off it is saved as a complaint, as before.
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
+import { useDraft } from '@/shared/lib/useDraft';
+import DraftNote from '@/shared/ui/DraftNote';
 import { api } from '@/shared/lib/api';
 import { errorText } from '@/shared/ui/LoadError';
 import Spinner from '@/shared/ui/Spinner';
@@ -34,6 +36,10 @@ export default function ReportProblem() {
   // Goes up each time the form opens. The <dialog> stays on the page, so without a new key the file picker
   // would still show the last file's name while `shot` is empty: it would look attached but not be sent.
   const [round, setRound] = useState(0);
+  // What was typed is kept for draft_hours while the form is open (not the screenshot). Sent or closed: gone.
+  const typedNow = useMemo(() => ({ kind, title, description }), [kind, title, description]);
+  const draft = useDraft('report-problem', typedNow, (d) => { setKind(d.kind); setTitle(d.title); setDescription(d.description); }, { ready: open });
+  const shut = () => { draft.clear(); setOpen(false); };
 
   useEffect(() => {
     const d = ref.current;
@@ -67,13 +73,13 @@ export default function ReportProblem() {
       saved = await api<{ id: number; ticket?: boolean; label?: string }>('/complaints', { method: 'POST', body: { kind, title, description, page_path: path.slice(0, 300) } });
       if (shot) await uploadOne(saved.ticket ? 'ticket' : 'complaint', String(saved.id), shot);
       toast(saved.ticket ? `Thanks! Your report is ticket ${saved.label} in Tasks & Track.` : 'Thanks! Your report was sent to the developers.');
-      setOpen(false);
+      shut();
     } catch (x) {
       const why = errorText(x, 'Something went wrong.');
       if (saved) {
         // The report is saved; only the screenshot failed. Don't let them send it twice.
         toast(`Your report was sent, but the screenshot was not: ${why}`, 'error');
-        setOpen(false);
+        shut();
       } else {
         setErr(why);
       }
@@ -94,16 +100,17 @@ export default function ReportProblem() {
         aria-labelledby="report-title"
         onCancel={(e) => {
           e.preventDefault(); // Escape: stay open while sending
-          if (!busy) setOpen(false);
+          if (!busy) shut();
         }}
         onClose={() => {
           if (busy) ref.current?.showModal(); // closed by force while sending: keep showing it
-          else setOpen(false);
+          else shut();
         }}
         className="w-[calc(100vw-2rem)] max-w-lg rounded-2xl p-0 shadow-2xl backdrop:bg-black/40"
       >
         <form method="post" onSubmit={send} className="space-y-3 p-6">
           <h2 id="report-title" className="text-lg font-bold">Report a problem</h2>
+          <DraftNote draft={draft} />
           <p className="text-xs text-slate-500">From page <span className="font-mono">{path}</span>. The date and time are added automatically. It becomes a ticket every staff member can see: leave out private details.</p>
 
           <div>

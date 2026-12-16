@@ -9,12 +9,13 @@ anyone with files.approve).
 from datetime import datetime, timezone
 
 from sqlalchemy import func, select
+from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.config.ini import cfg
 from app.core.errors import AppError
 from app.core.modules import visible
-from app.models.ticket import Ticket, TicketAssignee, TicketComment
+from app.models.ticket import Ticket, TicketAssignee, TicketComment, TicketCommentRead
 from app.models.user import User
 from app.services import file_service, ticket_service, ticket_settings_service
 
@@ -51,13 +52,57 @@ async def _out(db: AsyncSession, rows: list[TicketComment]) -> list[dict]:
     ]
 
 
-async def count(db: AsyncSession, ticket_id: int) -> int:
-    """Every comment on the ticket, removed ones not counted (the badge on the Comments tab)."""
+async def unread_count(db: AsyncSession, user: User, ticket_id: int) -> int:
+    """The Comments tab badge: comments from other people newer than the last time I opened the tab.
+    Never opened it: only comments written since my account was made (someone who joins later doesn't see a
+    ticket's old comments as new). My own comments never count; removed ones don't either."""
+    seen = await db.scalar(
+        select(TicketCommentRead.last_comment_id).where(
+            TicketCommentRead.ticket_id == ticket_id, TicketCommentRead.user_id == user.id
+        )
+    )
+    newer = TicketComment.id > seen if seen is not None else TicketComment.created_at > user.created_at
     return await db.scalar(
         select(func.count())
         .select_from(TicketComment)
-        .where(TicketComment.ticket_id == ticket_id, TicketComment.deleted_at.is_(None))
+        .where(
+            TicketComment.ticket_id == ticket_id,
+            TicketComment.deleted_at.is_(None),
+            newer,
+            TicketComment.author_id.is_distinct_from(user.id),  # a comment whose author is gone still counts
+        )
     )
+
+
+async def mark_seen(db: AsyncSession, user: User, ticket_id: int, upto: int) -> int:
+    """The Comments tab showed me the comments up to id `upto`: those are seen (newer ones still count).
+    Goes by this ticket's own comments: an id of another ticket or one that doesn't exist can't mark more.
+    Returns the badge count after that (a comment that came after `upto` still counts)."""
+    await ticket_service.get_ticket(db, ticket_id)  # a missing or deleted ticket is a 404
+    newest = (
+        await db.scalar(
+            select(func.max(TicketComment.id)).where(
+                TicketComment.ticket_id == ticket_id, TicketComment.id <= upto
+            )
+        )
+        or 0
+    )
+    now = datetime.now(timezone.utc)
+    await db.execute(
+        insert(TicketCommentRead)
+        .values(ticket_id=ticket_id, user_id=user.id, last_comment_id=newest, seen_at=now)
+        .on_conflict_do_update(
+            index_elements=["ticket_id", "user_id"],
+            # never backwards: an older tab sending "seen" late doesn't bring old comments back
+            set_={
+                "last_comment_id": func.greatest(TicketCommentRead.last_comment_id, newest),
+                "seen_at": now,
+            },
+        )
+    )
+    left = await unread_count(db, user, ticket_id)
+    await db.commit()
+    return left
 
 
 async def list_comments(db: AsyncSession, ticket_id: int) -> list[dict]:
@@ -142,10 +187,13 @@ def _ticket_id(owner_id: str) -> int | None:
 
 
 async def _files_access(db: AsyncSession, user: User, owner_id: str, action: str) -> bool:
-    """Everyone sees every ticket, so everyone may see and add its files, while the ticket exists."""
+    """Everyone sees every ticket, so everyone may see and add its files, while the ticket exists.
+    No new files while the super admin hides the Files tab: nobody could see or remove them."""
     tid = _ticket_id(owner_id)
     t = await db.get(Ticket, tid) if tid else None
-    return t is not None and t.deleted_at is None
+    if t is None or t.deleted_at is not None:
+        return False
+    return action != "write" or "Files" not in (await ticket_settings_service.get_settings(db))["hidden_tabs"]
 
 
 async def _files_approvers(db: AsyncSession, owner_id: str) -> tuple[set[int], str]:

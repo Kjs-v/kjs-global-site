@@ -16,13 +16,14 @@ import Loading from '@/shared/ui/Loading';
 import LoadError from '@/shared/ui/LoadError';
 import PersonPicker from '@/shared/ui/PersonPicker';
 import ReasonDialog from './ReasonDialog';
+import TicketEditForm from './TicketEditForm';
 import Comments from './Comments';
 import Links from './Links';
 import SubTickets from './SubTickets';
 import SlaText from './SlaText';
 import FileList from '@/shared/ui/FileList';
 import {
-  clampWidth, eventText, initials, isDone, panelWidths, ticketSla, widthAt, word,
+  clampWidth, eventText, initials, isDone, newest, panelWidths, ticketSla, widthAt, word,
   type Ticket, type TicketChange, type TicketEvent, type TicketSettings,
 } from './tickets';
 
@@ -59,21 +60,26 @@ export default function TicketPanel({ id, settings, people, onChanged, onClose, 
   const [statusMenu, setStatusMenu] = useState(false);
   const [pending, setPending] = useState<Pending | null>(null);
   const [dialog, setDialog] = useState(false); // a form open inside a tab (New sub-ticket): Escape is its own
-  const [editing, setEditing] = useState<{ title: string; description: string } | null>(null);
+  const [editing, setEditing] = useState(false); // the title / description form is open (TicketEditForm)
   const [events, setEvents] = useState<TicketEvent[] | null>(null);
   const menuRef = useRef<HTMLDivElement>(null);
   const closing = useRef(false);
   const closeTimer = useRef<number | undefined>(undefined);
   const stopDrag = useRef<(() => void) | null>(null);
+  const order = useRef({ sent: 0, shown: 0 }); // the Comments badge: the newest request's count wins (newest())
   // Gone (another ticket took its place): no late close, no drag left listening
   useEffect(() => () => { window.clearTimeout(closeTimer.current); stopDrag.current?.(); }, []);
 
   const load = useCallback(() => {
     setErr(null);
-    api<Ticket>(`/tickets/${id}`).then(setT).catch(setErr);
+    const n = ++order.current.sent;
+    api<Ticket>(`/tickets/${id}`).then((x) => { const ok = newest(order.current, n); setT((old) => (ok || !old ? x : { ...x, unread_comments: old.unread_comments })); }).catch(setErr);
     api<TicketEvent[]>(`/tickets/${id}/events`).then(setEvents).catch(() => setEvents(null));
   }, [id]);
   useEffect(load, [load]);
+
+  // The Comments tab showed comments up to `upto`: the answer is the real count (a comment since then still counts)
+  const seen = useCallback((upto: number) => { const n = ++order.current.sent; api<{ unread_comments: number }>(`/tickets/${id}/comments/seen`, { method: 'POST', body: { upto } }).then((r) => { if (newest(order.current, n)) setT((old) => old && { ...old, unread_comments: r.unread_comments }); }).catch(() => {}); }, [id]);
 
   // Slide in on the next frame (so the browser sees it start off screen)
   useEffect(() => {
@@ -137,13 +143,14 @@ export default function TicketPanel({ id, settings, people, onChanged, onClose, 
   }
 
   /** Ask why, then send the change; on success reload this ticket and the list. */
-  function ask(title: string, body: TicketChange, action = 'Save') {
+  function ask(title: string, body: TicketChange, action = 'Save', saved?: () => void) {
     setPending({
       title, action,
       send: async (reason) => {
         const next = await api<Ticket>(`/tickets/${id}`, { method: 'PATCH', body: { ...body, reason } });
-        setT((old) => ({ ...next, can_decide_files: old?.can_decide_files, comment_count: old?.comment_count }));
-        setEditing(null);
+        setT((old) => ({ ...next, can_decide_files: old?.can_decide_files, unread_comments: old?.unread_comments }));
+        saved?.(); // the edit form's draft is forgotten once it is saved
+        setEditing(false);
         load(); // GET again: who may decide file deletes follows the assignees (their managers)
         onChanged();
       },
@@ -247,9 +254,9 @@ export default function TicketPanel({ id, settings, people, onChanged, onClose, 
               <button key={x} type="button" role="tab" aria-selected={tab === x} onClick={() => setTab(x)}
                 className={`-mb-px border-b-2 py-3 text-sm font-semibold transition ${tab === x ? 'border-portal-gold text-portal-ink' : 'border-transparent text-slate-500 hover:text-portal-ink'}`}>
                 {w(x)}
-                {x === 'Comments' && !!t?.comment_count && (
+                {x === 'Comments' && tab !== 'Comments' && !!t?.unread_comments && (
                   <span className="ml-1.5 inline-flex min-w-5 items-center justify-center rounded-full bg-portal-gold px-1.5 text-xs font-bold leading-5 text-portal-ink">
-                    {t.comment_count}
+                    {t.unread_comments}
                   </span>
                 )}
               </button>
@@ -263,25 +270,13 @@ export default function TicketPanel({ id, settings, people, onChanged, onClose, 
               <div className="flex flex-wrap items-start gap-6">
                 <section className="min-w-0 flex-[3_1_360px] space-y-3">
                   {editing ? (
-                    <form className="space-y-2" onSubmit={(e) => {
-                      e.preventDefault();
-                      const body: TicketChange = {};
-                      if (editing.title !== t.title) body.title = editing.title;
-                      if (editing.description !== t.description) body.description = editing.description;
-                      if (Object.keys(body).length) ask(w('Edit ticket'), body);
-                      else setEditing(null);
-                    }}>
-                      <label className="label" htmlFor="tp-title">{w('Title')}</label>
-                      <input id="tp-title" value={editing.title} maxLength={200} onChange={(e) => setEditing({ ...editing, title: e.target.value })} className="input" />
-                      <label className="label" htmlFor="tp-desc">{w('Description')}</label>
-                      <textarea id="tp-desc" rows={8} value={editing.description} maxLength={me.limits?.ticket_body_max ?? 5000} onChange={(e) => setEditing({ ...editing, description: e.target.value })} className="input" />
-                      <div className="flex gap-2"><Button type="submit" variant="primary" size="sm">Save</Button><Button size="sm" onClick={() => setEditing(null)}>Cancel</Button></div>
-                    </form>
+                    <TicketEditForm id={id} title={t.title} description={t.description} maxLength={me.limits?.ticket_body_max ?? 5000} w={w}
+                      onSave={(body, saved) => ask(w('Edit ticket'), body, 'Save', saved)} onCancel={() => setEditing(false)} />
                   ) : (
                     <>
                       <div className="flex items-center justify-between">
                         <h3 className="text-[15px] font-semibold text-portal-ink">{w('Description')}</h3>
-                        <Button size="sm" onClick={() => setEditing({ title: t.title, description: t.description })}>Edit</Button>
+                        <Button size="sm" onClick={() => setEditing(true)}>Edit</Button>
                       </div>
                       <p className="whitespace-pre-wrap text-[15px] leading-relaxed text-slate-700">{t.description}</p>
                     </>
@@ -350,7 +345,7 @@ export default function TicketPanel({ id, settings, people, onChanged, onClose, 
               </div>
             )}
 
-            {t && tab === 'Comments' && <Comments ticketId={id} people={people} w={w} onChanged={() => { load(); onChanged(); }} />}
+            {t && tab === 'Comments' && <Comments ticketId={id} people={people} w={w} onChanged={() => { load(); onChanged(); }} onSeen={seen} />}
             {t && tab === 'Files' && (
               <div className="space-y-2">
                 <p className="text-xs text-slate-500">{w('Deleting a file needs a manager to approve it.')}</p>
@@ -385,11 +380,10 @@ export default function TicketPanel({ id, settings, people, onChanged, onClose, 
               send: async (reason) => { await api(`/tickets/${id}`, { method: 'DELETE', body: { reason } }); onChanged(); close(); },
             })}>{w('Delete ticket')}</Button>
           )}
-          <span className="ml-auto hidden text-xs text-slate-500 sm:inline">{w('Every change is saved with its reason')}</span>
-          <Button variant="dark" className="ml-auto sm:ml-0" onClick={close}>{w('Done')}</Button>
+          <Button variant="dark" className="ml-auto" onClick={close}>{w('Done')}</Button>
         </footer>
       </aside>
-      {pending && <ReasonDialog title={pending.title} action={pending.action} onSend={pending.send} onClose={() => setPending(null)} />}
+      {pending && <ReasonDialog title={pending.title} action={pending.action} onSend={pending.send} onClose={() => setPending(null)} draftName={`ticket-reason-${id}-${pending.title}`} />}
     </div>,
     document.body,
   );

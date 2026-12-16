@@ -4,6 +4,9 @@ import { todayIST } from '@/shared/ui/ui';
 import { api } from '@/shared/lib/api';
 import { errorText } from '@/shared/ui/LoadError';
 import FormModal from './FormModal';
+import { useRef } from 'react';
+import { useFormDraft } from '@/shared/lib/useFormDraft';
+import DraftNote from '@/shared/ui/DraftNote';
 import type { PageMsg } from './LeaveModal';
 
 export default function MissedPunchModal({
@@ -15,6 +18,11 @@ export default function MissedPunchModal({
   onClose: () => void;
   onSaved: () => void;
 }) {
+  // What was typed is kept for draft_hours. Sent or cancelled: gone.
+  const formEl = useRef<HTMLFormElement>(null);
+  const draft = useFormDraft('missed-punch', formEl);
+  const cancel = () => { draft.clear(); onClose(); };
+
   async function handleRegularize(e: React.FormEvent<HTMLFormElement>) {
     e.preventDefault();
     setMsg(null);
@@ -26,6 +34,7 @@ export default function MissedPunchModal({
         body: { day: f.day, check_in: f.check_in, check_out: f.check_out || null, reason: f.reason },
       });
       setMsg({ ok: true, text: 'Missed punch request submitted!' });
+      draft.clear();
       onClose();
       onSaved();
     } catch (err) {
@@ -34,7 +43,8 @@ export default function MissedPunchModal({
   }
 
   return (
-    <FormModal title="Missed a Punch?" submitLabel="Send Fix Request" onClose={onClose} onSubmit={handleRegularize}>
+    <FormModal title="Missed a Punch?" submitLabel="Send Fix Request" onClose={cancel} onSubmit={handleRegularize} formRef={formEl}>
+      <DraftNote draft={draft} />
       <div>
         <label className="label">Day</label>
         <input type="date" name="day" required max={todayIST()} className="input" />

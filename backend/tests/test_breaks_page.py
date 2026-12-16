@@ -177,7 +177,9 @@ async def test_two_jobs_at_once_remind_once():
     assert [uid for uid, _ in await _told()] == [u.id]
 
 
-async def test_the_next_break_is_reminded_again():
+async def test_the_next_break_is_reminded_again(monkeypatch):
+    monkeypatch.setenv("KJS__BREAKS__DAILY_LIMIT_MINUTES", "0")  # 70 + 65 minutes: no limit here
+    ini.reload_now()
     u = await _user()
     await _on_break(u, "11:00")
     await _remind(DAY, "12:05")
@@ -247,7 +249,7 @@ async def test_review_only_the_part_inside_a_corrected_day_counts_and_comes_back
 async def test_review_nobody_is_told_to_open_a_page_they_cannot_see(monkeypatch):
     boss = await _user("boss@kjsindia.com")
     await _on_break(await _user(reporting_to=boss.id))
-    for a in ("ATTENDANCE", "BATCHES", "MONITORING", "BREAKS", "PEOPLE"):
+    for a in ("ATTENDANCE", "BATCHES", "MONITORING", "BREAKS", "MEETINGS", "PEOPLE"):
         monkeypatch.setenv(f"KJS__MODULES__{a}", "admin")
     ini.reload_now()
     try:
