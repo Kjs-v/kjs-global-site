@@ -100,3 +100,9 @@ One subheading per task. Moved into the shared docs after the PR merges (see `do
   editing title / description. Each clears its draft when sent or cancelled.
 - useDraft fix: an edit form closed and opened again reads its record afresh.
 - Not done: editing an existing comment (inline). Not checked in a browser (no dev database on this laptop).
+## Review fixes on #149 (16 Dec 2026)
+- A "who am I" answer starts drafts from when it was SENT (startDrafts(sentAt)), so a slow answer to a question asked
+  before a log out in another tab can't switch drafts back on.
+- Another person logged in on this browser while a tab stayed open: the portal content restarts (key={me.id}), so the
+  last person's half-typed form is never kept as the new person's draft.
+- Tests: drafts-safety.test.mjs (two new cases).
