@@ -19,10 +19,11 @@ from app.core.modules import visible
 from app.models.attendance import Attendance, AttendancePunch
 from app.models.breaks import Break
 from app.models.lead import Lead, LeadNote
+from app.models.meetings import Meeting
 from app.models.task import Task
 from app.models.user import User
 from app.services import attendance_service as att
-from app.services import break_service
+from app.services import break_service, meeting_service
 from app.services import monitoring_service as svc
 
 log = logging.getLogger(__name__)
@@ -99,6 +100,16 @@ async def _attendance(db: AsyncSession, people: list[User], day: date, now: date
         ).all():
             if await break_service.current(db, uid, now) is not None:  # not one forgotten on an earlier day
                 on_break.add(uid)
+    in_meeting = set()
+    if day == today:
+        for uid in (
+            await db.scalars(
+                select(Meeting.user_id).where(Meeting.user_id.in_(ids), Meeting.ended_at.is_(None))
+            )
+        ).all():
+            if await meeting_service.current(db, uid, now) is not None:
+                in_meeting.add(uid)
+    meetings = await meeting_service.minutes(db, list(rows.values()), now)
     # Still checked in: the saved hours stop at the last check-out, so the time since the last check-in is added
     came = (
         dict(
@@ -133,6 +144,8 @@ async def _attendance(db: AsyncSession, people: list[User], day: date, now: date
             "worked_min": round(worked),
             "break_min": breaks.get(a.id, 0) if a else 0,
             "on_break": u.id in on_break,
+            "meeting_min": meetings.get(a.id, 0) if a else 0,
+            "in_meeting": u.id in in_meeting,
         }
     return out
 
@@ -149,8 +162,12 @@ def _now_state(attendance: dict | None, laptop: dict | None) -> str:
         return status or "UNKNOWN"
     if attendance["on_break"]:
         return "BREAK"
+    if attendance.get("in_meeting"):
+        return "MEETING"
     if attendance["in_now"]:
-        return status if status in ("WORKING", "BREAK") else "IN"  # checked in, no laptop says more
+        return (
+            status if status in ("WORKING", "BREAK", "MEETING") else "IN"
+        )  # checked in, no laptop says more
     if attendance["state"] in ("leave", "half_day"):
         return "LEAVE"
     return "OUT"

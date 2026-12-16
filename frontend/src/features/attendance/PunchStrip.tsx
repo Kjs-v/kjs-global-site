@@ -4,6 +4,8 @@
 import type { Me } from '@/shared/lib/api';
 import { canStartBreak } from '@/features/breaks/breaks';
 import { BreakTimer } from '@/features/breaks/BreakTimer';
+import { canStartMeeting } from '@/features/meetings/meetings';
+import { MeetingButton } from '@/features/meetings/MeetingButton';
 import type { Today } from './api';
 
 export default function PunchStrip({
@@ -17,6 +19,8 @@ export default function PunchStrip({
   liveClock,
   handlePunch,
   handleBreak,
+  onMeeting,
+  setMsg,
 }: {
   me: Me;
   todayData: Today | null;
@@ -28,6 +32,8 @@ export default function PunchStrip({
   liveClock: string;
   handlePunch: () => void;
   handleBreak: (path: 'start' | 'end') => void;
+  onMeeting: (today: Today) => void;
+  setMsg: (msg: { ok: boolean; text: string } | null) => void;
 }) {
   return (
     <div className="flex items-center gap-3.5 border-b border-slate-200 px-6 py-2.5 bg-white shrink-0">
@@ -53,7 +59,17 @@ export default function PunchStrip({
         </p>
       </div>
 
-      {todayData?.on_break_since ? (
+      {!todayData?.on_break_since && (
+        <MeetingButton<Today>
+          meeting={todayData?.meeting}
+          canStart={isCheckedIn && canStartMeeting(me)}
+          busy={busy}
+          onDone={onMeeting}
+          setMsg={setMsg}
+        />
+      )}
+
+      {todayData?.meeting ? null : todayData?.on_break_since ? (
         <button
           type="button"
           onClick={() => handleBreak('end')}

@@ -39,10 +39,12 @@ AREA_PAGES = {
     "site_insights": (),  # no page of its own: a tab on Reports (/admin/analytics)
     "monitoring": ("/admin/monitoring", "/employee/monitoring"),
     "breaks": (),  # no page of its own: a button on the attendance page
+    "meetings": ("/employee/meetings",),  # also a button on the attendance page
     "website_builder": ("/admin/website-builder",),
     "roles": ("/admin/settings/roles",),
     "people": ("/admin/people",),  # Employees › Team (also opened from the attendance page's bottom bar)
     "tickets": ("/employee/tasks", "/admin/ticket-settings"),  # Tasks & Track is the ticket list
+    "screen": ("/screen", "/admin/screen"),  # the office TV and Super admin > Manage dashboard
 }
 # Who owns a stored file -> its area (user photos have no area: always on)
 AREA_OF_FILE_OWNER = {

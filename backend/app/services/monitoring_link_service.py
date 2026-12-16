@@ -49,6 +49,7 @@ from app.services.monitoring_link.shift_math import ONE_SECOND, _shift_of, _wind
 log = logging.getLogger(__name__)
 
 BREAK_START, BREAK_END = "break_start", "break_end"
+MEETING = "meeting"  # break_type of a meeting's break_start
 LOCK_SPACE = 7337  # pg_advisory_xact_lock(LOCK_SPACE, user_id): one writer per person at a time
 PURGE_CHUNK = 5_000  # attendance events deleted per run (the job runs every minute; it catches up)
 
@@ -87,9 +88,15 @@ async def _session_in(db: AsyncSession, last: AttendanceEvent) -> datetime:
 
 
 def _add(
-    db: AsyncSession, user_id: int, event: str, at: datetime, source: str, ref: str = ""
+    db: AsyncSession,
+    user_id: int,
+    event: str,
+    at: datetime,
+    source: str,
+    ref: str = "",
+    break_type: str | None = None,
 ) -> AttendanceEvent:
-    ev = AttendanceEvent(user_id=user_id, event=event, at=at, source=source, ref=ref)
+    ev = AttendanceEvent(user_id=user_id, event=event, at=at, source=source, ref=ref, break_type=break_type)
     db.add(ev)
     return ev
 
@@ -126,18 +133,23 @@ async def on_check_out(db: AsyncSession, user_id: int, now: datetime) -> None:
     await db.flush()
 
 
-async def on_break_start(db: AsyncSession, user_id: int, now: datetime) -> None:
-    """Called by break_service.start, inside its transaction."""
+async def on_break_start(
+    db: AsyncSession, user_id: int, now: datetime, break_type: str | None = None
+) -> None:
+    """Called by break_service.start (and meeting_service.start with break_type "meeting": the monitoring server
+    reads that as a meeting), inside its transaction."""
     await _lock(db, user_id)
     last = await last_event(db, user_id)
     if last is None or last.event not in (IN, BREAK_END):
         return  # already closed here (auto-out came first): monitoring is off, nothing to pause
-    _add(db, user_id, BREAK_START, max(now, last.at + ONE_SECOND), "break")
+    source = "meeting" if break_type == MEETING else "break"
+    _add(db, user_id, BREAK_START, max(now, last.at + ONE_SECOND), source, break_type=break_type)
     await db.flush()
 
 
 async def on_break_end(db: AsyncSession, user_id: int, now: datetime) -> None:
-    """Called by break_service.end, inside its transaction."""
+    """Called by break_service.end and meeting_service (a meeting is a break of type "meeting" here), inside its
+    transaction. `now` may be earlier than the real now (a meeting rejected past its approval mark ends there)."""
     await _lock(db, user_id)
     last = await last_event(db, user_id)
     if last is None or last.event != BREAK_START:
@@ -190,13 +202,14 @@ async def auto_out(db: AsyncSession, now: datetime | None = None) -> dict:
     recent ones are told, and only people who can see monitoring (with `admin`, the pilot stays private)."""
     now = now or datetime.now(timezone.utc)
     closed = 0
-    from app.services import break_service  # it imports this module
+    from app.services import break_service, meeting_service  # they import this module
 
     for ev_id, user_id, last_in in await _open_sessions(db):
         at = auto_out_at(last_in, await _shift_of(db, user_id))
         if at > now:
             continue
         b = await break_service.lock_open_break(db, user_id)  # before our lock (lock order)
+        m = await meeting_service.lock_open_meeting(db, user_id)
         await _lock(db, user_id)
         last = await last_event(db, user_id)
         if last is None or last.id != ev_id:
@@ -208,6 +221,8 @@ async def auto_out(db: AsyncSession, now: datetime | None = None) -> dict:
             b is not None and b.started_at < planned
         ):  # a later one is someone working late: they end it themselves
             break_service.close(db, b, at, "auto", None)
+        if m is not None and m.started_at < planned:
+            meeting_service.close(db, m, at, "auto", None)
         user = await db.get(User, user_id)
         recent = now - at <= timedelta(hours=cfg().monitoring_link.auto_out_notify_hours)
         if recent and user is not None and visible(user, "monitoring"):

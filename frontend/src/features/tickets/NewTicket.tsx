@@ -1,10 +1,13 @@
 'use client';
 // New ticket: title, description, severity, type, project (and sub project), and none, one or more assignees.
 // Without assignees the ticket waits in the queue (auto-assign picks someone later, if the super admin turned it on).
+// Files picked here upload once the ticket exists (they hang on its id); a failed file doesn't undo the ticket.
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { api, type Colleague } from '@/shared/lib/api';
 import { useMe } from '@/shared/lib/me';
 import { Button } from '@/shared/ui/ui';
+import { uploadFiles } from '@/shared/ui/FileList';
+import { Icon } from '@/shared/ui/icons';
 import PersonPicker from '@/shared/ui/PersonPicker';
 import { errorText } from '@/shared/ui/LoadError';
 import { useDraft } from '@/shared/lib/useDraft';
@@ -24,6 +27,9 @@ export default function NewTicket({ settings, people, parentId, start, onDone, o
     kind: settings.types[0]?.key ?? '', project: settings.projects[0]?.key ?? '', sub_project: '',
   });
   const [who, setWho] = useState<number[]>([]);
+  const [files, setFiles] = useState<File[]>([]);
+  const filesOn = !settings.hidden_tabs.includes('Files'); // Files tab hidden: no picker (the server refuses them too)
+  const [saved, setSaved] = useState<Ticket | null>(null); // raised, but a file failed: show which, then Done
   const [err, setErr] = useState('');
   const [busy, setBusy] = useState(false);
   // What was typed is kept for draft_hours: one draft for a ticket, one for each parent's sub-ticket, one for each
@@ -32,6 +38,8 @@ export default function NewTicket({ settings, people, parentId, start, onDone, o
   const draft = useDraft(`new-ticket${parentId ? `-under-${parentId}` : ''}${start ? `-for-${start.title}` : ''}`, typedNow, ({ who: w2, ...rest }) => { setF(rest); setWho(w2); });
   const close = () => { draft.clear(); onClose(); };
   const first = useRef<HTMLInputElement>(null);
+  // Not while raising or uploading (a failed file must be shown); once raised, closing still shows the new ticket
+  const quit = () => { if (busy) return; if (saved) onDone(saved); else close(); };
   useEffect(() => first.current?.focus(), []);
   const subs = settings.projects.find((p) => p.key === f.project)?.subs ?? [];
   const set = (k: keyof typeof f) => (e: React.ChangeEvent<HTMLInputElement | HTMLTextAreaElement | HTMLSelectElement>) =>
@@ -39,13 +47,20 @@ export default function NewTicket({ settings, people, parentId, start, onDone, o
 
   async function send(e: React.FormEvent) {
     e.preventDefault();
+    if (saved) return onDone(saved);
     if (countWords(f.title) < minTitle) return setErr(`Write at least ${minTitle} words in the title.`);
     if (countWords(f.description) < minDesc) return setErr(`Write at least ${minDesc} words in the description.`);
     setBusy(true);
     setErr('');
     try {
       const t = await api<Ticket>('/tickets', { method: 'POST', body: { ...f, sub_project: f.sub_project || null, assignee_ids: who, parent_id: parentId ?? null } });
-      draft.clear();
+      draft.clear(); // the ticket exists now: its draft goes, even if a file fails below
+      const failed = filesOn && files.length ? await uploadFiles('ticket', String(t.id), files) : [];
+      if (failed.length) {
+        setSaved(t);
+        setErr(`${t.label} raised, but some files did not upload. ${failed.join(' ')} Add them from the ticket's Files tab.`);
+        return;
+      }
       onDone(t);
     } catch (e2) {
       setErr(errorText(e2, 'Could not raise the ticket. Check your connection and try again.')); // the form keeps what was typed
@@ -65,11 +80,11 @@ export default function NewTicket({ settings, people, parentId, start, onDone, o
   );
 
   return (
-    <div className="fixed inset-0 z-40 flex items-center justify-center bg-slate-900/40 p-4 backdrop-blur-sm" onKeyDown={(e) => { if (e.key === 'Escape' && !e.defaultPrevented) { e.preventDefault(); if (!busy) close(); } }}>
+    <div className="fixed inset-0 z-40 flex items-center justify-center bg-slate-900/40 p-4 backdrop-blur-sm" onKeyDown={(e) => { if (e.key === 'Escape' && !e.defaultPrevented) { e.preventDefault(); if (!busy) quit(); } }}>
       <form onSubmit={send} role="dialog" aria-modal="true" aria-labelledby="nt-title-h" className="max-h-[90dvh] w-full max-w-2xl space-y-3 overflow-y-auto rounded-xl bg-white shadow-xl">
         <div className="flex items-center justify-between rounded-t-xl bg-portal-navy px-5 py-3 text-white">
           <h2 id="nt-title-h" className="text-base font-semibold">{w(parentId ? 'New sub-ticket' : 'New ticket')}</h2>
-          <button type="button" onClick={close} aria-label="Close" className="rounded px-2 text-lg hover:bg-white/10">✕</button>
+          <button type="button" onClick={quit} disabled={busy} aria-label="Close" className="rounded px-2 text-lg hover:bg-white/10 disabled:cursor-not-allowed disabled:opacity-50">✕</button>
         </div>
         <DraftNote draft={draft} className="mx-5" />
         <div className="grid gap-3 px-5 md:grid-cols-2">
@@ -99,11 +114,27 @@ export default function NewTicket({ settings, people, parentId, start, onDone, o
             <PersonPicker id="nt-who" people={people.filter((p) => !who.includes(p.id))} value="" emptyLabel="Add a person…"
               onChange={(id) => id && setWho([...who, Number(id)])} />
           </div>
+          {filesOn && <div className="md:col-span-2">
+            <span className="label">{w('Files')}</span>
+            {/* The browser's own file button is hidden; this box opens it. Sent after the ticket is raised. */}
+            <label htmlFor="nt-files" aria-disabled={saved != null}
+              className="flex cursor-pointer items-center gap-3 rounded-lg border border-dashed border-slate-300 bg-white px-4 py-3 text-sm text-slate-500 hover:border-slate-400 hover:bg-slate-50 focus-within:ring-2 focus-within:ring-orange-300 aria-disabled:cursor-not-allowed aria-disabled:opacity-60">
+              <Icon name="file" className="h-5 w-5 shrink-0 text-slate-400" />
+              <span className="min-w-0 flex-1 truncate">
+                {files.length ? files.map((x) => x.name).join(', ') : 'Add screenshots, documents…'}
+              </span>
+              <span className="shrink-0 rounded-md border border-slate-300 bg-white px-3 py-1 font-medium text-slate-700">
+                {files.length ? `${files.length} chosen · Change` : 'Choose files'}
+              </span>
+              <input id="nt-files" type="file" multiple className="sr-only" disabled={saved != null || busy}
+                onChange={(e) => setFiles(Array.from(e.target.files ?? []))} />
+            </label>
+          </div>}
         </div>
         {err && <p role="alert" className="px-5 text-sm text-red-700">{err}</p>}
         <div className="flex justify-end gap-2 border-t border-slate-100 px-5 py-3">
-          <Button onClick={close} disabled={busy}>Cancel</Button>
-          <Button type="submit" variant="primary" disabled={busy}>{busy ? 'Raising…' : w('Raise ticket')}</Button>
+          {!saved && <Button onClick={close} disabled={busy}>Cancel</Button>}
+          <Button type="submit" variant="primary" disabled={busy}>{saved ? 'Done' : busy ? 'Raising…' : w('Raise ticket')}</Button>
         </div>
       </form>
     </div>

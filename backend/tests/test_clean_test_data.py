@@ -282,6 +282,10 @@ async def test_every_table_that_names_a_person_is_decided():
         "protected_permissions",  # the protected list: kept; names only who added a key (SET NULL)
         "config_overrides",  # job settings changed in the portal: kept; names only who set it (SET NULL)
         "ticket_settings",  # the super admin's ticket settings: kept (names only who last saved them, SET NULL)
+        "screen_settings",  # what the office TV shows: kept (names only who last saved it, SET NULL)
+        "screen_devices",  # connected office TVs: kept (names only who connected or switched one off, SET NULL)
+        "screen_people",  # who shows on the office TV: kept (a person's row goes with them, CASCADE)
+        "screen_events",  # the office TV's pop-ups: kept a week, then deleted (names a person, SET NULL)
         "job_settings",  # Background jobs on/off: kept; names only who last switched it (SET NULL)
     }  # the roles (Part 3) stay: they only name who made or last changed them (SET NULL)
     async with AsyncSessionLocal() as db:

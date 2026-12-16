@@ -8,7 +8,7 @@
 import { useEffect, useRef, useSyncExternalStore } from 'react';
 import { api } from '@/shared/lib/api';
 
-export type MonitorState = 'WORKING' | 'BREAK' | 'LOCKED' | 'OFF_DUTY' | 'NO_DEVICE';
+export type MonitorState = 'WORKING' | 'BREAK' | 'MEETING' | 'LOCKED' | 'OFF_DUTY' | 'NO_DEVICE';
 type LiveDevice = { device_id: number; hostname: string; state: MonitorState; online: boolean; last_seen_at: string | null; last_screenshot_at: string | null };
 export type LivePerson = { employee_id: string; name: string; department: string | null; status: MonitorState; online: boolean; devices: LiveDevice[] };
 export type UnlockRequest = {
@@ -158,7 +158,7 @@ export function useMonitorCount(): number | null {
 }
 
 export function stateLabel(s: MonitorState | string): string {
-  return ({ WORKING: 'Working', BREAK: 'On a break', LOCKED: 'Locked', OFF_DUTY: 'Off duty', NO_DEVICE: 'No laptop' } as Record<string, string>)[s] ?? s;
+  return ({ WORKING: 'Working', BREAK: 'On a break', MEETING: 'In a meeting', LOCKED: 'Locked', OFF_DUTY: 'Off duty', NO_DEVICE: 'No laptop' } as Record<string, string>)[s] ?? s;
 }
 
 export function minutes(m: number | null | undefined): string {

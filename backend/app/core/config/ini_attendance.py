@@ -21,6 +21,24 @@ class BreaksIni(BaseModel):
     manager_minutes: int = Field(
         90, ge=10, le=240
     )  # a break this long: tell the manager (admins if there is none)
+    daily_limit_minutes: int = Field(60, ge=0, le=480)  # breaks in one day, all added up (0 = no limit)
+    limit_grace_minutes: int = Field(5, ge=0, le=60)  # over the limit by this much: the break ends by itself
+
+
+class MeetingsIni(BaseModel):
+    click_wait_seconds: int = Field(5, ge=2, le=60)  # between starting and ending a meeting (a double tap)
+    title_max: int = Field(
+        200, ge=20, le=200
+    )  # characters in "what about / with whom" (the column holds 200)
+    mom_min_chars: int = Field(20, ge=0, le=500)  # minutes of meeting must be at least this long to end it
+    mom_max_chars: int = Field(5000, ge=500, le=20000)
+    approval_after_minutes: int = Field(
+        120, ge=15, le=720
+    )  # a meeting this long needs the manager's approval
+    mom_remind_hours: int = Field(24, ge=1, le=168)  # MoM still missing this long after the end: remind, once
+    unlock_reasons: list[str] = Field(
+        default_factory=lambda: ["meeting", "client_visit"]
+    )  # a laptop unlock approved for one of these becomes a meeting that needs its MoM
 
 
 class RemindersIni(BaseModel):
