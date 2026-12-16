@@ -100,7 +100,9 @@ export default function PortalShell({ children, requirePerm }: { children: React
       .then((m) => {
         if (n !== latest.current) return; // an older question, or this frame is gone / logging out
         rememberAccount(m, askedAt);
-        startDrafts(Date.now()); // logged in (again, maybe after a log out in another tab): drafts are kept again
+        // Logged in (again, maybe after a log out in another tab): drafts are kept again. From when the question was
+        // SENT: an answer to a question asked before a log out in another tab must not switch drafts back on.
+        startDrafts(sentAt);
         // Every answer sets the theme (another device, or the admin turning the switch off, may have changed it),
         // unless it overlaps a save of the switch here: the person's newer choice stands
         if (!pickedSince(sentAt)) applyPortalTheme(accountWantsDark(m));
@@ -269,7 +271,10 @@ export default function PortalShell({ children, requirePerm }: { children: React
   // behind it is `inert` until it closes.
   return (
     <MeContext.Provider value={me}>
-      <ToastProvider>
+      {/* key: another person logged in on this browser (log out and log in in another tab) while this tab stayed
+          open: everything below starts afresh, so a half-typed form of the last person is never kept as the new
+          person's draft. The same person's re-checks keep the same id: nothing restarts. */}
+      <ToastProvider key={me.id}>
       {/* portal-new: the new look (config/portal.ini new_look): new values for the old colour names, and the
           newlook: classes (shared/ui/tokens.css, tailwind.config.ts) */}
       <div className={`${isAttendance ? 'h-screen w-screen overflow-hidden flex flex-col bg-white select-none' : 'min-h-screen bg-paper'} ${me.new_look ? 'portal-new' : ''}`}>

@@ -82,3 +82,10 @@ One subheading per task. Moved into the shared docs after the PR merges (see `do
 - Not used by any form yet (steps 4-6). The mailing page keeps its own older draft (features/mailing/useDraft.ts).
 - Tests: backend test_portal_drafts.py; frontend forms.test.mjs (drafts part). The hook itself has no test
   (no React test setup); checked by hand in steps 4-6.
+
+## Review fixes on #149 (16 Dec 2026)
+- A "who am I" answer starts drafts from when it was SENT (startDrafts(sentAt)), so a slow answer to a question asked
+  before a log out in another tab can't switch drafts back on.
+- Another person logged in on this browser while a tab stayed open: the portal content restarts (key={me.id}), so the
+  last person's half-typed form is never kept as the new person's draft.
+- Tests: drafts-safety.test.mjs (two new cases).
