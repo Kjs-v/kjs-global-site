@@ -26,7 +26,7 @@ httpx==0.28.1  # 0.28: needed by firebase-admin
 firebase-admin==7.8.0
 
 # Validation & Excel export
-phonenumbers==8.13.38
+phonenumbers==9.0.45
 openpyxl==3.1.5
 defusedxml==0.7.1  # openpyxl uses it by itself: blocks XML tricks hidden in an uploaded Excel file
 Pillow==13.0.0  # shrinks website images on upload (home page hero); approved by Vineet 19 Nov 2026; 13.0.0 fixes GHSA-8g5g-8vmr-9782, GHSA-v9pv-5gc8-w2m6
