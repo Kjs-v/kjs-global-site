@@ -1,7 +1,9 @@
 'use client';
 // "+" on the chat page: start a direct message, a group chat (2 or more other people) or a channel.
 // The people picker uses GET /employee/colleagues (active staff).
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
+import { useDraft } from '@/shared/lib/useDraft';
+import DraftNote from '@/shared/ui/DraftNote';
 import { api, type Colleague } from '@/shared/lib/api';
 import type { ChatChannel } from './chat';
 import { errorText } from '@/shared/ui/LoadError';
@@ -27,8 +29,16 @@ export default function NewChat({ meId, onDone, onClose }: {
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState('');
   const first = useRef<HTMLInputElement>(null);
-  const close = useRef(onClose);
-  close.current = onClose;
+  // What was typed (the kind of chat, its name, the people picked) is kept for draft_hours. Made or closed: gone.
+  // Only switching between Direct / Group / Channel is not typing: the kind is kept only with something else in it
+  const typedNow = useMemo(() => {
+    const any = picked.length > 0 || name.trim() !== '' || description.trim() !== '' || isPrivate;
+    return { mode: any ? mode : 'dm' as Mode, picked, name, description, isPrivate };
+  }, [mode, picked, name, description, isPrivate]);
+  const draft = useDraft('new-chat', typedNow, (d) => { setMode(d.mode); setPicked(d.picked); setName(d.name); setDescription(d.description); setIsPrivate(d.isPrivate); });
+  const cancel = () => { draft.clear(); onClose(); };
+  const close = useRef(cancel);
+  close.current = cancel;
 
   useEffect(() => {
     api<Colleague[]>('/employee/colleagues')
@@ -49,7 +59,9 @@ export default function NewChat({ meId, onDone, onClose }: {
     setBusy(true);
     setErr('');
     try {
-      onDone(await call());
+      const made = await call();
+      draft.clear();
+      onDone(made);
     } catch (e) {
       setErr(errorText(e, 'Could not create the chat.'));
       setBusy(false);
@@ -66,7 +78,7 @@ export default function NewChat({ meId, onDone, onClose }: {
   const canCreate = mode === 'group' ? picked.length >= 2 : name.trim().length >= 2;
 
   return (
-    <div className="fixed inset-0 z-50 flex items-start justify-center bg-black/30 p-4 pt-16" onMouseDown={(e) => e.target === e.currentTarget && onClose()}>
+    <div className="fixed inset-0 z-50 flex items-start justify-center bg-black/30 p-4 pt-16" onMouseDown={(e) => e.target === e.currentTarget && cancel()}>
       <div role="dialog" aria-modal="true" aria-label="New chat" className="flex max-h-[80dvh] w-full max-w-md flex-col overflow-hidden rounded-xl bg-white shadow-xl">
         <div className="flex border-b text-sm" role="tablist">
           {TABS.map((t) => (
@@ -80,6 +92,7 @@ export default function NewChat({ meId, onDone, onClose }: {
           ))}
         </div>
         <form method="post" onSubmit={create} className="flex min-h-0 flex-1 flex-col gap-2 p-3">
+          <DraftNote draft={draft} />
           {mode === 'channel' && (
             <>
               <input value={name} onChange={(e) => setName(e.target.value)} maxLength={80} placeholder="Channel name, e.g. sales" className="input" required />
@@ -115,7 +128,7 @@ export default function NewChat({ meId, onDone, onClose }: {
           </ul>
           {err && <p role="alert" className="text-sm text-red-600">{err}</p>}
           <div className="flex justify-end gap-2 pt-1">
-            <button type="button" onClick={onClose} className="btn-ghost">Cancel</button>
+            <button type="button" onClick={cancel} className="btn-ghost">Cancel</button>
             {mode !== 'dm' && (
               <button type="submit" disabled={busy || !canCreate} className="btn-gold">
                 {busy && <Spinner />}{busy ? 'Creating…' : mode === 'group' ? 'Start group chat' : 'Create channel'}

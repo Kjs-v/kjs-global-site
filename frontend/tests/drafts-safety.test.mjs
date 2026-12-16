@@ -142,8 +142,10 @@ test('drafts safety: a late check from a form that is gone is dropped (useFormDr
   // No React test setup: the rule is checked in the source. A reset's check runs a moment later; by then the form may
   // be another record's, and the old fields would be kept as its draft (a saved product edit coming back).
   const hook = readFileSync(fileURLToPath(new URL('../src/shared/lib/useFormDraft.ts', import.meta.url)), 'utf8');
-  assert.match(hook, /setTimeout\(\(\) => \{ if \(live\) check\(\); \}, 0\)/);
-  assert.match(hook, /return \(\) => \{\s*live = false;/);
+  // Either guard: a `live` flag, or the waiting timer cancelled when the form goes
+  const flag = /if \(live\) check\(\)/.test(hook) && /live = false;/.test(hook);
+  const cancelled = /timer = window\.setTimeout/.test(hook) && /window\.clearTimeout\(timer\)/.test(hook);
+  assert.ok(flag || cancelled);
 });
 
 test('drafts safety: a saved product edit is not undone by its draft, and each user gets a fresh edit form', () => {
