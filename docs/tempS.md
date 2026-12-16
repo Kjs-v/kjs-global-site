@@ -72,6 +72,23 @@ One subheading per task. Moved into the shared docs after the PR merges (see `do
   so permissions and switched-off areas count) and opens that group. The arrow (⌄) only opens / closes.
 - Test: permissions.test.mjs "sidebar heading: goes to the first page…".
 - Not done: a look in a browser (no dev database on this laptop).
+
+## Form drafts: the shared helper (15 Dec 2026, branch feat/form-drafts, on top of feat/sidebar-heading-first-page)
+- Step 2 of 6. config/portal.ini draft_hours = 8 (1 to 72), sent in /auth/me as draft_hours.
+- frontend shared/lib/drafts.ts (plain rules, tested) + shared/lib/useDraft.ts (the hook forms call) +
+  shared/ui/DraftNote.tsx ("Draft restored · Discard"). One draft per person and form (kjs_draft:<id>:<form>).
+  Never kept: password / pin / otp / cvv / card number / token / upi fields (whole words) and picked files.
+  Log out clears every draft in the browser. Edit forms: name with the record id, ready: false until loaded.
+- Not used by any form yet (steps 4-6). The mailing page keeps its own older draft (features/mailing/useDraft.ts).
+- Tests: backend test_portal_drafts.py; frontend forms.test.mjs (drafts part). The hook itself has no test
+  (no React test setup); checked by hand in steps 4-6.
+
+## Review fixes on #149 (16 Dec 2026)
+- A "who am I" answer starts drafts from when it was SENT (startDrafts(sentAt)), so a slow answer to a question asked
+  before a log out in another tab can't switch drafts back on.
+- Another person logged in on this browser while a tab stayed open: the portal content restarts (key={me.id}), so the
+  last person's half-typed form is never kept as the new person's draft.
+- Tests: drafts-safety.test.mjs (two new cases).
 ## Ticket comments badge, footer text, files on new ticket (15 Dec 2026, branch fix/ticket-comments-and-upload)
 - Comments badge = new comments from others since I last opened the tab (was: every comment). New table
   ticket_comment_reads (migration 0066), ticket_comment_service.unread_count/mark_seen, GET /tickets/{id} sends

@@ -36,6 +36,7 @@ async def _me(db: AsyncSession, user: User) -> MeOut:
         new_look=cfg().portal.new_look,
         theme=user.theme,
         theme_toggle=cfg().portal.theme_toggle,
+        draft_hours=cfg().portal.draft_hours,
     )
 
 

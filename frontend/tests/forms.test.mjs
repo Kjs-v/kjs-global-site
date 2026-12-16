@@ -352,3 +352,116 @@ test('passwordView hides the password at first and offers to show it', () => {
 test('passwordView shows the password as text and offers to hide it', () => {
   assert.deepEqual(passwordView(true), { type: 'text', label: 'Hide password', icon: 'eyeOff' });
 });
+
+// ---------- drafts of half-filled portal forms (shared/lib/drafts.ts) ----------
+const drafts = await load('shared/lib/drafts');
+// A localStorage stand-in (Map), with an optional "storage full" switch
+function fakeStore() {
+  const m = new Map();
+  const s = {
+    full: false,
+    getItem: (k) => (m.has(k) ? m.get(k) : null),
+    setItem: (k, v) => { if (s.full) throw new Error('QuotaExceededError'); m.set(k, String(v)); },
+    removeItem: (k) => { m.delete(k); },
+    key: (i) => [...m.keys()][i] ?? null,
+    get length() { return m.size; },
+    map: m,
+  };
+  return s;
+}
+const HOUR = 3_600_000;
+
+test('drafts: what is typed comes back within draft_hours, and is gone after', () => {
+  const s = fakeStore();
+  const key = drafts.draftKey(7, 'new-lead');
+  drafts.writeDraft(s, key, { name: 'Asha', city: 'Pune' }, 0);
+  assert.deepEqual(drafts.readDraft(s, key, 8, 8 * HOUR - 1), { name: 'Asha', city: 'Pune' });
+  assert.equal(drafts.readDraft(s, key, 8, 8 * HOUR + 1), null);
+  assert.equal(s.getItem(key), null); // an old draft is removed when read
+});
+
+test('drafts: one per person and form, so another account in this browser never gets mine', () => {
+  assert.notEqual(drafts.draftKey(7, 'new-lead'), drafts.draftKey(8, 'new-lead'));
+  assert.notEqual(drafts.draftKey(7, 'edit-user-1'), drafts.draftKey(7, 'edit-user-2'));
+});
+
+test('drafts: passwords, PINs, OTPs, card numbers and picked files are never kept', () => {
+  const s = fakeStore();
+  const key = drafts.draftKey(1, 'f');
+  drafts.writeDraft(s, key, { name: 'Ravi', password: 'x', newPassword: 'y', pin: '1234', otp: '9', card_number: '4111', cvv: '1', upi_id: 'a@b', nested: { apiToken: 't', note: 'ok' } }, 0);
+  const raw = s.getItem(key);
+  for (const secret of ['"x"', '"y"', '1234', '4111', 'a@b', '"t"']) assert.ok(!raw.includes(secret), `${secret} was kept`);
+  assert.deepEqual(drafts.readDraft(s, key, 8, 1), { name: 'Ravi', nested: { note: 'ok' } });
+  // Whole words only: these are not secrets
+  for (const fine of ['shipping', 'spinner', 'passenger', 'compass', 'topic', 'description'])
+    assert.equal(drafts.isSecretField(fine), false, fine);
+  // A picked file is left out, the rest of the list stays
+  const file = new Blob(['hi']);
+  assert.deepEqual(drafts.keepable({ files: [file, 'a.pdf'], logo: file, title: 'T' }), { files: ['a.pdf'], title: 'T' });
+});
+
+test('drafts: the form gets back the kept fields over its start, so a left-out field keeps its start value', () => {
+  const start = { name: '', password: '', role: 'employee', added_later: 'x' };
+  assert.deepEqual(drafts.restoredValue(start, { name: 'Asha', role: 'admin' }), { name: 'Asha', password: '', role: 'admin', added_later: 'x' });
+  assert.equal(drafts.restoredValue('', 'just text'), 'just text'); // a form whose value is one string
+});
+
+test('drafts: log out removes every draft in this browser and nothing else', () => {
+  const s = fakeStore();
+  drafts.writeDraft(s, drafts.draftKey(1, 'a'), { t: 1 }, 0);
+  drafts.writeDraft(s, drafts.draftKey(2, 'b'), { t: 2 }, 0);
+  s.setItem('kjs_nav_order', '[]');
+  drafts.clearAllDrafts(s);
+  // Only the time of the log out is added (so tabs still open keep no more drafts: drafts-safety.test.mjs)
+  assert.deepEqual([...s.map.keys()].sort(), ['kjs_drafts_logged_out_at', 'kjs_nav_order']);
+});
+
+// ---------- Edge cases and things that must fail ----------
+
+test('drafts: the same value typed again keeps its first time, so the 8 hours are not stretched by a restore', () => {
+  const s = fakeStore();
+  const key = drafts.draftKey(1, 'f');
+  drafts.writeDraft(s, key, { a: 1 }, 0);
+  drafts.writeDraft(s, key, { a: 1 }, 5 * HOUR);
+  assert.equal(drafts.readDraft(s, key, 8, 9 * HOUR), null);
+  drafts.writeDraft(s, key, { a: 2 }, 5 * HOUR); // a real change counts from now
+  assert.deepEqual(drafts.readDraft(s, key, 8, 9 * HOUR), { a: 2 });
+});
+
+test('drafts: broken, hand-edited or future-dated drafts are thrown away, never shown', () => {
+  const s = fakeStore();
+  const key = drafts.draftKey(1, 'f');
+  for (const bad of ['not json', '{"value":{"a":1}}', '{"at":"yesterday","value":1}', 'null', `{"at":${10 * HOUR},"value":1}`]) {
+    s.setItem(key, bad);
+    assert.equal(drafts.readDraft(s, key, 8, HOUR), null, bad);
+    assert.equal(s.getItem(key), null, `${bad} left behind`);
+  }
+});
+
+test('drafts: storage full or blocked never breaks the form', () => {
+  const s = fakeStore();
+  s.full = true;
+  assert.doesNotThrow(() => drafts.writeDraft(s, 'k', { a: 1 }, 0));
+  const blocked = { getItem() { throw new Error('blocked'); }, setItem() { throw new Error('blocked'); }, removeItem() { throw new Error('blocked'); }, key() { throw new Error('blocked'); }, length: 1 };
+  assert.equal(drafts.readDraft(blocked, 'k', 8, 0), null);
+  assert.doesNotThrow(() => drafts.writeDraft(blocked, 'k', 1, 0));
+  assert.doesNotThrow(() => drafts.removeDraft(blocked, 'k'));
+  assert.doesNotThrow(() => drafts.clearAllDrafts(blocked));
+});
+
+test('drafts: short and joined secret names are caught too (pwd, mpin, cardNo, apiKey, aadhaar)', () => {
+  for (const secret of ['pwd', 'newPwd', 'mpin', 'tpin', 'cardNo', 'card_num', 'apiKey', 'private_key', 'aadhaar', 'aadhar_number'])
+    assert.equal(drafts.isSecretField(secret), true, secret);
+  for (const fine of ['key', 'keyword', 'cardTitle', 'api', 'privateNote', 'number'])
+    assert.equal(drafts.isSecretField(fine), false, fine);
+});
+
+test('drafts: opening the portal sweeps away anyone\'s drafts older than draft_hours (no log out needed)', () => {
+  const s = fakeStore();
+  drafts.writeDraft(s, drafts.draftKey(1, 'old'), { a: 1 }, 0);
+  drafts.writeDraft(s, drafts.draftKey(2, 'fresh'), { a: 2 }, 7 * HOUR);
+  s.setItem(drafts.draftKey(3, 'broken'), 'not json');
+  s.setItem('kjs_nav_open', '{}');
+  drafts.sweepOldDrafts(s, 8, 9 * HOUR);
+  assert.deepEqual([...s.map.keys()].sort(), [drafts.draftKey(2, 'fresh'), 'kjs_nav_open'].sort());
+});
