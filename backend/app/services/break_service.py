@@ -135,6 +135,11 @@ async def start(db: AsyncSession, user: User, now: datetime | None = None) -> No
             raise AppError(409, "already_on_break", "You are already on a break.")
         close(db, b, await _forgotten_end(db, b, now), "auto", user)  # left open on an earlier day
         await db.flush()
+    from app.services import meeting_service  # it imports this module
+
+    m = await meeting_service.open_meeting(db, user.id, lock=True)  # after the break (lock order)
+    if m is not None and m.attendance_id == row.id:
+        raise AppError(409, "in_meeting", "You are in a meeting. End the meeting first.")
     _wait(
         await db.scalar(
             select(Break.ended_at)
@@ -144,6 +149,9 @@ async def start(db: AsyncSession, user: User, now: datetime | None = None) -> No
         ),
         now,
     )
+    limit = cfg().breaks.daily_limit_minutes
+    if limit and (await minutes(db, [row], now)).get(row.id, 0) >= limit:
+        raise AppError(409, "break_limit_reached", f"You have used all {limit} minutes of break time today.")
     try:
         async with db.begin_nested():
             db.add(Break(user_id=user.id, attendance_id=row.id, started_at=now))
@@ -316,4 +324,73 @@ async def remind(db: AsyncSession, now: datetime | None = None) -> dict:
                 told=told,
             )
     await db.commit()
+    return out
+
+
+async def _told_about(db: AsyncSession, user: User) -> list[int]:
+    """Their manager, or the admins if they have none (as for a long break)."""
+    boss = await db.get(User, user.reporting_to) if user.reporting_to else None
+    if boss is not None and boss.status == "active":
+        told = [boss.id]
+    else:
+        told = list(
+            (await db.scalars(select(User.id).where(User.role == "admin", User.status == "active"))).all()
+        )
+    return [i for i in told if i != user.id]
+
+
+# No `breaks` area: someone may still be on a break after it was switched off
+@job("break_limit", any_time=True, module="attendance")
+async def end_over_limit(db: AsyncSession, now: datetime | None = None) -> dict:
+    """A break that takes the day's breaks past daily_limit_minutes + limit_grace_minutes ends by itself, and tracking
+    starts again. The person and their manager are told. Only today's breaks: one left open on an earlier day is a
+    forgotten day, closed at the next check-in."""
+    now = now or datetime.now(timezone.utc)
+    c, out = cfg().breaks, {"ended": 0}
+    if not c.daily_limit_minutes:
+        return out
+    over = timedelta(minutes=c.daily_limit_minutes + c.limit_grace_minutes)
+    users = (
+        await db.scalars(
+            select(Break.user_id).where(
+                Break.ended_at.is_(None),
+                Break.started_at <= now - timedelta(minutes=1),
+                Break.started_at > now - timedelta(hours=cfg().attendance.max_shift_hours),
+            )
+        )
+    ).all()
+    for user_id in users:
+        row = await _open_day(db, user_id, now)  # the attendance row first (lock order), then the break
+        b = await open_break(db, user_id, lock=True)
+        if row is None or b is None or b.attendance_id != row.id:
+            await db.rollback()
+            continue
+        used = (await minutes(db, [row], now)).get(row.id, 0)
+        if used < over.total_seconds() // 60:
+            await db.rollback()
+            continue
+        user = await db.get(User, user_id)
+        close(db, b, now, "limit", None)
+        await db.flush()
+        await monitoring_link_service.on_break_end(db, user_id, now)
+        if user is not None:
+            notification_service.notify(
+                db,
+                [user.id],
+                "attendance.break_limit",
+                f"Your break was ended: {used} minutes of break today",
+                f"The daily break time is {c.daily_limit_minutes} minutes. Monitoring has started again.",
+                "/employee/attendance",
+            )
+            told = await _told_about(db, user)
+            if told:
+                notification_service.notify(
+                    db,
+                    told,
+                    "attendance.break_limit",
+                    f"{user.name}'s break was ended after {used} minutes of break today",
+                    f"The daily break time is {c.daily_limit_minutes} minutes.",
+                )
+        await db.commit()
+        out["ended"] += 1
     return out

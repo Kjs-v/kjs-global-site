@@ -16,7 +16,7 @@ from app.core.errors import AppError
 from app.models.attendance import Attendance, AttendancePunch
 from app.models.shift import Shift
 from app.models.user import AvailabilityLog, User
-from app.services import audit_service, break_service, monitoring_link_service
+from app.services import audit_service, break_service, meeting_service, monitoring_link_service
 from app.services.calendar_service import CalendarService, holiday_set
 
 
@@ -104,6 +104,7 @@ async def check_in(db: AsyncSession, user: User, now: datetime | None = None) ->
     db.add(punch)
     await db.flush()
     await break_service.on_check_in(db, user, now)
+    await meeting_service.on_check_in(db, user, now)
     await monitoring_link_service.on_check_in(
         db, user.id, now
     )  # same transaction: no punch without its event
@@ -163,6 +164,7 @@ async def check_out(
     db.add(punch)
     await db.flush()
     await break_service.on_check_out(db, user, row, now)
+    await meeting_service.on_check_out(db, user, row, now)  # its MoM is then still to be written
     await monitoring_link_service.on_check_out(db, user.id, now)
 
     audit_service.record(
@@ -224,6 +226,7 @@ async def today(db: AsyncSession, user: User, now: datetime | None = None) -> di
         total_sec += max(0, int((now - start_at).total_seconds()))
 
     on_break = await break_service.current(db, user.id, now)
+    in_meeting = await meeting_service.current(db, user.id, now)
     c = cfg().app
     shift_str = f"{c.shift_start}–{c.shift_end}"
     shift_name = "General Shift"
@@ -246,6 +249,14 @@ async def today(db: AsyncSession, user: User, now: datetime | None = None) -> di
         "is_available": user.is_available,
         "is_checked_in": is_in,
         "on_break_since": on_break.started_at.isoformat() if on_break else None,
+        "meeting": {
+            "id": in_meeting.id,
+            "since": in_meeting.started_at.isoformat(),
+            "kind": in_meeting.kind,
+            "title": in_meeting.title,
+        }
+        if in_meeting
+        else None,
         "punches": punches_data,
     }
 

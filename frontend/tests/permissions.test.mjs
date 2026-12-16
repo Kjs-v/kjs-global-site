@@ -278,9 +278,9 @@ test('Attendance (My work): Mine for everyone, Team for attendance.manage; the l
   const me = (perms) => ({ permissions: perms, modules: {} });
   const work = (perms) => nav.navFor(me(perms)).find((g) => g.group === 'My work').items;
   const att = (perms) => work(perms).find((i) => i.href === '/employee/attendance' || i.href === '/admin/team-attendance');
-  assert.deepEqual([att([]).label, att([]).href], ['Attendance', '/employee/attendance']); // staff: Mine only, no tab bar
-  assert.deepEqual(nav.tabsFor(nav.ATTENDANCE_TABS, me([])).map((t) => t.label), ['Mine']);
-  assert.deepEqual(nav.tabsFor(nav.ATTENDANCE_TABS, me(['attendance.manage'])).map((t) => t.label), ['Mine', 'Team']);
+  assert.deepEqual([att([]).label, att([]).href], ['Attendance', '/employee/attendance']); // staff: Mine and Meetings
+  assert.deepEqual(nav.tabsFor(nav.ATTENDANCE_TABS, me([])).map((t) => t.label), ['Mine', 'Meetings']);
+  assert.deepEqual(nav.tabsFor(nav.ATTENDANCE_TABS, me(['attendance.manage'])).map((t) => t.label), ['Mine', 'Team', 'Meetings']);
   assert.deepEqual([att(['attendance.manage']).label, att(['attendance.manage']).href], ['Attendance', '/employee/attendance']);
   assert.equal(nav.mayOpen('/admin/team-attendance', []), false);
   // No more "My attendance"
