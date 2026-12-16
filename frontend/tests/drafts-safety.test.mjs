@@ -145,3 +145,11 @@ test('drafts safety: a late check from a form that is gone is dropped (useFormDr
   assert.match(hook, /setTimeout\(\(\) => \{ if \(live\) check\(\); \}, 0\)/);
   assert.match(hook, /return \(\) => \{\s*live = false;/);
 });
+
+test('drafts safety: a saved product edit is not undone by its draft, and each user gets a fresh edit form', () => {
+  const src = (p) => readFileSync(fileURLToPath(new URL(`../src/app/[locale]/(admin)/admin/${p}`, import.meta.url)), 'utf8');
+  const products = src('products/page.tsx');
+  // After an edit is saved, no form.reset() just before load(): it put the old values back as the product's draft
+  assert.doesNotMatch(products, /form\.reset\(\);\s*load\(\);\s*\} catch/);
+  assert.match(src('users/[id]/page.tsx'), /<UserForm key=\{user\.id\}/);
+});

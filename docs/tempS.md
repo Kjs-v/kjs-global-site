@@ -117,3 +117,10 @@ One subheading per task. Moved into the shared docs after the PR merges (see `do
 ## Review fix on #151 (16 Dec 2026), for #152
 - useFormDraft: a check waiting after a reset is dropped once that form is gone (`live` flag), so it can't keep the
   old fields as another record's draft. Test: drafts-safety.test.mjs (source check; no React test setup).
+
+## Review fixes on #152 (16 Dec 2026)
+- Products: no form.reset() after an edit is saved (the key change already draws a fresh form); the reset put the old
+  values back as the product's draft, so "Draft restored" undid the edit. With the #151 `live` fix as a second guard.
+- Edit user: <UserForm key={user.id}> so another user's page never keeps the last user's fields (safety; Next
+  remounts the page anyway).
+- Tests: drafts-safety.test.mjs (source checks). Not checked in a browser (no dev database on this laptop).

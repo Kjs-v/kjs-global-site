@@ -35,7 +35,8 @@ export default function EditUserPage() {
       </nav>
       {loadErr ? <LoadError error={loadErr} onRetry={load} /> : user === undefined ? <Loading /> : user === null ? <EmptyState title="User not found" /> : (
         <>
-          <UserForm user={user} onSaved={setUser} />
+          {/* key: another user's page always gets a fresh form, never the last user's fields */}
+          <UserForm key={user.id} user={user} onSaved={setUser} />
           {/* Their role (Settings > Roles): the server decides which roles you may give and to whom */}
           {/* Changing an existing account's role is an admin's job on the server; others only a sign-up's */}
           {can(me, 'staff.approve') && user.id !== me.id && (fullAccess(me) || user.status === 'pending') && <RolePicker user={user} onSaved={setUser} />}
