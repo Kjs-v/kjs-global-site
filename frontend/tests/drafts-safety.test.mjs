@@ -137,3 +137,11 @@ test('drafts safety: every way out of the portal (Log out, a session that ran ou
   assert.deepEqual(calls, ['account', 'drafts:store']);
   delete globalThis.__calls;
 });
+
+test('drafts safety: a late check from a form that is gone is dropped (useFormDraft)', () => {
+  // No React test setup: the rule is checked in the source. A reset's check runs a moment later; by then the form may
+  // be another record's, and the old fields would be kept as its draft (a saved product edit coming back).
+  const hook = readFileSync(fileURLToPath(new URL('../src/shared/lib/useFormDraft.ts', import.meta.url)), 'utf8');
+  assert.match(hook, /setTimeout\(\(\) => \{ if \(live\) check\(\); \}, 0\)/);
+  assert.match(hook, /return \(\) => \{\s*live = false;/);
+});

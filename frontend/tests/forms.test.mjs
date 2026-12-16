@@ -527,3 +527,47 @@ test('leave guard: new tab, other site, download or the same page never ask', ()
   assert.equal(guard.leavesPage(plain, link('/employee/leads?tab=new#top'), HERE), false);
   assert.equal(guard.leavesPage(plain, link('http://['), HERE), false); // broken address: leave it to the browser
 });
+
+// ---------- plain forms: fields read from the page (drafts.ts readFields, used by useFormDraft) ----------
+const field = (tagName, more = {}) => ({ tagName, type: tagName === 'INPUT' ? 'text' : undefined, name: '', id: '', value: '', ...more });
+
+test('plain form drafts: text, select, textarea, ticks and radios are read by name (else id)', () => {
+  const read = drafts.readFields([
+    field('INPUT', { name: 'name', value: 'Asha' }),
+    field('INPUT', { id: 'il-phone', type: 'tel', value: '98765' }), // the phone box's number: id only
+    field('SELECT', { name: 'kind', value: 'call' }),
+    field('TEXTAREA', { name: 'message', value: 'Needs samples' }),
+    field('INPUT', { name: 'active', type: 'checkbox', checked: true, value: 'on' }),
+    field('INPUT', { name: 'days', type: 'checkbox', checked: true, value: 'mon' }),
+    field('INPUT', { name: 'days', type: 'checkbox', checked: false, value: 'tue' }),
+    field('INPUT', { name: 'days', type: 'checkbox', checked: true, value: 'wed' }),
+    field('INPUT', { name: 'size', type: 'radio', checked: false, value: 's' }),
+    field('INPUT', { name: 'size', type: 'radio', checked: true, value: 'm' }),
+    field('SELECT', { name: 'tags', multiple: true, value: 'a', selectedOptions: [{ value: 'a' }, { value: 'c' }] }),
+  ]);
+  assert.deepEqual(read, { name: 'Asha', 'il-phone': '98765', kind: 'call', message: 'Needs samples', active: true, days: ['mon', 'wed'], size: 'm', tags: ['a', 'c'] });
+});
+
+// ---------- Edge cases and things that must fail ----------
+
+test('plain form drafts: passwords, files, hidden fields, buttons and secret names are never read', () => {
+  const read = drafts.readFields([
+    field('INPUT', { name: 'password', type: 'password', value: 'x' }),
+    field('INPUT', { name: 'note', type: 'password', value: 'y' }), // a password box, whatever its name
+    field('INPUT', { name: 'files', type: 'file', value: 'C:\\fakepath\\a.pdf' }),
+    field('INPUT', { name: 'phone', type: 'hidden', value: '+91 98765' }),
+    field('INPUT', { name: 'go', type: 'submit', value: 'Save' }),
+    field('BUTTON', { name: 'b', value: 'x' }),
+    field('INPUT', { name: 'otp', value: '123456' }),
+    field('INPUT', { id: 'new-pin', value: '1234' }),
+    field('INPUT', { value: 'no name, no id' }),
+    field('FIELDSET', { name: 'group' }),
+  ]);
+  assert.deepEqual(read, {});
+});
+
+test('plain form drafts: a radio group with nothing picked reads as empty, so it compares equal to a fresh form', () => {
+  const group = (picked) => ['a', 'b'].map((v) => field('INPUT', { name: 'r', type: 'radio', value: v, checked: v === picked }));
+  assert.deepEqual(drafts.readFields(group(null)), { r: '' });
+  assert.deepEqual(drafts.readFields(group('b')), { r: 'b' });
+});

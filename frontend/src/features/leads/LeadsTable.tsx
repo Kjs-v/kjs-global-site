@@ -12,6 +12,8 @@ import Loading from '@/shared/ui/Loading';
 import LoadError, { errorText } from '@/shared/ui/LoadError';
 import { leadSummary } from './lead-summary';
 import { useOutcomes } from './outcomes';
+import { useFormDraft } from '@/shared/lib/useFormDraft';
+import DraftNote from '@/shared/ui/DraftNote';
 
 const SOURCE_LABEL: Record<string, string> = { enquiry_form: 'Enquiry', price_sheet: 'Price sheet', koko: 'Koko chat', website_offer: 'Website offer', gated: 'Gated form' };
 
@@ -111,6 +113,8 @@ function LeadActions({ lead, staff, onDone }: { lead: Lead; staff: Colleague[]; 
   const outcomes = useOutcomes(); // the one list, from the server (plan C)
   const [err, setErr] = useState('');
   const [busy, setBusy] = useState(false);
+  const noteForm = useRef<HTMLFormElement>(null);
+  const draft = useFormDraft(`lead-row-note-${lead.id}`, noteForm); // a note typed and left: kept for draft_hours
 
   const { data: notes, error: notesErr, load: loadNotes } = useLoad<LeadNote[]>(`/employee/leads/${lead.id}/notes`, []);
 
@@ -136,7 +140,10 @@ function LeadActions({ lead, staff, onDone }: { lead: Lead; staff: Colleague[]; 
     const form = e.currentTarget;
     const f = Object.fromEntries(new FormData(form));
     // Clear the box only after a successful save: if it failed, what was typed stays to try again
-    if (await run(() => api(`/employee/leads/${lead.id}/notes`, { method: 'POST', body: f }))) form.reset();
+    if (await run(() => api(`/employee/leads/${lead.id}/notes`, { method: 'POST', body: f }))) {
+      draft.clear();
+      form.reset();
+    }
   }
 
   return (
@@ -149,7 +156,8 @@ function LeadActions({ lead, staff, onDone }: { lead: Lead; staff: Colleague[]; 
           ))}
         </ul>
       )}
-      <form method="post" onSubmit={addNote} className="flex flex-wrap gap-2">
+      <DraftNote draft={draft} />
+      <form ref={noteForm} method="post" onSubmit={addNote} className="flex flex-wrap gap-2">
         <select name="kind" className="input w-auto"><option value="call">Call</option><option value="email">Email</option><option value="note">Note</option></select>
         <input name="text" required maxLength={2000} placeholder="What happened? e.g. Called, wants samples of 3-in-1" className="input min-w-[12rem] flex-1" />
         <button disabled={busy} className="btn-dark">Log</button>
