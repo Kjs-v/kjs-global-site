@@ -1,0 +1,125 @@
+/* The office TV screen: one fixed 1920 x 1080 canvas, scaled to fit any TV (ScreenTv.tsx).
+   Light animations only; a TV that asks for less motion gets none. */
+
+.stage {
+  position: fixed;
+  inset: 0;
+  background: #070b14;
+  overflow: hidden;
+  cursor: none;
+}
+
+.canvas {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  width: 1920px;
+  height: 1080px;
+  box-sizing: border-box;
+  padding: 44px 48px 36px;
+  background: #070b14;
+  color: #e8eef8;
+  font-family: Inter, system-ui, sans-serif;
+  display: flex;
+  flex-direction: column;
+  gap: 26px;
+  transform-origin: center;
+  transition: opacity 1.2s ease, filter 1.2s ease;
+}
+
+.num {
+  font-family: var(--font-screen-num), Inter, sans-serif;
+  font-weight: 600;
+  letter-spacing: -0.02em;
+  line-height: 1;
+}
+
+.lbl {
+  font-size: 20px;
+  font-weight: 600;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: #9fb0c8;
+}
+
+.muted {
+  font-size: 20px;
+  color: #9fb0c8;
+}
+
+.card {
+  background: #0f1729;
+  border: 1px solid #1c2741;
+  border-radius: 22px;
+  box-sizing: border-box;
+  min-width: 0;
+  min-height: 0;
+  animation: kin 0.55s ease-out both;
+}
+
+.card:nth-child(2) { animation-delay: 0.08s; }
+.card:nth-child(3) { animation-delay: 0.16s; }
+.card:nth-child(4) { animation-delay: 0.24s; }
+
+.warn { border-color: #3b2a17; }
+
+.grow { transform-origin: bottom; animation: kgrow 0.8s cubic-bezier(0.2, 0.8, 0.2, 1) both; }
+.growX { transform-origin: left; animation: kgx 0.9s cubic-bezier(0.2, 0.8, 0.2, 1) 0.2s both; }
+.ring { animation: krd 1.3s cubic-bezier(0.2, 0.8, 0.2, 1) 0.15s both; }
+.line { stroke-dasharray: 3000; animation: kdraw 1.8s ease-out; }
+.blink { animation: kblink 1s steps(1) infinite; }
+.pulse { animation: kpulse 2s ease-in-out infinite; }
+.ping { animation: kping 2s ease-out infinite; }
+.pop { animation: kpop var(--pop-ms, 5000ms) ease-in-out both; }
+.shrink { transform-origin: left; animation: kshrink var(--pop-ms, 5000ms) linear both; }
+
+@keyframes kin { from { opacity: 0; transform: translateY(12px); } to { opacity: 1; transform: none; } }
+@keyframes kgrow { from { transform: scaleY(0); } to { transform: scaleY(1); } }
+@keyframes kgx { from { transform: scaleX(0); } to { transform: scaleX(1); } }
+@keyframes krd { from { stroke-dashoffset: var(--len); } to { stroke-dashoffset: 0; } }
+@keyframes kdraw { from { stroke-dashoffset: 3000; } to { stroke-dashoffset: 0; } }
+@keyframes kblink { 0%, 49% { opacity: 1; } 50%, 100% { opacity: 0.15; } }
+@keyframes kpulse { 0%, 100% { opacity: 1; } 50% { opacity: 0.35; } }
+@keyframes kping {
+  0% { box-shadow: 0 0 0 0 rgba(52, 211, 153, 0.55); }
+  80%, 100% { box-shadow: 0 0 0 9px rgba(52, 211, 153, 0); }
+}
+@keyframes kpop {
+  0% { opacity: 0; transform: translateY(30px) scale(0.97); }
+  8%, 90% { opacity: 1; transform: none; }
+  100% { opacity: 0; transform: translateY(10px); }
+}
+@keyframes kshrink { from { transform: scaleX(1); } to { transform: scaleX(0); } }
+
+/* A TV (or its owner) asking for less motion: no movement at all, the numbers just show */
+@media (prefers-reduced-motion: reduce) {
+  .card, .grow, .growX, .ring, .line, .blink, .pulse, .ping, .pop, .shrink { animation: none; }
+}
+
+/* The pairing screen */
+.pair {
+  height: 100%;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 40px;
+  text-align: center;
+}
+
+.code {
+  display: flex;
+  gap: 22px;
+}
+
+.code span {
+  width: 150px;
+  height: 190px;
+  border-radius: 24px;
+  background: #0f1729;
+  border: 2px solid #24314f;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 120px;
+}

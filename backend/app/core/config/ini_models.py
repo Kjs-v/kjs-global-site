@@ -10,9 +10,10 @@ from zoneinfo import ZoneInfo
 
 from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
 
-from app.core.config.ini_attendance import AttendanceIni, BreaksIni, RemindersIni
+from app.core.config.ini_attendance import AttendanceIni, BreaksIni, MeetingsIni, RemindersIni
 from app.core.config.ini_chat import ChatIni
 from app.core.config.ini_portal import AuditIni, BotIni, NotificationsIni, PortalIni
+from app.core.config.ini_screen import ScreenIni
 
 # ---------- The shape of every file (types, ranges, defaults) ----------
 HHMM = r"^([01]\d|2[0-3]):[0-5]\d$"  # 24-hour time like 09:30. A typo ("09.30") is refused, not used.
@@ -494,6 +495,7 @@ MODULE_NEEDS = {
     "site_insights": ("analytics",),
     "monitoring": ("attendance",),  # insights: a tab on Reports
     "breaks": ("attendance",),
+    "meetings": ("attendance",),
     "people": ("attendance",),
 }  # people: in the attendance page's bar
 
@@ -518,6 +520,8 @@ class ModulesIni(BaseModel):
     # Laptop monitoring: the attendance feed for its server (and, later, its pages). Off when the line is missing.
     monitoring: ModuleLevel = "off"
     breaks: ModuleLevel = "off"  # starting a break (ending one always works). Off when the line is missing.
+    # starting a meeting and the Meetings page (ending one and writing its MoM always work). Off when missing.
+    meetings: ModuleLevel = "off"
     # Admin > Website builder (page sections, client packs). Off when the line is missing. The public site still
     # reads its layout when off: it then gets the default order.
     website_builder: ModuleLevel = "off"
@@ -525,6 +529,7 @@ class ModulesIni(BaseModel):
     people: ModuleLevel = "off"  # the Employees window on the attendance page. Off when the line is missing.
     tickets: ModuleLevel = "off"  # Tasks & Track (tickets) and Ticket settings. Off when the line is missing.
     bot: ModuleLevel = "off"  # KJS Bot: a chat of your own with your notifications; nothing while chat is hidden. Off if missing.
+    screen: ModuleLevel = "off"  # the office TV (/screen) and Manage dashboard. Off when the line is missing.
 
     @field_validator("*", mode="before")
     @classmethod
@@ -569,9 +574,11 @@ class Config(BaseModel):
     roles: RolesIni = RolesIni()
     monitoring_link: MonitoringLinkIni = MonitoringLinkIni()
     breaks: BreaksIni = BreaksIni()
+    meetings: MeetingsIni = MeetingsIni()
     people: PeopleIni = PeopleIni()
     portal: PortalIni = PortalIni()
     audit: AuditIni = AuditIni()
+    screen: ScreenIni = ScreenIni()
 
     # The values the rules below read, per file (_validate puts these back to their last good values when a
     # rule fails because one of these files is bad; a rule is never waived)
