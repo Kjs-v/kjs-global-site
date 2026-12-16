@@ -16,7 +16,7 @@ export type Ticket = {
   created_at: string; updated_at: string; created_by: PersonRef | null; assignees: PersonRef[];
   first_response_at: string | null; done_at: string | null; response_due: string | null; resolution_due: string | null;
   can_decide_files?: boolean; // only on GET /tickets/{id}: may approve this ticket's file delete requests
-  comment_count?: number; // only on GET /tickets/{id}: every comment on the ticket (the Comments tab badge)
+  unread_comments?: number; // only on GET /tickets/{id}: new comments from others since I last opened the Comments tab (its badge)
 };
 type TicketCounts = { open: number; breached: number; unassigned: number; mine: number; by_status: Record<string, number> };
 export type TicketPage = { items: Ticket[]; total: number; page: number; size: number; counts: TicketCounts };
@@ -259,4 +259,12 @@ export function ticketSla(
     response: noReply ? { state: 'none', text: 'No reply', due: t.response_due as string } : cell(t.response_due, t.first_response_at),
     resolution: cell(t.resolution_due, t.done_at),
   };
+}
+
+/** The Comments badge: request n (a ticket load or "seen", numbered as sent) may show its count only if no newer
+ *  request's count is already on screen. Remembers n when it may. */
+export function newest(order: { shown: number }, n: number): boolean {
+  if (n < order.shown) return false;
+  order.shown = n;
+  return true;
 }

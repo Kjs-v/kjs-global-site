@@ -136,3 +136,17 @@ class TicketSettings(Base):
     updated_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), server_default=func.now(), onupdate=func.now()
     )
+
+
+class TicketCommentRead(Base):
+    """How far each person has read a ticket's comments: the Comments tab badge counts only newer ones from others."""
+
+    __tablename__ = "ticket_comment_reads"
+
+    ticket_id: Mapped[int] = mapped_column(ForeignKey("tickets.id", ondelete="CASCADE"), primary_key=True)
+    user_id: Mapped[int] = mapped_column(
+        ForeignKey("users.id", ondelete="CASCADE"), primary_key=True, index=True
+    )
+    # The newest comment id when they last opened the Comments tab (0 = nothing seen yet)
+    last_comment_id: Mapped[int] = mapped_column(Integer, default=0, server_default="0")
+    seen_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
