@@ -4,6 +4,8 @@
 
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
+import { readFileSync } from 'node:fs';
+import { fileURLToPath } from 'node:url';
 import { load } from './_load.mjs';
 
 const drafts = await load('shared/lib/drafts');
@@ -103,6 +105,27 @@ test('drafts safety: a Date, Map or Set is kept as it is, never emptied to {}', 
   assert.deepEqual(kept.inner, { ok: 1 }); // a plain object is still searched for secrets
 });
 
+test('drafts safety: a slow "who am I" asked before a log out in another tab never switches drafts back on', () => {
+  const s = fakeStore();
+  const key = drafts.draftKey(7, 'report-problem');
+  drafts.startDrafts(100);
+  // Asked at 150, log out in another tab at 200, the answer comes at 250: the portal starts drafts from when it ASKED
+  drafts.clearAllDrafts(s, 200);
+  drafts.startDrafts(150);
+  drafts.writeDraft(s, key, { text: 'still typing' }, 260);
+  assert.equal(s.getItem(key), null); // not kept
+  drafts.startDrafts(300); // a question asked after the log out (logged in again): kept again
+  drafts.writeDraft(s, key, { text: 'new' }, 310);
+  assert.deepEqual(drafts.readDraft(s, key, 8, 320), { text: 'new' });
+});
+
+test('drafts safety: the portal frame starts drafts from the question, and starts afresh for another person', () => {
+  const shell = readFileSync(fileURLToPath(new URL('../src/shells/portal/PortalShell.tsx', import.meta.url)), 'utf8');
+  assert.match(shell, /startDrafts\(sentAt\)/); // not Date.now(): a slow answer must not switch drafts back on
+  assert.doesNotMatch(shell, /startDrafts\(Date\.now\(\)\)/);
+  assert.match(shell, /<ToastProvider key=\{me\.id\}>/); // another person's id: the page and its forms start again
+});
+
 test('drafts safety: every way out of the portal (Log out, a session that ran out) forgets the drafts', async () => {
   const calls = [];
   const out = await load('shared/lib/signed-out', `
@@ -113,4 +136,22 @@ test('drafts safety: every way out of the portal (Log out, a session that ran ou
   out.forgetLoggedOutPerson();
   assert.deepEqual(calls, ['account', 'drafts:store']);
   delete globalThis.__calls;
+});
+
+test('drafts safety: a late check from a form that is gone is dropped (useFormDraft)', () => {
+  // No React test setup: the rule is checked in the source. A reset's check runs a moment later; by then the form may
+  // be another record's, and the old fields would be kept as its draft (a saved product edit coming back).
+  const hook = readFileSync(fileURLToPath(new URL('../src/shared/lib/useFormDraft.ts', import.meta.url)), 'utf8');
+  // Either guard: a `live` flag, or the waiting timer cancelled when the form goes
+  const flag = /if \(live\) check\(\)/.test(hook) && /live = false;/.test(hook);
+  const cancelled = /timer = window\.setTimeout/.test(hook) && /window\.clearTimeout\(timer\)/.test(hook);
+  assert.ok(flag || cancelled);
+});
+
+test('drafts safety: a saved product edit is not undone by its draft, and each user gets a fresh edit form', () => {
+  const src = (p) => readFileSync(fileURLToPath(new URL(`../src/app/[locale]/(admin)/admin/${p}`, import.meta.url)), 'utf8');
+  const products = src('products/page.tsx');
+  // After an edit is saved, no form.reset() just before load(): it put the old values back as the product's draft
+  assert.doesNotMatch(products, /form\.reset\(\);\s*load\(\);\s*\} catch/);
+  assert.match(src('users/[id]/page.tsx'), /<UserForm key=\{user\.id\}/);
 });

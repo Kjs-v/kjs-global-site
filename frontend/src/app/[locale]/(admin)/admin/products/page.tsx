@@ -118,7 +118,9 @@ export default function AdminProducts() {
         load();
         return;
       }
-      form.reset();
+      // An edit was saved: no form.reset() here. setEditing(null) already draws a fresh "new product" form (key),
+      // and resetting the old one would put its old values back just as it goes: they'd be kept as this product's
+      // draft, and "Draft restored" would undo the edit the next time it opens.
       load();
     } catch (err) {
       setMsg({ ok: false, text: err instanceof ApiFailure ? (fieldProblems(err.body?.details, FIELD_LABELS) ?? err.message) : 'Could not save.' });
