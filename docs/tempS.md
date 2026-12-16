@@ -106,3 +106,7 @@ One subheading per task. Moved into the shared docs after the PR merges (see `do
 - Another person logged in on this browser while a tab stayed open: the portal content restarts (key={me.id}), so the
   last person's half-typed form is never kept as the new person's draft.
 - Tests: drafts-safety.test.mjs (two new cases).
+
+## Review fix on #151 (16 Dec 2026), for #152
+- useFormDraft: a check waiting after a reset is dropped once that form is gone (`live` flag), so it can't keep the
+  old fields as another record's draft. Test: drafts-safety.test.mjs (source check; no React test setup).
