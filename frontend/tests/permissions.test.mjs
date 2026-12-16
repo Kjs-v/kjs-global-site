@@ -52,6 +52,7 @@ const BEFORE = {
   '/admin/settings/protected': ['roles.manage'], // new 11 Dec (plan F): Settings › Protected permissions
   '/admin/ticket-settings': ['tickets.manage'], // new 11 Dec: Settings › Ticket settings (super admin)
   '/admin/leads-hub': ['leads.view', 'leads.view_all', 'leads.assign'], // 12 Dec; 13 Dec: only redirects
+  '/admin/screen': ['screen.manage'], // new 15 Dec: Manage dashboard, the office TV (super admin)
 };
 const EVERY_PERM = [...new Set(Object.values(BEFORE).flat())];
 

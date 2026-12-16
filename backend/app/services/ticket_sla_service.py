@@ -24,6 +24,7 @@ from app.models.calendar import Holiday
 from app.models.ticket import Ticket, TicketAssignee, TicketEvent
 from app.models.user import User
 from app.services import audit_service, notification_service, ticket_service, ticket_settings_service
+from app.services.screen_events import p1 as tv_popup_p1  # the office TV's pop-up
 from app.services.ticket_pause_service import give_back
 
 ROBOT_REASON_ASSIGN = "Nobody took it for {m} minutes: given to the person with the fewest open tickets"
@@ -42,9 +43,7 @@ async def _can_open_tickets(db: AsyncSession, ids) -> list[User]:
 
 
 async def _admins(db: AsyncSession) -> list[int]:
-    return list(
-        (await db.scalars(select(User.id).where(User.role == "admin", User.status == "active"))).all()
-    )
+    return list(await db.scalars(select(User.id).where(User.role == "admin", User.status == "active")))
 
 
 async def p1_sent(db: AsyncSession, t: Ticket, done: list[str], p1: set[str]) -> bool:
@@ -89,8 +88,8 @@ async def p1_sent(db: AsyncSession, t: Ticket, done: list[str], p1: set[str]) ->
 async def p1_alert(db: AsyncSession, t: Ticket, actor: User | None, settings: dict) -> None:
     """Adds the P1 bells (with email) and its System Activity row to the current transaction. The caller commits."""
     db.add(TicketEvent(ticket_id=t.id, actor_id=None, kind="p1_alert", detail={"system": True}, reason=None))
-    # Every admin and super admin, plus the extra people the super admin picked (ids only: true is not user 1)
-    # user ids only: true is not user 1, and a huge number must not break raising the ticket
+    await tv_popup_p1(db, f"{settings['prefix']}{t.number}", t.title)
+    # Every admin and super admin plus the extra people picked (ids only: true is not user 1; a huge number skipped)
     picked = [
         i
         for i in settings.get("p1_alert_user_ids") or []
