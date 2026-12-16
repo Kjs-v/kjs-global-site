@@ -76,3 +76,13 @@ Monitoring
 - Agent: DeviceStates.Meeting, IdleLockOn false in a meeting, tray "In a meeting".
 Tests: monitoring 317 pass, agent 147 pass, frontend 268/269 (the CSV Windows-1252 test fails; files not
 touched by this work). KJS tests/test_meetings.py written, NOT run (no kjs_test_db here).
+
+### 16 Dec, after CI on PR #164
+- CI fixes: meeting_service split (services/meetings/jobs.py, lists.py; file size); tests switch `meetings` off
+  with attendance (it needs attendance), API tests send HDR, 4 new jobs in EXPECTED_JOBS, clean_test_data empties
+  `meetings`, break reminder test without the daily limit. CI: 2218 backend tests pass.
+- meetings_from_unlocks: asks the monitoring server only for unlocks decided in the last 7 days (`since`, new on
+  GET /api/crm/unlock-requests; an older server ignores it) and runs in job hours, not every minute all night.
+- Meeting minutes less the breaks inside them (break_time.outside): a meeting made from an unlock covers the whole
+  time the laptop was shut, breaks too; the monitoring server counts only the working gap. break_service.minutes
+  and the new intervals() live in services/break_time.py (break_service was at the 400-line limit).

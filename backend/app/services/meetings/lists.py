@@ -13,6 +13,7 @@ from app.models.attendance import Attendance
 from app.models.meetings import Meeting
 from app.models.user import User
 from app.services import break_service
+from app.services.break_time import outside
 from app.services.meeting_service import counted_end
 
 LIST_MAX = 2000  # meetings in one list (a year of a big team is far less)
@@ -26,8 +27,20 @@ async def _who(db: AsyncSession, viewer: User) -> set[int] | None:
     return ids | {viewer.id}
 
 
-def _out(m: Meeting, names: dict[int, str], now: datetime, viewer: User) -> dict:
+async def _break_spans(db: AsyncSession, meetings: list[Meeting], now: datetime) -> dict[int, list]:
+    """{attendance id: break spans} for the days of these meetings."""
+    ids = {m.attendance_id for m in meetings if m.attendance_id is not None}
+    if not ids:
+        return {}
+    rows = list((await db.scalars(select(Attendance).where(Attendance.id.in_(ids)))).all())
+    return await break_service.intervals(db, rows, now)
+
+
+def _out(m: Meeting, names: dict[int, str], now: datetime, viewer: User, breaks: dict[int, list]) -> dict:
     end = counted_end(m, now)
+    spent = outside(
+        m.started_at, end, breaks.get(m.attendance_id, [])
+    )  # a break inside it is not meeting time
     return {
         "id": m.id,
         "user_id": m.user_id,
@@ -37,7 +50,7 @@ def _out(m: Meeting, names: dict[int, str], now: datetime, viewer: User) -> dict
         "started_at": m.started_at.isoformat(),
         "ended_at": m.ended_at.isoformat() if m.ended_at else None,
         "end_source": m.end_source,
-        "minutes": max(int((end - m.started_at).total_seconds() // 60), 0),
+        "minutes": int(spent.total_seconds() // 60),
         "mom": m.mom,
         "mom_pending": m.ended_at is not None and not m.mom,
         "approval": m.approval,
@@ -71,10 +84,11 @@ async def listing(db: AsyncSession, viewer: User, start: date, end: date, user_i
     ids = {m.user_id for m in rows + waiting}
     names = dict((await db.execute(select(User.id, User.name).where(User.id.in_(ids or {-1})))).all())
     now = datetime.now(timezone.utc)
-    meetings = [_out(m, names, now, viewer) for m in rows]
+    breaks = await _break_spans(db, rows + waiting, now)
+    meetings = [_out(m, names, now, viewer, breaks) for m in rows]
     return {
         "meetings": meetings,
-        "waiting": [_out(m, names, now, viewer) for m in waiting],
+        "waiting": [_out(m, names, now, viewer, breaks) for m in waiting],
         "total_minutes": sum(m["minutes"] for m in meetings),
         "mom_pending": sum(1 for m in meetings if m["mom_pending"]),
         "approval_after_minutes": cfg().meetings.approval_after_minutes,
@@ -84,9 +98,11 @@ async def listing(db: AsyncSession, viewer: User, start: date, end: date, user_i
 
 async def minutes(db: AsyncSession, rows: list[Attendance], now: datetime | None = None) -> dict[int, int]:
     """{attendance id: minutes in meetings that day}, inside the day's check-in and check-out (a rejected meeting
-    only up to its approval mark)."""
+    only up to its approval mark), less any break inside a meeting: a meeting made from a laptop unlock covers the
+    whole time the laptop was shut, breaks too, and the monitoring server doesn't count those as meeting time."""
     now = now or datetime.now(timezone.utc)
     by_id = {r.id: r for r in rows}
+    breaks = await break_service.intervals(db, rows, now)
     total: dict[int, timedelta] = {}
     ids = list(by_id)
     for i in range(0, len(ids), break_service.IDS_PER_QUERY):
@@ -99,5 +115,5 @@ async def minutes(db: AsyncSession, rows: list[Attendance], now: datetime | None
             s = max(m.started_at, row.check_in_at or m.started_at)
             e = counted_end(m, now)
             e = min(e, row.check_out_at or e)
-            total[row.id] = total.get(row.id, timedelta()) + max(e - s, timedelta())
+            total[row.id] = total.get(row.id, timedelta()) + outside(s, e, breaks.get(row.id, []))
     return {k: int(v.total_seconds() // 60) for k, v in total.items()}

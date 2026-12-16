@@ -236,26 +236,6 @@ async def on_regularization(
 IDS_PER_QUERY = 10_000  # asyncpg refuses more than 32767 values in one query (a long export has more rows)
 
 
-async def minutes(db: AsyncSession, rows: list[Attendance], now: datetime | None = None) -> dict[int, int]:
-    """{attendance id: minutes on breaks that day}. Only the part inside the day's check-in and check-out counts (a
-    fix may have moved them). A break still open counts until now; on an earlier day until it would be closed."""
-    now = now or datetime.now(timezone.utc)
-    by_id = {r.id: r for r in rows}
-    ids, total = list(by_id), {}
-    for i in range(0, len(ids), IDS_PER_QUERY):
-        for b in (
-            await db.scalars(select(Break).where(Break.attendance_id.in_(ids[i : i + IDS_PER_QUERY])))
-        ).all():
-            row, end = by_id[b.attendance_id], b.ended_at
-            if end is None:
-                on_now = await current(db, b.user_id, now)
-                end = now if on_now is not None and on_now.id == b.id else await _forgotten_end(db, b, now)
-            start = max(b.started_at, row.check_in_at or b.started_at)
-            end = min(end, row.check_out_at or end)
-            total[row.id] = total.get(row.id, timedelta()) + max(end - start, timedelta())
-    return {k: int(v.total_seconds() // 60) for k, v in total.items()}
-
-
 # No `breaks` area: someone may still be on a break after it was switched off
 @job("break_reminders", any_time=True, module="attendance")
 async def remind(db: AsyncSession, now: datetime | None = None) -> dict:
@@ -394,3 +374,9 @@ async def end_over_limit(db: AsyncSession, now: datetime | None = None) -> dict:
         await db.commit()
         out["ended"] += 1
     return out
+
+
+# Break time per day is in break_time.py (file size). Imported last: it uses current() and _forgotten_end() above.
+from app.services.break_time import intervals, minutes  # noqa: E402
+
+__all__ = ["intervals", "minutes"]

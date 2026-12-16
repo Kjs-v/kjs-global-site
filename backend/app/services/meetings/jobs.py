@@ -16,6 +16,8 @@ from app.models.user import User
 from app.services import audit_service, break_service, notification_service
 from app.services.meeting_service import KIND_NAMES, PAGE
 
+LOOK_BACK_DAYS = 7  # unlocks of the last week become meetings (job hours are on working days only)
+
 
 # No `meetings` area: someone may still be in a meeting after it was switched off
 @job("meeting_approval", any_time=True, module="attendance")
@@ -99,7 +101,7 @@ async def remind_mom(db: AsyncSession, now: datetime | None = None) -> dict:
     return {"reminded": len(rows)}
 
 
-@job("meetings_from_unlocks", any_time=True, module="monitoring")
+@job("meetings_from_unlocks", module="monitoring")  # in job hours: unlocks are approved by day
 async def from_unlocks(db: AsyncSession, now: datetime | None = None) -> dict:
     """A laptop lock whose unlock was approved as a meeting or client visit becomes a meeting that needs its MoM.
     The monitoring server already counts that time as a meeting; nothing is sent back. Safe to run again: one
@@ -111,7 +113,12 @@ async def from_unlocks(db: AsyncSession, now: datetime | None = None) -> dict:
     if not reasons or not settings.MONITORING_BASE_URL or not settings.MONITORING_API_KEY:
         return {"made": 0}
     await db.commit()  # no connection held while the monitoring server answers
-    data = await monitoring_service.call("GET", "/api/crm/unlock-requests", params={"status": "approved"})
+    since = (now - timedelta(days=LOOK_BACK_DAYS)).strftime(
+        "%Y-%m-%dT%H:%M:%SZ"
+    )  # decided since (older servers ignore it)
+    data = await monitoring_service.call(
+        "GET", "/api/crm/unlock-requests", params={"status": "approved", "since": since}
+    )
     made = 0
     for r in data.get("requests", []):
         try:
@@ -123,7 +130,7 @@ async def from_unlocks(db: AsyncSession, now: datetime | None = None) -> dict:
             continue
         if r.get("reason_code") not in reasons or not 0 < user_id < 2**31 or end_at <= start_at:
             continue
-        if start_at < now - timedelta(days=7):
+        if start_at < now - timedelta(days=LOOK_BACK_DAYS):
             continue
         if await db.scalar(select(Meeting.id).where(Meeting.lock_event_id == lock_id)):
             continue

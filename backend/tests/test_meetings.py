@@ -356,7 +356,11 @@ async def test_an_unlock_approved_as_a_meeting_becomes_one_that_needs_its_minute
     ]
 
     async def fake_call(method, path, **kw):
-        assert (method, path, kw["params"]) == ("GET", "/api/crm/unlock-requests", {"status": "approved"})
+        assert (method, path, kw["params"]) == (
+            "GET",
+            "/api/crm/unlock-requests",
+            {"status": "approved", "since": "2026-10-19T06:30:00Z"},  # a week before 12:00 IST
+        )
         return {"requests": requests}
 
     monkeypatch.setattr(settings, "MONITORING_BASE_URL", "http://monitoring")
@@ -388,6 +392,58 @@ async def test_without_the_monitoring_server_nothing_is_asked(monkeypatch):
     monkeypatch.setattr(monitoring_service, "call", fake_call)
     async with AsyncSessionLocal() as db:
         assert await ms.from_unlocks(db) == {"made": 0}
+
+
+async def test_a_break_inside_a_meeting_from_an_unlock_is_not_meeting_time():
+    # The laptop was shut 12:30-15:00 for a client visit, with a 13:00-13:30 break logged on the phone: the
+    # monitoring server counts 120 meeting minutes (the gap less the break), and so does the CRM.
+    from app.models.breaks import Break
+
+    u = await _user()
+    await _in(u)
+    async with AsyncSessionLocal() as db:
+        row = await db.scalar(select(att.Attendance).where(att.Attendance.user_id == u.id))
+        db.add(
+            Break(
+                user_id=u.id, attendance_id=row.id, started_at=ist(DAY, "13:00"), ended_at=ist(DAY, "13:30")
+            )
+        )
+        db.add(
+            Meeting(
+                user_id=u.id,
+                attendance_id=row.id,
+                kind="outside",
+                title="Client visit (laptop was locked)",
+                started_at=ist(DAY, "12:30"),
+                ended_at=ist(DAY, "15:00"),
+                end_source="unlock",
+                approval="",
+                lock_event_id=7,
+            )
+        )
+        await db.commit()
+        assert (await ms.minutes(db, [row], now=ist(DAY, "16:00")))[row.id] == 120
+        assert (await br.minutes(db, [row], now=ist(DAY, "16:00")))[row.id] == 30  # breaks are unchanged
+    d = ist(DAY, "12:00").date()
+    async with AsyncSessionLocal() as db:
+        listed = await ms.listing(db, await db.merge(u), d, d)
+    assert [m["minutes"] for m in listed["meetings"]] == [120] and listed["total_minutes"] == 120
+
+
+def test_outside_takes_out_only_the_break_time_inside():
+    from app.services.break_time import outside
+
+    t = lambda hhmm: ist(DAY, hhmm)  # noqa: E731
+    mins = lambda d: int(d.total_seconds() // 60)  # noqa: E731
+    assert mins(outside(t("12:00"), t("14:00"), [])) == 120
+    assert mins(outside(t("12:00"), t("14:00"), [(t("12:30"), t("13:00"))])) == 90  # inside
+    assert mins(outside(t("12:00"), t("14:00"), [(t("11:00"), t("12:30"))])) == 90  # over the start
+    assert mins(outside(t("12:00"), t("14:00"), [(t("13:30"), t("15:00"))])) == 90  # over the end
+    assert mins(outside(t("12:00"), t("14:00"), [(t("09:00"), t("10:00")), (t("15:00"), t("16:00"))])) == 120
+    assert mins(outside(t("12:00"), t("14:00"), [(t("13:00"), t("13:20")), (t("12:10"), t("12:20"))])) == 90
+    assert mins(outside(t("12:00"), t("14:00"), [(t("12:10"), t("12:40")), (t("12:20"), t("12:30"))])) == 90
+    assert mins(outside(t("12:00"), t("14:00"), [(t("11:00"), t("15:00"))])) == 0
+    assert mins(outside(t("14:00"), t("12:00"), [])) == 0  # ends before it starts
 
 
 # ---------- Lists: who sees what ----------
