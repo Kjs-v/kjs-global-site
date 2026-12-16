@@ -50,13 +50,13 @@ New terms for kb.md: daily idle limit, install link.
 
 ## Step 5: meetings (16 Dec)
 Design: a meeting is sent to monitoring as a `break_start` with `break_type = "meeting"` (new column
-`attendance_events.break_type`, migration 0070). Monitoring maps that to a new device state MEETING: not tracked,
+`attendance_events.break_type`, migration 0071). Monitoring maps that to a new device state MEETING: not tracked,
 no locks of any kind (even with idle_lock_always), and the time counts as worked + productive. Current agents
 already stop tracking and idle-locking in any non-WORKING state; the new agent version adds the tray label
 "In a meeting" and never idle-locks in a meeting.
 
 KJS
-- `models/meetings.py` (Meeting), migration `0070_meetings.py` (table + attendance_events.break_type).
+- `models/meetings.py` (Meeting), migration `0071_meetings.py` (table + attendance_events.break_type).
 - `services/meeting_service.py`: start / end (MoM >= meetings.mom_min_chars) / write_mom / decide; hooks
   on_check_in, on_check_out (MoM pending), on_regularization; auto_out closes an open meeting too.
   Break and meeting never together (`in_meeting`, `on_break`). Meetings don't use the break limit.
@@ -86,3 +86,5 @@ touched by this work). KJS tests/test_meetings.py written, NOT run (no kjs_test_
 - Meeting minutes less the breaks inside them (break_time.outside): a meeting made from an unlock covers the whole
   time the laptop was shut, breaks too; the monitoring server counts only the working gap. break_service.minutes
   and the new intervals() live in services/break_time.py (break_service was at the 400-line limit).
+- main had two migrations with id 0066 (screen_settings and ticket_comment_reads, PR #146): CI stopped at
+  "Multiple head revisions". PR #165 renumbers ticket_comment_reads to 0070; meetings is now 0071 (on top of it).

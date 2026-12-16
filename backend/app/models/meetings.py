@@ -10,7 +10,7 @@ APPROVALS = ("", "pending", "approved", "rejected")  # "" = not needed (yet)
 
 
 class Meeting(Base, TimestampMixin):
-    """A meeting while checked in (migration 0070). ended_at empty = in a meeting now. The laptop is not tracked
+    """A meeting while checked in (migration 0071). ended_at empty = in a meeting now. The laptop is not tracked
     and never locks; the monitoring server counts the time as productive. Minutes of meeting (MoM) are written
     when it ends; one ended by check-out (or made from an unlock) waits for them (mom empty)."""
 
