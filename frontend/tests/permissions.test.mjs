@@ -287,6 +287,24 @@ test('Attendance (My work): Mine for everyone, Team for attendance.manage; the l
   assert.ok(!nav.NAV.flatMap((g) => g.items).some((i) => i.label === 'My attendance'));
 });
 
+test('sidebar heading: goes to the first page of its group that this person may open', async () => {
+  const nav = await navLib();
+  const first = (perms) => Object.fromEntries(nav.navFor({ permissions: perms, modules: {} }).map((g) => [g.group, nav.firstPage(g)]));
+  // Staff: My work opens Today, Lead & Task opens Leads
+  assert.deepEqual(first(['leads.view']), { 'My work': '/employee/dashboard', 'Lead & Task': '/employee/leads' });
+  // Only monitoring: Employees opens Employee Monitoring (its only tab), not People
+  assert.equal(first(['monitoring.view'])['Employees'], '/admin/monitoring');
+  // Not allowed the first link of a group: the next one it can open
+  assert.equal(first(['catalog.edit', 'content.edit'])['Global Site'], '/admin/products');
+  assert.equal(first(['content.edit'])['Global Site'], '/admin/website');
+  // Every heading leads to a page this person may open
+  for (const perms of [[], ['leads.view'], ['monitoring.view'], ['calendar.edit'], EVERY_PERM])
+    for (const g of nav.navFor({ permissions: perms, modules: {} }))
+      assert.ok(nav.mayOpen(nav.firstPage(g), perms), `${g.group} heading goes to ${nav.firstPage(g)}, refused for ${perms}`);
+  // A group with no links (never from navFor, but just in case) gives null, not a crash
+  assert.equal(nav.firstPage({ group: 'Empty', items: [] }), null);
+});
+
 test('menu: each person sees only links they may open; empty groups are left out', async () => {
   const nav = await navLib();
   const staff = nav.navFor({ permissions: ['leads.view'], modules: {} });

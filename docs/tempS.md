@@ -66,6 +66,12 @@ One subheading per task. Moved into the shared docs after the PR merges (see `do
 - Tests: test_ticket_counts_its_comments_for_the_tab_badge; 83 backend + 260 frontend pass.
 - Not done: a look in a browser (no dev database on this laptop).
 
+## Sidebar heading opens its first page (15 Dec 2026, branch feat/sidebar-heading-first-page)
+- Step 1 of 6 (sidebar headings → draft saving → "Leave anyway?" → forms in 3 PRs).
+- The group name is now a link to the group's first page this person may open (nav.ts firstPage(), from navFor,
+  so permissions and switched-off areas count) and opens that group. The arrow (⌄) only opens / closes.
+- Test: permissions.test.mjs "sidebar heading: goes to the first page…".
+- Not done: a look in a browser (no dev database on this laptop).
 ## Ticket comments badge, footer text, files on new ticket (15 Dec 2026, branch fix/ticket-comments-and-upload)
 - Comments badge = new comments from others since I last opened the tab (was: every comment). New table
   ticket_comment_reads (migration 0066), ticket_comment_service.unread_count/mark_seen, GET /tickets/{id} sends
