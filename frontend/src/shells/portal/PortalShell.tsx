@@ -29,6 +29,7 @@ import { asset } from '@/shared/lib/assets';
 import { MeContext } from '@/shared/lib/me';
 import { FALLBACK_DRAFT_HOURS, draftStore, startDrafts, sweepOldDrafts } from '@/shared/lib/drafts';
 import { forgetLoggedOutPerson } from '@/shared/lib/signed-out';
+import { useLeaveWarning } from './useLeaveWarning';
 import { fullAccess } from '@/shared/lib/can';
 import '@/shared/ui/tokens.css'; // the new portal look's colours (on with config/portal.ini new_look)
 
@@ -124,6 +125,7 @@ export default function PortalShell({ children, requirePerm }: { children: React
   useEffect(() => {
     loadMe();
   }, [loadMe]);
+  useLeaveWarning(); // a half-filled form: "Leave anyway?" before a link leaves the page
   // Drafts older than draft_hours go when the portal opens, anyone's (shared/lib/drafts.ts)
   const draftHours = status.state === 'ready' ? status.me.draft_hours ?? FALLBACK_DRAFT_HOURS : null;
   useEffect(() => {

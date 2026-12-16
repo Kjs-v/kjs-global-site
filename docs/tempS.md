@@ -83,6 +83,14 @@ One subheading per task. Moved into the shared docs after the PR merges (see `do
 - Tests: backend test_portal_drafts.py; frontend forms.test.mjs (drafts part). The hook itself has no test
   (no React test setup); checked by hand in steps 4-6.
 
+## "Leave anyway?" (15 Dec 2026, branch feat/leave-warning, on top of feat/form-drafts)
+- Step 3 of 6. shared/lib/leave-guard.ts: forms with unsaved typing (useDraft's dirty) mark themselves; a click on
+  any link that leaves the page (sidebar, heading, menus, links in pages; caught once in PortalShell, capture phase)
+  and Quick Find ask "You have unsaved changes. Leave anyway?". Closing / reloading the tab: the browser's own warning.
+- Not asked: new tab (Ctrl / ⌘ / Shift / middle click), target=_blank, downloads, other sites, same page (#).
+  Not caught: the browser Back button (the draft covers it). Log out keeps its own "See you soon" popup.
+- Tests: forms.test.mjs (leave guard part).
+
 ## Review fixes on #149 (16 Dec 2026)
 - A "who am I" answer starts drafts from when it was SENT (startDrafts(sentAt)), so a slow answer to a question asked
   before a log out in another tab can't switch drafts back on.
