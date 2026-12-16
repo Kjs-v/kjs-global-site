@@ -36,9 +36,10 @@ def resolve_start(now: datetime):
 
 
 def left_first(t: Ticket, was: str, settings: dict, now: datetime) -> None:
-    """A ticket moved out of the first status (Open) to any other has been responded to."""
-    first = settings["statuses"][0]["key"] if settings["statuses"] else None
-    if t.first_response_at is None and was == first and t.status != first:
+    """Any status change (closing too: it always asks why) is the response, the first time. Not only leaving the
+    list's first status: after the super admin reorders the list, old tickets sit in a status that is no longer first.
+    `settings` is unused, kept so the callers stay as they are."""
+    if t.first_response_at is None and was != t.status:
         t.first_response_at = now
 
 
@@ -55,7 +56,7 @@ def end_pause(t: Ticket, event: TicketEvent, settings: dict, split: bool = False
 
 
 def on_change(t: Ticket, before: dict, events: list[TicketEvent], settings: dict, now: datetime) -> None:
-    """update_ticket, before its rows are added: the response when it left Open, and the pause its status or
+    """update_ticket, before its rows are added: the response when its status changed, and the pause its status or
     severity change ends."""
     status_row = next((e for e in events if e.kind == "status"), None)
     if status_row is not None:
@@ -78,7 +79,7 @@ async def start_pause(db: AsyncSession, t: Ticket, before: dict, settings: dict,
 
 
 async def close(db: AsyncSession, t: Ticket, row: TicketEvent, settings: dict, now: datetime) -> None:
-    """A ticket closed by a board or the System (row: its status row): the response when it left Open, and the time
+    """A ticket closed by a board or the System (row: its status row): the response (its status changed), and the time
     on hold given back (the deadline it is judged against moves on)."""
     was, t.status, t.done_at, t.updated_at = t.status, row.detail["to"], now, now
     left_first(t, was, settings, now)

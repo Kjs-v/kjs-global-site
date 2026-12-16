@@ -13,7 +13,7 @@ from app.core.deps import current_user, require_permission
 from app.core.errors import AppError
 from app.core.modules import visible
 from app.models.user import User
-from app.services import complaint_service, ticket_service
+from app.services import complaint_service, ticket_work_service
 from app.services.complaint_service import words
 
 router = APIRouter()
@@ -62,7 +62,7 @@ async def file_complaint(
     With tickets off it is saved as a complaint, as before."""
     if visible(user, "tickets"):
         try:
-            t = await ticket_service.raise_report(
+            t = await ticket_work_service.raise_report(
                 db,
                 user,
                 title=data.title,

@@ -15,12 +15,14 @@ from app.core.deps import current_user, require_permission
 from app.models.user import User
 from app.services import (
     file_service,
+    ticket_change_service,
     ticket_comment_service,
-    ticket_link_service,
+    ticket_list_service,
     ticket_service,
     ticket_settings_service,
 )
-from app.services.ticket_service import SORTS, words
+from app.services.ticket_list_service import SORTS
+from app.services.ticket_service import words
 
 router = APIRouter()
 INT4 = 2**31 - 1  # ids are database "integer": a bigger number is a 422, never a 500
@@ -134,7 +136,7 @@ async def list_tickets(
     user: User = Depends(current_user),
     db: AsyncSession = Depends(get_db),
 ):
-    out = await ticket_service.list_tickets(
+    out = await ticket_list_service.list_tickets(
         db,
         user,
         status=status,
@@ -239,7 +241,7 @@ async def take(
     db: AsyncSession = Depends(get_db),
 ):
     """Assign the ticket to me too (anyone may). Asks why, like every change."""
-    return await ticket_service.take(db, user, ticket_id, data.reason)
+    return await ticket_change_service.take(db, user, ticket_id, data.reason)
 
 
 class TicketChange(BaseModel):
@@ -286,7 +288,7 @@ async def update_ticket(
     sent = data.model_dump(exclude_unset=True, exclude={"reason", "add_assignees", "remove_assignees"})
     # null means "leave it" for every field but sub_project (null clears it) and the text fields can't be null
     changes = {k: v for k, v in sent.items() if v is not None or k == "sub_project"}
-    return await ticket_service.update_ticket(
+    return await ticket_change_service.update_ticket(
         db,
         user,
         ticket_id,
@@ -301,7 +303,7 @@ async def update_ticket(
 async def ticket_events(
     ticket_id: TicketId, _: User = Depends(current_user), db: AsyncSession = Depends(get_db)
 ):
-    out = await ticket_service.events(db, ticket_id)
+    out = await ticket_change_service.events(db, ticket_id)
     await db.commit()
     return out
 
@@ -314,70 +316,4 @@ async def delete_ticket(
     db: AsyncSession = Depends(get_db),
 ):
     """Only the super admin deletes; the ticket stays in the database (deleted_at) for the audit trail."""
-    await ticket_service.delete_ticket(db, user, ticket_id, data.reason)
-
-
-# ---------- Links, link chat, sub-tickets (no reason asked) ----------
-
-
-class LinkIn(BaseModel):
-    ticket: str = Field(max_length=40, description="the other ticket's number, with or without the prefix")
-    kind: Literal["blocks", "blocked_by", "relates"]
-
-
-class MessageIn(BaseModel):
-    body: str = Field(max_length=20000)
-
-
-@router.get("/{ticket_id}/links")
-async def list_links(
-    ticket_id: TicketId, _: User = Depends(current_user), db: AsyncSession = Depends(get_db)
-):
-    out = await ticket_link_service.links(db, ticket_id)
-    await db.commit()
-    return out
-
-
-@router.post("/{ticket_id}/links", status_code=201)
-async def add_link(
-    ticket_id: TicketId, data: LinkIn, user: User = Depends(current_user), db: AsyncSession = Depends(get_db)
-):
-    return await ticket_link_service.add_link(db, user, ticket_id, data.ticket, data.kind)
-
-
-@router.delete("/{ticket_id}/links/{other_id}")
-async def remove_link(
-    ticket_id: TicketId,
-    other_id: TicketId,
-    user: User = Depends(current_user),
-    db: AsyncSession = Depends(get_db),
-):
-    return await ticket_link_service.remove_link(db, user, ticket_id, other_id)
-
-
-@router.get("/{ticket_id}/link-messages")
-async def link_messages(
-    ticket_id: TicketId, _: User = Depends(current_user), db: AsyncSession = Depends(get_db)
-):
-    out = await ticket_link_service.messages(db, ticket_id)
-    await db.commit()
-    return out
-
-
-@router.post("/{ticket_id}/link-messages", status_code=201)
-async def add_link_message(
-    ticket_id: TicketId,
-    data: MessageIn,
-    user: User = Depends(current_user),
-    db: AsyncSession = Depends(get_db),
-):
-    return await ticket_link_service.add_message(db, user, ticket_id, data.body)
-
-
-@router.get("/{ticket_id}/children")
-async def sub_tickets(
-    ticket_id: TicketId, _: User = Depends(current_user), db: AsyncSession = Depends(get_db)
-):
-    out = await ticket_link_service.children(db, ticket_id)
-    await db.commit()
-    return out
+    await ticket_change_service.delete_ticket(db, user, ticket_id, data.reason)

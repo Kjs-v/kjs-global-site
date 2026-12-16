@@ -20,6 +20,13 @@ from app.models.user import User
 from app.services import file_service, ticket_service, ticket_settings_service
 
 
+def _responded(t: Ticket, user: User, now: datetime) -> None:
+    """A comment by someone other than the raiser meets the response SLA (the raiser's own comment only adds
+    information). The other way is a status change (ticket_pause_service.left_first), by anyone."""
+    if t.first_response_at is None and user.id != t.created_by:
+        t.first_response_at = now
+
+
 def _clean_body(body: str) -> str:
     text = body.replace("\x00", "").strip()  # Postgres text has no NUL
     if not text:
@@ -129,7 +136,7 @@ async def add_comment(
     db.add(c)
     now = datetime.now(timezone.utc)
     t.updated_at = now
-    ticket_service.responded(t, user, now)
+    _responded(t, user, now)
     prefix = (await ticket_settings_service.get_settings(db))["prefix"]
     people = set(
         (await db.scalars(select(TicketAssignee.user_id).where(TicketAssignee.ticket_id == t.id))).all()

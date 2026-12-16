@@ -66,6 +66,28 @@ One subheading per task. Moved into the shared docs after the PR merges (see `do
 - Tests: test_ticket_counts_its_comments_for_the_tab_badge; 83 backend + 260 frontend pass.
 - Not done: a look in a browser (no dev database on this laptop).
 
+## Ticket reply rule and closed tickets last (15 Dec 2026, branch fix/ticket-reply-and-closed-last)
+- Problem: ticket id-22 was still Open, nobody had replied, yet Response SLA said "Met on time". Any action by
+  someone other than the raiser counted as the reply (Assign to me, adding people, changing severity).
+- Decided (Nishita, 15 Dec): the reply is leaving Open (anyone, the raiser too: someone who raised a ticket for
+  themselves is the only one who updates it) or a comment by someone other than the raiser. Assigning and changing
+  severity / type / project never count. Old tickets showing the wrong "Met on time" are fixed by hand (no migration).
+- Closed tickets (a "done" status) always come after the open ones in the list, whatever the sort.
+- Split (400-line rule): backend `ticket_service.py` 882 -> 308 lines, plus `ticket_list_service.py` (list, closed
+  last), `ticket_change_service.py` (Assign to me, edit, delete, Activity) and `ticket_work_service.py` (tickets
+  that boards, leads, tasks and Report a problem raise). The route file `tickets.py` 437 -> 373: the Links /
+  link chat / Sub-tickets routes moved to `endpoints/ticket_links.py`. Both taken off `scripts/file-size-allow.txt`.
+  Other files only had their import lines changed.
+- Tests: test_tickets_list.py (closed last with 3 sorts and a closed-only filter), test_tickets_changes.py (Assign to
+  me / severity / adding people is not a reply; leaving Open is; the raiser's own comment isn't, their status change
+  is).
+- Review fix (15 Dec): the reply was "left the list's first status"; after a super admin reorders the statuses, old
+  tickets sit in a status that is no longer first and moving them never counted. Now any status change counts
+  (closing too: it always asks why), once (`ticket_pause_service.left_first`). Test: statuses reordered, an old Open
+  ticket moved -> counts.
+- Overlap with open PR #146 (fix/ticket-comments-and-upload): both touch endpoints/tickets.py imports, router.py,
+  ticket_comment_service.py and this file. Small conflicts for whichever merges second.
+- Not done: a look in a browser.
 ## Sidebar heading opens its first page (15 Dec 2026, branch feat/sidebar-heading-first-page)
 - Step 1 of 6 (sidebar headings → draft saving → "Leave anyway?" → forms in 3 PRs).
 - The group name is now a link to the group's first page this person may open (nav.ts firstPage(), from navFor,
