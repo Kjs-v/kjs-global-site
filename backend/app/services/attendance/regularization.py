@@ -12,7 +12,13 @@ from app.core.errors import AppError
 from app.core.lookup import get_or_404
 from app.models.attendance import AttendancePunch, Regularization
 from app.models.user import User
-from app.services import audit_service, break_service, monitoring_link_service, notification_service
+from app.services import (
+    audit_service,
+    break_service,
+    meeting_service,
+    monitoring_link_service,
+    notification_service,
+)
 from app.services.attendance_service import _row_for_punch, _worked_seconds, punch_status
 
 
@@ -182,6 +188,7 @@ async def decide(db: AsyncSession, approver: User, reg_id: int, approve: bool) -
         row.total_seconds = _worked_seconds(punches)
         await db.flush()
         await break_service.on_regularization(db, row, actor=approver)
+        await meeting_service.on_regularization(db, row, actor=approver)
         # Only "close a day still open for monitoring" is sent; moved times are not (monitoring_link_service)
         await monitoring_link_service.on_regularization(db, reg.user_id, reg.day, row.check_out_at, reg.id)
         audit_service.record(

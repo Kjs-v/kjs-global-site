@@ -38,14 +38,13 @@ from app.jobs.runner import job
 from app.models.monitoring_link import MonitoringAlertSeen, MonitoringLinkState
 from app.models.notification import Notification
 from app.models.user import User
-from app.services import audit_service, monitoring_link_service, notification_service
+from app.services import audit_service, monitoring_link_service, notification_service, screen_events
 
 log = logging.getLogger(__name__)
 
 VIEW, APPROVE = "monitoring.view", "monitoring.approve"
-STREAM_MAX = timedelta(
-    minutes=30
-)  # a live stream ends after this and the browser reconnects (re-checks the login)
+# a live stream ends after this and the browser reconnects (re-checks the login)
+STREAM_MAX = timedelta(minutes=30)
 PAGE, MY_PAGE = "/admin/monitoring", "/employee/monitoring"
 ANSWER_KIND = "monitoring.unlock_answer"
 ANSWERS = {
@@ -351,6 +350,8 @@ async def _ring(db: AsyncSession, alerts_in: list[dict]) -> int:
             continue
         if new is None:
             continue
+        if a.get("type") == "lock.requested":  # the office TV's "PC locked" pop-up (not lock.escalated)
+            await screen_events.lock(db, a)
         who = await _recipients(db, a)
         if who and a.get("type") in TITLES:
             name = a.get("name") or "Someone"
@@ -403,9 +404,8 @@ async def alerts_catchup(db: AsyncSession) -> dict:
         db.add(MonitoringLinkState(key="alerts_checked_at", value=now.isoformat()))
     else:
         state.value = now.isoformat()
-    if (
-        portal_ready()
-    ):  # keep_events_days may be changed in the portal: never delete on the file's value by mistake
+    # keep_events_days may be changed in the portal: never delete on the file's value by mistake
+    if portal_ready():
         keep = timedelta(days=cfg().monitoring_link.keep_events_days)
         await db.execute(delete(MonitoringAlertSeen).where(MonitoringAlertSeen.seen_at < now - keep))
     await db.commit()

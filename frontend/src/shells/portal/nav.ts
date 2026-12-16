@@ -57,6 +57,7 @@ export const PAGES: { path: string; perm: Perm }[] = [
   { path: '/admin/settings/jobs', perm: 'jobs.manage' },
   { path: '/admin/settings/protected', perm: 'roles.manage' },
   { path: '/admin/ticket-settings', perm: 'tickets.manage' },
+  { path: '/admin/screen', perm: 'screen.manage' }, // Manage dashboard: the office TV (super admin)
 ];
 
 const permOf = (path: string): Perm | undefined => PAGES.find((p) => p.path === path)?.perm;
@@ -70,6 +71,7 @@ const page = (path: string): Perm => {
 export const ATTENDANCE_TABS: Tab[] = [
   { href: '/employee/attendance', label: 'Mine', perm: null, alone: 'Attendance' },
   { href: '/admin/team-attendance', label: 'Team', perm: page('/admin/team-attendance'), alone: 'Attendance' },
+  { href: '/employee/meetings', label: 'Meetings', perm: null, alone: 'Meetings' }, // the meetings area decides
 ];
 
 // Employees (Vineet, 7 Dec): one home for everything about staff. People = Manage employees; Team = the Employees
@@ -152,6 +154,7 @@ export const NAV: NavGroup[] = [
       { href: '/admin/settings/jobs', label: 'Background jobs', icon: 'settings', perm: page('/admin/settings/jobs') },
       { href: '/admin/settings/protected', label: 'Protected permissions', icon: 'users', perm: page('/admin/settings/protected') },
       { href: '/admin/ticket-settings', label: 'Ticket settings', icon: 'tasks', perm: page('/admin/ticket-settings') },
+      { href: '/admin/screen', label: 'Manage dashboard', icon: 'chart', perm: page('/admin/screen') }, // the office TV
     ],
   },
 ];

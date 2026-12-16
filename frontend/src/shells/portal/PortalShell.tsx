@@ -356,7 +356,7 @@ export default function PortalShell({ children, requirePerm }: { children: React
               {children}
             </div>
           ) : (
-            <div key={pathname} className="relative mx-auto max-w-6xl p-4 animate-in fade-in slide-in-from-bottom-1 duration-300 motion-reduce:animate-none md:p-8">
+            <div key={pathname} className="relative mx-auto max-w-6xl p-4 xl:max-w-7xl 2xl:max-w-[1600px] animate-in fade-in slide-in-from-bottom-1 duration-300 motion-reduce:animate-none md:p-8">
               {!hidden && <CloseFrom />}
               {hidden ? <NotAvailable /> : children}
             </div>
