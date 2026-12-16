@@ -69,6 +69,7 @@ EMPTIED = (
     "complaints",
     "ticket_link_messages",
     "ticket_links",
+    "ticket_comment_reads",  # who has seen which comments (the Comments tab badge)
     "ticket_comments",
     "ticket_events",
     "ticket_assignees",

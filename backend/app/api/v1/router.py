@@ -25,6 +25,7 @@ from app.api.v1.endpoints import (
     site_builder,
     site_insights,
     tasks,
+    ticket_comments,
     tickets,
 )
 from app.core.modules import area
@@ -52,6 +53,9 @@ api_router.include_router(
 )
 api_router.include_router(tasks.router, prefix="/tasks", tags=["Tasks"])
 api_router.include_router(tickets.router, prefix="/tickets", tags=["Tickets"], dependencies=area("tickets"))
+api_router.include_router(
+    ticket_comments.router, prefix="/tickets", tags=["Tickets"], dependencies=area("tickets")
+)
 api_router.include_router(complaints.router, prefix="/complaints", tags=["Complaints"])  # always on, no area
 api_router.include_router(
     files.router, prefix="/files", tags=["Files"]

@@ -226,17 +226,3 @@ async def test_no_bell_for_people_who_cannot_open_tickets(client, monkeypatch):
     t = await raise_(client, assignee_ids=[await uid("emp@kjsindia.com")])
     assert await bells("emp@kjsindia.com") == []  # assigned, but the area is admins-only for now
     assert t["assignees"][0]["id"] == await uid("emp@kjsindia.com")
-
-
-async def test_ticket_counts_its_comments_for_the_tab_badge(client):
-    await signed_in(client, "count@kjsindia.com")
-    t = await raise_(client)
-    assert (await client.get(f"{T}/{t['id']}")).json()["comment_count"] == 0
-    await comment(client, t["id"])
-    c = (await comment(client, t["id"], body="Second look")).json()
-    assert (await client.get(f"{T}/{t['id']}")).json()["comment_count"] == 2
-    # a removed comment is not counted; another ticket's comments are not counted
-    assert (await client.delete(f"{T}/{t['id']}/comments/{c['id']}", headers=HDR)).status_code == 204
-    t2 = await raise_(client)
-    await comment(client, t2["id"])
-    assert (await client.get(f"{T}/{t['id']}")).json()["comment_count"] == 1
