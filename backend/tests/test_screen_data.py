@@ -38,6 +38,7 @@ def screen_on(monkeypatch):
         "SITE_INSIGHTS",
         "BATCHES",
         "BREAKS",
+        "MEETINGS",
         "MONITORING",
         "PEOPLE",
     ):
@@ -148,8 +149,8 @@ async def test_a_part_switched_off_gives_null(client, monkeypatch, area, page, b
     await _super(client)
     if (
         area == "attendance"
-    ):  # breaks, monitoring and people need attendance: off together, or the file is refused
-        for other in ("breaks", "monitoring", "people", "batches"):
+    ):  # breaks, meetings, monitoring and people need attendance: off together, or the file is refused
+        for other in ("breaks", "meetings", "monitoring", "people", "batches"):
             monkeypatch.setenv(f"KJS__MODULES__{other.upper()}", "off")
     _off(monkeypatch, area)
     assert getattr(ini.cfg().modules, area) == "off"  # really off (a broken rule would keep the old file)

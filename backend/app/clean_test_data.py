@@ -47,6 +47,7 @@ EMPTIED = (
     "lead_notes",
     "leads",
     "tasks",
+    "meetings",  # point at attendance
     "attendance_events",
     "attendance_punches",
     "breaks",

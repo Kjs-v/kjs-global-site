@@ -16,7 +16,7 @@ from app.services import attendance_service as att
 from app.services import break_service as br
 from app.services import meeting_service as ms
 from app.services import monitoring_link_service as link
-from tests.conftest import login, make_user
+from tests.conftest import HDR, login, make_user
 from tests.helpers.breaks_monitoring import DAY, _events, _laptop, _sessions, _valid
 from tests.helpers.clock import ist
 
@@ -428,11 +428,13 @@ async def test_waiting_lists_only_what_this_person_decides():
 async def test_start_and_end_over_the_api(client):
     await make_user("e@kjsindia.com")
     await login(client, "e@kjsindia.com")
-    assert (await client.post("/api/v1/attendance/check-in")).status_code == 200
-    r = await client.post("/api/v1/attendance/meeting/start", json={"kind": "online", "title": "Dealer call"})
+    assert (await client.post("/api/v1/attendance/check-in", headers=HDR)).status_code == 200
+    r = await client.post(
+        "/api/v1/attendance/meeting/start", json={"kind": "online", "title": "Dealer call"}, headers=HDR
+    )
     assert r.status_code == 200, r.text
     assert r.json()["meeting"]["title"] == "Dealer call"
-    r = await client.post("/api/v1/attendance/meeting/end", json={"mom": "too short"})
+    r = await client.post("/api/v1/attendance/meeting/end", json={"mom": "too short"}, headers=HDR)
     assert r.status_code == 422 and r.json()["code"] == "mom_too_short"
     r = await client.get("/api/v1/attendance/meetings", params={"start": "2020-01-01", "end": "2020-01-31"})
     assert r.status_code == 200 and r.json()["meetings"] == []
@@ -444,12 +446,12 @@ async def test_with_meetings_off_starting_is_refused_but_ending_works(client, mo
     try:
         await make_user("e@kjsindia.com")
         await login(client, "e@kjsindia.com")
-        await client.post("/api/v1/attendance/check-in")
+        await client.post("/api/v1/attendance/check-in", headers=HDR)
         r = await client.post(
-            "/api/v1/attendance/meeting/start", json={"kind": "online", "title": "Dealer call"}
+            "/api/v1/attendance/meeting/start", json={"kind": "online", "title": "Dealer call"}, headers=HDR
         )
         assert r.status_code == 404 and r.json()["code"] == "module_off"
-        r = await client.post("/api/v1/attendance/meeting/end", json={"mom": MOM})
+        r = await client.post("/api/v1/attendance/meeting/end", json={"mom": MOM}, headers=HDR)
         assert (
             r.status_code == 409 and r.json()["code"] == "not_in_meeting"
         )  # reached the service: not refused
@@ -467,10 +469,16 @@ async def test_a_stranger_can_not_decide_over_the_api(client):
     [m] = await _meetings(u)
     await make_user("s@kjsindia.com")
     await login(client, "s@kjsindia.com")
-    r = await client.post(f"/api/v1/attendance/meetings/{m.id}/decision", json={"decision": "approved"})
+    r = await client.post(
+        f"/api/v1/attendance/meetings/{m.id}/decision", json={"decision": "approved"}, headers=HDR
+    )
     assert r.status_code == 404
-    r = await client.post(f"/api/v1/attendance/meetings/{m.id}/decision", json={"decision": "maybe"})
+    r = await client.post(
+        f"/api/v1/attendance/meetings/{m.id}/decision", json={"decision": "maybe"}, headers=HDR
+    )
     assert r.status_code == 422
     await login(client, "boss@kjsindia.com")
-    r = await client.post(f"/api/v1/attendance/meetings/{m.id}/decision", json={"decision": "approved"})
+    r = await client.post(
+        f"/api/v1/attendance/meetings/{m.id}/decision", json={"decision": "approved"}, headers=HDR
+    )
     assert r.status_code == 200 and r.json()["approval"] == "approved"
