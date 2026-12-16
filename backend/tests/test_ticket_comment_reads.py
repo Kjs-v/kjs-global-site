@@ -147,9 +147,9 @@ async def test_seen_needs_a_real_ticket_a_login_and_a_good_id(client):
 
 
 async def test_the_update_marks_old_comments_seen(client):
-    """Migration 0066 runs MARK_OLD_SEEN: after the update, old comments are not new; later ones are."""
-    path = Path(__file__).parents[1] / "alembic" / "versions" / "0066_ticket_comment_reads.py"
-    spec = importlib.util.spec_from_file_location("m0066", path)
+    """Migration 0070 runs MARK_OLD_SEEN: after the update, old comments are not new; later ones are."""
+    path = Path(__file__).parents[1] / "alembic" / "versions" / "0070_ticket_comment_reads.py"
+    spec = importlib.util.spec_from_file_location("m0070", path)
     m = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(m)
     t = await two_people(client)
