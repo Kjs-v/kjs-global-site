@@ -27,13 +27,14 @@ Facts to fold into kb.md / memory.md after the three merge:
    (table `ticket_assignees`, now = members; the assignee is a member too). Switch-over: the first ACTIVE person
    assigned became the assignee. Report a problem: members only. Board step: the head is the assignee.
 3. Assignee only: Mine, the Assignee filter, auto-assign, bot, daily summary, TV. Assignee + members: comment
-   and status bells. Due reminders and late alerts: the assignee, else the active members.
+   and status bells. Due reminders and late alerts: the assignee, else the active members. Auto-assign skips a
+   ticket that never had an assignee but has active members (Report a problem); one someone unassigned is still
+   handed out (they stay a member). A head-only change on a step doesn't move its open tickets.
 
 Later (reviews, not crucial, not fixed):
-- Changing only a step's head doesn't move existing tickets to the new head.
 - Removing a person from the whole board: their tickets go to the next step person, not the head.
 - Late alert with no assignee tells every member's manager, not the reporter's manager.
-- Report a problem tickets are still auto-assigned after 30 min (auto-assign ignores members).
+- Phones have no way to change the sort (no column headers on the cards); a Sort drop-down later.
 - Not checked in a browser yet: list at 1440 / 1280 / 1024 px (menu open and closed), phone at 360 px, the
   ticket panel's Assignee / Members and the New ticket form.
 
