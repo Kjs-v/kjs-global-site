@@ -121,6 +121,9 @@ async def list_tickets(
     }
     col = columns.get(sort if sort in SORTS else "created")
     order = [col.desc().nulls_last() if desc else col.asc().nulls_last(), Ticket.id.desc()]
+    if sort == "response_due":
+        # Already answered: its response clock has stopped, so it is not urgent. Unanswered first, either way
+        order.insert(0, Ticket.first_response_at.is_not(None))
     if done:
         order.insert(0, Ticket.status.in_(done))  # False (open) before True (closed)
 
