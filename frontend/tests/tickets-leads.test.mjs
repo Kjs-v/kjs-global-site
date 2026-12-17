@@ -84,6 +84,21 @@ test('countWords and isDone', () => {
   assert.equal(tk.isDone(s, 'Gone'), false);
 });
 
+test('eventText: one assignee and the members (17 Dec), old "assignees" rows still read', () => {
+  const names = { 3: 'Asha Rao', 7: 'Vikram Kale' };
+  const ev = (kind, detail) => tk.eventText({ kind, detail, names });
+  assert.equal(ev('assignee', { from: null, to: 3 }), 'assigned it to Asha Rao');
+  assert.equal(ev('assignee', { from: 3, to: 7 }), 'reassigned it from Asha Rao to Vikram Kale');
+  assert.equal(ev('assignee', { from: 3, to: null }), 'unassigned Asha Rao');
+  assert.equal(ev('assignee', { from: 9, to: 3, system: true }), 'reassigned it from #9 to Asha Rao'); // a name gone
+  assert.equal(ev('members', { added: [3], removed: [7] }), 'Members: added Asha Rao; removed Vikram Kale');
+  assert.equal(ev('members', {}), 'Members: no change');
+  assert.equal(ev('assignees', { added: [3], removed: [] }), 'Assignees: added Asha Rao');
+  // Odd details never crash
+  assert.equal(typeof tk.eventText({ kind: 'assignee', detail: null }), 'string');
+  assert.equal(typeof tk.eventText({ kind: 'members', detail: { added: 'x' } }), 'string');
+});
+
 test('eventText: each Activity line in words, renamed words used, odd details never crash', () => {
   const w = (x) => ({ Status: 'Stage', Open: 'Live' })[x] ?? x;
   assert.equal(tk.eventText({ kind: 'status', detail: { from: 'New', to: 'Open' } }, w), 'changed Stage from New to Live');

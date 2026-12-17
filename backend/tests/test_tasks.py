@@ -49,7 +49,7 @@ async def test_manager_gives_task_and_assignee_is_notified(client):
         "/api/v1/tasks", json={"title": "Prepare samples", "assignee_id": staff["b"]}, headers=HDR
     )
     assert r.status_code == 201 and r.json()["source"] == "task"
-    assert [p["id"] for p in r.json()["assignees"]] == [staff["b"]]
+    assert r.json()["assignee"]["id"] == staff["b"] and [p["id"] for p in r.json()["members"]] == [staff["b"]]
 
     await login(client, "b@kjsindia.com")
     mine = (await client.get("/api/v1/tickets")).json()["items"]

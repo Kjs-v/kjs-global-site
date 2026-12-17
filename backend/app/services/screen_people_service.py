@@ -21,7 +21,7 @@ from app.core.errors import AppError
 from app.models.attendance import Attendance, AttendancePunch
 from app.models.breaks import Break
 from app.models.screen import ScreenPerson
-from app.models.ticket import Ticket, TicketAssignee
+from app.models.ticket import Ticket
 from app.models.user import User
 from app.services import (
     audit_service,
@@ -176,11 +176,10 @@ async def _picked_up(db: AsyncSession, ids: list[int], details: bool) -> dict[in
         return {}
     terms = settings["terms"]
     q = (
-        select(TicketAssignee.user_id, Ticket.number, Ticket.title, Ticket.status)
-        .join(Ticket, Ticket.id == TicketAssignee.ticket_id)
-        .where(TicketAssignee.user_id.in_(ids), Ticket.deleted_at.is_(None), Ticket.status.in_(working))
-        .order_by(TicketAssignee.user_id, Ticket.updated_at.desc(), Ticket.id.desc())
-        .distinct(TicketAssignee.user_id)
+        select(Ticket.assignee_id, Ticket.number, Ticket.title, Ticket.status)  # the assignee, not members
+        .where(Ticket.assignee_id.in_(ids), Ticket.deleted_at.is_(None), Ticket.status.in_(working))
+        .order_by(Ticket.assignee_id, Ticket.updated_at.desc(), Ticket.id.desc())
+        .distinct(Ticket.assignee_id)
     )
     return {
         user_id: {

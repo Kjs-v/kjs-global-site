@@ -10,7 +10,7 @@ the notification is added only if that insert went through, in the same transact
    Who: active people who can see Attendance and punched at least once in the last 30 days (so admins who never
    punch, and accounts that don't use attendance, are not reminded every day).
 3. Ticket due soon: an open ticket, not on hold, whose resolve deadline is within ticket_due_minutes: to its active
-   assignees, once per deadline (a reopened or re-graded ticket has a new deadline and may remind again).
+   assignee, once per deadline (a reopened or re-graded ticket has a new deadline and may remind again).
 """
 
 import logging
@@ -28,7 +28,7 @@ from app.models.attendance import AttendancePunch
 from app.models.leave import LeaveRequest
 from app.models.sent_once import SentOnce
 from app.models.shift import Shift
-from app.models.ticket import Ticket, TicketAssignee
+from app.models.ticket import Ticket
 from app.models.user import User
 from app.services import notification_service, ticket_service, ticket_settings_service
 from app.services.calendar_service import CalendarService, holiday_set
@@ -188,7 +188,7 @@ async def punch_reminders(db: AsyncSession, now: datetime | None = None) -> dict
 
 @job("ticket_due_reminders", any_time=True, module="tickets")
 async def ticket_due_reminders(db: AsyncSession, now: datetime | None = None) -> dict:
-    """Tells a ticket's assignees when its resolve deadline is near (once per deadline)."""
+    """Tells a ticket's assignee when its resolve deadline is near (once per deadline)."""
     now = now or datetime.now(timezone.utc)
     c, out = cfg().reminders, {"told": 0}
     if not c.ticket_due_on:
@@ -210,12 +210,8 @@ async def ticket_due_reminders(db: AsyncSession, now: datetime | None = None) ->
     if done:
         q = q.where(Ticket.status.not_in(done))
     for t, deadline in (await db.execute(q.order_by(due))).all():
-        people = (
-            await db.scalars(
-                select(TicketAssignee.user_id)
-                .join(User, User.id == TicketAssignee.user_id)
-                .where(TicketAssignee.ticket_id == t.id, User.status == "active")
-            )
+        people = (  # the assignee only (members aren't reminded), if still active
+            await db.scalars(select(User.id).where(User.id == t.assignee_id, User.status == "active"))
         ).all()
         key = f"ticket_due:{t.id}:{int(deadline.timestamp())}"
         fresh = [uid for uid in people if await sent_once(db, uid, key)]

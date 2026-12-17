@@ -17,7 +17,8 @@ from tests.helpers.tickets_list import GOOD, T, raise_, uid
 async def test_any_staff_member_raises_a_ticket_without_assignees(client):
     await signed_in(client, "e@kjsindia.com")
     t = await raise_(client, sub_project="Network")
-    assert t["label"] == f"KJS-{t['number']}" and t["status"] == "Open" and t["assignees"] == []
+    assert t["label"] == f"KJS-{t['number']}" and t["status"] == "Open" and t["assignee"] is None
+    assert t["members"] == []
     assert t["created_by"]["id"] == await uid("e@kjsindia.com")
     assert t["response_due"] and t["resolution_due"]  # Medium: 4 h / 27 h
     async with AsyncSessionLocal() as db:
@@ -25,13 +26,16 @@ async def test_any_staff_member_raises_a_ticket_without_assignees(client):
         assert [e.kind for e in ev] == ["created"]
 
 
-async def test_raise_with_several_assignees(client):
+async def test_raise_with_one_assignee_and_members(client):
     for e in ("e@kjsindia.com", "a@kjsindia.com", "b@kjsindia.com"):
         await make_user(e)
     await login(client, "e@kjsindia.com")
     a, b = await uid("a@kjsindia.com"), await uid("b@kjsindia.com")
-    t = await raise_(client, assignee_ids=[a, b, a])  # a repeat counts once
-    assert sorted(p["id"] for p in t["assignees"]) == sorted([a, b])
+    t = await raise_(
+        client, assignee_id=a, member_ids=[b, a, b]
+    )  # a repeat counts once; the assignee is a member
+    assert t["assignee"]["id"] == a
+    assert [p["id"] for p in t["members"]] == [a, b]
 
 
 async def test_raise_refuses_bad_values(client):
@@ -45,8 +49,10 @@ async def test_raise_refuses_bad_values(client):
         ({"kind": "Story"}, 422),
         ({"project": "MARS"}, 422),
         ({"sub_project": "Payroll"}, 422),  # a sub project of another project
-        ({"assignee_ids": [999999]}, 422),
-        ({"assignee_ids": [await uid("gone@kjsindia.com")]}, 422),  # not active
+        ({"assignee_id": 999999}, 422),
+        ({"assignee_id": await uid("gone@kjsindia.com")}, 422),  # not active
+        ({"member_ids": [await uid("gone@kjsindia.com")]}, 422),  # not active
+        ({"assignee_id": [1]}, 422),  # one person, not a list
     ]
     for change, code in cases:
         r = await client.post(T, json=GOOD | change, headers=HDR)
@@ -71,7 +77,7 @@ async def test_everyone_sees_every_ticket_and_the_tiles(client):
     await login(client, "e@kjsindia.com")
     me = await uid("e@kjsindia.com")
     await raise_(client)
-    await raise_(client, assignee_ids=[me])
+    await raise_(client, assignee_id=me)
     await login(client, "f@kjsindia.com")
     r = await client.get(T)
     assert r.status_code == 200, r.text
@@ -87,7 +93,7 @@ async def test_filters_search_and_unassigned(client):
     async with AsyncSessionLocal() as db:
         (await db.get(User, me)).name = "Ravi Kumar"
         await db.commit()
-    a = await raise_(client, severity="Critical", assignee_ids=[me])
+    a = await raise_(client, severity="Critical", assignee_id=me)
     b = await raise_(client, title="Payroll export shows wrong month", project="HR_DESK")
     got = lambda r: [t["id"] for t in r.json()["items"]]  # noqa: E731
     assert got(await client.get(T, params={"severity": "Critical"})) == [a["id"]]
@@ -167,22 +173,23 @@ async def test_page_size_is_capped_by_the_ini(client, monkeypatch):
 # ---------- Take it ----------
 
 
-async def test_take_adds_me_with_a_reason_and_keeps_others(client):
+async def test_take_makes_me_the_assignee_and_keeps_the_one_before_as_a_member(client):
     await make_user("e@kjsindia.com")
     await make_user("f@kjsindia.com")
     await login(client, "e@kjsindia.com")
-    t = await raise_(client, assignee_ids=[await uid("e@kjsindia.com")])
+    t = await raise_(client, assignee_id=await uid("e@kjsindia.com"))
     await login(client, "f@kjsindia.com")
     assert (await client.post(f"{T}/{t['id']}/take", json={"reason": "  "}, headers=HDR)).status_code == 422
     r = await client.post(f"{T}/{t['id']}/take", json={"reason": "I know this printer"}, headers=HDR)
     assert r.status_code == 200, r.text
-    assert len(r.json()["assignees"]) == 2
+    f = await uid("f@kjsindia.com")
+    assert r.json()["assignee"]["id"] == f and len(r.json()["members"]) == 2
     again = await client.post(f"{T}/{t['id']}/take", json={"reason": "again"}, headers=HDR)
-    assert len(again.json()["assignees"]) == 2  # no second row
+    assert again.json()["assignee"]["id"] == f and len(again.json()["members"]) == 2  # no second row
     async with AsyncSessionLocal() as db:
         ev = (
             await db.scalars(
-                select(TicketEvent).where(TicketEvent.ticket_id == t["id"], TicketEvent.kind == "assignees")
+                select(TicketEvent).where(TicketEvent.ticket_id == t["id"], TicketEvent.kind == "assignee")
             )
         ).all()
         assert len(ev) == 1 and ev[0].reason == "I know this printer"
@@ -214,7 +221,7 @@ async def test_odd_input_is_a_422_or_empty_never_a_500(client):
     assert (await client.get(T, params={"date_to": "9999-12-31"})).status_code == 422
     assert (await client.get(T, params={"date_from": "0001-01-01"})).status_code == 422
     assert (await client.get(T, params={"assignee": 99999999999})).status_code == 422
-    r = await client.post(T, json=GOOD | {"assignee_ids": [99999999999]}, headers=HDR)
+    r = await client.post(T, json=GOOD | {"assignee_id": 99999999999}, headers=HDR)
     assert r.status_code == 422
     for q in ("²", "KJS-²", "KJS-", "٣"):
         r = await client.get(T, params={"q": q})

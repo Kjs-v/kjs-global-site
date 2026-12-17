@@ -59,8 +59,21 @@ async def _active_ids(db: AsyncSession, ids: list[int]) -> list[int]:
     found = set((await db.scalars(select(User.id).where(User.id.in_(want), User.status == "active"))).all())
     missing = [i for i in want if i not in found]
     if missing:
-        raise AppError(422, "bad_assignee", "Pick assignees from the active staff list.", {"ids": missing})
+        raise AppError(422, "bad_assignee", "Pick people from the active staff list.", {"ids": missing})
     return want
+
+
+async def member_ids(db: AsyncSession, ticket_id: int) -> list[int]:
+    """Everyone linked to the ticket (its members, the assignee among them), oldest first."""
+    return list(
+        (
+            await db.scalars(
+                select(TicketAssignee.user_id)
+                .where(TicketAssignee.ticket_id == ticket_id)
+                .order_by(TicketAssignee.assigned_at, TicketAssignee.user_id)
+            )
+        ).all()
+    )
 
 
 def _check_item(settings: dict, name: str, value: str, label: str) -> str:
@@ -70,7 +83,7 @@ def _check_item(settings: dict, name: str, value: str, label: str) -> str:
 
 
 async def _out(db: AsyncSession, tickets: list[Ticket], settings: dict) -> list[dict]:
-    """The rows the list shows, with assignees and the SLA due times worked out."""
+    """The rows the list shows, with the assignee, the members and the SLA due times worked out."""
     if not tickets:
         return []
     ids = [t.id for t in tickets]
@@ -85,7 +98,9 @@ async def _out(db: AsyncSession, tickets: list[Ticket], settings: dict) -> list[
     people: dict[int, list[dict]] = {}
     for tid, uid, name in rows:
         people.setdefault(tid, []).append({"id": uid, "name": name})
-    raisers = {t.created_by for t in tickets if t.created_by}
+    raisers = {t.created_by for t in tickets if t.created_by} | {
+        t.assignee_id for t in tickets if t.assignee_id
+    }
     # A parent that was deleted is not shown (its sub-tickets stay, without the way back)
     parents = {t.parent_id for t in tickets if t.parent_id}
     live_parents = (
@@ -131,7 +146,10 @@ async def _out(db: AsyncSession, tickets: list[Ticket], settings: dict) -> list[
                 "created_by": {"id": t.created_by, "name": names.get(t.created_by, "")}
                 if t.created_by
                 else None,
-                "assignees": people.get(t.id, []),
+                "assignee": {"id": t.assignee_id, "name": names.get(t.assignee_id, "")}
+                if t.assignee_id
+                else None,
+                "members": people.get(t.id, []),
                 "first_response_at": t.first_response_at,
                 "done_at": t.done_at,
                 "response_due": t.created_at + timedelta(hours=r_h) if r_h is not None else None,
@@ -182,13 +200,15 @@ async def create_ticket(
     kind: str,
     project: str,
     sub_project: str | None = None,
-    assignee_ids: list[int] | None = None,
+    assignee_id: int | None = None,
+    member_ids: list[int] | None = None,
     parent_id: int | None = None,
     source: str = "portal",
     page_path: str | None = None,
     commit: bool = True,
 ) -> dict:
-    """Raises a ticket in the first status of the list. Assignees are optional (none = it waits in the queue).
+    """Raises a ticket in the first status of the list. The assignee is optional (none = it waits in the queue);
+    members are optional too (the assignee is always one of them).
     commit=False: inside the caller's transaction (an order board, a lead); returns only id and number."""
     settings = await ticket_settings_service.get_settings(db, share=True)
     _check_item(settings, "severities", severity, "severity")
@@ -201,7 +221,7 @@ async def create_ticket(
         await get_ticket(db, parent_id, lock=True)  # a parent deleted meanwhile: 404
     if not settings["statuses"]:
         raise AppError(409, "no_statuses", "The super admin must add at least one status first.")
-    people = await _active_ids(db, assignee_ids or [])
+    people = await _active_ids(db, ([assignee_id] if assignee_id else []) + list(member_ids or []))
 
     # NUL can't be stored by Postgres: dropped here too, whatever route the text came from (Report a problem)
     title, description = title.replace("\x00", ""), description.replace("\x00", "")
@@ -218,6 +238,7 @@ async def create_ticket(
         parent_id=parent_id,
         source=source,
         page_path=page_path,
+        assignee_id=assignee_id or None,
     )
     db.add(t)
     await db.flush()
@@ -228,7 +249,12 @@ async def create_ticket(
             ticket_id=t.id,
             actor_id=user.id if user else None,
             kind="created",
-            detail={"assignees": people, "parent_id": parent_id, "source": source}
+            detail={
+                "assignee": assignee_id or None,
+                "members": people,
+                "parent_id": parent_id,
+                "source": source,
+            }
             | ({} if user else {"system": True}),
         )
     )
@@ -248,11 +274,18 @@ async def create_ticket(
         action="ticket.create",
         entity_type="ticket",
         entity_id=t.id,
-        after={"title": t.title, "assignees": people},
+        after={"title": t.title, "assignee": assignee_id or None, "members": people},
     )
     await db.refresh(t, ["number"])  # made by the database at the insert
     # A report may hold a customer's details: its bell and email carry no text (open the ticket to read it)
-    await tell(db, t, user, people, "ticket.assigned", "assigned to you", bell_text(t), settings["prefix"])
+    if assignee_id:
+        await tell(
+            db, t, user, [assignee_id], "ticket.assigned", "assigned to you", bell_text(t), settings["prefix"]
+        )
+    others = [i for i in people if i != assignee_id]
+    await tell(
+        db, t, user, others, "ticket.assigned", "added you as a member", bell_text(t), settings["prefix"]
+    )
     from app.services import ticket_sla_service  # here: it imports this module
 
     if t.severity in ticket_sla_service.p1_keys(settings):

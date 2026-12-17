@@ -1,6 +1,6 @@
 'use client';
-// New ticket: title, description, severity, type, project (and sub project), and none, one or more assignees.
-// Without assignees the ticket waits in the queue (auto-assign picks someone later, if the super admin turned it on).
+// New ticket: title, description, severity, type, project (and sub project), one assignee (or none) and members.
+// Without an assignee the ticket waits in the queue (auto-assign picks someone later, if the super admin turned it on).
 // Files picked here upload once the ticket exists (they hang on its id); a failed file doesn't undo the ticket.
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { api, type Colleague } from '@/shared/lib/api';
@@ -26,7 +26,8 @@ export default function NewTicket({ settings, people, parentId, start, onDone, o
     title: start?.title ?? '', description: start?.description ?? '', severity: settings.severities.at(-2)?.key ?? settings.severities[0]?.key ?? '',
     kind: settings.types[0]?.key ?? '', project: settings.projects[0]?.key ?? '', sub_project: '',
   });
-  const [who, setWho] = useState<number[]>([]);
+  const [assignee, setAssignee] = useState<number | null>(null);
+  const [who, setWho] = useState<number[]>([]); // the members (the assignee is added to them by the server)
   const [files, setFiles] = useState<File[]>([]);
   const filesOn = !settings.hidden_tabs.includes('Files'); // Files tab hidden: no picker (the server refuses them too)
   const [saved, setSaved] = useState<Ticket | null>(null); // raised, but a file failed: show which, then Done
@@ -34,8 +35,10 @@ export default function NewTicket({ settings, people, parentId, start, onDone, o
   const [busy, setBusy] = useState(false);
   // What was typed is kept for draft_hours: one draft for a ticket, one for each parent's sub-ticket, one for each
   // lead's task (start). Sent or cancelled: gone.
-  const typedNow = useMemo(() => ({ ...f, who }), [f, who]);
-  const draft = useDraft(`new-ticket${parentId ? `-under-${parentId}` : ''}${start ? `-for-${start.title}` : ''}`, typedNow, ({ who: w2, ...rest }) => { setF(rest); setWho(w2); });
+  const typedNow = useMemo(() => ({ ...f, who, assignee }), [f, who, assignee]);
+  // A draft from before one assignee has no "assignee": nobody is picked, its people stay as members
+  const draft = useDraft(`new-ticket${parentId ? `-under-${parentId}` : ''}${start ? `-for-${start.title}` : ''}`, typedNow,
+    ({ who: w2, assignee: a2, ...rest }) => { setF(rest); setWho(Array.isArray(w2) ? w2 : []); setAssignee(typeof a2 === 'number' ? a2 : null); });
   const close = () => { draft.clear(); onClose(); };
   const first = useRef<HTMLInputElement>(null);
   // Not while raising or uploading (a failed file must be shown); once raised, closing still shows the new ticket
@@ -53,7 +56,7 @@ export default function NewTicket({ settings, people, parentId, start, onDone, o
     setBusy(true);
     setErr('');
     try {
-      const t = await api<Ticket>('/tickets', { method: 'POST', body: { ...f, sub_project: f.sub_project || null, assignee_ids: who, parent_id: parentId ?? null } });
+      const t = await api<Ticket>('/tickets', { method: 'POST', body: { ...f, sub_project: f.sub_project || null, assignee_id: assignee, member_ids: who.filter((x) => x !== assignee), parent_id: parentId ?? null } });
       draft.clear(); // the ticket exists now: its draft goes, even if a file fails below
       const failed = filesOn && files.length ? await uploadFiles('ticket', String(t.id), files) : [];
       if (failed.length) {
@@ -101,9 +104,22 @@ export default function NewTicket({ settings, people, parentId, start, onDone, o
           {pick('Project', 'project', settings.projects.map((s) => s.key))}
           {subs.length > 0 ? pick('Sub project', 'sub_project', subs, '—') : <div />}
           <div className="md:col-span-2">
-            <label className="label" htmlFor="nt-who">{w('Assignees')}</label>
+            <label className="label" htmlFor="nt-assignee">{w('Assignee')}</label>
             <div className="mb-2 flex flex-wrap gap-1.5">
-              {who.length === 0 && <span className="text-xs text-slate-500">None yet: it waits in the queue.</span>}
+              {assignee == null ? <span className="text-xs text-slate-500">None yet: it waits in the queue.</span> : (
+                <span className="inline-flex items-center gap-1 rounded-full bg-amber-50 px-2 py-0.5 text-xs font-medium text-amber-800">
+                  {people.find((p) => p.id === assignee)?.name ?? `#${assignee}`}
+                  <button type="button" aria-label="Remove the assignee" onClick={() => setAssignee(null)} className="text-slate-500 hover:text-red-700">✕</button>
+                </span>
+              )}
+            </div>
+            <PersonPicker id="nt-assignee" people={people.filter((p) => p.id !== assignee)} value="" emptyLabel={assignee == null ? 'Pick a person…' : 'Pick someone else…'}
+              onChange={(id) => { if (id) { setAssignee(Number(id)); setWho(who.filter((x) => x !== Number(id))); } }} />
+          </div>
+          <div className="md:col-span-2">
+            <label className="label" htmlFor="nt-who">{w('Members')} <span className="font-normal text-slate-500">(optional)</span></label>
+            <div className="mb-2 flex flex-wrap gap-1.5">
+              {who.length === 0 && <span className="text-xs text-slate-500">Others linked to the ticket. They hear about comments and status changes.</span>}
               {who.map((id) => (
                 <span key={id} className="inline-flex items-center gap-1 rounded-full bg-slate-100 px-2 py-0.5 text-xs">
                   {people.find((p) => p.id === id)?.name ?? `#${id}`}
@@ -111,7 +127,7 @@ export default function NewTicket({ settings, people, parentId, start, onDone, o
                 </span>
               ))}
             </div>
-            <PersonPicker id="nt-who" people={people.filter((p) => !who.includes(p.id))} value="" emptyLabel="Add a person…"
+            <PersonPicker id="nt-who" people={people.filter((p) => !who.includes(p.id) && p.id !== assignee)} value="" emptyLabel="Add a member…"
               onChange={(id) => id && setWho([...who, Number(id)])} />
           </div>
           {filesOn && <div className="md:col-span-2">

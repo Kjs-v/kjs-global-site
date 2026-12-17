@@ -5,8 +5,8 @@
 - Auto-assign (settings.auto_assign): an open ticket nobody has had for `after_minutes` goes to the active person
   with the fewest open tickets (everyone who can open tickets; ties: the lowest id). Outside job hours and on
   Sundays only P1 tickets are auto-assigned.
-- Escalation: an open ticket past its resolution time is marked escalated once, and the managers of its assignees
-  (of the raiser when nobody has it) and the assignees are told; when that is nobody, the admins.
+- Escalation: an open ticket past its resolution time is marked escalated once, and its assignee and the
+  assignee's manager (the raiser's manager when nobody has it) are told; when that is nobody, the admins.
 SLA counts every hour (no working-hours calendar). Each action is an Activity row by "System" with its reason.
 """
 
@@ -116,19 +116,42 @@ async def _working_now(db: AsyncSession) -> bool:
     return await db.scalar(select(Holiday.id).where(Holiday.day == today)) is None
 
 
+PEOPLE_EVENTS = ("assignees", "members", "assignee")  # "assignees": rows from before one assignee (17 Dec)
+
+
 async def _removed_from(db: AsyncSession, ticket_id: int) -> set[int]:
-    rows = await db.scalars(
-        select(TicketEvent.detail).where(TicketEvent.ticket_id == ticket_id, TicketEvent.kind == "assignees")
+    """Everyone taken off this ticket (off the members, or no longer its assignee): never handed it back."""
+    rows = await db.execute(
+        select(TicketEvent.kind, TicketEvent.detail).where(
+            TicketEvent.ticket_id == ticket_id, TicketEvent.kind.in_(PEOPLE_EVENTS)
+        )
     )
-    return {i for d in rows.all() for i in (d or {}).get("removed", []) if isinstance(i, int)}
+    out = set()
+    for kind, d in rows.all():
+        d = d or {}
+        if kind == "assignee":
+            if isinstance(d.get("from"), int) and d.get("from") != d.get("to"):
+                out.add(d["from"])
+        else:
+            out |= {i for i in d.get("removed", []) if isinstance(i, int)}
+    return out
+
+
+def _active_assignee(ticket_id):
+    """An active person is the ticket's assignee (a ticket whose assignee left is waiting for someone too)."""
+    return (
+        select(User.id)
+        .join(Ticket, Ticket.assignee_id == User.id)
+        .where(Ticket.id == ticket_id, User.status == "active")
+    )
 
 
 async def _open_counts(db: AsyncSession, done: list[str]) -> dict[int, int]:
+    """How many open tickets each person is the assignee of (members don't count)."""
     q = (
-        select(TicketAssignee.user_id, func.count())
-        .join(Ticket, Ticket.id == TicketAssignee.ticket_id)
-        .where(Ticket.deleted_at.is_(None))
-        .group_by(TicketAssignee.user_id)
+        select(Ticket.assignee_id, func.count())
+        .where(Ticket.deleted_at.is_(None), Ticket.assignee_id.is_not(None))
+        .group_by(Ticket.assignee_id)
     )
     if done:
         q = q.where(Ticket.status.not_in(done))
@@ -144,21 +167,16 @@ async def auto_assign(db: AsyncSession, settings: dict, now: datetime) -> int:
         minutes = 30  # a broken value in the settings row: the starting value
     done = ticket_service._done_keys(settings)
     since = now - timedelta(minutes=minutes)
-    # Only active assignees count: a ticket whose people all left is waiting for someone too
-    has_people = (
-        select(TicketAssignee.ticket_id)
-        .join(User, User.id == TicketAssignee.user_id)
-        .where(TicketAssignee.ticket_id == Ticket.id, User.status == "active")
-        .exists()
-    )
-    # The last time it lost its last assignee counts like the time it was raised
+    # Only an active assignee counts: a ticket whose assignee left is waiting for someone too
+    has_people = select(User.id).where(User.id == Ticket.assignee_id, User.status == "active").exists()
+    # The last time its people changed counts like the time it was raised
     last_change = (
         select(func.max(TicketEvent.created_at))
         # (and a reopen: a ticket reopened after days waits its minutes again before it is handed out)
         .where(
             TicketEvent.ticket_id == Ticket.id,
             or_(
-                TicketEvent.kind == "assignees",
+                TicketEvent.kind.in_(PEOPLE_EVENTS),
                 (TicketEvent.kind == "status") & TicketEvent.detail["from"].astext.in_(done or [""]),
             ),
         )
@@ -201,12 +219,7 @@ async def auto_assign(db: AsyncSession, settings: dict, now: datetime) -> int:
         if night and t.severity not in p1_keys(settings):  # lowered since the first read
             continue
         # Someone took it while we waited for the lock (the EXISTS above was read before): leave it
-        if await db.scalar(
-            select(TicketAssignee.user_id)
-            .join(User, User.id == TicketAssignee.user_id)
-            .where(TicketAssignee.ticket_id == t.id, User.status == "active")
-            .limit(1)
-        ):
+        if await db.scalar(_active_assignee(t.id).limit(1)):
             continue
         # Never back to someone who took themselves (or was taken) off this ticket
         off = await _removed_from(db, t.id)
@@ -224,24 +237,23 @@ async def auto_assign(db: AsyncSession, settings: dict, now: datetime) -> int:
             entity_id=t.id,
             after={"assignee": person.id},
         )
-        added = await db.scalar(
+        # A member already (an earlier assignee or added by hand) keeps the one row: only the assignee changes
+        await db.execute(
             pg_insert(TicketAssignee)
             .values(ticket_id=t.id, user_id=person.id, assigned_by=None)
             .on_conflict_do_nothing(index_elements=["ticket_id", "user_id"])
-            .returning(TicketAssignee.user_id)
         )
-        if added is None:  # already on it: one bad row must never undo the whole run
-            continue
         why = ROBOT_REASON_ASSIGN.format(m=minutes)
         db.add(
             TicketEvent(
                 ticket_id=t.id,
                 actor_id=None,
-                kind="assignees",
-                detail={"added": [person.id], "removed": [], "system": True},
+                kind="assignee",
+                detail={"from": t.assignee_id, "to": person.id, "system": True},
                 reason=why,
             )
         )
+        t.assignee_id = person.id
         t.updated_at = now
         load[person.id] = load.get(person.id, 0) + 1
         notification_service.notify(
@@ -413,15 +425,8 @@ async def escalate(db: AsyncSession, settings: dict, now: datetime) -> int:
                 reason=why,
             )
         )
-        people = set(  # active assignees only: a ticket whose people left falls back to the raiser's manager
-            (
-                await db.scalars(
-                    select(TicketAssignee.user_id)
-                    .join(User, User.id == TicketAssignee.user_id)
-                    .where(TicketAssignee.ticket_id == t.id, User.status == "active")
-                )
-            ).all()
-        )
+        # The assignee only, if still active: a ticket with nobody on it falls back to the raiser's manager
+        people = set((await db.scalars(_active_assignee(t.id))).all())
         base = people or ({t.created_by} - {None})
         bosses = (
             set(

@@ -119,7 +119,7 @@ async def test_tickets_due_tonight_and_missed_punch_outs_are_counted(client):
         await att.check_in(db, await db.merge(u), now=ist("2026-10-22", "09:30"))
     await login(client, "raiser@kjsindia.com")
     t = await raise_(
-        client, severity="Critical", assignee_ids=[await uid("e@kjsindia.com")]
+        client, severity="Critical", assignee_id=await uid("e@kjsindia.com")
     )  # resolve in 4 h
     async with AsyncSessionLocal() as db:
         (await db.get(Ticket, t["id"])).created_at = ist(MON, "08:00")  # due 12:00 Monday
@@ -237,7 +237,7 @@ async def test_no_deadlines_means_nothing_is_late_and_on_hold_is_not_counted(cli
     u = await _worker("e@kjsindia.com")
     await make_user("raiser@kjsindia.com")
     await login(client, "raiser@kjsindia.com")
-    held = await raise_(client, severity="Critical", assignee_ids=[u.id])
+    held = await raise_(client, severity="Critical", assignee_id=u.id)
     async with AsyncSessionLocal() as db:
         t = await db.get(Ticket, held["id"])
         t.created_at = ist(MON, "08:00")

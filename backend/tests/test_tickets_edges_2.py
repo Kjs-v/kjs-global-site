@@ -49,15 +49,22 @@ async def test_add_and_remove_the_same_person_in_one_change_adds_them(client):
     await make_user("a@kjsindia.com")
     a = await uid("a@kjsindia.com")
     t = await raise_(client)
-    r = await patch(client, t["id"], add_assignees=[a], remove_assignees=[a])
-    assert [p["id"] for p in r.json()["assignees"]] == [a]
+    r = await patch(client, t["id"], add_members=[a], remove_members=[a])
+    assert [p["id"] for p in r.json()["members"]] == [a]
 
 
 async def test_sub_project_on_a_project_without_subs_and_odd_types(client):
     await staff(client)
     t = await raise_(client, project="KOKO")
     assert (await patch(client, t["id"], sub_project="Leads")).status_code == 422
-    for bad in ({"escalated": "maybe"}, {"add_assignees": "1"}, {"status": 5}, {"reason": None}):
+    for bad in (
+        {"escalated": "maybe"},
+        {"add_members": "1"},
+        {"assignee_id": "x"},
+        {"assignee_id": [1]},
+        {"status": 5},
+        {"reason": None},
+    ):
         r = await client.patch(f"{T}/{t['id']}", json={"reason": "x"} | bad, headers=HDR)
         assert r.status_code == 422, bad
     r = await client.patch(f"{T}/{t['id']}", json={"reason": "\x00\x00", "severity": "High"}, headers=HDR)
@@ -162,7 +169,7 @@ async def test_mentioning_yourself_or_the_same_person_twice(client):
 async def test_a_very_long_title_still_makes_a_bell(client):
     await staff(client)
     await make_user("a@kjsindia.com")
-    t = await raise_(client, title=("word " * 39).strip(), assignee_ids=[await uid("a@kjsindia.com")])
+    t = await raise_(client, title=("word " * 39).strip(), assignee_id=await uid("a@kjsindia.com"))
     assert t["id"]
     async with AsyncSessionLocal() as db:
         n = (await db.scalars(select(Notification))).one()

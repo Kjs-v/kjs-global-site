@@ -180,7 +180,8 @@ class TicketIn(BaseModel):
     kind: str = Field(max_length=60)
     project: str = Field(max_length=60)
     sub_project: str | None = Field(default=None, max_length=60)
-    assignee_ids: list[BodyId] = Field(default=[], max_length=50)
+    assignee_id: BodyId | None = None  # the one person on it (none: it waits for someone to take it)
+    member_ids: list[BodyId] = Field(default=[], max_length=50)  # also linked to it
     parent_id: BodyId | None = None  # raise it as a sub-ticket of this ticket
 
     @field_validator("title", "description", "severity", "kind", "project", "sub_project", mode="before")
@@ -212,7 +213,8 @@ async def create_ticket(
         kind=data.kind,
         project=data.project,
         sub_project=data.sub_project,
-        assignee_ids=data.assignee_ids,
+        assignee_id=data.assignee_id,
+        member_ids=data.member_ids,
         parent_id=data.parent_id,
     )
 
@@ -240,12 +242,12 @@ async def take(
     user: User = Depends(current_user),
     db: AsyncSession = Depends(get_db),
 ):
-    """Assign the ticket to me too (anyone may). Asks why, like every change."""
+    """Make me the assignee (anyone may; the one before stays a member). Asks why, like every change."""
     return await ticket_change_service.take(db, user, ticket_id, data.reason)
 
 
 class TicketChange(BaseModel):
-    """Only the fields sent change. sub_project: null clears it."""
+    """Only the fields sent change. sub_project: null clears it. assignee_id: a person, or null to unassign."""
 
     reason: str = Field(max_length=5000)
     title: str | None = Field(default=None, max_length=200)
@@ -256,8 +258,9 @@ class TicketChange(BaseModel):
     project: str | None = Field(default=None, max_length=60)
     sub_project: str | None = Field(default=None, max_length=60)
     escalated: bool | None = None
-    add_assignees: list[BodyId] = Field(default=[], max_length=50)
-    remove_assignees: list[BodyId] = Field(default=[], max_length=50)
+    assignee_id: BodyId | None = None
+    add_members: list[BodyId] = Field(default=[], max_length=50)
+    remove_members: list[BodyId] = Field(default=[], max_length=50)
 
     @field_validator(
         "title", "description", "status", "severity", "kind", "project", "sub_project", mode="before"
@@ -285,7 +288,9 @@ async def update_ticket(
     db: AsyncSession = Depends(get_db),
 ):
     """Anyone may change a ticket; every change needs a reason (Activity). Reopening: the raiser or an admin."""
-    sent = data.model_dump(exclude_unset=True, exclude={"reason", "add_assignees", "remove_assignees"})
+    sent = data.model_dump(exclude_unset=True, exclude={"reason", "add_members", "remove_members"})
+    # assignee_id sent (a person, or null = unassign) changes it; not sent leaves it
+    extra = {"assignee": sent.pop("assignee_id")} if "assignee_id" in sent else {}
     # null means "leave it" for every field but sub_project (null clears it) and the text fields can't be null
     changes = {k: v for k, v in sent.items() if v is not None or k == "sub_project"}
     return await ticket_change_service.update_ticket(
@@ -294,8 +299,9 @@ async def update_ticket(
         ticket_id,
         reason=data.reason,
         changes=changes,
-        add=data.add_assignees,
-        remove=data.remove_assignees,
+        add=data.add_members,
+        remove=data.remove_members,
+        **extra,
     )
 
 

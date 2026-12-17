@@ -117,7 +117,7 @@ async def test_leaves_counts_approved_working_days_this_year():
 async def test_tickets_and_leads_only_mine_and_only_if_allowed(client, monkeypatch):
     ids = await _team("ravi", "raiser")
     await login(client, "raiser@kjsindia.com")
-    t = await raise_(client, severity="Critical", assignee_ids=[ids["ravi"]])
+    t = await raise_(client, severity="Critical", assignee_id=ids["ravi"])
     await raise_(client, severity="Low")  # not on ravi
     async with AsyncSessionLocal() as db:
         (await db.get(Ticket, t["id"])).created_at = datetime.now(timezone.utc) - timedelta(hours=5)  # late
@@ -221,7 +221,7 @@ async def test_tickets_without_a_deadline_or_on_hold_are_never_late_or_due(clien
 
     ids = await _team("ravi", "raiser")
     await login(client, "raiser@kjsindia.com")
-    held = await raise_(client, severity="Critical", assignee_ids=[ids["ravi"]])
+    held = await raise_(client, severity="Critical", assignee_id=ids["ravi"])
     async with AsyncSessionLocal() as db:
         t = await db.get(Ticket, held["id"])
         t.created_at = datetime.now(timezone.utc) - timedelta(hours=5)  # past its 4 h deadline...

@@ -49,7 +49,7 @@ async def test_leaving_open_counts_as_responded_even_by_the_raiser(client):
 async def test_on_hold_stops_the_clock_and_gives_the_time_back(client, monkeypatch):
     daytime(monkeypatch)
     await signed_in(client, "e@kjsindia.com")
-    t = await raise_(client, severity="Critical", assignee_ids=[await uid("e@kjsindia.com")])  # 4 h
+    t = await raise_(client, severity="Critical", assignee_id=await uid("e@kjsindia.com"))  # 4 h
     await move(client, t["id"], "On hold")
     # As if raised 8 h ago and put on hold after 3 h (1 h left): without the pause it would be 4 h late
     await age(t["id"], 60 * 8)
@@ -83,7 +83,7 @@ async def test_on_hold_to_waiting_for_reply_is_one_pause(client):
 async def test_a_ticket_already_late_stays_late_on_hold(client, monkeypatch):
     daytime(monkeypatch)
     await signed_in(client, "e@kjsindia.com")
-    t = await raise_(client, severity="Critical", assignee_ids=[await uid("e@kjsindia.com")])
+    t = await raise_(client, severity="Critical", assignee_id=await uid("e@kjsindia.com"))
     await age(t["id"], 60 * 5)  # 1 h late
     await move(client, t["id"], "On hold")
     assert await due_in(client, t["id"]) < 0
@@ -94,7 +94,7 @@ async def test_a_ticket_already_late_stays_late_on_hold(client, monkeypatch):
 async def test_a_ticket_not_on_hold_still_goes_late(client, monkeypatch):
     daytime(monkeypatch)
     await signed_in(client, "e@kjsindia.com")
-    t = await raise_(client, severity="Critical", assignee_ids=[await uid("e@kjsindia.com")])
+    t = await raise_(client, severity="Critical", assignee_id=await uid("e@kjsindia.com"))
     await move(client, t["id"], "In progress")
     await age(t["id"], 60 * 5)
     assert (await run_job("ticket_watch"))["escalated"] == 1

@@ -9,8 +9,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.models.ticket import Ticket, TicketAssignee, TicketEvent
 from app.models.user import User
 from app.services import notification_service, ticket_pause_service, ticket_settings_service
-from app.services.ticket_change_service import _assignee_ids
-from app.services.ticket_service import REPORT_BELL, _done_keys, create_ticket, link, tell
+from app.services.ticket_service import REPORT_BELL, _done_keys, create_ticket, link, member_ids, tell
 
 
 # ---------- Work that used to make tasks (order board steps, a lead's to-do, a task given to someone) ----------
@@ -33,7 +32,8 @@ async def work_ticket(
     page_path: str,
 ) -> dict | None:
     """A ticket for work, inside the caller's transaction. Least urgent severity that is not P1, type "Task" (else
-    the first type), the first project. None if the super admin left a list empty: the work itself never fails."""
+    the first type), the first project. The first active person is the assignee, the rest members. None if the
+    super admin left a list empty: the work itself never fails."""
     s = await ticket_settings_service.get_settings(db, share=True)
     if not (s["severities"] and s["types"] and s["projects"] and s["statuses"]):
         return None
@@ -53,7 +53,9 @@ async def work_ticket(
         severity=sev[-1]["key"],
         kind="Task" if "Task" in types else types[0],
         project=s["projects"][0]["key"],
-        assignee_ids=[i for i in want if i in active],  # someone who left is skipped: the work never fails
+        # someone who left is skipped: the work never fails
+        assignee_id=next((i for i in want if i in active), None),
+        member_ids=[i for i in want if i in active],
         source=source,
         page_path=page_path[:300],
         commit=False,
@@ -64,7 +66,8 @@ async def work_people(
     db: AsyncSession, user: User, path: str, why: str, *, add=(), remove=(), close: bool = False, prefix=False
 ) -> int:
     """A board's open tickets at `path` (or starting with it, prefix=True): people added or taken off, or all
-    closed (the first finished status). Inside the caller's transaction. Returns how many tickets changed."""
+    closed (the first finished status). Added people become members (the first one the assignee when it has none);
+    taking off the assignee leaves it unassigned. Inside the caller's transaction. Returns how many tickets changed."""
     s = await ticket_settings_service.get_settings(db, share=True)
     done = _done_keys(s)
     q = select(Ticket).where(
@@ -74,7 +77,7 @@ async def work_people(
     tickets = (await db.scalars(q.order_by(Ticket.id).with_for_update())).all()  # id order: never deadlocks
     now, changed = datetime.now(timezone.utc), 0
     for t in tickets:
-        people = await _assignee_ids(db, t.id)
+        people = await member_ids(db, t.id)
         if close and done:
             row = TicketEvent(
                 ticket_id=t.id,
@@ -103,14 +106,38 @@ async def work_people(
             TicketEvent(
                 ticket_id=t.id,
                 actor_id=user.id,
-                kind="assignees",
+                kind="members",
                 detail={"added": adding, "removed": removing},
                 reason=why,
             )
         )
+        was = t.assignee_id
+        if was in removing:
+            t.assignee_id = None
+        if t.assignee_id is None and adding:
+            t.assignee_id = adding[0]
+        if t.assignee_id != was:
+            db.add(
+                TicketEvent(
+                    ticket_id=t.id,
+                    actor_id=user.id,
+                    kind="assignee",
+                    detail={"from": was, "to": t.assignee_id},
+                    reason=why,
+                )
+            )
         t.updated_at = now
+        mine = [t.assignee_id] if t.assignee_id in adding else []
+        await tell(db, t, user, mine, "ticket.assigned", f"{user.name} assigned it to you", why, s["prefix"])
         await tell(
-            db, t, user, adding, "ticket.assigned", f"{user.name} assigned it to you", why, s["prefix"]
+            db,
+            t,
+            user,
+            [i for i in adding if i not in mine],
+            "ticket.assigned",
+            f"{user.name} added you as a member",
+            why,
+            s["prefix"],
         )
         changed += 1
     return changed
@@ -118,7 +145,7 @@ async def work_people(
 
 async def raise_report(db: AsyncSession, user: User, *, title: str, description: str, page_path: str) -> dict:
     """Report a problem (header button): a ticket with the values the super admin set (Ticket settings > Report a
-    problem), given to their people. It must never fail because of the settings: someone who left is skipped, a
+    problem), with their people as members and no assignee (decided 17 Dec: someone takes it). It must never fail because of the settings: someone who left is skipped, a
     value no longer in its list falls back to the list's first, and with nobody to give it to the admins are told
     (as they were for complaints)."""
     s = await ticket_settings_service.get_settings(db)
@@ -143,7 +170,7 @@ async def raise_report(db: AsyncSession, user: User, *, title: str, description:
         severity=pick("severity", "severities"),
         kind=pick("kind", "types"),
         project=pick("project", "projects"),
-        assignee_ids=people,
+        member_ids=people,
         source="report",
         page_path=page_path,
     )

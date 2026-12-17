@@ -36,7 +36,8 @@ async def test_report_a_problem_raises_a_ticket_for_the_picked_people(client):
         "High",
         "report",
     )
-    assert [p["id"] for p in t["assignees"]] == [await uid("dev@kjsindia.com")]
+    # The report's people are members, nobody is the assignee: one of them takes it (decided 17 Dec)
+    assert [p["id"] for p in t["members"]] == [await uid("dev@kjsindia.com")] and t["assignee"] is None
     assert "sent with Report a problem from /employee/internal-leads" in t["description"]
     assert "ticket.assigned" in await kinds("dev@kjsindia.com")
     async with AsyncSessionLocal() as db:
@@ -55,7 +56,8 @@ async def test_nobody_picked_it_waits_unassigned_and_rules_still_apply(client):
     await signed_in(client, "e@kjsindia.com")
     r = await client.post("/api/v1/complaints", json=GOOD, headers=HDR)
     assert r.status_code == 201
-    assert (await client.get(f"{T}/{r.json()['id']}")).json()["assignees"] == []
+    got = (await client.get(f"{T}/{r.json()['id']}")).json()
+    assert got["members"] == [] and got["assignee"] is None
     assert (
         await client.post("/api/v1/complaints", json=GOOD | {"title": "Too short"}, headers=HDR)
     ).status_code == 422
@@ -81,10 +83,15 @@ async def test_a_person_who_left_or_a_value_gone_never_breaks_a_report(client):
     r = await client.post("/api/v1/complaints", json=GOOD, headers=HDR)
     assert r.status_code == 201, r.text
     t = (await client.get(f"{T}/{r.json()['id']}")).json()
-    assert t["assignees"] == [] and (t["kind"], t["project"], t["severity"]) == (
-        "Incident",
-        "EMP_PORTAL",
-        "Critical",
+    assert (
+        t["members"] == []
+        and t["assignee"] is None
+        and (t["kind"], t["project"], t["severity"])
+        == (
+            "Incident",
+            "EMP_PORTAL",
+            "Critical",
+        )
     )
 
 
