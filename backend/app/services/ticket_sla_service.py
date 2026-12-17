@@ -14,17 +14,17 @@ from datetime import datetime, timedelta, timezone
 from zoneinfo import ZoneInfo
 
 from sqlalchemy import func, or_, select
-from sqlalchemy.dialects.postgresql import insert as pg_insert
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.config.ini import cfg
 from app.core.modules import visible
 from app.jobs.runner import in_job_hours, job
 from app.models.calendar import Holiday
-from app.models.ticket import Ticket, TicketAssignee, TicketEvent
+from app.models.ticket import Ticket, TicketEvent
 from app.models.user import User
 from app.services import audit_service, notification_service, ticket_service, ticket_settings_service
 from app.services.screen_events import p1 as tv_popup_p1  # the office TV's pop-up
+from app.services.ticket_change_service import add_members
 from app.services.ticket_pause_service import give_back
 
 ROBOT_REASON_ASSIGN = "Nobody took it for {m} minutes: given to the person with the fewest open tickets"
@@ -129,11 +129,10 @@ async def _removed_from(db: AsyncSession, ticket_id: int) -> set[int]:
     out = set()
     for kind, d in rows.all():
         d = d or {}
-        if kind == "assignee":
-            if isinstance(d.get("from"), int) and d.get("from") != d.get("to"):
-                out.add(d["from"])
-        else:
-            out |= {i for i in d.get("removed", []) if isinstance(i, int)}
+        gone = (
+            [d.get("from")] if kind == "assignee" and d.get("from") != d.get("to") else d.get("removed", [])
+        )
+        out |= {i for i in gone if isinstance(i, int)}
     return out
 
 
@@ -238,11 +237,7 @@ async def auto_assign(db: AsyncSession, settings: dict, now: datetime) -> int:
             after={"assignee": person.id},
         )
         # A member already (an earlier assignee or added by hand) keeps the one row: only the assignee changes
-        await db.execute(
-            pg_insert(TicketAssignee)
-            .values(ticket_id=t.id, user_id=person.id, assigned_by=None)
-            .on_conflict_do_nothing(index_elements=["ticket_id", "user_id"])
-        )
+        await add_members(db, t.id, [person.id], None)
         why = ROBOT_REASON_ASSIGN.format(m=minutes)
         db.add(
             TicketEvent(
