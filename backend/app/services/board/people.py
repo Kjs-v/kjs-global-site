@@ -168,7 +168,7 @@ async def set_assignees(
             f"people of step '{step.name}' changed",
             add=sorted(new - old, key=lambda i: (i not in heads, i)),  # the head first
             remove=sorted(old - new),
-            head=min(heads) if heads else None,
+            heads=sorted(heads),
         )
         for uid in old - new:  # tasks made before tickets
             closed += await _close_tasks(

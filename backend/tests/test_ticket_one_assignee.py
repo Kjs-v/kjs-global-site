@@ -227,7 +227,7 @@ async def test_a_board_ticket_gives_the_first_person_and_the_rest_as_members(cli
     async with AsyncSessionLocal() as db:
         me = await db.get(User, await uid("e@kjsindia.com"))
         n = await ticket_work_service.work_people(
-            db, me, ticket_work_service.board_path("B-1", 7), "moved", remove=[b], head=c
+            db, me, ticket_work_service.board_path("B-1", 7), "moved", remove=[b], heads=[c]
         )
         await db.commit()
     assert n == 1 and await people(client, out["id"]) == (c, [a, c])
@@ -263,11 +263,17 @@ async def test_a_board_step_keeps_its_work_when_the_assignee_goes_or_leaves(clie
     async with AsyncSessionLocal() as db:
         (await db.get(User, b)).status = "disabled"
         await db.commit()
-    await run(add=[c, d], head=d)
+    await run(add=[c, d], heads=[d])
     assert (await people(client, out["id"]))[0] == d
-    # A head who isn't on the step (or left) is never picked
-    await run(remove=[d], head=d)
-    assert (await people(client, out["id"]))[0] == c
+    # A head who isn't on the step (or left) is never picked; the next active head is
+    await run(remove=[d], heads=[d, b, c])
+    assert (await people(client, out["id"]))[0] == c  # d taken off, b left: c
+    # Unassigned on purpose: taking someone else off the step doesn't hand it out again
+    async with AsyncSessionLocal() as db:
+        (await db.get(Ticket, out["id"])).assignee_id = None
+        await db.commit()
+    await run(remove=[b], heads=[c])
+    assert (await people(client, out["id"]))[0] is None
     # Everyone gone: Unassigned
     await run(remove=[c, b])
     assert (await people(client, out["id"])) == (None, [])

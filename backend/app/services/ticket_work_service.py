@@ -72,12 +72,13 @@ async def work_people(
     remove=(),
     close: bool = False,
     prefix=False,
-    head: int | None = None,
+    heads=(),
 ) -> int:
     """A board's open tickets at `path` (or starting with it, prefix=True): people added or taken off, or all
     closed (the first finished status). Added people become members. A ticket whose assignee is taken off or has
-    left gets a new one from the step's people: the step's head (`head`) if still on it, else the first active
-    person still on it, else the first one added (decided 17 Dec: the step's people keep the work). Inside the
+    left gets a new one from the step's people: the step's first active head (`heads`, in order) still on it, else
+    the first active person still on it (decided 17 Dec: the step's people keep the work). A ticket that already
+    had no assignee (someone unassigned it on purpose) gets one only when people are added, as before. Inside the
     caller's transaction. Returns how many tickets changed."""
     s = await ticket_settings_service.get_settings(db, share=True)
     done = _done_keys(s)
@@ -127,8 +128,8 @@ async def work_people(
         ok = set(await db.scalars(select(User.id).where(User.id.in_(stay), User.status == "active")))
         if was in removing or (was is not None and was not in ok):
             t.assignee_id = None  # taken off the step, or left: the step's people get it below
-        if t.assignee_id is None:
-            t.assignee_id = head if head in ok else next((i for i in stay if i in ok), None)
+        if t.assignee_id is None and (was is not None or adding):
+            t.assignee_id = next((i for i in [*heads, *stay] if i in ok and i in stay), None)
         if t.assignee_id != was:
             db.add(
                 TicketEvent(
