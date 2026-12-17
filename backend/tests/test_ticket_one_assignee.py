@@ -46,13 +46,17 @@ async def test_the_update_makes_the_first_assigned_the_assignee(client):
     spec = importlib.util.spec_from_file_location("m0072", path)
     m = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(m)
-    a, b, c = await team(client, "a", "b", "c")
+    a, b, c, gone = await team(client, "a", "b", "c", "gone")
     t1, t2, t3 = await raise_(client), await raise_(client), await raise_(client)
+    t4, t5 = await raise_(client), await raise_(client)
     now = datetime.now(timezone.utc)
     async with AsyncSessionLocal() as db:  # as on the day of the update: several people, no assignee yet
+        (await db.get(User, gone)).status = "disabled"
         for tid, rows in (
             (t1["id"], [(a, 5), (b, 60), (c, 30)]),  # b was first
             (t2["id"], [(c, 10), (a, 10)]),  # same moment: the lowest id wins
+            (t4["id"], [(gone, 90), (c, 20), (a, 5)]),  # first one left: the first ACTIVE one (c) gets it
+            (t5["id"], [(gone, 90)]),  # only someone who left: they stay the assignee (nobody else to pick)
         ):
             for user_id, ago in rows:
                 db.add(
@@ -62,7 +66,8 @@ async def test_the_update_makes_the_first_assigned_the_assignee(client):
         await db.execute(text(m.FIRST_ASSIGNED))
         await db.commit()
         got = {t.id: t.assignee_id for t in (await db.scalars(select(Ticket))).all()}
-    assert got == {t1["id"]: b, t2["id"]: min(a, c), t3["id"]: None}  # nobody on it: stays unassigned
+    assert got == {t1["id"]: b, t2["id"]: min(a, c), t3["id"]: None, t4["id"]: c, t5["id"]: gone}
+    # t3: nobody on it, stays unassigned
     assert sorted((await people(client, t1["id"]))[1]) == sorted([a, b, c])  # every member kept
 
 

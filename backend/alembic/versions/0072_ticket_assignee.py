@@ -7,7 +7,10 @@ Revises: 0071
 - The table ticket_assignees stays and now means the ticket's members (past assignees, people added by hand, and
   the assignee). Nothing is removed from it.
 - Tickets that have people now get the FIRST one assigned (earliest assigned_at, then the lowest user id) as their
-  assignee; the others stay members (decided 17 Dec; tested in tests/test_ticket_one_assignee.py).
+  assignee; the others stay members (decided 17 Dec; tested in tests/test_ticket_one_assignee.py). People who
+  have left (not active) come last: an active person on the ticket is picked over someone who left, so the
+  ticket isn't seen as unassigned and handed to someone new. Only when nobody on it is active does the first
+  one assigned become the assignee anyway.
 - Down: the column goes (members are untouched, so every member is again an assignee).
 """
 
@@ -24,8 +27,9 @@ depends_on: Union[str, Sequence[str], None] = None
 
 FIRST_ASSIGNED = (
     "UPDATE tickets t SET assignee_id = f.user_id FROM ("
-    "SELECT DISTINCT ON (ticket_id) ticket_id, user_id FROM ticket_assignees "
-    "ORDER BY ticket_id, assigned_at, user_id) f "
+    "SELECT DISTINCT ON (ta.ticket_id) ta.ticket_id, ta.user_id FROM ticket_assignees ta "
+    "JOIN users u ON u.id = ta.user_id "
+    "ORDER BY ta.ticket_id, (u.status <> 'active'), ta.assigned_at, ta.user_id) f "
     "WHERE f.ticket_id = t.id AND t.assignee_id IS NULL"
 )
 
