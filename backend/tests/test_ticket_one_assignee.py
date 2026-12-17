@@ -401,15 +401,15 @@ async def test_auto_assign_never_gives_it_back_to_someone_who_unassigned_themsel
     e = await uid("e@kjsindia.com")
     t = await raise_(client, assignee_id=e)  # e raised it and had it: e has the fewest open, but stepped back
     await patch(client, t["id"], assignee_id=None)
-    # Off the members too (a member left on it would make it the members' job): now it is waiting for someone
-    await patch(client, t["id"], remove_members=[e])
+    # e stays a member (history), but an unassigned ticket is still handed out, never back to e (decided 17 Dec)
     async with AsyncSessionLocal() as db:
         for ev in (await db.scalars(select(TicketEvent).where(TicketEvent.ticket_id == t["id"]))).all():
             ev.created_at = datetime.now(timezone.utc) - timedelta(hours=2)
         (await db.get(Ticket, t["id"])).created_at = datetime.now(timezone.utc) - timedelta(hours=2)
         await db.commit()
     assert (await run_job("ticket_watch"))["auto_assigned"] == 1
-    assert (await people(client, t["id"]))[0] == b
+    got, members = await people(client, t["id"])
+    assert got == b and e in members
 
 
 async def test_the_activity_tab_names_the_people(client):
