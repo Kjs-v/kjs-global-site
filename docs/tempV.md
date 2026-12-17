@@ -35,6 +35,9 @@ Later (reviews, not crucial, not fixed):
 - Removing a person from the whole board: their tickets go to the next step person, not the head.
 - Late alert with no assignee tells every member's manager, not the reporter's manager.
 - Phones have no way to change the sort (no column headers on the cards); a Sort drop-down later.
+- Auto-assign "never had an assignee" reads only `assignee` events: a ticket whose assignee's user row was deleted
+  (FK sets NULL, no event) would be skipped forever. Rare (people are disabled, not deleted).
+- Auto-assign re-checks only the assignee after locking a ticket, not the members-only rule (a race of a moment).
 - Not checked in a browser yet: list at 1440 / 1280 / 1024 px (menu open and closed), phone at 360 px, the
   ticket panel's Assignee / Members and the New ticket form.
 
