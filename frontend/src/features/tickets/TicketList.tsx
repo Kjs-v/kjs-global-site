@@ -1,14 +1,16 @@
 'use client';
-// Tasks & Track: every ticket, for everyone (the Dec 2026 redesign, the agreed prototype). Quick-filter cards (open,
-// past SLA, unassigned, mine), status tabs with All, search, From / To as calendar buttons, one Filters button with
-// the active filters as chips, and a sortable table: no Title column (the title shows when the row is pointed at
-// and in the panel), Response and Resolution SLA, assignees as two-letter circles. All words can be renamed by the
-// super admin (word()); "Assign to me" is in the panel. The lists (statuses, severities, types, projects) are the super admin's too.
+// Tasks & Track: every ticket, for everyone (the Dec 2026 redesign; list changes agreed 17 Dec). Quick-filter cards
+// (open, past SLA, unassigned, mine), status tabs with All and a short pager on their right, a short search, then
+// Severity, Type, Project and Assignee as drop-downs, an Escalated on/off button and From / To as calendar buttons, the active
+// filters as chips, and a sortable table of 20 a page: Ticket, Title (cut with "…"), Status, Severity, Project,
+// Assignees, Response and Resolution SLA. The table fits a normal screen, menu open or closed (TABLE_MIN below). All words
+// can be renamed by the super admin (word()); "Assign to me" is in the panel. The lists (statuses, severities, types,
+// projects) are the super admin's too.
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { useSearchParams } from 'next/navigation';
 import { api, type Colleague } from '@/shared/lib/api';
 import { useMe } from '@/shared/lib/me';
-import { Button, Chip, fmtIST, PageTitle } from '@/shared/ui/ui';
+import { Button, Chip, PageTitle } from '@/shared/ui/ui';
 import Loading from '@/shared/ui/Loading';
 import LoadError from '@/shared/ui/LoadError';
 import NewTicket from './NewTicket';
@@ -19,14 +21,20 @@ import {
   type TicketFilter, type TicketPage, type TicketSettings,
 } from './tickets';
 
-const COLUMNS: [string, string][] = [
-  ['number', 'Ticket'], ['status', 'Status'], ['severity', 'Severity'], ['kind', 'Type'], ['project', 'Project'],
-  ['', 'Assignees'], ['', 'Response SLA'], ['', 'Resolution SLA'], ['created', 'Created'],
+// [sort key ('' = not sortable), header, width]. Short columns get a fixed width that fits their content, Project a
+// share, and Title all that is left (cut with "…"). The table never gets narrower than TABLE_MIN: below that (a small
+// laptop with the menu open) it scrolls sideways instead of drawing cells over each other.
+const COLUMNS: [string, string, string][] = [
+  ['number', 'Ticket', 'w-[6.5rem]'], ['', 'Title', ''], ['status', 'Status', 'w-[7rem]'], ['severity', 'Severity', 'w-[6rem]'],
+  ['project', 'Project', 'w-[12%]'], ['', 'Assignees', 'w-[7.5rem]'], ['response_due', 'Response SLA', 'w-[7rem]'],
+  ['resolution_due', 'Resolution SLA', 'w-[7rem]'],
 ];
+const TABLE_MIN = 'min-w-[59.5rem]'; // the fixed columns + Project + about 10rem of title
 const SHOWN_PEOPLE = 3; // circles in a row; more show as "+2"
 
 const CAL = <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden="true"><rect x="3" y="5" width="18" height="16" rx="2" /><path d="M16 3v4M8 3v4M3 10h18" /></svg>;
-const SLIDERS = <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden="true"><path d="M4 6h16M7 12h10M10 18h4" /></svg>;
+const ESCALATE = <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4" aria-hidden="true"><path d="M7 11l5-5 5 5M7 18l5-5 5 5" /></svg>;
+const BACK = <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" aria-hidden="true"><path d="M15 6l-6 6 6 6" /></svg>;
 const SEARCH = <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden="true"><circle cx="11" cy="11" r="7" /><path d="M20 20l-4-4" /></svg>;
 const CROSS = <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18" /></svg>;
 const ARROW = <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" aria-hidden="true"><path d="M9 6l6 6-6 6" /></svg>;
@@ -51,8 +59,8 @@ export default function TicketList() {
   const [search, setSearch] = useState('');
   const [loadErr, setLoadErr] = useState<unknown>(null);
   const [creating, setCreating] = useState(false);
-  // One small box open at a time: a date (From / To) or the filters
-  const [pop, setPop] = useState<'from' | 'to' | 'filters' | null>(null);
+  // One small date box open at a time (From / To)
+  const [pop, setPop] = useState<'from' | 'to' | null>(null);
   const popRef = useRef<HTMLDivElement>(null);
   // ?ticket=12 (links in bells and emails) opens that ticket's panel, also when the link is clicked while this page
   // is already open (the page isn't loaded again then); closing it takes the ?ticket= away
@@ -146,12 +154,17 @@ export default function TicketList() {
   if (f.date_from) chips.push({ text: `From ${dayText(f.date_from)}`, off: () => change({ date_from: '' }) });
   if (f.date_to) chips.push({ text: `To ${dayText(f.date_to)}`, off: () => change({ date_to: '' }) });
   if (f.escalated) chips.push({ text: f.escalated === 'true' ? w('Escalated') : w('Not escalated'), off: () => change({ escalated: '' }) });
-  const inBox = f.severity.length + f.kind.length + f.project.length + f.assignee.length + (f.escalated ? 1 : 0);
-
   const one = (k: 'severity' | 'kind' | 'project') => (e: React.ChangeEvent<HTMLSelectElement>) => change({ [k]: e.target.value ? [e.target.value] : [] });
   const iconBtn = (on: boolean) =>
     `relative inline-flex h-11 items-center justify-center gap-2 rounded-[10px] border px-3 text-sm font-semibold transition ${on ? 'border-portal-gold bg-amber-50 text-amber-800' : 'border-slate-200 bg-white text-slate-600 hover:border-slate-300 hover:text-portal-ink'}`;
+  // A drop-down in the filter row: grows to fill the row, gold when it narrows the list
+  const pick = (on: boolean) =>
+    `input h-11 min-w-[8.5rem] flex-1 basis-36 py-1.5 text-sm font-semibold sm:max-w-[16rem] ${on ? '!border-portal-gold !bg-amber-50 text-amber-800' : 'text-slate-700'}`;
+  const escOn = f.escalated === 'true';
   const dateKey = pop === 'from' ? 'date_from' : 'date_to';
+  // Never backwards ("21–5 of 5" when tickets went away while on page 2): the empty page shows "5–5", Previous works
+  const last = data ? Math.min(data.total, data.page * data.size) : 0;
+  const first = data && data.total ? Math.min((data.page - 1) * data.size + 1, last) : 0;
 
   return (
     <div className="space-y-5">
@@ -171,21 +184,50 @@ export default function TicketList() {
       </div>
 
       <div className="rounded-2xl border border-slate-200 bg-white shadow-portal">
-        <div className="flex flex-wrap gap-1.5 border-b border-slate-100 px-4 py-3" role="group" aria-label={w('Status')}>
+        <div className="flex flex-wrap items-center gap-2 border-b border-slate-100 px-4 py-3">
+          <div className="flex flex-wrap gap-1.5" role="group" aria-label={w('Status')}>
           {tabs.map((t) => (
             <button key={t.key || 'all'} aria-pressed={t.on} onClick={() => change({ status: t.key ? [t.key] : [] })}
               className={`inline-flex items-center gap-2 rounded-full px-3.5 py-1.5 text-sm font-semibold transition ${t.on ? 'bg-portal-navy text-white' : 'text-slate-600 hover:bg-slate-100 hover:text-portal-ink'}`}>
               {t.label}<span className={`rounded-full px-1.5 text-xs ${t.on ? 'bg-white/15 text-white' : 'bg-slate-100 text-slate-500'}`}>{t.n ?? '–'}</span>
             </button>
           ))}
+          </div>
+          {data && (
+            // The same pager as under the table, so the next page is one click away at the top too
+            <div className="ml-auto flex items-center gap-2 text-xs text-slate-600">
+              <span className="whitespace-nowrap">{first}–{last} of {data.total}</span>
+              <Button size="sm" aria-label="Previous page" disabled={f.page <= 1} onClick={() => setF({ ...f, page: f.page - 1 })}>{BACK}</Button>
+              <Button size="sm" aria-label="Next page" disabled={f.page >= pages} onClick={() => setF({ ...f, page: f.page + 1 })}>{ARROW}</Button>
+            </div>
+          )}
         </div>
 
-        <div className="flex flex-wrap items-center gap-2.5 px-4 py-3.5">
-          <label className="flex h-11 min-w-[16rem] flex-1 items-center gap-2 rounded-[10px] border border-slate-200 bg-white px-3 text-slate-400 focus-within:border-portal-gold">
+        <div className="flex flex-wrap items-center gap-2 px-4 py-3.5">
+          <label className="flex h-11 w-full items-center gap-2 rounded-[10px] border border-slate-200 bg-white px-3 text-slate-400 focus-within:border-portal-gold sm:w-72">
             {SEARCH}
             <input type="search" value={search} onChange={(e) => setSearch(e.target.value)} maxLength={100} aria-label="Search tickets"
-              placeholder={`Search title, ${settings.prefix}number, project or person`} className="w-full bg-transparent text-sm text-portal-ink outline-none placeholder:text-slate-400" />
+              placeholder={`Search title or ${settings.prefix}number`} className="w-full bg-transparent text-sm text-portal-ink outline-none placeholder:text-slate-400" />
           </label>
+          <select aria-label={w('Severity')} value={f.severity[0] ?? ''} onChange={one('severity')} className={pick(f.severity.length > 0)}>
+            <option value="">{w('Severity')}</option>{settings.severities.map((s) => <option key={s.key} value={s.key}>{w(s.key)}</option>)}
+          </select>
+          <select aria-label={w('Type')} value={f.kind[0] ?? ''} onChange={one('kind')} className={pick(f.kind.length > 0)}>
+            <option value="">{w('Type')}</option>{settings.types.map((s) => <option key={s.key} value={s.key}>{w(s.key)}</option>)}
+          </select>
+          <select aria-label={w('Project')} value={f.project[0] ?? ''} onChange={one('project')} className={pick(f.project.length > 0)}>
+            <option value="">{w('Project')}</option>{settings.projects.map((s) => <option key={s.key} value={s.key}>{w(s.key)}</option>)}
+          </select>
+          <select aria-label={w('Assignee')} value={f.assignee.length === 1 ? String(f.assignee[0]) : ''} onChange={(e) => change({ assignee: e.target.value ? [Number(e.target.value)] : [] })} className={pick(f.assignee.length > 0)}>
+            <option value="">{w('Assignee')}</option><option value="0">{w('Unassigned')}</option>
+            {people.map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}
+          </select>
+          {/* On: escalated tickets only. Off: escalated or not (the old "Not escalated" choice was dropped, 17 Dec) */}
+          <button type="button" aria-label={w('Escalated')} aria-pressed={escOn} onClick={() => change({ escalated: escOn ? '' : 'true' })}
+            className={`group ${iconBtn(escOn)} w-11 px-0`}>
+            {ESCALATE}
+            <span role="tooltip" className="pointer-events-none absolute left-1/2 top-12 z-20 hidden -translate-x-1/2 whitespace-nowrap rounded-md bg-portal-navy px-2 py-1 text-xs font-semibold text-white group-hover:block group-focus-visible:block">{w('Escalated')}</span>
+          </button>
           <div ref={popRef} className="relative flex gap-2">
             {(['from', 'to'] as const).map((k) => {
               const v = k === 'from' ? f.date_from : f.date_to;
@@ -197,10 +239,6 @@ export default function TicketList() {
                 </button>
               );
             })}
-            <button type="button" aria-expanded={pop === 'filters'} onClick={() => setPop(pop === 'filters' ? null : 'filters')} className={iconBtn(inBox > 0)}>
-              {SLIDERS}Filters{inBox > 0 && <span className="rounded-full bg-portal-gold px-1.5 text-xs text-portal-ink">{inBox}</span>}
-            </button>
-
             {(pop === 'from' || pop === 'to') && (
               <div role="dialog" aria-label={pop === 'from' ? 'From date' : 'To date'} className="absolute right-0 top-12 z-20 flex w-64 flex-col gap-3 rounded-xl border border-slate-200 bg-white p-4 shadow-xl">
                 <div className="text-sm font-semibold text-portal-ink">{pop === 'from' ? 'From date' : 'To date'}</div>
@@ -210,42 +248,6 @@ export default function TicketList() {
                 <div className="flex justify-between">
                   <button type="button" onClick={() => change({ [dateKey]: '' })} className="text-sm text-slate-500 hover:text-portal-ink">Clear</button>
                   <Button size="sm" variant="dark" onClick={() => setPop(null)}>Done</Button>
-                </div>
-              </div>
-            )}
-
-            {pop === 'filters' && (
-              <div role="dialog" aria-label="Filter tickets" className="absolute right-0 top-12 z-20 flex w-72 flex-col gap-3 rounded-xl border border-slate-200 bg-white p-4 shadow-xl">
-                <div className="text-sm font-semibold text-portal-ink">Filter tickets</div>
-                <label className="flex flex-col gap-1 text-xs font-medium text-slate-600">{w('Severity')}
-                  <select value={f.severity[0] ?? ''} onChange={one('severity')} className="input h-10 py-1.5">
-                    <option value="">{w('Any severity')}</option>{settings.severities.map((s) => <option key={s.key} value={s.key}>{w(s.key)}</option>)}
-                  </select>
-                </label>
-                <label className="flex flex-col gap-1 text-xs font-medium text-slate-600">{w('Type')}
-                  <select value={f.kind[0] ?? ''} onChange={one('kind')} className="input h-10 py-1.5">
-                    <option value="">{w('Any type')}</option>{settings.types.map((s) => <option key={s.key} value={s.key}>{w(s.key)}</option>)}
-                  </select>
-                </label>
-                <label className="flex flex-col gap-1 text-xs font-medium text-slate-600">{w('Project')}
-                  <select value={f.project[0] ?? ''} onChange={one('project')} className="input h-10 py-1.5">
-                    <option value="">{w('Any project')}</option>{settings.projects.map((s) => <option key={s.key} value={s.key}>{w(s.key)}</option>)}
-                  </select>
-                </label>
-                <label className="flex flex-col gap-1 text-xs font-medium text-slate-600">{w('Assignee')}
-                  <select value={f.assignee.length === 1 ? String(f.assignee[0]) : ''} onChange={(e) => change({ assignee: e.target.value ? [Number(e.target.value)] : [] })} className="input h-10 py-1.5">
-                    <option value="">{w('Anyone')}</option><option value="0">{w('Unassigned')}</option>
-                    {people.map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}
-                  </select>
-                </label>
-                <label className="flex flex-col gap-1 text-xs font-medium text-slate-600">{w('Escalated')}
-                  <select value={f.escalated} onChange={(e) => change({ escalated: e.target.value as TicketFilter['escalated'] })} className="input h-10 py-1.5">
-                    <option value="">{w('Escalated or not')}</option><option value="true">{w('Escalated')}</option><option value="false">{w('Not escalated')}</option>
-                  </select>
-                </label>
-                <div className="flex items-center justify-between pt-1">
-                  <button type="button" onClick={clearAll} className="text-sm text-slate-500 hover:text-portal-ink">Clear all</button>
-                  <Button size="sm" variant="dark" onClick={() => setPop(null)}>Show {data ? `${data.total} ${data.total === 1 ? 'ticket' : 'tickets'}` : 'tickets'}</Button>
                 </div>
               </div>
             )}
@@ -269,16 +271,18 @@ export default function TicketList() {
         {!data && !loadErr && <Loading />}
         {data && (
           <>
+            {/* Fits the width on a normal screen, menu open or closed (the title is cut with "…"); only narrower than
+                TABLE_MIN does it scroll sideways (phones get cards in a later step) */}
             <div className="overflow-x-auto border-t border-slate-100">
-              <table className="w-full text-sm">
+              <table className={`w-full ${TABLE_MIN} table-fixed text-sm`}>
                 <thead className="bg-slate-50 text-left text-xs text-slate-500">
                   <tr>
-                    {COLUMNS.map(([key, label], i) => (
-                      <th key={label} scope="col" className={`py-3 font-semibold ${i === 0 ? 'px-4' : 'px-2'}`} aria-sort={key && f.sort === key ? (f.desc ? 'descending' : 'ascending') : undefined}>
+                    {COLUMNS.map(([key, label, width], i) => (
+                      <th key={label} scope="col" className={`${width} py-3 font-semibold ${i === 0 ? 'px-3' : 'px-2'}`} aria-sort={key && f.sort === key ? (f.desc ? 'descending' : 'ascending') : undefined}>
                         {key ? <button onClick={() => setF(nextSort(f, key))} className="font-semibold hover:text-portal-ink">{w(label)}{f.sort === key ? (f.desc ? ' ↓' : ' ↑') : ''}</button> : w(label)}
                       </th>
                     ))}
-                    <th scope="col" className="px-4 py-3"><span className="sr-only">Open</span></th>
+                    <th scope="col" className="w-[2.5rem] py-3 pr-4"><span className="sr-only">Open</span></th>
                   </tr>
                 </thead>
                 <tbody>
@@ -297,22 +301,23 @@ export default function TicketList() {
                     return (
                       // title: the ticket's title shows when the row is pointed at (no Title column)
                       <tr key={t.id} title={t.title} onClick={() => setOpenId(t.id)} className="group cursor-pointer border-t border-slate-100 transition hover:bg-amber-50/60">
-                        <td className="whitespace-nowrap px-4 py-3.5">
+                        <td className="px-3 py-3.5">
                           {/* A real button, named with the title, so the keyboard and screen readers can open it */}
                           <button onClick={(e) => { e.stopPropagation(); setOpenId(t.id); }} aria-label={`${t.label}: ${t.title}`}
                             className={`font-mono text-[13.5px] font-semibold hover:underline ${done ? 'text-slate-400' : 'text-portal-ink'}`}>{t.label}</button>
-                          <div className="mt-1 flex flex-wrap gap-1">
+                          {/* Tags may wrap in this narrow column */}
+                          <div className="mt-1 flex flex-wrap gap-1 [&_span]:whitespace-normal">
                             {t.escalated && <Chip tone="bad">{w('Escalated')}</Chip>}
                             {t.source === 'report' && <Chip tone="info">{w('Reported problem')}</Chip>}
                             {t.source === 'board' && <Chip tone="info">{w('Order board')}</Chip>}
                             {t.source === 'lead' && <Chip tone="info">{w('Lead')}</Chip>}
                           </div>
                         </td>
-                        <td className="whitespace-nowrap px-2 py-3.5"><Chip tone={done ? 'ok' : 'plain'}>{w(t.status)}</Chip></td>
-                        <td className="whitespace-nowrap px-2 py-3.5">
+                        <td className="truncate px-2 py-3.5 font-medium text-portal-ink">{t.title}</td>
+                        <td className="px-2 py-3.5 [&_span]:whitespace-normal"><Chip tone={done ? 'ok' : 'plain'}>{w(t.status)}</Chip></td>
+                        <td className="px-2 py-3.5">
                           <span aria-hidden className={`mr-2 inline-block h-2.5 w-2.5 rounded-full ${p1 ? 'bg-red-600' : 'bg-slate-400'}`} />{w(t.severity)}
                         </td>
-                        <td className="whitespace-nowrap px-2 py-3.5 text-slate-700">{w(t.kind)}</td>
                         <td className="px-2 py-3.5 text-[13px] text-slate-700">{w(t.project)}{t.sub_project ? <span className="text-slate-500"> · {w(t.sub_project)}</span> : null}</td>
                         <td className="px-2 py-3.5">
                           {t.assignees.length ? (
@@ -325,13 +330,9 @@ export default function TicketList() {
                             </div>
                           ) : <span className="text-[13px] font-medium text-amber-700">{w('No one yet')}</span>}
                         </td>
-                        <td className="whitespace-nowrap px-2 py-3.5"><SlaText cell={sla.response} /></td>
-                        <td className="whitespace-nowrap px-2 py-3.5"><SlaText cell={sla.resolution} /></td>
-                        <td className="min-w-[7.5rem] px-2 py-3.5 text-[13px]">
-                          <div className="whitespace-nowrap text-slate-700">{fmtIST(t.created_at)}</div>
-                          {t.created_by && <div className="text-slate-500">by {t.created_by.name}</div>}
-                        </td>
-                        <td className="whitespace-nowrap px-4 py-3.5 text-right">
+                        <td className="px-2 py-3.5"><SlaText cell={sla.response} /></td>
+                        <td className="px-2 py-3.5"><SlaText cell={sla.resolution} /></td>
+                        <td className="py-3.5 pr-4 text-right">
                           <span aria-hidden className="inline-flex h-8 w-8 items-center justify-center rounded-lg border border-slate-200 text-slate-400 transition group-hover:border-amber-300 group-hover:text-amber-700">{ARROW}</span>
                         </td>
                       </tr>
@@ -341,7 +342,7 @@ export default function TicketList() {
               </table>
             </div>
             <div className="flex items-center justify-between border-t border-slate-100 px-4 py-2.5 text-xs text-slate-600">
-              <span>{data.total} {data.total === 1 ? 'ticket' : 'tickets'}</span>
+              <span>{data.total ? `Showing ${first}–${last} of ${data.total}` : 0} {data.total === 1 ? 'ticket' : 'tickets'}</span>
               <div className="flex items-center gap-2">
                 <Button size="sm" disabled={f.page <= 1} onClick={() => setF({ ...f, page: f.page - 1 })}>Previous</Button>
                 <span>Page {f.page} of {pages}</span>

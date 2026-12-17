@@ -27,8 +27,14 @@ export type TicketFilter = {
 };
 export const EMPTY_FILTER: TicketFilter = {
   q: '', status: [], severity: [], kind: [], project: [], assignee: [], date_from: '', date_to: '', escalated: '',
-  sort: 'created', desc: true, page: 1, size: 25,
+  // 'number' is the order tickets were raised in (same as created), and the Ticket column sorts by it, so its
+  // arrow shows from the start and the first click there flips to oldest first. 20 a page (agreed 17 Dec).
+  sort: 'number', desc: true, page: 1, size: 20,
 };
+
+/** Columns whose first click sorts smallest first: the soonest due time on top. For Response SLA the server also
+ *  puts tickets already answered after the ones still waiting (their clock has stopped). */
+const ASC_FIRST = new Set(['response_due', 'resolution_due']);
 
 /** A word as the super admin renamed it (Settings > Ticket settings), or the word itself. */
 export function word(settings: Pick<TicketSettings, 'terms'> | null | undefined, w: string): string {
@@ -51,9 +57,10 @@ export function ticketQuery(f: TicketFilter): string {
   return qs.toString();
 }
 
-/** Clicking a column: the same column flips the direction, another one sorts by it (newest/biggest first). */
+/** Clicking a column: the same column flips the direction, another one sorts by it (newest/biggest first; the
+ *  SLA columns soonest due first). */
 export function nextSort(f: TicketFilter, column: string): TicketFilter {
-  return f.sort === column ? { ...f, desc: !f.desc, page: 1 } : { ...f, sort: column, desc: true, page: 1 };
+  return f.sort === column ? { ...f, desc: !f.desc, page: 1 } : { ...f, sort: column, desc: !ASC_FIRST.has(column), page: 1 };
 }
 
 /** Is the ticket in a "done" status (the list marks it, the tiles don't count it). */

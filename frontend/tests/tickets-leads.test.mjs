@@ -37,8 +37,34 @@ test('ticketQuery: lists repeat their key, empty values are left out, search is 
 
 test('nextSort: same column flips, another column sorts by it, and both go back to page 1', () => {
   const f = { ...tk.EMPTY_FILTER, page: 4 };
-  assert.deepEqual([tk.nextSort(f, 'created').desc, tk.nextSort(f, 'created').page], [false, 1]);
+  assert.deepEqual([tk.nextSort(f, 'number').desc, tk.nextSort(f, 'number').page], [false, 1]);
   assert.deepEqual([tk.nextSort(f, 'title').sort, tk.nextSort(f, 'title').desc], ['title', true]);
+});
+
+test('list opens newest first by number, 20 a page; the Ticket column flips to oldest and back', () => {
+  assert.deepEqual([tk.EMPTY_FILTER.sort, tk.EMPTY_FILTER.desc, tk.EMPTY_FILTER.size], ['number', true, 20]);
+  const once = tk.nextSort(tk.EMPTY_FILTER, 'number');
+  assert.equal(once.desc, false); // the first click already changes the order (it used to look like nothing happened)
+  assert.equal(tk.nextSort(once, 'number').desc, true);
+  const q = new URLSearchParams(tk.ticketQuery(tk.EMPTY_FILTER));
+  assert.deepEqual([q.get('size'), q.get('sort'), q.get('desc')], ['20', 'number', 'true']);
+});
+
+test('nextSort: the SLA columns start soonest due first, then flip; other columns still start biggest first', () => {
+  for (const col of ['response_due', 'resolution_due']) {
+    const once = tk.nextSort({ ...tk.EMPTY_FILTER, page: 3 }, col);
+    assert.deepEqual([once.sort, once.desc, once.page], [col, false, 1]);
+    assert.equal(tk.nextSort(once, col).desc, true);
+  }
+  // From one SLA column to the other: still soonest first, not the old column's direction
+  assert.equal(tk.nextSort({ ...tk.EMPTY_FILTER, sort: 'response_due', desc: true }, 'resolution_due').desc, false);
+  assert.equal(tk.nextSort(tk.EMPTY_FILTER, 'severity').desc, true);
+  assert.equal(tk.nextSort(tk.EMPTY_FILTER, 'Response_due').desc, true); // only the exact keys
+});
+
+test('ticketQuery: the Escalated button off sends no escalated at all (never "false"), on sends true', () => {
+  assert.equal(new URLSearchParams(tk.ticketQuery(tk.EMPTY_FILTER)).has('escalated'), false);
+  assert.equal(new URLSearchParams(tk.ticketQuery({ ...tk.EMPTY_FILTER, escalated: 'true' })).get('escalated'), 'true');
 });
 
 test('slaState: met, breached (open or done late), due, or none', () => {
