@@ -183,7 +183,7 @@ async def auto_assign(db: AsyncSession, settings: dict, now: datetime) -> int:
     )
     q = select(Ticket).where(
         Ticket.deleted_at.is_(None),
-        ~(has_people | ticket_service.has_active_member()),
+        ~(has_people | (Ticket.assignee_id.is_(None) & ticket_service.has_active_member())),
         Ticket.created_at <= since,
         func.coalesce(last_change, Ticket.created_at) <= since,
     )

@@ -379,6 +379,22 @@ async def test_auto_assign_skips_a_ticket_with_an_active_assignee(client, monkey
     assert got not in (None, a)
 
 
+async def test_auto_assign_hands_out_a_ticket_whose_assignee_left_even_with_members(client, monkeypatch):
+    daytime(monkeypatch)
+    a, b = await team(client, "a", "b")
+    t = await raise_(client, assignee_id=a)
+    await patch(client, t["id"], assignee_id=b)  # a stays a member
+    async with AsyncSessionLocal() as db:
+        (await db.get(User, b)).status = "disabled"
+        for ev in (await db.scalars(select(TicketEvent).where(TicketEvent.ticket_id == t["id"]))).all():
+            ev.created_at = datetime.now(timezone.utc) - timedelta(hours=2)
+        (await db.get(Ticket, t["id"])).created_at = datetime.now(timezone.utc) - timedelta(hours=2)
+        await db.commit()
+    # Not a members-only ticket (it has an assignee, who left): waiting for someone, so it is handed out
+    assert (await run_job("ticket_watch"))["auto_assigned"] == 1
+    assert (await people(client, t["id"]))[0] not in (None, b)
+
+
 async def test_auto_assign_never_gives_it_back_to_someone_who_unassigned_themselves(client, monkeypatch):
     daytime(monkeypatch)
     (b,) = await team(client, "b")
