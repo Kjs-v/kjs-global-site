@@ -235,7 +235,7 @@ export default function TicketList() {
           <button type="button" aria-label={w('Escalated')} aria-pressed={escOn} onClick={() => change({ escalated: escOn ? '' : 'true' })}
             className={`group ${iconBtn(escOn)} w-11 shrink-0 px-0`}>
             {ESCALATE}
-            <span role="tooltip" className="pointer-events-none absolute left-1/2 top-12 z-20 hidden -translate-x-1/2 whitespace-nowrap rounded-md bg-portal-navy px-2 py-1 text-xs font-semibold text-white group-hover:block group-focus-visible:block">{w('Escalated')}</span>
+            <span role="tooltip" className="pointer-events-none absolute left-1/2 top-12 z-20 hidden -translate-x-1/2 whitespace-nowrap rounded-md bg-portal-navy px-2 py-1 text-xs font-semibold text-white md:group-hover:block md:group-focus-visible:block">{w('Escalated')}</span>
           </button>
           </div>
           <div ref={popRef} className="relative flex gap-2">
@@ -250,7 +250,7 @@ export default function TicketList() {
               );
             })}
             {(pop === 'from' || pop === 'to') && (
-              <div role="dialog" aria-label={pop === 'from' ? 'From date' : 'To date'} className="absolute right-0 top-12 z-20 flex w-64 flex-col gap-3 rounded-xl border border-slate-200 bg-white p-4 shadow-xl">
+              <div role="dialog" aria-label={pop === 'from' ? 'From date' : 'To date'} className="absolute left-0 top-12 z-20 flex w-64 md:left-auto md:right-0 flex-col gap-3 rounded-xl border border-slate-200 bg-white p-4 shadow-xl">
                 <div className="text-sm font-semibold text-portal-ink">{pop === 'from' ? 'From date' : 'To date'}</div>
                 <input type="date" autoFocus aria-label={pop === 'from' ? 'From date' : 'To date'} value={f[dateKey]}
                   min={pop === 'to' ? f.date_from || undefined : undefined} max={pop === 'from' ? f.date_to || undefined : undefined}
