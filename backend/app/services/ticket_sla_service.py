@@ -166,7 +166,7 @@ async def auto_assign(db: AsyncSession, settings: dict, now: datetime) -> int:
         minutes = 30  # a broken value in the settings row: the starting value
     done = ticket_service._done_keys(settings)
     since = now - timedelta(minutes=minutes)
-    # Only an active assignee counts: a ticket whose assignee left is waiting for someone too
+    # Waiting: no active assignee AND no active member (members-only = theirs, ticket_service.has_active_member)
     has_people = select(User.id).where(User.id == Ticket.assignee_id, User.status == "active").exists()
     # The last time its people changed counts like the time it was raised
     last_change = (
@@ -183,7 +183,7 @@ async def auto_assign(db: AsyncSession, settings: dict, now: datetime) -> int:
     )
     q = select(Ticket).where(
         Ticket.deleted_at.is_(None),
-        ~has_people,
+        ~(has_people | ticket_service.has_active_member()),
         Ticket.created_at <= since,
         func.coalesce(last_change, Ticket.created_at) <= since,
     )

@@ -10,7 +10,8 @@ Revises: 0071
   assignee; the others stay members (decided 17 Dec; tested in tests/test_ticket_one_assignee.py). People who
   have left (not active) come last: an active person on the ticket is picked over someone who left, so the
   ticket isn't seen as unassigned and handed to someone new. Only when nobody on it is active does the first
-  one assigned become the assignee anyway.
+  one assigned become the assignee anyway. On an order board ticket the step's head comes first (its people
+  were all saved at one moment, so "first assigned" would only be the lowest id).
 - Down: the column goes (members are untouched, so every member is again an assignee).
 """
 
@@ -29,7 +30,11 @@ FIRST_ASSIGNED = (
     "UPDATE tickets t SET assignee_id = f.user_id FROM ("
     "SELECT DISTINCT ON (ta.ticket_id) ta.ticket_id, ta.user_id FROM ticket_assignees ta "
     "JOIN users u ON u.id = ta.user_id "
-    "ORDER BY ta.ticket_id, (u.status <> 'active'), ta.assigned_at, ta.user_id) f "
+    "JOIN tickets tk ON tk.id = ta.ticket_id "
+    # A board ticket's step head (its step id is in page_path: ...?step=7), as the board does from now on
+    "LEFT JOIN board_members bm ON tk.source = 'board' AND bm.user_id = ta.user_id AND bm.is_head "
+    "AND bm.step_id::text = substring(tk.page_path from 'step=([0-9]+)') "
+    "ORDER BY ta.ticket_id, (u.status <> 'active'), (bm.user_id IS NULL), ta.assigned_at, ta.user_id) f "
     "WHERE f.ticket_id = t.id AND t.assignee_id IS NULL"
 )
 
