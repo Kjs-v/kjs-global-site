@@ -76,6 +76,24 @@ async def member_ids(db: AsyncSession, ticket_id: int) -> list[int]:
     )
 
 
+def members_job():
+    """SQL: the ticket (in the outer query) never had an assignee and has an active member, like Report a problem.
+    Auto-assign leaves it alone: it is its members' job, they get its reminders and late alerts. A ticket someone
+    unassigned (an `assignee` event) is handed out as before, its members stay (decided 17 Dec)."""
+    member = (
+        select(TicketAssignee.user_id)
+        .join(User, User.id == TicketAssignee.user_id)
+        .where(TicketAssignee.ticket_id == Ticket.id, User.status == "active")
+        .exists()
+    )
+    had_one = (
+        select(TicketEvent.id)
+        .where(TicketEvent.ticket_id == Ticket.id, TicketEvent.kind == "assignee")
+        .exists()
+    )
+    return member & ~had_one
+
+
 async def on_it(db: AsyncSession, t: Ticket) -> list[int]:
     """Who works on the ticket, for due reminders and late alerts: its assignee if still active, else its active
     members (a ticket with no assignee, like Report a problem, is the members' job; decided 17 Dec)."""

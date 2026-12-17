@@ -72,6 +72,27 @@ async def test_the_update_makes_the_first_assigned_the_assignee(client):
     assert sorted((await people(client, t1["id"]))[1]) == sorted([a, b, c])  # every member kept
 
 
+async def test_the_update_picks_the_step_head_on_a_board_ticket(client):
+    path = Path(__file__).parents[1] / "alembic" / "versions" / "0072_ticket_assignee.py"
+    spec = importlib.util.spec_from_file_location("m0072", path)
+    m = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(m)
+    ids = await _team()
+    await login(client, "owner@kjsindia.com")
+    body = _body(ids, member_ids=[ids["blend"], ids["extra"]], head_ids=[ids["extra"]])
+    assert (await client.post("/api/v1/boards", json=body, headers=HDR)).status_code == 201
+    async with AsyncSessionLocal() as db:  # as before the update: both saved at one moment, no assignee
+        t = await db.scalar(select(Ticket).where(Ticket.source == "board", Ticket.title.contains("Weigh")))
+        t.assignee_id = None
+        for row in (await db.scalars(select(TicketAssignee).where(TicketAssignee.ticket_id == t.id))).all():
+            row.assigned_at = datetime(2026, 12, 1, tzinfo=timezone.utc)
+        await db.commit()
+        await db.execute(text(m.FIRST_ASSIGNED))
+        await db.commit()
+        await db.refresh(t)
+    assert t.assignee_id == ids["extra"]  # the head, though blend has the lower id
+
+
 # ---------- Assign, reassign, unassign ----------
 
 
@@ -339,16 +360,39 @@ async def test_auto_assign_skips_a_ticket_with_an_active_assignee(client, monkey
     t = await raise_(client, assignee_id=a)
     await age(t["id"], 120)
     assert (await run_job("ticket_watch"))["auto_assigned"] == 0
-    # Only members, no assignee: it is waiting for someone, so it is given out
+    # Only members, no assignee (like Report a problem): the members' job, not handed out (decided 17 Dec)
     t2 = await raise_(client, member_ids=[a])
     await age(t2["id"], 120)
     async with AsyncSessionLocal() as db:
         for e in (await db.scalars(select(TicketEvent).where(TicketEvent.ticket_id == t2["id"]))).all():
             e.created_at = datetime.now(timezone.utc) - timedelta(hours=2)
         await db.commit()
+    assert (await run_job("ticket_watch"))["auto_assigned"] == 0
+    assert (await people(client, t2["id"]))[0] is None
+    # Its members all left: nobody is on it any more, so it is given out
+    async with AsyncSessionLocal() as db:
+        (await db.get(User, a)).status = "disabled"
+        await db.commit()
+    # 2: t2, and t too (its assignee a left, so it is waiting for someone as well)
+    assert (await run_job("ticket_watch"))["auto_assigned"] == 2
+    got, _ = await people(client, t2["id"])
+    assert got not in (None, a)
+
+
+async def test_auto_assign_hands_out_a_ticket_whose_assignee_left_even_with_members(client, monkeypatch):
+    daytime(monkeypatch)
+    a, b = await team(client, "a", "b")
+    t = await raise_(client, assignee_id=a)
+    await patch(client, t["id"], assignee_id=b)  # a stays a member
+    async with AsyncSessionLocal() as db:
+        (await db.get(User, b)).status = "disabled"
+        for ev in (await db.scalars(select(TicketEvent).where(TicketEvent.ticket_id == t["id"]))).all():
+            ev.created_at = datetime.now(timezone.utc) - timedelta(hours=2)
+        (await db.get(Ticket, t["id"])).created_at = datetime.now(timezone.utc) - timedelta(hours=2)
+        await db.commit()
+    # Not a members-only ticket (it has an assignee, who left): waiting for someone, so it is handed out
     assert (await run_job("ticket_watch"))["auto_assigned"] == 1
-    got, members = await people(client, t2["id"])
-    assert got is not None and got in members
+    assert (await people(client, t["id"]))[0] not in (None, b)
 
 
 async def test_auto_assign_never_gives_it_back_to_someone_who_unassigned_themselves(client, monkeypatch):
@@ -357,13 +401,15 @@ async def test_auto_assign_never_gives_it_back_to_someone_who_unassigned_themsel
     e = await uid("e@kjsindia.com")
     t = await raise_(client, assignee_id=e)  # e raised it and had it: e has the fewest open, but stepped back
     await patch(client, t["id"], assignee_id=None)
+    # e stays a member (history), but an unassigned ticket is still handed out, never back to e (decided 17 Dec)
     async with AsyncSessionLocal() as db:
         for ev in (await db.scalars(select(TicketEvent).where(TicketEvent.ticket_id == t["id"]))).all():
             ev.created_at = datetime.now(timezone.utc) - timedelta(hours=2)
         (await db.get(Ticket, t["id"])).created_at = datetime.now(timezone.utc) - timedelta(hours=2)
         await db.commit()
     assert (await run_job("ticket_watch"))["auto_assigned"] == 1
-    assert (await people(client, t["id"]))[0] == b
+    got, members = await people(client, t["id"])
+    assert got == b and e in members
 
 
 async def test_the_activity_tab_names_the_people(client):
