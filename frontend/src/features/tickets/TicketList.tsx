@@ -3,7 +3,8 @@
 // (open, past SLA, unassigned, mine), status tabs with All and a short pager on their right, a short search, then
 // Severity, Type, Project and Assignee as drop-downs, an Escalated on/off button and From / To as calendar buttons, the active
 // filters as chips, and a sortable table of 20 a page: Ticket, Title (cut with "…"), Status, Severity, Project,
-// Assignee (one name), Response and Resolution SLA. The table fits a normal screen, menu open or closed (TABLE_MIN below). All words
+// Assignee (one name), Response and Resolution SLA. The table fits a normal screen, menu open or closed (TABLE_MIN below);
+// phones get cards (TicketCards), and the status tabs and drop-downs scroll sideways there. All words
 // can be renamed by the super admin (word()); "Assign to me" is in the panel. The lists (statuses, severities, types,
 // projects) are the super admin's too.
 import { useCallback, useEffect, useRef, useState } from 'react';
@@ -14,6 +15,7 @@ import { Button, Chip, PageTitle } from '@/shared/ui/ui';
 import Loading from '@/shared/ui/Loading';
 import LoadError from '@/shared/ui/LoadError';
 import NewTicket from './NewTicket';
+import TicketCards from './TicketCards';
 import SlaText from './SlaText';
 import TicketPanel from './TicketPanel';
 import {
@@ -164,6 +166,9 @@ export default function TicketList() {
   // Never backwards ("21–5 of 5" when tickets went away while on page 2): the empty page shows "5–5", Previous works
   const last = data ? Math.min(data.total, data.page * data.size) : 0;
   const first = data && data.total ? Math.min((data.page - 1) * data.size + 1, last) : 0;
+  const empty = filtered || search
+    ? <>No ticket matches these filters. <button type="button" onClick={clearAll} className="font-semibold text-amber-700 underline">Clear filters</button></>
+    : 'No tickets yet. Raise the first one.';
 
   return (
     <div className="space-y-5">
@@ -184,10 +189,11 @@ export default function TicketList() {
 
       <div className="rounded-2xl border border-slate-200 bg-white shadow-portal">
         <div className="flex flex-wrap items-center gap-2 border-b border-slate-100 px-4 py-3">
-          <div className="flex flex-wrap gap-1.5" role="group" aria-label={w('Status')}>
+          {/* Phone: one line that scrolls sideways; wider screens wrap */}
+          <div className="-mx-4 flex w-[calc(100%+2rem)] gap-1.5 overflow-x-auto px-4 md:mx-0 md:w-auto md:flex-wrap md:overflow-visible md:px-0" role="group" aria-label={w('Status')}>
           {tabs.map((t) => (
             <button key={t.key || 'all'} aria-pressed={t.on} onClick={() => change({ status: t.key ? [t.key] : [] })}
-              className={`inline-flex items-center gap-2 rounded-full px-3.5 py-1.5 text-sm font-semibold transition ${t.on ? 'bg-portal-navy text-white' : 'text-slate-600 hover:bg-slate-100 hover:text-portal-ink'}`}>
+              className={`inline-flex shrink-0 items-center gap-2 whitespace-nowrap rounded-full px-3.5 py-1.5 text-sm font-semibold transition ${t.on ? 'bg-portal-navy text-white' : 'text-slate-600 hover:bg-slate-100 hover:text-portal-ink'}`}>
               {t.label}<span className={`rounded-full px-1.5 text-xs ${t.on ? 'bg-white/15 text-white' : 'bg-slate-100 text-slate-500'}`}>{t.n ?? '–'}</span>
             </button>
           ))}
@@ -208,6 +214,10 @@ export default function TicketList() {
             <input type="search" value={search} onChange={(e) => setSearch(e.target.value)} maxLength={100} aria-label="Search tickets"
               placeholder={`Search title or ${settings.prefix}number`} className="w-full bg-transparent text-sm text-portal-ink outline-none placeholder:text-slate-400" />
           </label>
+          {/* Phone: the drop-downs and Escalated scroll sideways in one line (md:contents: no box on wider
+              screens, they wrap with the row as before). The dates stay outside: a scrolling box would cut off
+              their date box */}
+          <div className="-mx-4 flex w-[calc(100%+2rem)] gap-2 overflow-x-auto px-4 md:contents">
           <select aria-label={w('Severity')} value={f.severity[0] ?? ''} onChange={one('severity')} className={pick(f.severity.length > 0)}>
             <option value="">{w('Severity')}</option>{settings.severities.map((s) => <option key={s.key} value={s.key}>{w(s.key)}</option>)}
           </select>
@@ -223,10 +233,11 @@ export default function TicketList() {
           </select>
           {/* On: escalated tickets only. Off: escalated or not (the old "Not escalated" choice was dropped, 17 Dec) */}
           <button type="button" aria-label={w('Escalated')} aria-pressed={escOn} onClick={() => change({ escalated: escOn ? '' : 'true' })}
-            className={`group ${iconBtn(escOn)} w-11 px-0`}>
+            className={`group ${iconBtn(escOn)} w-11 shrink-0 px-0`}>
             {ESCALATE}
             <span role="tooltip" className="pointer-events-none absolute left-1/2 top-12 z-20 hidden -translate-x-1/2 whitespace-nowrap rounded-md bg-portal-navy px-2 py-1 text-xs font-semibold text-white group-hover:block group-focus-visible:block">{w('Escalated')}</span>
           </button>
+          </div>
           <div ref={popRef} className="relative flex gap-2">
             {(['from', 'to'] as const).map((k) => {
               const v = k === 'from' ? f.date_from : f.date_to;
@@ -271,8 +282,11 @@ export default function TicketList() {
         {data && (
           <>
             {/* Fits the width on a normal screen, menu open or closed (the title is cut with "…"); only narrower than
-                TABLE_MIN does it scroll sideways (phones get cards in a later step) */}
-            <div className="overflow-x-auto border-t border-slate-100">
+                TABLE_MIN (a tablet, a small laptop with the menu open) does it scroll sideways. Phones get cards */}
+            <div className="md:hidden">
+              <TicketCards items={data.items} settings={settings} w={w} onOpen={setOpenId} empty={empty} />
+            </div>
+            <div className="hidden overflow-x-auto border-t border-slate-100 md:block">
               <table className={`w-full ${TABLE_MIN} table-fixed text-sm`}>
                 <thead className="bg-slate-50 text-left text-xs text-slate-500">
                   <tr>
@@ -286,11 +300,7 @@ export default function TicketList() {
                 </thead>
                 <tbody>
                   {data.items.length === 0 && (
-                    <tr><td colSpan={COLUMNS.length + 1} className="px-4 py-12 text-center text-slate-500">
-                      {filtered || search
-                        ? <>No ticket matches these filters. <button type="button" onClick={clearAll} className="font-semibold text-amber-700 underline">Clear filters</button></>
-                        : 'No tickets yet. Raise the first one.'}
-                    </td></tr>
+                    <tr><td colSpan={COLUMNS.length + 1} className="px-4 py-12 text-center text-slate-500">{empty}</td></tr>
                   )}
                   {data.items.map((t) => {
                     const done = isDone(settings, t.status);
@@ -334,7 +344,7 @@ export default function TicketList() {
                 </tbody>
               </table>
             </div>
-            <div className="flex items-center justify-between border-t border-slate-100 px-4 py-2.5 text-xs text-slate-600">
+            <div className="flex flex-wrap items-center justify-between gap-2 border-t border-slate-100 px-4 py-2.5 text-xs text-slate-600">
               <span>{data.total ? `Showing ${first}–${last} of ${data.total}` : 0} {data.total === 1 ? 'ticket' : 'tickets'}</span>
               <div className="flex items-center gap-2">
                 <Button size="sm" disabled={f.page <= 1} onClick={() => setF({ ...f, page: f.page - 1 })}>Previous</Button>
