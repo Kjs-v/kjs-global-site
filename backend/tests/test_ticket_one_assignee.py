@@ -11,8 +11,9 @@ from app.core.database import AsyncSessionLocal
 from app.jobs.runner import run_job
 from app.models.ticket import Ticket, TicketAssignee, TicketEvent
 from app.models.user import User
-from app.services import ticket_sla_service, ticket_work_service
+from app.services import reminder_service, ticket_service, ticket_sla_service, ticket_work_service
 from tests.conftest import HDR, login, make_user
+from tests.helpers.board_people import _body, _team
 from tests.helpers.complaints import GOOD as REPORT
 from tests.helpers.tickets_list import GOOD, T, raise_, uid
 from tests.helpers.tickets_sla import age, kinds, settings
@@ -222,14 +223,105 @@ async def test_a_board_ticket_gives_the_first_person_and_the_rest_as_members(cli
         await db.commit()
     got, members = await people(client, out["id"])
     assert got == b and sorted(members) == sorted([a, b, c])  # raised at one moment: members by name
-    # The board takes b off the step: b leaves, the ticket is unassigned; adding c again changes nothing
+    # The board takes b off the step: the step's people keep the work, the head (c) gets it
     async with AsyncSessionLocal() as db:
         me = await db.get(User, await uid("e@kjsindia.com"))
         n = await ticket_work_service.work_people(
-            db, me, ticket_work_service.board_path("B-1", 7), "moved", remove=[b]
+            db, me, ticket_work_service.board_path("B-1", 7), "moved", remove=[b], head=c
         )
         await db.commit()
-    assert n == 1 and await people(client, out["id"]) == (None, [a, c])
+    assert n == 1 and await people(client, out["id"]) == (c, [a, c])
+    assert "ticket.assigned" in await kinds("c@kjsindia.com")
+
+
+async def test_a_board_step_keeps_its_work_when_the_assignee_goes_or_leaves(client):
+    a, b, c, d = await team(client, "a", "b", "c", "d")
+    path = ticket_work_service.board_path("B-2", 9)
+
+    async def run(**kw):
+        async with AsyncSessionLocal() as db:
+            me = await db.get(User, await uid("e@kjsindia.com"))
+            await ticket_work_service.work_people(db, me, path, "step people changed", **kw)
+            await db.commit()
+
+    async with AsyncSessionLocal() as db:
+        me = await db.get(User, await uid("e@kjsindia.com"))
+        out = await ticket_work_service.work_ticket(
+            db,
+            me,
+            title="Stitch",
+            description="Step two",
+            assignee_ids=[a, b],
+            source="board",
+            page_path=path,
+        )
+        await db.commit()
+    # No head given: the next person still on the step gets it, not Unassigned
+    await run(remove=[a])
+    assert (await people(client, out["id"]))[0] == b
+    # The assignee left the company: adding someone hands it on (it would look unassigned and go to anyone)
+    async with AsyncSessionLocal() as db:
+        (await db.get(User, b)).status = "disabled"
+        await db.commit()
+    await run(add=[c, d], head=d)
+    assert (await people(client, out["id"]))[0] == d
+    # A head who isn't on the step (or left) is never picked
+    await run(remove=[d], head=d)
+    assert (await people(client, out["id"]))[0] == c
+    # Everyone gone: Unassigned
+    await run(remove=[c, b])
+    assert (await people(client, out["id"])) == (None, [])
+
+
+async def test_a_board_step_starts_with_its_head_as_the_assignee(client):
+    ids = await _team()
+    await login(client, "owner@kjsindia.com")
+    # extra is the head: added after blend, and not the lowest id
+    body = _body(ids, member_ids=[ids["blend"], ids["extra"]], head_ids=[ids["extra"]])
+    assert (await client.post("/api/v1/boards", json=body, headers=HDR)).status_code == 201
+    async with AsyncSessionLocal() as db:
+        t = await db.scalar(select(Ticket).where(Ticket.source == "board", Ticket.title.contains("Weigh")))
+    got, members = await people(client, t.id)
+    assert got == ids["extra"] and sorted(members) == sorted([ids["blend"], ids["extra"]])
+
+
+async def test_report_tickets_remind_and_escalate_to_their_members(client, monkeypatch):
+    daytime(monkeypatch)
+    a, b, gone = await team(client, "a", "b", "gone")
+    async with AsyncSessionLocal() as db:
+        (await db.get(User, gone)).status = "disabled"
+        await db.commit()
+    await settings(
+        {
+            "report": {
+                "assignee_ids": [a, b, gone],
+                "kind": "Bug",
+                "project": "EMP_PORTAL",
+                "severity": "Critical",
+            }
+        }
+    )
+    r = await client.post("/api/v1/complaints", json=REPORT, headers=HDR)
+    assert r.status_code == 201, r.text
+    tid = r.json()["id"]
+    await age(tid, 3 * 60 + 20)  # Critical resolves in 4 h: 40 minutes left
+    async with AsyncSessionLocal() as db:
+        assert (await reminder_service.ticket_due_reminders(db))["told"] == 2  # a and b; not the one who left
+    for who in ("a", "b"):
+        assert "ticket.due_soon" in await kinds(f"{who}@kjsindia.com")
+    await age(tid, 5 * 60)  # late now
+    # Auto-assign off, or it would give the ticket an assignee first (a known item, not this change)
+    await settings({"auto_assign": {"enabled": False, "after_minutes": 30}})
+    assert (await run_job("ticket_watch"))["escalated"] == 1
+    for who in ("a", "b"):
+        assert "ticket.escalated" in await kinds(f"{who}@kjsindia.com"), who
+    # An assignee again: only they are reminded, the members are not
+    async with AsyncSessionLocal() as db:
+        t = await db.get(Ticket, tid)
+        assert await ticket_service.on_it(db, t) == [a, b]
+        t.assignee_id = b
+        await db.commit()
+        assert await ticket_service.on_it(db, t) == [b]
 
 
 # ---------- Auto-assign ----------

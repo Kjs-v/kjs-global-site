@@ -63,11 +63,22 @@ async def work_ticket(
 
 
 async def work_people(
-    db: AsyncSession, user: User, path: str, why: str, *, add=(), remove=(), close: bool = False, prefix=False
+    db: AsyncSession,
+    user: User,
+    path: str,
+    why: str,
+    *,
+    add=(),
+    remove=(),
+    close: bool = False,
+    prefix=False,
+    head: int | None = None,
 ) -> int:
     """A board's open tickets at `path` (or starting with it, prefix=True): people added or taken off, or all
-    closed (the first finished status). Added people become members (the first one the assignee when it has none);
-    taking off the assignee leaves it unassigned. Inside the caller's transaction. Returns how many tickets changed."""
+    closed (the first finished status). Added people become members. A ticket whose assignee is taken off or has
+    left gets a new one from the step's people: the step's head (`head`) if still on it, else the first active
+    person still on it, else the first one added (decided 17 Dec: the step's people keep the work). Inside the
+    caller's transaction. Returns how many tickets changed."""
     s = await ticket_settings_service.get_settings(db, share=True)
     done = _done_keys(s)
     q = select(Ticket).where(
@@ -112,10 +123,12 @@ async def work_people(
             )
         )
         was = t.assignee_id
-        if was in removing:
-            t.assignee_id = None
-        if t.assignee_id is None and adding:
-            t.assignee_id = adding[0]
+        stay = [i for i in people if i not in removing] + adding  # members order (by assigned), then the new
+        ok = set(await db.scalars(select(User.id).where(User.id.in_(stay), User.status == "active")))
+        if was in removing or (was is not None and was not in ok):
+            t.assignee_id = None  # taken off the step, or left: the step's people get it below
+        if t.assignee_id is None:
+            t.assignee_id = head if head in ok else next((i for i in stay if i in ok), None)
         if t.assignee_id != was:
             db.add(
                 TicketEvent(
@@ -127,7 +140,7 @@ async def work_people(
                 )
             )
         t.updated_at = now
-        mine = [t.assignee_id] if t.assignee_id in adding else []
+        mine = [t.assignee_id] if t.assignee_id is not None and t.assignee_id != was else []
         await tell(db, t, user, mine, "ticket.assigned", f"{user.name} assigned it to you", why, s["prefix"])
         await tell(
             db,

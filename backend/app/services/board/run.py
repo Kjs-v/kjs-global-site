@@ -16,6 +16,7 @@ from app.models.user import User
 from app.services import audit_service, notification_service, ticket_work_service
 from app.services.board.access import (
     _active_staff,
+    _heads,
     _member_ids,
     _visible_board,
     can_admin,
@@ -116,7 +117,9 @@ async def create(db: AsyncSession, user: User, data) -> dict:
 
 async def _start_step(db: AsyncSession, board: OrderBoard, step: BoardStep, actor: User) -> None:
     step.status, step.started_at = "active", datetime.now(timezone.utc)
-    members = await _member_ids(db, board.id, step.id)
+    # The step's head first: work_ticket makes the first one the assignee, the rest members (decided 17 Dec)
+    heads = await _heads(db, step.id)
+    members = sorted(await _member_ids(db, board.id, step.id), key=lambda i: (i not in heads, i))
     for title in step.task_templates:  # one ticket per checklist line, for all the step's people
         await ticket_work_service.work_ticket(
             db,

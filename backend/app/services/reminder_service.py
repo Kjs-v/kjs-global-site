@@ -210,9 +210,8 @@ async def ticket_due_reminders(db: AsyncSession, now: datetime | None = None) ->
     if done:
         q = q.where(Ticket.status.not_in(done))
     for t, deadline in (await db.execute(q.order_by(due))).all():
-        people = (  # the assignee only (members aren't reminded), if still active
-            await db.scalars(select(User.id).where(User.id == t.assignee_id, User.status == "active"))
-        ).all()
+        # The assignee if still active, else the active members (a Report a problem ticket has no assignee)
+        people = await ticket_service.on_it(db, t)
         key = f"ticket_due:{t.id}:{int(deadline.timestamp())}"
         fresh = [uid for uid in people if await sent_once(db, uid, key)]
         if fresh:

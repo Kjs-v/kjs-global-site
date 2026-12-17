@@ -420,8 +420,8 @@ async def escalate(db: AsyncSession, settings: dict, now: datetime) -> int:
                 reason=why,
             )
         )
-        # The assignee only, if still active: a ticket with nobody on it falls back to the raiser's manager
-        people = set((await db.scalars(_active_assignee(t.id))).all())
+        # The assignee if still active, else the active members; nobody on it: the raiser's manager
+        people = set(await ticket_service.on_it(db, t))
         base = people or ({t.created_by} - {None})
         bosses = (
             set(

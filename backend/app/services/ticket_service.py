@@ -76,6 +76,22 @@ async def member_ids(db: AsyncSession, ticket_id: int) -> list[int]:
     )
 
 
+async def on_it(db: AsyncSession, t: Ticket) -> list[int]:
+    """Who works on the ticket, for due reminders and late alerts: its assignee if still active, else its active
+    members (a ticket with no assignee, like Report a problem, is the members' job; decided 17 Dec)."""
+    if t.assignee_id is not None and await db.scalar(
+        select(User.id).where(User.id == t.assignee_id, User.status == "active")
+    ):
+        return [t.assignee_id]
+    people = await member_ids(db, t.id)
+    ok = (
+        set(await db.scalars(select(User.id).where(User.id.in_(people), User.status == "active")))
+        if people
+        else set()
+    )
+    return [i for i in people if i in ok]
+
+
 def _check_item(settings: dict, name: str, value: str, label: str) -> str:
     if value not in _keys(settings, name):
         raise AppError(422, f"bad_{label}", f"Pick a {label} from the list.", {"value": value})
