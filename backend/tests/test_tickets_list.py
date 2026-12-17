@@ -131,6 +131,27 @@ async def test_closed_tickets_come_last_whatever_the_sort(client):
     assert await order(status=["Closed", "Resolved"]) == [d["id"], c["id"]]
 
 
+async def test_response_sla_sort_puts_answered_tickets_after_the_ones_still_waiting(client):
+    await signed_in(client, "e@kjsindia.com")
+    old = await raise_(client, title="Answered long ago ticket", severity="Medium")  # due first
+    new = await raise_(client, title="Still waiting reply ticket", severity="Medium")
+    async with AsyncSessionLocal() as db:
+        (await db.get(Ticket, old["id"])).first_response_at = datetime.now(timezone.utc)
+        await db.commit()
+
+    async def order(**params) -> list[int]:
+        return [t["id"] for t in (await client.get(T, params=params)).json()["items"]]
+
+    # Soonest due first, but the answered one (its clock stopped) goes after the one still waiting, both ways
+    assert await order(sort="response_due", desc=False) == [new["id"], old["id"]]
+    assert await order(sort="response_due", desc=True) == [new["id"], old["id"]]
+    # Other sorts don't care about the reply: the resolution clock still runs for both
+    assert await order(sort="resolution_due", desc=False) == [old["id"], new["id"]]
+    # Closed still goes after everything, answered or not
+    await client.patch(f"{T}/{new['id']}", json={"reason": "fixed", "status": "Closed"}, headers=HDR)
+    assert await order(sort="response_due", desc=False) == [old["id"], new["id"]]
+
+
 async def test_breached_tile_and_date_filter(client):
     await signed_in(client, "e@kjsindia.com")
     old = await raise_(client, severity="Critical")  # resolve in 4 h

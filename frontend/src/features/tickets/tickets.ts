@@ -32,7 +32,8 @@ export const EMPTY_FILTER: TicketFilter = {
   sort: 'number', desc: true, page: 1, size: 20,
 };
 
-/** Columns whose first click sorts smallest first: the soonest due time on top (the most urgent). */
+/** Columns whose first click sorts smallest first: the soonest due time on top. For Response SLA the server also
+ *  puts tickets already answered after the ones still waiting (their clock has stopped). */
 const ASC_FIRST = new Set(['response_due', 'resolution_due']);
 
 /** A word as the super admin renamed it (Settings > Ticket settings), or the word itself. */
