@@ -2,11 +2,12 @@
 ticket each, rows already with someone skipped), enquiries taken back after the working days, Excel."""
 
 import io
-from datetime import date, datetime, timezone
+from datetime import datetime, timezone
 
 from openpyxl import load_workbook
 from sqlalchemy import select
 
+from app.core.clock import local_day
 from app.core.database import AsyncSessionLocal
 from app.models.assignment import AssignmentItem
 from app.models.batch import Batch, BuyerRecord
@@ -131,7 +132,7 @@ async def test_nobody_off_on_leave_or_without_leads(client):
     await make_user("away@kjsindia.com")
     async with AsyncSessionLocal() as db:
         (await db.scalar(select(User).where(User.email == "off@kjsindia.com"))).status = "disabled"
-        today = date.today()
+        today = local_day(datetime.now(timezone.utc))  # the app's India day, not the server's UTC day
         db.add(
             LeaveRequest(
                 user_id=await _uid("away@kjsindia.com"),
