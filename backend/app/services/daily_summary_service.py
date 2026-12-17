@@ -26,7 +26,7 @@ from app.jobs.runner import job
 from app.models.attendance import Attendance
 from app.models.leave import LeaveRequest
 from app.models.shift import Shift
-from app.models.ticket import Ticket, TicketAssignee
+from app.models.ticket import Ticket
 from app.models.user import User
 from app.services import (
     attendance_service,
@@ -65,8 +65,7 @@ async def _tickets(db: AsyncSession, u: User, now: datetime, by: datetime | None
     q = (
         select(func.count(), func.count().filter(timed & (due < now)))
         .select_from(Ticket)
-        .join(TicketAssignee, TicketAssignee.ticket_id == Ticket.id)
-        .where(TicketAssignee.user_id == u.id, Ticket.deleted_at.is_(None))
+        .where(Ticket.assignee_id == u.id, Ticket.deleted_at.is_(None))  # the assignee, not members
     )
     if done:
         q = q.where(Ticket.status.not_in(done))

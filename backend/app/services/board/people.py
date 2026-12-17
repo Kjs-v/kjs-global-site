@@ -166,8 +166,9 @@ async def set_assignees(
             user,
             ticket_work_service.board_path(b.code, step.id),
             f"people of step '{step.name}' changed",
-            add=sorted(new - old),
+            add=sorted(new - old, key=lambda i: (i not in heads, i)),  # the head first
             remove=sorted(old - new),
+            heads=sorted(heads),
         )
         for uid in old - new:  # tasks made before tickets
             closed += await _close_tasks(

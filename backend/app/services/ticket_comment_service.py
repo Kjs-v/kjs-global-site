@@ -121,7 +121,8 @@ async def list_comments(db: AsyncSession, ticket_id: int) -> list[dict]:
 async def add_comment(
     db: AsyncSession, user: User, ticket_id: int, body: str, mention_ids: list[int]
 ) -> dict:
-    """Adds a comment. @mentioned people get "mentioned you"; the raiser and the assignees get "new comment".
+    """Adds a comment. @mentioned people get "mentioned you"; the raiser, the assignee and the members get
+    "new comment".
     The first comment of someone other than the raiser meets the response SLA."""
     text = _clean_body(body)
     t = await ticket_service.get_ticket(db, ticket_id, lock=True)
@@ -138,9 +139,9 @@ async def add_comment(
     t.updated_at = now
     _responded(t, user, now)
     prefix = (await ticket_settings_service.get_settings(db))["prefix"]
-    people = set(
+    people = set(  # the members: the assignee is one of them
         (await db.scalars(select(TicketAssignee.user_id).where(TicketAssignee.ticket_id == t.id))).all()
-    )
+    ) | ({t.assignee_id} - {None})
     await ticket_service.tell(
         db, t, user, mentioned, "ticket.mention", f"{user.name} mentioned you", text, prefix
     )
@@ -197,7 +198,8 @@ async def _files_access(db: AsyncSession, user: User, owner_id: str, action: str
 
 
 async def _files_approvers(db: AsyncSession, owner_id: str) -> tuple[set[int], str]:
-    """A file delete request goes to the managers of the person who raised the ticket and of its assignees."""
+    """A file delete request goes to the managers of the person who raised the ticket and of its people
+    (the assignee and the members)."""
     tid = _ticket_id(owner_id)
     t = await db.get(Ticket, tid) if tid else None
     if t is None:
@@ -205,7 +207,7 @@ async def _files_approvers(db: AsyncSession, owner_id: str) -> tuple[set[int], s
     people = set(
         (await db.scalars(select(TicketAssignee.user_id).where(TicketAssignee.ticket_id == t.id))).all()
     )
-    people |= {t.created_by} - {None}
+    people |= {t.created_by, t.assignee_id} - {None}
     bosses = set(
         (
             await db.scalars(

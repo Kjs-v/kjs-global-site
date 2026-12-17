@@ -61,21 +61,24 @@ async def test_reason_is_required_and_nothing_changed_is_refused(client):
     assert await kinds(t["id"]) == ["created"]
 
 
-async def test_assignees_added_and_removed_in_one_change(client):
+async def test_members_added_and_removed_in_one_change(client):
     for e in ("e@kjsindia.com", "a@kjsindia.com", "b@kjsindia.com"):
         await make_user(e)
     await login(client, "e@kjsindia.com")
     a, b = await uid("a@kjsindia.com"), await uid("b@kjsindia.com")
-    t = await raise_(client, assignee_ids=[a])
-    r = await patch(client, t["id"], add_assignees=[b, b], remove_assignees=[a])
-    assert [p["id"] for p in r.json()["assignees"]] == [b]
-    ev = (await client.get(f"{T}/{t['id']}/events")).json()[-1]
-    assert ev["kind"] == "assignees" and ev["detail"] == {"added": [b], "removed": [a]}
-    assert ev["names"] == {str(a): "a", str(b): "b"}
-    # Removing everyone leaves it unassigned (allowed)
-    assert (await patch(client, t["id"], remove_assignees=[b])).json()["assignees"] == []
+    t = await raise_(client, assignee_id=a)
+    r = await patch(client, t["id"], add_members=[b, b], remove_members=[a])
+    # Taking the assignee off the members leaves the ticket unassigned (decided 17 Dec)
+    assert [p["id"] for p in r.json()["members"]] == [b] and r.json()["assignee"] is None
+    evs = (await client.get(f"{T}/{t['id']}/events")).json()
+    assert [e["kind"] for e in evs[-2:]] == ["assignee", "members"]
+    assert evs[-2]["detail"] == {"from": a, "to": None} and evs[-2]["names"] == {str(a): "a"}
+    assert evs[-1]["detail"] == {"added": [b], "removed": [a]}
+    assert evs[-1]["names"] == {str(a): "a", str(b): "b"}
+    # Removing everyone leaves nobody linked (allowed)
+    assert (await patch(client, t["id"], remove_members=[b])).json()["members"] == []
     # Removing someone who isn't on it, or adding someone already on it: nothing changed
-    assert (await patch(client, t["id"], remove_assignees=[a])).status_code == 422
+    assert (await patch(client, t["id"], remove_members=[a])).status_code == 422
 
 
 async def test_project_change_clears_the_old_sub_project(client):
@@ -185,7 +188,9 @@ async def test_a_disabled_person_cannot_be_added(client):
     await make_user("gone@kjsindia.com", status="disabled")
     await login(client, "e@kjsindia.com")
     t = await raise_(client)
-    r = await patch(client, t["id"], add_assignees=[await uid("gone@kjsindia.com")])
+    r = await patch(client, t["id"], add_members=[await uid("gone@kjsindia.com")])
+    assert r.status_code == 422
+    r = await patch(client, t["id"], assignee_id=await uid("gone@kjsindia.com"))
     assert r.status_code == 422
     async with AsyncSessionLocal() as db:
         assert (await db.scalars(select(TicketAssignee))).all() == []
@@ -198,12 +203,13 @@ async def test_take_and_a_change_adding_the_same_person_at_once_never_fail(clien
         t = await raise_(client)
         rs = await asyncio.gather(
             client.post(f"{T}/{t['id']}/take", json={"reason": "mine"}, headers=HDR),
-            patch(client, t["id"], add_assignees=[me]),
+            patch(client, t["id"], assignee_id=me),
         )
         assert all(r.status_code in (200, 422) for r in rs), [
             r.text for r in rs
-        ]  # 422: already added by the other
-        assert [p["id"] for p in (await client.get(f"{T}/{t['id']}")).json()["assignees"]] == [me]
+        ]  # 422: already the assignee through the other
+        got = (await client.get(f"{T}/{t['id']}")).json()
+        assert got["assignee"]["id"] == me and [p["id"] for p in got["members"]] == [me]
 
 
 async def test_only_leaving_open_or_someone_elses_comment_is_a_response(client):
@@ -217,7 +223,7 @@ async def test_only_leaving_open_or_someone_elses_comment_is_a_response(client):
     r = await client.post(f"{T}/{t['id']}/take", json={"reason": "on it"}, headers=HDR)
     assert r.status_code == 200 and r.json()["first_response_at"] is None  # Assign to me
     assert (await patch(client, t["id"], severity="Low")).json()["first_response_at"] is None
-    assert (await patch(client, t["id"], add_assignees=[await uid("raiser@kjsindia.com")])).json()[
+    assert (await patch(client, t["id"], add_members=[await uid("raiser@kjsindia.com")])).json()[
         "first_response_at"
     ] is None
     first = (await patch(client, t["id"], status="In progress")).json()["first_response_at"]

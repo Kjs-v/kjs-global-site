@@ -55,12 +55,13 @@ async def list_tickets(
     page: int = 1,
     size: int = 25,
 ) -> dict:
-    """One page of tickets plus the counts on the tiles. assignee: user ids; 0 means "unassigned"."""
+    """One page of tickets plus the counts on the tiles. assignee: user ids (the assignee, not members); 0 means
+    "unassigned"."""
     settings = await ticket_settings_service.get_settings(db)
     size = max(1, min(size, cfg().tickets.page_size_max))
     page = max(1, page)
     done, now = _done_keys(settings), datetime.now(timezone.utc)
-    has_people = exists().where(TicketAssignee.ticket_id == Ticket.id)
+    has_people = Ticket.assignee_id.is_not(None)
 
     # Postgres text has no NUL: take it out of the filter values
     status, severity, kind, project = (
@@ -81,9 +82,7 @@ async def list_tickets(
         people = [i for i in assignee if i]
         any_of = []
         if people:
-            any_of.append(
-                exists().where(TicketAssignee.ticket_id == Ticket.id, TicketAssignee.user_id.in_(people))
-            )
+            any_of.append(Ticket.assignee_id.in_(people))
         if 0 in assignee:
             any_of.append(~has_people)
         where.append(or_(*any_of))
@@ -99,7 +98,7 @@ async def list_tickets(
         match = [Ticket.title.ilike(like, escape="\\"), Ticket.project.ilike(like, escape="\\")]
         if num.isascii() and num.isdigit() and len(num) <= 9:  # not superscripts like "²"
             match.append(Ticket.number == int(num))
-        match.append(
+        match.append(  # a person's name finds tickets they are on: the assignee is a member too
             exists().where(
                 TicketAssignee.ticket_id == Ticket.id,
                 TicketAssignee.user_id == User.id,
@@ -144,14 +143,7 @@ async def list_tickets(
                 if _hours(settings, "resolve_hours")
                 else literal(0),  # no severities: no SLA, nothing is late
                 func.count().filter(and_(open_, ~has_people)),
-                func.count().filter(
-                    and_(
-                        open_,
-                        exists().where(
-                            TicketAssignee.ticket_id == Ticket.id, TicketAssignee.user_id == user.id
-                        ),
-                    )
-                ),
+                func.count().filter(and_(open_, Ticket.assignee_id == user.id)),
             ).select_from(Ticket)
         )
     ).one()

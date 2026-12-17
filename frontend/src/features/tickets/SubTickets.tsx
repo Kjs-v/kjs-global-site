@@ -37,7 +37,7 @@ export default function SubTickets({ ticketId, settings, people, w, onOpen, onCh
               <span className="font-mono text-xs font-semibold">{k.label}</span>
               <span className="min-w-0 flex-1 truncate">{k.title}</span>
               <Chip tone={isDone(settings, k.status) ? 'ok' : 'plain'}>{w(k.status)}</Chip>
-              <span className="text-xs text-slate-500">{k.assignees.map((p) => p.name).join(', ') || w('Unassigned')}</span>
+              <span className="text-xs text-slate-500">{k.assignee?.name || w('Unassigned')}</span>
             </button>
           </li>
         ))}

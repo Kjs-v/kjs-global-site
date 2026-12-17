@@ -26,7 +26,7 @@ from app.models.chat import ChatChannel, ChatMember, ChatMessage
 from app.models.lead import Lead
 from app.models.leave import LeaveRequest
 from app.models.shift import Shift
-from app.models.ticket import Ticket, TicketAssignee
+from app.models.ticket import Ticket
 from app.models.user import User
 from app.services import attendance_service, ticket_service, ticket_settings_service
 from app.services.calendar_service import CalendarService, holiday_set
@@ -50,15 +50,11 @@ def _hm(at: datetime) -> str:
 
 
 async def _open_tickets(db: AsyncSession, u: User, now: datetime) -> tuple[list[tuple], str]:
-    """[(ticket, deadline or None)] open and assigned to this person, soonest first; and the number prefix."""
+    """[(ticket, deadline or None)] open with this person as the assignee, soonest first; and the number prefix."""
     settings = await ticket_settings_service.get_settings(db)
     done = ticket_service._done_keys(settings)
     due = ticket_service._due(settings, "resolve_hours", now)
-    q = (
-        select(Ticket, due)
-        .join(TicketAssignee, TicketAssignee.ticket_id == Ticket.id)
-        .where(TicketAssignee.user_id == u.id, Ticket.deleted_at.is_(None))
-    )
+    q = select(Ticket, due).where(Ticket.assignee_id == u.id, Ticket.deleted_at.is_(None))
     if done:
         q = q.where(Ticket.status.not_in(done))
     rows = (await db.execute(q.order_by(due.asc().nulls_last(), Ticket.id))).all()

@@ -13,7 +13,9 @@ export type PersonRef = { id: number; name: string };
 export type Ticket = {
   id: number; number: number; label: string; title: string; description: string; status: string; severity: string;
   kind: string; project: string; sub_project: string | null; escalated: boolean; parent_id: number | null; source: string; page_path: string | null;
-  created_at: string; updated_at: string; created_by: PersonRef | null; assignees: PersonRef[];
+  created_at: string; updated_at: string; created_by: PersonRef | null;
+  assignee: PersonRef | null; // the one person on it now (null: unassigned)
+  members: PersonRef[]; // everyone linked to it (past assignees, people added by hand, and the assignee)
   first_response_at: string | null; done_at: string | null; response_due: string | null; resolution_due: string | null;
   can_decide_files?: boolean; // only on GET /tickets/{id}: may approve this ticket's file delete requests
   unread_comments?: number; // only on GET /tickets/{id}: new comments from others since I last opened the Comments tab (its badge)
@@ -91,7 +93,9 @@ export type TicketEvent = {
 };
 /** The fields a change may send (only the ones sent change; sub_project null clears it). */
 export type TicketChange = Partial<Pick<Ticket, 'title' | 'description' | 'status' | 'severity' | 'kind' | 'project' | 'escalated'>> & {
-  sub_project?: string | null; add_assignees?: number[]; remove_assignees?: number[];
+  sub_project?: string | null;
+  assignee_id?: number | null; // a person, or null to unassign (left out: no change)
+  add_members?: number[]; remove_members?: number[];
 };
 
 const FIELD_WORDS: Record<string, string> = {
@@ -108,7 +112,18 @@ export function eventText(e: Pick<TicketEvent, 'kind' | 'detail' | 'names'>, w: 
   if (e.kind === 'deleted') return 'deleted the ticket';
   if (e.kind === 'p1_alert') return 'sent the P1 alert';
   if (e.kind === 'escalated' && d.system === true) return 'escalated it (past its resolution time)';
-  if (e.kind === 'assignees') {
+  if (e.kind === 'assignee') {
+    const name = (x: unknown) => (typeof x === 'number' ? e.names?.[String(x)] || `#${x}` : '');
+    if (d.to == null) return `unassigned ${name(d.from) || 'it'}`;
+    return d.from == null ? `assigned it to ${name(d.to)}` : `reassigned it from ${name(d.from)} to ${name(d.to)}`;
+  }
+  if (e.kind === 'members') {
+    const parts = [];
+    if (Array.isArray(d.added) && d.added.length) parts.push(`added ${who(d.added)}`);
+    if (Array.isArray(d.removed) && d.removed.length) parts.push(`removed ${who(d.removed)}`);
+    return `${w('Members')}: ${parts.join('; ') || 'no change'}`;
+  }
+  if (e.kind === 'assignees') { // rows from before one assignee (17 Dec)
     const parts = [];
     if (Array.isArray(d.added) && d.added.length) parts.push(`added ${who(d.added)}`);
     if (Array.isArray(d.removed) && d.removed.length) parts.push(`removed ${who(d.removed)}`);

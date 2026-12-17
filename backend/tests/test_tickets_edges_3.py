@@ -196,7 +196,7 @@ async def test_a_take_and_the_job_at_once(client, monkeypatch):
 async def test_reopen_far_in_the_past_and_a_huge_age_do_not_overflow(client, monkeypatch):
     daytime(monkeypatch)
     await staff(client)
-    t = await raise_(client, severity="Low", assignee_ids=[await uid("e@kjsindia.com")])
+    t = await raise_(client, severity="Low", assignee_id=await uid("e@kjsindia.com"))
     async with AsyncSessionLocal() as db:
         (await db.get(Ticket, t["id"])).created_at = datetime(1901, 1, 1, tzinfo=timezone.utc)
         await db.commit()

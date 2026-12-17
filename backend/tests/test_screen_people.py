@@ -83,7 +83,13 @@ async def _check_in(user_id: int, out: bool = False, break_: bool = False) -> No
 async def _ticket(user_id: int, status: str, title: str = "Fix the label printer") -> None:
     async with AsyncSessionLocal() as db:
         t = Ticket(
-            title=title, description="x", status=status, severity="Medium", kind="Task", project="FACTORY_IT"
+            title=title,
+            description="x",
+            status=status,
+            severity="Medium",
+            kind="Task",
+            project="FACTORY_IT",
+            assignee_id=user_id,
         )
         db.add(t)
         await db.flush()

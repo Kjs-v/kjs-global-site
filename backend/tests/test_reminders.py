@@ -167,9 +167,9 @@ async def test_assignees_hear_once_when_a_ticket_is_due_within_the_hour(client):
         await make_user(e)
     await login(client, "raiser@kjsindia.com")
     worker = await uid("worker@kjsindia.com")
-    soon = await raise_(client, severity="Critical", assignee_ids=[worker])  # resolve in 4 h
-    later = await raise_(client, severity="Critical", assignee_ids=[worker])
-    late = await raise_(client, severity="Critical", assignee_ids=[worker])
+    soon = await raise_(client, severity="Critical", assignee_id=worker)  # resolve in 4 h
+    later = await raise_(client, severity="Critical", assignee_id=worker)
+    late = await raise_(client, severity="Critical", assignee_id=worker)
     await _ticket_age(soon["id"], 3 * 60 + 20)  # 40 minutes left
     await _ticket_age(later["id"], 2 * 60)  # 2 hours left
     await _ticket_age(late["id"], 5 * 60)  # already late: escalation's job, not a reminder
@@ -186,7 +186,7 @@ async def test_a_ticket_on_hold_or_with_reminders_off_is_not_reminded(client, mo
     await make_user("worker@kjsindia.com")
     await make_user("raiser@kjsindia.com")
     await login(client, "raiser@kjsindia.com")
-    t = await raise_(client, severity="Critical", assignee_ids=[await uid("worker@kjsindia.com")])
+    t = await raise_(client, severity="Critical", assignee_id=await uid("worker@kjsindia.com"))
     await _ticket_age(t["id"], 3 * 60 + 20)
     async with AsyncSessionLocal() as db:
         (await db.get(Ticket, t["id"])).sla_paused_at = datetime.now(timezone.utc)

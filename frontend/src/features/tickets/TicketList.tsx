@@ -3,7 +3,7 @@
 // (open, past SLA, unassigned, mine), status tabs with All and a short pager on their right, a short search, then
 // Severity, Type, Project and Assignee as drop-downs, an Escalated on/off button and From / To as calendar buttons, the active
 // filters as chips, and a sortable table of 20 a page: Ticket, Title (cut with "…"), Status, Severity, Project,
-// Assignees, Response and Resolution SLA. The table fits a normal screen, menu open or closed (TABLE_MIN below). All words
+// Assignee (one name), Response and Resolution SLA. The table fits a normal screen, menu open or closed (TABLE_MIN below). All words
 // can be renamed by the super admin (word()); "Assign to me" is in the panel. The lists (statuses, severities, types,
 // projects) are the super admin's too.
 import { useCallback, useEffect, useRef, useState } from 'react';
@@ -17,7 +17,7 @@ import NewTicket from './NewTicket';
 import SlaText from './SlaText';
 import TicketPanel from './TicketPanel';
 import {
-  EMPTY_FILTER, initials, isDone, nextSort, ticketQuery, ticketSla, word,
+  EMPTY_FILTER, isDone, nextSort, ticketQuery, ticketSla, word,
   type TicketFilter, type TicketPage, type TicketSettings,
 } from './tickets';
 
@@ -26,11 +26,10 @@ import {
 // laptop with the menu open) it scrolls sideways instead of drawing cells over each other.
 const COLUMNS: [string, string, string][] = [
   ['number', 'Ticket', 'w-[6.5rem]'], ['', 'Title', ''], ['status', 'Status', 'w-[7rem]'], ['severity', 'Severity', 'w-[6rem]'],
-  ['project', 'Project', 'w-[12%]'], ['', 'Assignees', 'w-[7.5rem]'], ['response_due', 'Response SLA', 'w-[7rem]'],
+  ['project', 'Project', 'w-[12%]'], ['', 'Assignee', 'w-[8.5rem]'], ['response_due', 'Response SLA', 'w-[7rem]'],
   ['resolution_due', 'Resolution SLA', 'w-[7rem]'],
 ];
-const TABLE_MIN = 'min-w-[59.5rem]'; // the fixed columns + Project + about 10rem of title
-const SHOWN_PEOPLE = 3; // circles in a row; more show as "+2"
+const TABLE_MIN = 'min-w-[60.5rem]'; // the fixed columns + Project + about 10rem of title
 
 const CAL = <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden="true"><rect x="3" y="5" width="18" height="16" rx="2" /><path d="M16 3v4M8 3v4M3 10h18" /></svg>;
 const ESCALATE = <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4" aria-hidden="true"><path d="M7 11l5-5 5 5M7 18l5-5 5 5" /></svg>;
@@ -296,7 +295,6 @@ export default function TicketList() {
                   {data.items.map((t) => {
                     const done = isDone(settings, t.status);
                     const p1 = settings.severities.find((s) => s.key === t.severity)?.p1;
-                    const more = t.assignees.length - SHOWN_PEOPLE;
                     const sla = ticketSla(t);
                     return (
                       // title: the ticket's title shows when the row is pointed at (no Title column)
@@ -320,15 +318,10 @@ export default function TicketList() {
                         </td>
                         <td className="px-2 py-3.5 text-[13px] text-slate-700">{w(t.project)}{t.sub_project ? <span className="text-slate-500"> · {w(t.sub_project)}</span> : null}</td>
                         <td className="px-2 py-3.5">
-                          {t.assignees.length ? (
-                            <div className="flex items-center">
-                              {t.assignees.slice(0, SHOWN_PEOPLE).map((p, i) => (
-                                <span key={p.id} title={p.name} aria-label={p.name} role="img"
-                                  className={`inline-flex h-8 w-8 items-center justify-center rounded-full border-2 border-white bg-slate-200 text-[11px] font-bold text-slate-700 ${i ? '-ml-2' : ''}`}>{initials(p.name)}</span>
-                              ))}
-                              {more > 0 && <span title={t.assignees.slice(SHOWN_PEOPLE).map((p) => p.name).join(', ')} className="-ml-2 inline-flex h-8 min-w-8 items-center justify-center rounded-full border-2 border-white bg-slate-100 px-1 text-[11px] font-bold text-slate-600">+{more}</span>}
-                            </div>
-                          ) : <span className="text-[13px] font-medium text-amber-700">{w('No one yet')}</span>}
+                          {/* One assignee: the name (cut with "…"; members are in the panel) */}
+                          {t.assignee
+                            ? <div className="truncate text-[13px] font-medium text-slate-700" title={t.assignee.name}>{t.assignee.name}</div>
+                            : <span className="text-[13px] font-medium text-amber-700">{w('No one yet')}</span>}
                         </td>
                         <td className="px-2 py-3.5"><SlaText cell={sla.response} /></td>
                         <td className="px-2 py-3.5"><SlaText cell={sla.resolution} /></td>

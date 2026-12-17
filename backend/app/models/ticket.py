@@ -2,7 +2,9 @@
 
 Status, severity, type and project hold the *key* of an item in the super admin's lists (ticket_settings). The
 super admin may rename what a key shows as at any time; the key itself never changes, so old tickets stay right.
-Every change (status, assignees, fields) is a TicketEvent with the reason the person gave.
+Every change (status, assignee, members, fields) is a TicketEvent with the reason the person gave.
+One assignee at a time (or none): Ticket.assignee_id. Everyone linked to the ticket (past assignees, people added
+by hand, and the assignee too) is a member: a TicketAssignee row (the table kept its old name).
 """
 
 from datetime import datetime
@@ -39,6 +41,8 @@ class Ticket(Base, TimestampMixin):
     sub_project: Mapped[str | None] = mapped_column(String(60))
     escalated: Mapped[bool] = mapped_column(Boolean, default=False, server_default="false")
     created_by: Mapped[int | None] = mapped_column(ForeignKey("users.id", ondelete="SET NULL"), index=True)
+    # The one person on it now (NULL: unassigned). Always also a member (a TicketAssignee row).
+    assignee_id: Mapped[int | None] = mapped_column(ForeignKey("users.id", ondelete="SET NULL"), index=True)
     parent_id: Mapped[int | None] = mapped_column(ForeignKey("tickets.id", ondelete="SET NULL"), index=True)
     source: Mapped[str] = mapped_column(
         String(20), default="portal", server_default="portal"
@@ -56,7 +60,8 @@ class Ticket(Base, TimestampMixin):
 
 
 class TicketAssignee(Base):
-    """None, one or many people per ticket."""
+    """A ticket's MEMBERS: everyone linked to it (past assignees, people added by hand, and the assignee). None, one
+    or many per ticket. The assignee itself is Ticket.assignee_id."""
 
     __tablename__ = "ticket_assignees"
 

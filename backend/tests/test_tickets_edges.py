@@ -36,8 +36,9 @@ async def test_two_takes_at_once_add_one_row_and_one_event(client):
     assert all(r.status_code == 200 for r in rs), [r.text for r in rs]
     async with AsyncSessionLocal() as db:
         assert len((await db.scalars(select(TicketAssignee))).all()) == 1
-        ev = await db.scalars(select(TicketEvent).where(TicketEvent.kind == "assignees"))
+        ev = await db.scalars(select(TicketEvent).where(TicketEvent.kind == "assignee"))
         assert len(ev.all()) == 1
+        assert (await db.scalar(select(Ticket.assignee_id))) is not None  # one assignee
 
 
 async def test_tickets_raised_at_once_get_different_numbers(client):
@@ -70,9 +71,12 @@ async def test_limits_on_length_and_paging(client):
         {"description": "word " * 1500},  # over body_max (5000)
         {"title": "   "},
         {"severity": ""},
-        {"assignee_ids": list(range(1, 60))},  # more than 50
-        {"assignee_ids": [0]},
-        {"assignee_ids": [-1]},
+        {"member_ids": list(range(1, 60))},  # more than 50
+        {"member_ids": [0]},
+        {"member_ids": [-1]},
+        {"assignee_id": 0},
+        {"assignee_id": -1},
+        {"assignee_id": "1x"},
     ]
     for change in cases:
         r = await client.post(T, json=GOOD | change, headers=HDR)
@@ -167,15 +171,15 @@ async def test_a_disabled_assignee_still_shows_and_others_can_take(client):
     await staff(client)
     await make_user("gone@kjsindia.com")
     gone = await uid("gone@kjsindia.com")
-    t = await raise_(client, assignee_ids=[gone])
+    t = await raise_(client, assignee_id=gone)
     async with AsyncSessionLocal() as db:
         (await db.get(User, gone)).status = "disabled"
         await db.commit()
     r = await client.get(f"{T}/{t['id']}")
-    assert [p["id"] for p in r.json()["assignees"]] == [gone]
+    assert r.json()["assignee"]["id"] == gone
     r = await client.post(f"{T}/{t['id']}/take", json={"reason": "covering"}, headers=HDR)
-    assert len(r.json()["assignees"]) == 2
-    assert (await client.get(T, params={"assignee": gone})).json()["total"] == 1
+    assert len(r.json()["members"]) == 2 and r.json()["assignee"]["id"] != gone
+    assert (await client.get(T, params={"assignee": gone})).json()["total"] == 0  # no longer the assignee
 
 
 async def test_a_deleted_raiser_leaves_the_ticket_readable(client):

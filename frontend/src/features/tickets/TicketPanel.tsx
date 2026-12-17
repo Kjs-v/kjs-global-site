@@ -14,16 +14,16 @@ import { useMe } from '@/shared/lib/me';
 import { Button, fmtIST } from '@/shared/ui/ui';
 import Loading from '@/shared/ui/Loading';
 import LoadError from '@/shared/ui/LoadError';
-import PersonPicker from '@/shared/ui/PersonPicker';
 import ReasonDialog from './ReasonDialog';
 import TicketEditForm from './TicketEditForm';
 import Comments from './Comments';
 import Links from './Links';
 import SubTickets from './SubTickets';
 import SlaText from './SlaText';
+import TicketPeople from './TicketPeople';
 import FileList from '@/shared/ui/FileList';
 import {
-  clampWidth, eventText, initials, isDone, newest, panelWidths, ticketSla, widthAt, word,
+  clampWidth, eventText, isDone, newest, panelWidths, ticketSla, widthAt, word,
   type Ticket, type TicketChange, type TicketEvent, type TicketSettings,
 } from './tickets';
 
@@ -151,7 +151,7 @@ export default function TicketPanel({ id, settings, people, onChanged, onClose, 
         setT((old) => ({ ...next, can_decide_files: old?.can_decide_files, unread_comments: old?.unread_comments }));
         saved?.(); // the edit form's draft is forgotten once it is saved
         setEditing(false);
-        load(); // GET again: who may decide file deletes follows the assignees (their managers)
+        load(); // GET again: who may decide file deletes follows the people on it (their managers)
         onChanged();
       },
     });
@@ -303,28 +303,7 @@ export default function TicketPanel({ id, settings, people, onChanged, onClose, 
                 </section>
 
                 <div className="flex min-w-0 flex-[2_1_300px] flex-col gap-4">
-                  <section className="rounded-2xl border border-slate-200 p-4">
-                    <h3 className="mb-3 text-[15px] font-semibold text-portal-ink">{w('Assigned to')}</h3>
-                    <div className="flex flex-col gap-2">
-                      {t.assignees.length === 0 && <p className="text-sm text-amber-700">{w('No one is working on this yet.')}</p>}
-                      {t.assignees.map((p) => (
-                        <div key={p.id} className="flex items-center gap-2.5">
-                          <span aria-hidden className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-slate-200 text-[11px] font-bold text-slate-700">{initials(p.name)}</span>
-                          <span className="min-w-0 flex-1 truncate text-[15px]">{p.name}{p.id === me.id && <span className="text-slate-500"> ({w('you')})</span>}</span>
-                          <button type="button" aria-label={`${w('Remove')} ${p.name}`} title={`${w('Remove')} ${p.name}`}
-                            onClick={() => ask(`${w('Remove')} ${p.name}`, { remove_assignees: [p.id] }, w('Remove'))}
-                            className="inline-flex h-8 w-8 items-center justify-center rounded-lg text-slate-400 hover:bg-red-50 hover:text-red-700">{CROSS}</button>
-                        </div>
-                      ))}
-                    </div>
-                    <div className="mt-3 flex flex-wrap gap-2">
-                      <div className="min-w-[10rem] flex-1">
-                        <PersonPicker id="tp-add" people={people.filter((p) => !t.assignees.some((a) => a.id === p.id))} value="" emptyLabel={`+ ${w('Add a person')}`}
-                          onChange={(v) => { const p = people.find((x) => String(x.id) === v); if (p) ask(`${w('Assign')} ${p.name}`, { add_assignees: [p.id] }, w('Assign')); }} />
-                      </div>
-                      {!done && !t.assignees.some((a) => a.id === me.id) && <Button onClick={takeIt}>{w('Assign to me')}</Button>}
-                    </div>
-                  </section>
+                  <TicketPeople t={t} people={people} meId={me.id} done={done} w={w} ask={ask} onTake={takeIt} />
 
                   <section className="flex flex-col gap-3 rounded-2xl border border-slate-200 p-4">
                     <h3 className="text-[15px] font-semibold text-portal-ink">{w('Details')}</h3>

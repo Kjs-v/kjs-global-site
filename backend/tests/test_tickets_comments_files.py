@@ -40,7 +40,7 @@ async def test_comment_mention_and_who_is_told(client):
     for e in ("raiser@kjsindia.com", "on@kjsindia.com", "tagged@kjsindia.com", "other@kjsindia.com"):
         await make_user(e)
     await login(client, "raiser@kjsindia.com")
-    t = await raise_(client, assignee_ids=[await uid("on@kjsindia.com")])
+    t = await raise_(client, assignee_id=await uid("on@kjsindia.com"))
     await login(client, "other@kjsindia.com")
     r = await comment(client, t["id"], mentions=[await uid("tagged@kjsindia.com")])
     assert r.status_code == 201, r.text
@@ -109,7 +109,7 @@ async def test_assigning_and_status_changes_tell_the_right_people(client):
     assert [b.kind for b in await bells("raiser@kjsindia.com")] == ["ticket.updated"]
     await client.patch(
         f"{T}/{t['id']}",
-        json={"reason": "needs b", "add_assignees": [await uid("b@kjsindia.com")], "status": "In progress"},
+        json={"reason": "needs b", "add_members": [await uid("b@kjsindia.com")], "status": "In progress"},
         headers=HDR,
     )
     assert [b.kind for b in await bells("b@kjsindia.com")] == ["ticket.assigned"]  # not also "moved"
@@ -191,7 +191,7 @@ async def test_disabled_people_are_never_told_and_the_raiser_gets_one_bell(clien
     for e in ("raiser@kjsindia.com", "a@kjsindia.com", "left@kjsindia.com"):
         await make_user(e)
     await login(client, "raiser@kjsindia.com")
-    t = await raise_(client, assignee_ids=[await uid("left@kjsindia.com")])
+    t = await raise_(client, assignee_id=await uid("left@kjsindia.com"))
     async with AsyncSessionLocal() as db:
         (await db.get(User, await uid("left@kjsindia.com"))).status = "disabled"
         await db.commit()
@@ -199,7 +199,7 @@ async def test_disabled_people_are_never_told_and_the_raiser_gets_one_bell(clien
     await comment(client, t["id"])
     await client.patch(
         f"{T}/{t['id']}",
-        json={"reason": "you too", "status": "Open", "add_assignees": [await uid("raiser@kjsindia.com")]},
+        json={"reason": "you too", "status": "Open", "add_members": [await uid("raiser@kjsindia.com")]},
         headers=HDR,
     )
     assert len(await bells("left@kjsindia.com")) == 1  # only the "assigned" from before they left
@@ -223,6 +223,6 @@ async def test_no_bell_for_people_who_cannot_open_tickets(client, monkeypatch):
     monkeypatch.setenv("KJS__MODULES__TICKETS", "admin")
     ini.reload_now()
     await login(client, "boss@kjsindia.com")
-    t = await raise_(client, assignee_ids=[await uid("emp@kjsindia.com")])
+    t = await raise_(client, assignee_id=await uid("emp@kjsindia.com"))
     assert await bells("emp@kjsindia.com") == []  # assigned, but the area is admins-only for now
-    assert t["assignees"][0]["id"] == await uid("emp@kjsindia.com")
+    assert t["assignee"]["id"] == await uid("emp@kjsindia.com")

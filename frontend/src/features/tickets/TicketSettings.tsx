@@ -220,7 +220,7 @@ export default function TicketSettingsPage() {
         </Section>
       </div>
 
-      <Section title="Report a problem" hint="'Report a problem' in the header raises a ticket with these values, given to these people.">
+      <Section title="Report a problem" hint="'Report a problem' in the header raises a ticket with these values. These people are added as members, with no assignee: one of them takes it.">
         <div className="flex flex-wrap gap-3">
           {([['kind', 'Type', d.types], ['project', 'Project', d.projects], ['severity', 'Severity', d.severities]] as const).map(([f, label, list]) => (
             <label key={f} className="text-sm">
