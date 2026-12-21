@@ -15,6 +15,9 @@ const RESTORE_MS = 3000;
 // The wipe from one step's label to the next, and how fast a pack glides to its place
 const WIPE_MS = 1100;
 const GLIDE_MS = 200;
+// The labels go to the GPU at this share of the size label-art draws them at (ART_SIZE): a quarter of the pixels, so
+// every label change (a letter, a colour, a step of the wipe) sends far less to the GPU.
+const ART_SCALE = 0.5;
 
 type Props = {
   art: LabelArt; step: number; sel: number; back: boolean;
@@ -119,7 +122,7 @@ export default function LabelDemo3D({ art, step, sel, back, onPick, onBack, onFa
 
     let powder: THREE.MeshStandardMaterial | null = null;
     const packs: Pack[] = SHAPES.map((shape, i) => {
-      const { w: W, h: H } = ART_SIZE[shape];
+      const W = Math.round(ART_SIZE[shape].w * ART_SCALE), H = Math.round(ART_SIZE[shape].h * ART_SCALE);
       const c = document.createElement('canvas');
       c.width = W; c.height = H;
       const tex = new THREE.CanvasTexture(c);
@@ -168,14 +171,23 @@ export default function LabelDemo3D({ art, step, sel, back, onPick, onBack, onFa
     // ---- the label: three steps per pack, and the wipe between them ----
     let step = latest.current.step, old = step, wipe = 1, sel = latest.current.sel;
     const compose = () => packs.forEach((p) => {
-      const { w: W, h: H } = ART_SIZE[p.shape], x = Math.round(W * wipe);
+      const { width: W, height: H } = p.ctx.canvas, x = Math.round(W * wipe);
       p.ctx.clearRect(0, 0, W, H);
       if (wipe < 1) p.ctx.drawImage(p.arts[old], 0, 0);
       if (x) { p.ctx.clearRect(0, 0, x, H); p.ctx.drawImage(p.arts[step], 0, 0, x, H, 0, 0, x, H); }
       p.tex.needsUpdate = true;
     });
+    // label-art draws at fixed sizes (ART_SIZE), so each label is drawn full size here first, then shrunk into its
+    // smaller canvas (drawn straight into the small one, the stick pack's label would be cut off)
+    const full = document.createElement('canvas'), fullG = full.getContext('2d')!;
     const redraw = (a: LabelArt) => {
-      packs.forEach((p) => p.arts.forEach((c, s) => drawPackArt(c.getContext('2d')!, p.shape, s, a)));
+      packs.forEach((p) => p.arts.forEach((c, s) => {
+        full.width = ART_SIZE[p.shape].w; full.height = ART_SIZE[p.shape].h; // also clears it
+        drawPackArt(fullG, p.shape, s, a);
+        const g = c.getContext('2d')!;
+        g.clearRect(0, 0, c.width, c.height);
+        g.drawImage(full, 0, 0, c.width, c.height);
+      }));
       powder?.color.set(productOf(a.product).powder);
       compose();
     };
