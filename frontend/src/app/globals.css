@@ -11,6 +11,12 @@
   .input { @apply w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-base md:text-sm text-slate-900 outline-none focus:border-gold focus:ring-2 focus:ring-gold/30; }
   .label { @apply mb-1 block text-xs font-semibold text-slate-600; }
   .card { @apply rounded-xl border border-slate-200 bg-white shadow-sm; }
+  /* KJS Chat (features/chat): colours from --chat-* in shared/ui/tokens.css, which also holds their dark values */
+  .chat-panel { background-color: rgb(var(--chat-panel)); }
+  .chat-area { background-color: rgb(var(--chat-area)); background-image: radial-gradient(rgb(var(--chat-dot)) 1px, transparent 1px); background-size: 18px 18px; }
+  .chat-bubble { @apply rounded-2xl border px-3 py-1.5 shadow-sm; overflow-wrap: anywhere; }
+  .chat-theirs { background-color: rgb(var(--chat-theirs)); border-color: rgb(var(--chat-theirs-line)); }
+  .chat-mine { background-color: rgb(var(--chat-mine)); border-color: rgb(var(--chat-mine-line)); }
   .eyebrow { @apply text-xs font-bold uppercase tracking-[0.18em] text-gold-dark; }
   /* Home page look (Nov 2026): cards get a gold border and lift a little on hover */
   .card-lift { @apply transition duration-300 hover:border-gold/70 hover:shadow-lg motion-safe:hover:-translate-y-1; }

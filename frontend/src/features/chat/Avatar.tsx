@@ -29,7 +29,7 @@ export function ChatIcon({ kind, title, dmUser, presence }: {
 }) {
   if (kind === 'dm' && dmUser) return <Avatar id={dmUser.id} name={dmUser.name} presence={presence} />;
   return (
-    <span aria-hidden className="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-stone-200 text-sm font-bold text-slate-600" title={title}>
+    <span aria-hidden className="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-ink text-sm font-bold text-gold-light" title={title}>
       {kind === 'channel' ? '#' : kind === 'bot' ? '🤖' : '👥'}
     </span>
   );

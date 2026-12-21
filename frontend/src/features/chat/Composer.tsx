@@ -118,7 +118,7 @@ export default function Composer({ me, chatId, people, onSend, onTyping, hint }:
   const rows = Math.min(6, Math.max(1, text.split('\n').length));
   return (
     <div
-      className={`relative border-t p-2 ${dragging ? 'bg-amber-50 ring-2 ring-inset ring-amber-300' : ''}`}
+      className={`relative border-t border-slate-200 px-2 pb-3 pt-2 md:px-4 ${dragging ? 'bg-amber-50 ring-2 ring-inset ring-amber-300' : 'bg-white'}`}
       onDragOver={(e) => { if (e.dataTransfer.types.includes('Files')) { e.preventDefault(); setDragging(true); } }}
       onDragLeave={() => setDragging(false)} onDrop={dropped}
     >
@@ -136,18 +136,22 @@ export default function Composer({ me, chatId, people, onSend, onTyping, hint }:
       {err && <p role="alert" className="pb-1 text-xs text-red-600">{err}</p>}
       <AttachmentChips items={files.items} onRemove={files.remove} />
       {emojiOpen && <EmojiPicker className="absolute bottom-full right-2 mb-1" onPick={addEmoji} onClose={() => setEmojiOpen(false)} />}
-      <div className="flex items-end gap-2">
+      {/* One rounded bar: attach, the text, emoji and send inside it; a gold ring while you type */}
+      <div className="flex items-end gap-1 rounded-2xl border border-slate-300 bg-white p-1.5 shadow-sm transition focus-within:border-gold focus-within:ring-4 focus-within:ring-gold/20">
         <input ref={picker} type="file" multiple hidden onChange={(e) => { files.add([...(e.target.files ?? [])]); e.target.value = ''; }} />
-        <button type="button" onClick={() => picker.current?.click()} aria-label="Attach files" title="Attach files" className="rounded-lg p-2 text-lg leading-none text-slate-500 hover:bg-stone-100">📎</button>
+        <button type="button" onClick={() => picker.current?.click()} aria-label="Attach files" title="Attach files" className="rounded-xl p-2 text-lg leading-none text-slate-500 hover:bg-stone-100">📎</button>
         <textarea
           ref={area} value={text} rows={rows} maxLength={me.limits?.chat_body_max ?? BODY_MAX}
           onChange={(e) => changed(e.target.value)} onKeyDown={onKey} onPaste={pasted}
           placeholder={hint ?? 'Type a message. Enter sends, Shift+Enter for a new line, @ to mention.'}
-          aria-label="Message" className="input resize-none"
+          aria-label="Message" className="min-w-0 flex-1 resize-none self-center bg-transparent px-1 py-1.5 text-base text-slate-900 outline-none placeholder:text-slate-400 md:text-sm"
         />
-        <button type="button" onClick={() => setEmojiOpen(!emojiOpen)} aria-label="Add an emoji" aria-expanded={emojiOpen} title="Emoji" className="rounded-lg p-2 text-lg leading-none hover:bg-stone-100">😊</button>
-        <button type="button" onClick={send} disabled={busy || files.uploading || (!text.trim() && files.ids.length === 0)} className="btn-gold">
-          {files.uploading ? 'Uploading…' : 'Send'}
+        <button type="button" onClick={() => setEmojiOpen(!emojiOpen)} aria-label="Add an emoji" aria-expanded={emojiOpen} title="Emoji" className="rounded-xl p-2 text-lg leading-none hover:bg-stone-100">😊</button>
+        <button type="button" onClick={send} disabled={busy || files.uploading || (!text.trim() && files.ids.length === 0)}
+          aria-label={files.uploading ? undefined : 'Send'} title="Send" className="btn-gold h-10 min-w-10 rounded-xl px-2.5 shadow-sm">
+          {files.uploading ? 'Uploading…' : (
+            <svg aria-hidden viewBox="0 0 24 24" className="h-5 w-5" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round"><path d="M5 12h14M13 6l6 6-6 6" /></svg>
+          )}
         </button>
       </div>
     </div>
