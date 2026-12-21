@@ -4,6 +4,7 @@
 // the assignee. The title is the card's button; it stretches over the whole card, so a tap anywhere opens it.
 import { Chip } from '@/shared/ui/ui';
 import SlaText from './SlaText';
+import StatusChip from './StatusChip';
 import { isDone, ticketSla, type Ticket, type TicketSettings } from './tickets';
 
 export default function TicketCards({ items, settings, w, onOpen, empty }: {
@@ -24,7 +25,7 @@ export default function TicketCards({ items, settings, w, onOpen, empty }: {
               {t.source === 'report' && <Chip tone="info">{w('Reported problem')}</Chip>}
               {t.source === 'board' && <Chip tone="info">{w('Order board')}</Chip>}
               {t.source === 'lead' && <Chip tone="info">{w('Lead')}</Chip>}
-              <span className="ml-auto"><Chip tone={done ? 'ok' : 'plain'}>{w(t.status)}</Chip></span>
+              <span className="ml-auto"><StatusChip settings={settings} status={t.status} w={w} /></span>
             </div>
             {/* after:inset-0: the button covers the card, so the whole card opens the ticket */}
             <button type="button" onClick={() => onOpen(t.id)} aria-label={`${t.label}: ${t.title}`}
