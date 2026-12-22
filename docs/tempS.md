@@ -236,3 +236,8 @@ One subheading per task. Moved into the shared docs after the PR merges (see `do
   44px and white like CloseBar.
 - CloseBar: heading styled like PageTitle; only the × is hidden when printing, the title prints.
 - Not run: a look in a browser (no local backend on this machine).
+- Review fixes (22 Dec): CloseBar × prefers a safe ?from= over backTo, and asks "Leave anyway?" for in-page views
+  too; attendance keeps other address values and steps back (router.back) when closing a view it opened.
+  Settings pages' × uses nav.ts backTarget (Manage settings, or the start page without staff.approve); Protected
+  permissions goes to Manage settings (nothing links to it from Roles). Edit links in All approvals and the
+  dashboard staff table carry ?from=, so Edit user's × goes back there.

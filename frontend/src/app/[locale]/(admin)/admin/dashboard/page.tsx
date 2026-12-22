@@ -121,7 +121,7 @@ function AdminDashboard() {
   // Back to the dashboard (always the dashboard, however the panel was opened); it reloads as it comes back
   const close = () => router.replace(HERE);
   // The approvals panel loads its own lists: it doesn't wait for (or fail with) the dashboard's numbers
-  if (open === 'approvals') return <Panel label="All approvals" onClose={close}><ApprovalsInbox /></Panel>;
+  if (open === 'approvals') return <Panel label="All approvals" onClose={close}><ApprovalsInbox from={`${HERE}?open=approvals`} /></Panel>;
 
   if (error) return <LoadError error={error} onRetry={load} />;
   if (!stats) return <Loading />;

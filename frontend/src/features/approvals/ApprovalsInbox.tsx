@@ -16,6 +16,7 @@ import { useOnUpdate } from '@/shared/lib/updates';
 import Loading from '@/shared/ui/Loading';
 import LoadError, { errorText } from '@/shared/ui/LoadError';
 import { fullAccess } from '@/shared/lib/can';
+import { withFrom } from '@/shared/lib/safe-url';
 
 type Inbox = {
   email_checks_off?: boolean;
@@ -25,7 +26,8 @@ type Inbox = {
 type SignupTab = 'waiting' | 'approved' | 'rejected';
 
 /** The approvals inbox: the /admin/approvals page, and the panel the dashboard opens (?open=approvals). */
-export default function ApprovalsInbox() {
+/** `from`: the page showing the inbox, so Edit's × comes back here (?from=, shared/ui/CloseBar). */
+export default function ApprovalsInbox({ from }: { from?: string } = {}) {
   const [inbox, setInbox] = useState<Inbox | null>(null);
   const [perms, setPerms] = useState<Perm[]>([]);
   const [err, setErr] = useState('');
@@ -96,7 +98,7 @@ export default function ApprovalsInbox() {
 
           {tab === 'approved' && (
             <DecidedList rows={inbox.approved ?? []} empty="Nobody approved yet."
-              action={(u) => <Link href={`/admin/users/${u.id}`} className={buttonClass('outline', 'sm')}>Edit<span className="sr-only"> {u.name}</span></Link>} />
+              action={(u) => <Link href={from ? withFrom(`/admin/users/${u.id}`, from) : `/admin/users/${u.id}`} className={buttonClass('outline', 'sm')}>Edit<span className="sr-only"> {u.name}</span></Link>} />
           )}
 
           {tab === 'rejected' && (

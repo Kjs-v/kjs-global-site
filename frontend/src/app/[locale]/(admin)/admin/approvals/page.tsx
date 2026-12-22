@@ -2,5 +2,5 @@
 import { ApprovalsInbox } from '@/features/approvals';
 
 export default function Approvals() {
-  return <ApprovalsInbox />;
+  return <ApprovalsInbox from="/admin/approvals" />;
 }
