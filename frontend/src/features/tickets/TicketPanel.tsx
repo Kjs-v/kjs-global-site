@@ -23,7 +23,7 @@ import SlaText from './SlaText';
 import TicketPeople from './TicketPeople';
 import FileList from '@/shared/ui/FileList';
 import {
-  clampWidth, eventText, isDone, newest, panelWidths, ticketSla, widthAt, word,
+  clampWidth, eventText, isDone, newest, panelWidths, statusColor, ticketSla, widthAt, word,
   type Ticket, type TicketChange, type TicketEvent, type TicketSettings,
 } from './tickets';
 
@@ -218,7 +218,7 @@ export default function TicketPanel({ id, settings, people, onChanged, onClose, 
                 <button type="button" aria-haspopup="menu" aria-expanded={statusMenu} aria-label={`${w('Status')}: ${w(t.status)}. Click to change`}
                   onClick={() => setStatusMenu(!statusMenu)}
                   className="inline-flex items-center gap-2 rounded-full border border-white/20 bg-white/10 px-3 py-1.5 text-sm font-semibold hover:bg-white/20">
-                  <span aria-hidden className={`h-2 w-2 rounded-full ${done ? 'bg-emerald-400' : 'bg-portal-gold'}`} />{w(t.status)}{CHEVRON}
+                  <span aria-hidden className={`status-mark status-${statusColor(settings, t.status)}`} />{w(t.status)}{CHEVRON}
                 </button>
                 {statusMenu && (
                   <div role="menu" className="absolute left-0 top-11 z-20 w-56 rounded-xl border border-slate-200 bg-white p-1.5 text-portal-ink shadow-xl">
@@ -229,7 +229,7 @@ export default function TicketPanel({ id, settings, people, onChanged, onClose, 
                         <button key={k} type="button" role="menuitemradio" aria-checked={on} disabled={on}
                           onClick={() => { setStatusMenu(false); ask(`${w('Status')}: ${w(k)}`, { status: k }); }}
                           className={`flex w-full items-center gap-2.5 rounded-lg px-3 py-2 text-left text-sm ${on ? 'bg-slate-100 font-semibold' : 'hover:bg-slate-50'}`}>
-                          <span aria-hidden className={`h-2 w-2 rounded-full ${isDone(settings, k) ? 'bg-emerald-500' : 'bg-amber-500'}`} />
+                          <span aria-hidden className={`status-mark status-${statusColor(settings, k)}`} />
                           <span className="flex-1">{w(k)}</span>{on && TICK}
                         </button>
                       );
@@ -331,7 +331,7 @@ export default function TicketPanel({ id, settings, people, onChanged, onClose, 
                 <FileList ownerType="ticket" ownerId={String(id)} canDecide={Boolean(t.can_decide_files)} />
               </div>
             )}
-            {t && tab === 'Links' && <Links ticketId={id} label={t.label} prefix={settings.prefix} w={w} onOpen={onOpen} onChanged={load} />}
+            {t && tab === 'Links' && <Links ticketId={id} label={t.label} prefix={settings.prefix} settings={settings} w={w} onOpen={onOpen} onChanged={load} />}
             {t && tab === 'Sub-tickets' && <SubTickets ticketId={id} settings={settings} people={people} w={w} onOpen={onOpen} onChanged={() => { load(); onChanged(); }} onDialog={setDialog} />}
             {t && tab === 'Activity' && (
               <ol className="max-w-3xl">

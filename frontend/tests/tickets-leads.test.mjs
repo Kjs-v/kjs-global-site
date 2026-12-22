@@ -84,6 +84,22 @@ test('countWords and isDone', () => {
   assert.equal(tk.isDone(s, 'Gone'), false);
 });
 
+test('statusColor: the six usual statuses by name, renamed or new ones by what they do', () => {
+  const s = { statuses: [
+    { key: 'Open' }, { key: 'In progress' }, { key: 'On hold', pause: true }, { key: 'Waiting for reply', pause: true },
+    { key: 'Resolved', done: true }, { key: 'Closed', done: true },
+  ] };
+  assert.deepEqual(s.statuses.map((x) => tk.statusColor(s, x.key)), ['blue', 'amber', 'rose', 'teal', 'green', 'dark']);
+  assert.equal(tk.statusColor(s, ' on HOLD '), 'rose'); // case and spaces don't matter
+  // The super admin renamed or added some: the first is blue, a paused one rose, a finished one green, the rest amber
+  const r = { statuses: [{ key: 'Fresh' }, { key: 'Doing' }, { key: 'Parked', pause: true }, { key: 'Done', done: true }] };
+  assert.deepEqual(r.statuses.map((x) => tk.statusColor(r, x.key)), ['blue', 'amber', 'rose', 'green']);
+  // A status removed from the settings (still on an old ticket), or no settings yet: amber, never a crash
+  assert.equal(tk.statusColor(r, 'Gone'), 'amber');
+  assert.equal(tk.statusColor(null, 'Gone'), 'amber');
+  assert.equal(tk.statusColor(null, 'Closed'), 'dark');
+});
+
 test('eventText: one assignee and the members (17 Dec), old "assignees" rows still read', () => {
   const names = { 3: 'Asha Rao', 7: 'Vikram Kale' };
   const ev = (kind, detail) => tk.eventText({ kind, detail, names });

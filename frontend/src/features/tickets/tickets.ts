@@ -70,6 +70,25 @@ export function isDone(settings: Pick<TicketSettings, 'statuses'> | null | undef
   return Boolean(settings?.statuses.find((s) => s.key === status)?.done);
 }
 
+/** The colour of a status chip. The look of each one (light and dark) is in app/globals.css (.status-<colour>). */
+export type StatusColor = 'blue' | 'amber' | 'rose' | 'teal' | 'green' | 'dark';
+const STATUS_COLORS: Record<string, StatusColor> = {
+  open: 'blue', 'in progress': 'amber', 'on hold': 'rose', 'waiting for reply': 'teal', resolved: 'green', closed: 'dark',
+};
+
+/** A status's colour: the six usual statuses by name; one the super admin renamed or added by what it does
+ *  (finished green, the first one blue, pauses the SLA rose, anything else amber). */
+export function statusColor(settings: Pick<TicketSettings, 'statuses'> | null | undefined, status: string): StatusColor {
+  const named = STATUS_COLORS[status.trim().toLowerCase()];
+  if (named) return named;
+  const list = settings?.statuses ?? [];
+  const i = list.findIndex((s) => s.key === status);
+  if (i < 0) return 'amber';
+  if (list[i].done) return 'green';
+  if (i === 0) return 'blue';
+  return list[i].pause ? 'rose' : 'amber';
+}
+
 /** SLA: 'met' (done in time), 'breached' (late, open or done), 'due' (open, still in time), or null (no SLA). */
 export function slaState(due: string | null, doneAt: string | null, now = Date.now()): 'met' | 'breached' | 'due' | null {
   if (!due) return null;
