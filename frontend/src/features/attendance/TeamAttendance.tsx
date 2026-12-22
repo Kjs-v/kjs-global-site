@@ -5,9 +5,9 @@ import { useCallback, useEffect, useState } from 'react';
 import { addDays, EmptyState, fmtDay, PageTitle, Pill, todayIST } from '@/shared/ui/ui';
 import { useToast } from '@/shared/ui/Toast';
 import { api } from '@/shared/lib/api';
-import { halfLabel } from './leave';
 import AttendanceReport from './AttendanceReport';
-import { type LeaveRequest, type Regularization, type Shift } from './api';
+import LeaveApprovals from './LeaveApprovals';
+import { type Regularization, type Shift } from './api';
 import { approvalsChanged } from '@/shared/lib/portal-session';
 import Loading from '@/shared/ui/Loading';
 import LoadError, { errorText } from '@/shared/ui/LoadError';
@@ -22,7 +22,6 @@ export default function TeamAttendance({ tabs }: { tabs: React.ReactNode }) {
   const [day, setDay] = useState(todayIST());
   const [rows, setRows] = useState<Row[] | null>(null);
   const [pendingRegs, setPendingRegs] = useState<Regularization[]>([]);
-  const [pendingLeaves, setPendingLeaves] = useState<LeaveRequest[]>([]);
   const [shifts, setShifts] = useState<Shift[]>([]);
   const [err, setErr] = useState('');
   const [loadErr, setLoadErr] = useState<unknown>(null);
@@ -34,7 +33,6 @@ export default function TeamAttendance({ tabs }: { tabs: React.ReactNode }) {
     setLoadErr(null);
     api<Row[]>(`/attendance/team?day=${day}`).then(setRows).catch((e) => { setRows([]); setLoadErr(e); });
     api<Regularization[]>('/attendance/approvals').then(setPendingRegs).catch(setLoadErr);
-    api<LeaveRequest[]>('/attendance/leaves/approvals').then(setPendingLeaves).catch(setLoadErr);
     api<Shift[]>('/attendance/shifts').then(setShifts).catch(setLoadErr);
   }, [day]);
 
@@ -47,25 +45,6 @@ export default function TeamAttendance({ tabs }: { tabs: React.ReactNode }) {
     try {
       await api(`/attendance/approvals/${id}`, { method: 'POST', body: { approve } });
       toast(approve ? 'Missed punch approved' : 'Request rejected');
-      approvalsChanged();
-      load();
-    } catch (e) {
-      setErr(errorText(e, 'Could not save.'));
-    }
-  }
-
-  async function decideLeave(id: number, approve: boolean) {
-    setErr('');
-    let rejection_reason: string | null = null;
-    if (!approve) {
-      rejection_reason = window.prompt('Please enter a rejection reason (optional):') || null;
-    }
-    try {
-      await api(`/attendance/leaves/approvals/${id}`, {
-        method: 'POST',
-        body: { approve, rejection_reason },
-      });
-      toast(approve ? 'Leave request approved' : 'Leave request rejected');
       approvalsChanged();
       load();
     } catch (e) {
@@ -99,37 +78,7 @@ export default function TeamAttendance({ tabs }: { tabs: React.ReactNode }) {
       {loadErr != null && <LoadError error={loadErr} onRetry={load} />}
       {err && <p className="rounded p-2 text-sm bg-red-50 text-red-700">{err}</p>}
 
-      {/* Pending Leave Requests */}
-      <section className="space-y-3">
-        <h2 className="text-lg font-bold flex items-center gap-2">
-          Leave Requests Waiting Approval
-          {pendingLeaves.length > 0 && (
-            <span className="rounded-full bg-amber-500 px-2 py-0.5 text-xs text-white">
-              {pendingLeaves.length}
-            </span>
-          )}
-        </h2>
-        {pendingLeaves.length === 0 && (
-          <EmptyState tone="done" title="No pending leaves" text="Employee leave applications will appear here." />
-        )}
-        {pendingLeaves.map((l) => (
-          <div key={l.id} className="card flex flex-wrap items-center gap-3 p-4 text-sm">
-            <div className="min-w-[12rem]">
-              <span className="font-semibold text-slate-900">{l.user_name}</span>
-              <p className="text-xs text-slate-500 capitalize">{l.leave_type} Leave · {l.working_days} working day(s)</p>
-            </div>
-            <div>
-              <span className="font-medium text-slate-800">{fmtDay(l.start_date)} {l.start_date !== l.end_date ? `to ${fmtDay(l.end_date)}` : ''}</span>
-              {l.is_half_day && <span className="ml-2 text-xs bg-slate-100 text-slate-600 px-1.5 py-0.5 rounded">{halfLabel(l.half_day_session)}</span>}
-            </div>
-            <span className="text-slate-500 max-w-sm truncate">“{l.reason}”</span>
-            <span className="ml-auto flex gap-2">
-              <button onClick={() => decideLeave(l.id, true)} className="btn-dark py-1 text-xs">Approve</button>
-              <button onClick={() => decideLeave(l.id, false)} className="btn-ghost py-1 text-xs text-red-600 hover:bg-red-50">Reject</button>
-            </span>
-          </div>
-        ))}
-      </section>
+      <LeaveApprovals hideEmpty />
 
       {/* Missed Punch Requests */}
       <section className="space-y-3">

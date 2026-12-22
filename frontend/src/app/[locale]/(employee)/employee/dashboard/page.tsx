@@ -37,6 +37,7 @@ function EmployeeDashboard() {
   // no menu link to All approvals any more: their way in is here (and the notifications)
   const approver = approvalsOnToday(me.permissions);
   const waiting = updates?.approvals ?? 0;
+  const leave = updates?.leave_waiting ?? 0; // a manager needs no permission for their people's leave
   const [stats, setStats] = useState<TicketPage['counts'] | null>(null);
   const ticketsOn = canSee(me, 'tickets');
   const behindPanel = open === 'activity';
@@ -69,6 +70,9 @@ function EmployeeDashboard() {
             <Link href={withFrom('/admin/approvals', '/employee/dashboard')} className={buttonClass('primary')}>
               Approvals{waiting > 0 ? ` (${waiting})` : ''}
             </Link>
+          )}
+          {!approver && leave > 0 && (
+            <Link href={withFrom('/employee/leave-approvals', HERE)} className={buttonClass('primary')}>Leave to approve ({leave})</Link>
           )}
           {/* Auto Mailing opens inside the portal (separate mail backend, docs/tempS.md "Auto Mailing") */}
           <Link href="/employee/mailing" className={buttonClass('outline')}>Auto Mailing</Link>

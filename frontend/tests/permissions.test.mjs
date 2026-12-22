@@ -37,7 +37,7 @@ const navLib = async () => (navMod ??= await load('nav', 'function canSee() { re
 // What each admin page needed on main before this change (7 Dec, from the menu links), written out by hand so a
 // changed rule is noticed here, not copied from the code under test.
 const BEFORE = {
-  '/admin/dashboard': ['staff.approve'], '/admin/approvals': ['staff.approve', 'attendance.manage', 'files.approve'],
+  '/admin/dashboard': ['staff.approve'], '/admin/approvals': ['staff.approve', 'attendance.manage', 'files.approve', 'leave.approve_hr'], // HR's leave step: 22 Dec
   '/admin/users': ['staff.approve'], '/admin/team-attendance': ['attendance.manage'],
   '/admin/monitoring': ['monitoring.view', 'monitoring.approve'], '/admin/holidays': ['calendar.edit'],
   '/admin/leads': ['leads.view', 'leads.view_all', 'leads.assign'], // 13 Dec: only sends people to the one Leads page
@@ -165,7 +165,7 @@ test('My work: My activity and Profile left the menu; their pages still open and
     assert.ok(!links.includes(p), `${p} is in OFF_MENU and in the menu`);
     assert.ok(nav.mayOpen(p, EVERY_PERM), p);
   }
-  for (const p of ['/employee/monitoring', '/employee/me']) assert.equal(nav.mayOpen(p, []), true, p); // everyone's own
+  for (const p of ['/employee/monitoring', '/employee/me', '/employee/leave-approvals']) assert.equal(nav.mayOpen(p, []), true, p); // everyone's own
   // Chat and Today stay (Vineet, 7 Dec: chat as it is)
   for (const p of ['/employee/dashboard', '/employee/chat']) assert.ok(links.includes(p), p);
   const staff = nav.navFor({ permissions: [], modules: {} }).flatMap((g) => g.items).map((i) => i.label);

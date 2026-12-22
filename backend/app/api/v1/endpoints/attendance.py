@@ -2,6 +2,7 @@
 Team views and approvals: the `attendance.manage` permission."""
 
 from datetime import date, time
+from typing import Literal
 
 from fastapi import APIRouter, Depends, Path, Query
 from pydantic import BaseModel, Field
@@ -9,6 +10,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.database import get_db
 from app.core.deps import current_user, require_permission
+from app.core.errors import AppError
 from app.core.modules import area
 from app.models.user import User
 from app.services import attendance_service as svc
@@ -21,6 +23,7 @@ from app.services import (
     shift_service,
 )
 from app.services.attendance import regularization
+from app.services.leave import approval
 
 router = APIRouter()
 HHMM = r"^([01]\d|2[0-3]):[0-5]\d$"
@@ -222,7 +225,7 @@ async def create_leave(
 
 @router.get("/leaves")
 async def my_leaves(user: User = Depends(current_user), db: AsyncSession = Depends(get_db)):
-    return await leave_service.list_leaves(db, user_id=user.id)
+    return await leave_service.my_leaves(db, user)
 
 
 # ---------- Shift Management ----------
@@ -343,24 +346,39 @@ async def decide(
 
 
 @router.get("/leaves/approvals")
-async def pending_leaves(
-    status: str = "pending",
-    _: User = Depends(require_permission("attendance.manage")),
-    db: AsyncSession = Depends(get_db),
-):
-    return await leave_service.list_leaves(db, status=status)
+async def pending_leaves(user: User = Depends(current_user), db: AsyncSession = Depends(get_db)):
+    """What waits for me: my people's requests (I am their manager), and HR's step with leave.approve_hr."""
+    return await approval.for_approver(db, user)
 
 
 class DecideLeaveIn(BaseModel):
     approve: bool
-    rejection_reason: str | None = None
+    rejection_reason: str | None = Field(None, max_length=255)
+    step: Literal["manager", "hr"] | None = None  # the step the person saw
 
 
 @router.post("/leaves/approvals/{leave_id}")
 async def decide_leave(
     leave_id: int,
     data: DecideLeaveIn,
-    user: User = Depends(require_permission("attendance.manage")),
+    user: User = Depends(current_user),  # approval.py: this request's manager, or leave.approve_hr
     db: AsyncSession = Depends(get_db),
 ):
-    return await leave_service.decide_leave(db, user, leave_id, data.approve, data.rejection_reason)
+    if data.step is None:  # a page or bot button from before two steps
+        raise AppError(409, "old_page", "Leave now has two approvals. Load the page again to decide it.")
+    return await approval.decide_leave(db, user, leave_id, data.approve, data.rejection_reason, data.step)
+
+
+class ReassignIn(BaseModel):
+    user_id: int
+    reason: str = Field(min_length=3, max_length=300)
+
+
+@router.post("/leaves/approvals/{leave_id}/reassign")
+async def reassign_leave(
+    leave_id: int,
+    data: ReassignIn,
+    user: User = Depends(require_permission("leave.approve_hr")),
+    db: AsyncSession = Depends(get_db),
+):
+    return await approval.reassign(db, user, leave_id, data.user_id, data.reason.strip())

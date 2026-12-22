@@ -1,4 +1,5 @@
 // Leave form and labels: small helpers without React (tests/leave.test.mjs).
+import type { LeaveRequest, LeaveStep } from './api';
 
 /** "first half" / "second half"; an old request without one: "". */
 export const halfName = (session: string | null | undefined): string =>
@@ -21,4 +22,23 @@ export function leaveBody(f: Record<string, string>) {
     is_half_day: half,
     half_day_session: half ? f.half_day_session || null : null,
   };
+}
+
+type Steps = Pick<LeaveRequest, 'status' | 'stage' | 'steps'>;
+
+/** Where a request is, in words: two approvals, the manager and then HR. */
+export function leaveStatus(l: Steps): string {
+  if (l.status === 'approved') return 'Fully approved';
+  if (l.status === 'cancelled') return 'Cancelled';
+  if (l.status === 'rejected') return l.stage === 'manager' ? 'Rejected by the manager' : 'Rejected by HR';
+  if (l.stage === 'manager') return 'Waiting for the manager';
+  return l.steps.some((s) => s.step === 'manager' && s.decision === 'approved') ? 'Manager approved, waiting for HR' : 'Waiting for HR';
+}
+
+/** One step as a line: "Manager: approved by Asha". */
+export function stepLine(s: LeaveStep): string {
+  const who = s.step === 'manager' ? 'Manager' : 'HR';
+  if (s.decision === 'skipped') return `${who}: skipped, no manager`;
+  if (s.decision === 'reassigned') return `${who}: given to ${s.to ?? 'someone else'} by ${s.by ?? 'HR'}`;
+  return `${who}: ${s.decision}${s.by ? ` by ${s.by}` : ''}`;
 }

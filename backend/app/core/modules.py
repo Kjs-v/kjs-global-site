@@ -30,7 +30,7 @@ AREA_PAGES = {
     "batches": ("/employee/batches", "/admin/auto-assign"),
     "order_boards": ("/employee/order-boards", "/admin/order-boards"),
     # Holidays are not here: ticket reminders and board deadlines need them, attendance on or off (always on)
-    "attendance": ("/employee/attendance", "/admin/team-attendance"),
+    "attendance": ("/employee/attendance", "/employee/leave-approvals", "/admin/team-attendance"),
     "website_admin": ("/admin/products", "/admin/website", "/admin/koko"),
     "analytics": ("/admin/analytics",),
     "alerts": ("/admin/alerts",),

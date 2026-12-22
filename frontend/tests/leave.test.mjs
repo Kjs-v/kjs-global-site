@@ -5,7 +5,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { load } from './_load.mjs';
 
-const { leaveBody, halfLabel } = await load('features/attendance/leave');
+const { leaveBody, halfLabel, leaveStatus, stepLine } = await load('features/attendance/leave');
 const form = { leave_type: 'casual', start_date: '2026-10-27', end_date: '2026-10-29', reason: 'Doctor', half_day_session: '' };
 
 test('leave form: a half day sends its half, and ends the day it starts', () => {
@@ -23,4 +23,17 @@ test('half-day label: names the half, or just "Half day" for an old request with
   assert.equal(halfLabel('first_half'), 'Half day (first half)');
   assert.equal(halfLabel('second_half'), 'Half day (second half)');
   assert.equal(halfLabel(null), 'Half day');
+});
+
+test('leave status: two approvals, in words', () => {
+  const say = (status, stage, steps = []) => leaveStatus({ status, stage, steps });
+  assert.equal(say('pending', 'manager'), 'Waiting for the manager');
+  assert.equal(say('pending', 'hr', [{ step: 'manager', decision: 'approved' }]), 'Manager approved, waiting for HR');
+  assert.equal(say('pending', 'hr', [{ step: 'manager', decision: 'skipped' }]), 'Waiting for HR'); // nobody approved it yet
+  assert.equal(say('rejected', 'manager'), 'Rejected by the manager');
+  assert.equal(say('rejected', 'hr'), 'Rejected by HR');
+  assert.equal(say('approved', 'hr'), 'Fully approved');
+  assert.equal(say('cancelled', 'manager'), 'Cancelled');
+  assert.equal(stepLine({ step: 'manager', decision: 'reassigned', by: 'Hana', to: 'Zed' }), 'Manager: given to Zed by Hana');
+  assert.equal(stepLine({ step: 'hr', decision: 'approved', by: null, to: null }), 'HR: approved');
 });

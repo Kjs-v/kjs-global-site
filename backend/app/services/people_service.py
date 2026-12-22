@@ -32,6 +32,7 @@ from app.models.user import User
 from app.services import attendance_service, audit_service, auth_service, role_service
 from app.services.auth import staff as staff_service
 from app.services.calendar_service import holiday_set
+from app.services.leave import approval
 
 VIEW, MANAGE = "people.view", "people.manage"
 UNSET = object()  # "not sent" (a manager of None means "no manager")
@@ -154,6 +155,8 @@ async def place(db: AsyncSession, actor: User, user_id: int, dept=UNSET, manager
             before=before,
             after=after,
         )
+        if u.reporting_to != before["manager_id"]:
+            await approval.manager_changed(db, actor, [u.id])  # their waiting leave goes to the new manager
         await db.commit()
     return person_out(u, await placed_now(db))
 
@@ -237,6 +240,7 @@ async def remove(db: AsyncSession, actor: User, user_id: int) -> dict:
         r.reporting_to = new_boss
     if reports:
         await db.flush()  # before set_status reloads rows (populate_existing)
+        await approval.manager_changed(db, actor, [r.id for r in reports])
     await auth_service.set_status(db, actor, u.id, "disabled")  # its own checks and audit row; commits all
     return person_out(u, set()) | {"moved": [r.id for r in reports]}  # switched off: not placed
 
@@ -259,6 +263,7 @@ async def restore(db: AsyncSession, actor: User, user_id: int) -> dict:
             )
             u.reporting_to = None
             await db.flush()  # before set_status reloads the row (populate_existing)
+            await approval.manager_changed(db, actor, [u.id])
     await auth_service.set_status(db, actor, u.id, "active")  # admins only; its own audit row; commits all
     return person_out(u, await placed_now(db))
 

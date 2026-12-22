@@ -2,7 +2,8 @@
 // Leave Applications: my leave requests with their status (moved from the page as is).
 import { Pill } from '@/shared/ui/ui';
 import type { LeaveRequest } from '../api';
-import { halfLabel } from '../leave';
+import LeaveSteps from '../LeaveSteps';
+import { halfLabel, leaveStatus } from '../leave';
 
 export default function LeavesView({ leaves, onApplyLeave }: { leaves: LeaveRequest[]; onApplyLeave: () => void }) {
   return (
@@ -57,7 +58,7 @@ export default function LeavesView({ leaves, onApplyLeave }: { leaves: LeaveRequ
               </div>
 
               <div className="flex items-center gap-3">
-                <Pill value={l.status} />
+                <Pill value={l.status} label={leaveStatus(l)} />
               </div>
             </div>
 
@@ -68,16 +69,12 @@ export default function LeavesView({ leaves, onApplyLeave }: { leaves: LeaveRequ
 
             {l.status === 'rejected' && l.rejection_reason && (
               <div className="mt-2 rounded bg-rose-50 border border-rose-200 p-2 text-xs text-rose-700">
-                <span className="font-semibold">Admin Rejection Note: </span>
+                <span className="font-semibold">Reason: </span>
                 <span>{l.rejection_reason}</span>
               </div>
             )}
 
-            {l.status === 'approved' && (
-              <div className="mt-1 text-[11px] text-emerald-700 font-medium">
-                ✓ Approved by Admin
-              </div>
-            )}
+            <LeaveSteps steps={l.steps} />
           </div>
         ))}
       </div>

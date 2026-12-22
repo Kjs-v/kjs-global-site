@@ -139,6 +139,7 @@ async def test_the_switch_off_closes_the_routes(client, monkeypatch):
 
     ids = await team()
     monkeypatch.setenv("KJS__MODULES__PEOPLE", "off")
+    monkeypatch.setenv("KJS__MODULES__LEAVE", "off")
     ini.reload_now()
     await login(client, ADMIN)
     r = await client.patch(f"{URL}/{ids['ravi']}", headers=HDR, json={"department": "Sales"})
