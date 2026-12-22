@@ -17,7 +17,7 @@ from app.models.notification import Notification
 from app.models.user import User
 from app.services import chat_service, file_service
 from app.services.board.view import has_boards
-from app.services.leave import approval
+from app.services.leave import lists
 
 APPROVERS = {"staff.approve", "attendance.manage", "files.approve", "leave.approve_hr"}
 LEAD_SOURCES = {"koko": "koko", "internal": "internal"}  # badge -> lead source
@@ -59,7 +59,7 @@ async def counters(db: AsyncSession, user: User) -> dict:
     )
 
     # Leave waiting for my yes or no: my people's (as their manager, no permission needed) and HR's step
-    out["leave_waiting"] = await approval.waiting_count(db, user) if visible(user, "attendance") else 0
+    out["leave_waiting"] = await lists.waiting_count(db, user) if visible(user, "attendance") else 0
 
     # Approvals: the same sections as the All approvals page (and the sidebar badge)
     approvals = out["leave_waiting"]

@@ -33,7 +33,7 @@ from app.services import (
 )
 from app.services.assign import work
 from app.services.auth._common import _signup_bell, _sync_firebase_disabled
-from app.services.leave import approval
+from app.services.leave import approval, changes
 
 log = logging.getLogger(__name__)
 
@@ -290,6 +290,7 @@ async def set_status(db: AsyncSession, admin: User, user_id: int, status: str) -
         returned = await work.return_open_batch(db, user.id)
         # Their open leads would wait for ever on someone who can't log in (R98): back to unassigned
         leads_back = await lead_service.return_open_leads(db, admin, user)
+        await changes.employee_left(db, admin, user.id)  # their own waiting leave is cancelled
         await approval.approver_left(db, admin, user.id)  # leave waiting for their yes goes to HR
     audit_service.record(
         db,

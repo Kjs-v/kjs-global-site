@@ -1,8 +1,7 @@
-"""Attendance, availability, shifts, leaves, and reports. Own data: any logged-in staff member.
+"""Attendance, availability and shifts (leave: leave_requests.py). Own data: any logged-in staff member.
 Team views and approvals: the `attendance.manage` permission."""
 
 from datetime import date, time
-from typing import Literal
 
 from fastapi import APIRouter, Depends, Path, Query
 from pydantic import BaseModel, Field
@@ -10,7 +9,6 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.database import get_db
 from app.core.deps import current_user, require_permission
-from app.core.errors import AppError
 from app.core.modules import area
 from app.models.user import User
 from app.services import attendance_service as svc
@@ -18,12 +16,10 @@ from app.services import (
     break_service,
     calendar_service,
     chat_sidebar,
-    leave_service,
     meeting_service,
     shift_service,
 )
 from app.services.attendance import regularization
-from app.services.leave import approval
 
 router = APIRouter()
 HHMM = r"^([01]\d|2[0-3]):[0-5]\d$"
@@ -197,37 +193,6 @@ async def my_regularizations(user: User = Depends(current_user), db: AsyncSessio
     return await regularization.list_regularizations(db, user_id=user.id)
 
 
-# ---------- Leave Management ----------
-class LeaveRequestIn(BaseModel):
-    leave_type: str = Field(min_length=2, max_length=30)
-    start_date: date
-    end_date: date
-    reason: str = Field(min_length=3, max_length=500)
-    is_half_day: bool = False
-    half_day_session: str | None = None
-
-
-@router.post("/leaves", status_code=201)
-async def create_leave(
-    data: LeaveRequestIn, user: User = Depends(current_user), db: AsyncSession = Depends(get_db)
-):
-    return await leave_service.request_leave(
-        db,
-        user,
-        data.leave_type,
-        data.start_date,
-        data.end_date,
-        data.reason,
-        data.is_half_day,
-        data.half_day_session,
-    )
-
-
-@router.get("/leaves")
-async def my_leaves(user: User = Depends(current_user), db: AsyncSession = Depends(get_db)):
-    return await leave_service.my_leaves(db, user)
-
-
 # ---------- Shift Management ----------
 @router.get("/shifts")
 async def list_shifts(_: User = Depends(current_user), db: AsyncSession = Depends(get_db)):
@@ -343,42 +308,3 @@ async def decide(
     db: AsyncSession = Depends(get_db),
 ):
     return await regularization.decide(db, user, reg_id, data.approve)
-
-
-@router.get("/leaves/approvals")
-async def pending_leaves(user: User = Depends(current_user), db: AsyncSession = Depends(get_db)):
-    """What waits for me: my people's requests (I am their manager), and HR's step with leave.approve_hr."""
-    return await approval.for_approver(db, user)
-
-
-class DecideLeaveIn(BaseModel):
-    approve: bool
-    rejection_reason: str | None = Field(None, max_length=255)
-    step: Literal["manager", "hr"] | None = None  # the step the person saw
-
-
-@router.post("/leaves/approvals/{leave_id}")
-async def decide_leave(
-    leave_id: int,
-    data: DecideLeaveIn,
-    user: User = Depends(current_user),  # approval.py: this request's manager, or leave.approve_hr
-    db: AsyncSession = Depends(get_db),
-):
-    if data.step is None:  # a page or bot button from before two steps
-        raise AppError(409, "old_page", "Leave now has two approvals. Load the page again to decide it.")
-    return await approval.decide_leave(db, user, leave_id, data.approve, data.rejection_reason, data.step)
-
-
-class ReassignIn(BaseModel):
-    user_id: int
-    reason: str = Field(min_length=3, max_length=300)
-
-
-@router.post("/leaves/approvals/{leave_id}/reassign")
-async def reassign_leave(
-    leave_id: int,
-    data: ReassignIn,
-    user: User = Depends(require_permission("leave.approve_hr")),
-    db: AsyncSession = Depends(get_db),
-):
-    return await approval.reassign(db, user, leave_id, data.user_id, data.reason.strip())
