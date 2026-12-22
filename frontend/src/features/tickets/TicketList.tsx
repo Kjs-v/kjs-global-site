@@ -18,6 +18,7 @@ import NewTicket from './NewTicket';
 import TicketCards from './TicketCards';
 import SlaText from './SlaText';
 import TicketPanel from './TicketPanel';
+import StatusChip from './StatusChip';
 import {
   EMPTY_FILTER, isDone, nextSort, ticketQuery, ticketSla, word,
   type TicketFilter, type TicketPage, type TicketSettings,
@@ -308,7 +309,7 @@ export default function TicketList() {
                     const sla = ticketSla(t);
                     return (
                       // title: the ticket's title shows when the row is pointed at (no Title column)
-                      <tr key={t.id} title={t.title} onClick={() => setOpenId(t.id)} className="group cursor-pointer border-t border-slate-100 transition hover:bg-amber-50/60">
+                      <tr key={t.id} title={t.title} onClick={() => setOpenId(t.id)} className={`group cursor-pointer border-t border-slate-100 transition hover:bg-amber-50/60 ${done ? 'bg-slate-50/60' : ''}`}>
                         <td className="px-3 py-3.5">
                           {/* A real button, named with the title, so the keyboard and screen readers can open it */}
                           <button onClick={(e) => { e.stopPropagation(); setOpenId(t.id); }} aria-label={`${t.label}: ${t.title}`}
@@ -321,8 +322,8 @@ export default function TicketList() {
                             {t.source === 'lead' && <Chip tone="info">{w('Lead')}</Chip>}
                           </div>
                         </td>
-                        <td className="truncate px-2 py-3.5 font-medium text-portal-ink">{t.title}</td>
-                        <td className="px-2 py-3.5 [&_span]:whitespace-normal"><Chip tone={done ? 'ok' : 'plain'}>{w(t.status)}</Chip></td>
+                        <td className={`truncate px-2 py-3.5 ${done ? 'text-slate-500' : 'font-medium text-portal-ink'}`}>{t.title}</td>
+                        <td className="px-2 py-3.5 [&_span]:whitespace-normal"><StatusChip settings={settings} status={t.status} w={w} /></td>
                         <td className="px-2 py-3.5">
                           <span aria-hidden className={`mr-2 inline-block h-2.5 w-2.5 rounded-full ${p1 ? 'bg-red-600' : 'bg-slate-400'}`} />{w(t.severity)}
                         </td>

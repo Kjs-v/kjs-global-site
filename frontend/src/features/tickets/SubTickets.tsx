@@ -4,10 +4,11 @@
 import { useEffect, useState } from 'react';
 import { type Colleague } from '@/shared/lib/api';
 import { useLoad } from '@/shared/lib/use-load';
-import { Button, Chip } from '@/shared/ui/ui';
+import { Button } from '@/shared/ui/ui';
 import Loading from '@/shared/ui/Loading';
 import LoadError from '@/shared/ui/LoadError';
 import NewTicket from './NewTicket';
+import StatusChip from './StatusChip';
 import { isDone, type Ticket, type TicketSettings } from './tickets';
 
 export default function SubTickets({ ticketId, settings, people, w, onOpen, onChanged, onDialog }: {
@@ -36,7 +37,7 @@ export default function SubTickets({ ticketId, settings, people, w, onOpen, onCh
             <button onClick={() => onOpen(k.id)} className="flex w-full items-center gap-2 px-3 py-2 text-left text-sm hover:bg-slate-50">
               <span className="font-mono text-xs font-semibold">{k.label}</span>
               <span className="min-w-0 flex-1 truncate">{k.title}</span>
-              <Chip tone={isDone(settings, k.status) ? 'ok' : 'plain'}>{w(k.status)}</Chip>
+              <StatusChip settings={settings} status={k.status} w={w} />
               <span className="text-xs text-slate-500">{k.assignee?.name || w('Unassigned')}</span>
             </button>
           </li>

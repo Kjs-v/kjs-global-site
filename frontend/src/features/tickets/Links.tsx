@@ -9,12 +9,13 @@ import Loading from '@/shared/ui/Loading';
 import LoadError, { errorText } from '@/shared/ui/LoadError';
 import { useDraft } from '@/shared/lib/useDraft';
 import DraftNote from '@/shared/ui/DraftNote';
-import { LINK_WORDS, ringPoints, type LinkKind, type LinkMessage, type TicketLinkRow } from './tickets';
+import { LINK_WORDS, ringPoints, type LinkKind, type LinkMessage, type TicketLinkRow, type TicketSettings } from './tickets';
+import StatusChip from './StatusChip';
 
 const W = 360, H = 240;
 
-export default function Links({ ticketId, label, prefix, w, onOpen, onChanged }: {
-  ticketId: number; label: string; prefix: string; w: (x: string) => string; onOpen: (id: number) => void;
+export default function Links({ ticketId, label, prefix, settings, w, onOpen, onChanged }: {
+  ticketId: number; label: string; prefix: string; settings: TicketSettings; w: (x: string) => string; onOpen: (id: number) => void;
   onChanged: () => void; // a link added or removed: the panel reloads its Activity
 }) {
   const max = useMe().limits?.ticket_body_max ?? 5000;
@@ -110,7 +111,7 @@ export default function Links({ ticketId, label, prefix, w, onOpen, onChanged }:
                 <Chip tone={l.kind === 'relates' ? 'plain' : 'warn'}>{w(LINK_WORDS[l.kind])}</Chip>
                 <button onClick={() => onOpen(l.other_id)} className="font-mono text-xs font-semibold hover:underline">{l.label}</button>
                 <span className="min-w-0 flex-1 truncate">{l.title}</span>
-                <Chip>{w(l.status)}</Chip>
+                <StatusChip settings={settings} status={l.status} w={w} />
                 <Button size="sm" variant="danger" disabled={busy} aria-label={`Remove link to ${l.label}`} onClick={() => unlink(l.other_id)}>✕</Button>
               </li>
             ))}

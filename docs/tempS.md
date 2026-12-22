@@ -200,3 +200,17 @@ One subheading per task. Moved into the shared docs after the PR merges (see `do
 - Left out (separate tasks): All/Unread/Channels filters, search in a chat, online count.
 - Run: tsc, npm test (321 pass), npm run build, eslint (same 9 old warnings in chat, none new).
   Not run: a look in a browser (no local backend on this machine).
+## Private label page speed (21 Dec 2026, branch fix/private-label-speed)
+- Report: /private-label "too slow, almost stops loading". Server is fine (HTML in ~0.15 s, ~0.5 MB in all); the
+  3D label demo overworks the browser. Chrome: a key press took 361 ms (87 ms our code + 274 ms getting the frame
+  out, i.e. big label canvases going to the GPU).
+- LabelDemo3D.tsx: ART_SCALE = 0.5. label-art still draws at ART_SIZE (it uses fixed pixel sizes: drawn straight
+  into a smaller canvas the stick pack would be cut off), on one spare full-size canvas, then shrunk into the
+  pack's canvas. A quarter of the pixels go to the GPU on every label change.
+- LabelDemo.tsx: TYPE_WAIT_MS = 300. The labels follow the brand box once typing pauses (drawnBrand); the box,
+  the aria-label and "Send this idea" still use brand.
+- Measured (same script, same laptop; local = production build): typing 600 ms per key live → 88 ms; page
+  opening blocked 1,405 ms live (worst frame 1.36 s) → 267 ms (worst 0.32 s). Labels checked by eye, front and back.
+- Not done (plan step "only if still slow"): jar lid as one InstancedMesh, pixel ratio cap, wipe at 30 a second.
+- Open: the two numbers sit at the top of the files like WIPE_MS / RESTORE_MS, not in config/*.ini.
+- Not run: a check on a real phone.
