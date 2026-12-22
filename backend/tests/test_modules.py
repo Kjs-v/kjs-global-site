@@ -69,6 +69,7 @@ def test_all_on_by_default(config_dir):
         "tickets",
         "bot",
         "screen",
+        "leave",
     )
     assert all(getattr(ini.cfg().modules, a) == ("off" if a in off else "on") for a in AREAS)
 

@@ -1,0 +1,9 @@
+"""The shape of config/leave.ini: technical limits of leave balances. How many days people get is in the leave policies
+(HR edits them in the portal), never here."""
+
+from pydantic import BaseModel, Field
+
+
+class LeaveIni(BaseModel):
+    ledger_page_size: int = Field(50, ge=10, le=200)  # rows per page of one person's leave history
+    adjust_max_days: int = Field(60, ge=1, le=366)  # most days HR may add or take in one go (a typo like 100)

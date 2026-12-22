@@ -53,6 +53,8 @@ EMPTIED = (
     "breaks",
     "attendance",
     "regularizations",
+    "leave_ledger",  # append-only: _delete_records lets itself past its trigger
+    "leave_balance_locks",
     "leave_requests",
     "availability_log",
     "buyer_records",
@@ -140,6 +142,7 @@ async def _delete_records(site: str, employees: int | None, records: int | None)
             return None
         ids = list((await db.scalars(text(f"SELECT id FROM users WHERE {EMPLOYEES} ORDER BY id"))).all())
         await db.execute(text(f"UPDATE files SET deleted_at = now() WHERE {TEST_FILES}"))
+        await db.execute(text("SET LOCAL kjs.clean_test_data = 'on'"))  # until this commit (migration 0074)
         for t in await _tables(db):
             await db.execute(text(f"DELETE FROM {t}"))
         # Out at once, so nobody adds new records while step 2 goes through them one by one
