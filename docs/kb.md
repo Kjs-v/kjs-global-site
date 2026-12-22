@@ -911,6 +911,20 @@ Sections:
    Where  table `sent_once`, `reminder_service.sent_once` (memory decision 95).
 
 
+### Assignee and members (ticket)
+
+   What   The assignee is the one person who does the ticket (or nobody yet). Members are everyone else linked to it:
+          they get the bells, but the ticket isn't in their "Mine".
+   Where  `tickets.assignee_id`, table `ticket_assignees` (memory decision 98).
+
+
+### Office TV screen
+
+   What   The page a TV on the wall shows: today's numbers, sales, support, who works on what, and pop-ups. The TV has
+          its own key and is not a user.
+   Where  page `/screen`, `/admin/screen`, `config/screen.ini` (memory decision 97).
+
+
 ### Quiet mention
 
    What   A mention from a chat you muted: it is in the bell, but there is no chime and the bell doesn't shake.

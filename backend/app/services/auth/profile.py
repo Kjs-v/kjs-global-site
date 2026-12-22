@@ -1,9 +1,11 @@
 """The person's own profile, and who may change a profile photo."""
 
+from sqlalchemy import String, cast, func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.errors import AppError
 from app.core.permissions import effective_permissions
+from app.models.file import StoredFile
 from app.models.user import User
 from app.services import audit_service, file_service, role_service
 
@@ -32,6 +34,35 @@ async def _photo_access(db: AsyncSession, user: User, owner_id: str, action: str
 file_service.register_owner(
     "user", _photo_access, types={"jpg", "jpeg", "png", "webp"}, shrink=True
 )  # small, no GPS (R43)
+
+
+# ---------- The photo ----------
+# A person's photo is their newest picture (owner "user"), not deleted: the same one UserCard shows.
+_IS_PHOTO = (
+    StoredFile.owner_type == "user",
+    StoredFile.content_type.like("image/%"),
+    StoredFile.delete_status != "approved",
+    StoredFile.deleted_at.is_(None),
+)
+
+
+async def photo_id(db: AsyncSession, user_id: int) -> int | None:
+    """One person's photo (a file id), or None. Only the file id is selected: db.scalar returns the first column."""
+    return await db.scalar(
+        select(func.max(StoredFile.id)).where(*_IS_PHOTO, StoredFile.owner_id == str(user_id))
+    )
+
+
+async def photo_ids(db: AsyncSession) -> dict[str, int]:
+    """{user id: photo file id} for every active person who has a photo, in one query (for the chat's icons)."""
+    q = (
+        select(StoredFile.owner_id, func.max(StoredFile.id))
+        .where(*_IS_PHOTO)
+        .join(User, cast(User.id, String) == StoredFile.owner_id)
+        .where(User.status == "active")
+        .group_by(StoredFile.owner_id)
+    )
+    return {owner: fid for owner, fid in (await db.execute(q)).all()}
 
 
 # ---------- Profile ----------
