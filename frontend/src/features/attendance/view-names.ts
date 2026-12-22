@@ -21,7 +21,12 @@ export function parseView(value: string | null | undefined): ActiveNav {
   return value != null && Object.prototype.hasOwnProperty.call(VIEW_TITLES, value) ? (value as ActiveNav) : 'list';
 }
 
-/** The page's address for a view: the week list is the plain page, every other view adds ?view=. */
-export function viewHref(here: string, view: ActiveNav): string {
-  return view === 'list' ? here : `${here}?view=${view}`;
+/** The page's address for a view: the week list has no ?view=, every other view sets it. The address's other values
+ *  (`search`: ?from=, a date) are kept. */
+export function viewHref(here: string, view: ActiveNav, search = ''): string {
+  const q = new URLSearchParams(search);
+  if (view === 'list') q.delete('view');
+  else q.set('view', view);
+  const rest = q.toString();
+  return rest ? `${here}?${rest}` : here;
 }

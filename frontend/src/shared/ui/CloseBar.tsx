@@ -1,9 +1,12 @@
 'use client';
 // The title row of a page or view opened from another page's options (an attendance section, Meetings, a settings
-// page): its name on the left and a round × on the right, on every screen size. × goes back to `backTo` (asking
-// "Leave anyway?" first while a form is half filled), or runs `onClose` for a view inside the same page.
+// page): its name on the left and a round × on the right, on every screen size. × goes back to the page in ?from=
+// when there is one (the page it was opened from; safeNext: only our own pages), else to `backTo`; or it runs
+// `onClose` for a view inside the same page. Either way it asks "Leave anyway?" first while a form is half filled.
 // data-closebar: the portal's own × (shells/portal/CloseFrom) hides itself on a page that has this one, so a page
 // never shows two (app/globals.css).
+import { okToLeave } from '@/shared/lib/leave-guard';
+import { safeNext } from '@/shared/lib/safe-url';
 import { useLeaveRouter } from '@/shared/lib/useLeaveRouter';
 
 type Props = {
@@ -16,7 +19,15 @@ type Props = {
 
 export default function CloseBar({ title, backLabel, sub, children, backTo, onClose }: Props) {
   const router = useLeaveRouter();
-  const close = () => (onClose ? onClose() : router.replace(backTo as string));
+  const close = () => {
+    if (onClose) {
+      if (okToLeave()) onClose();
+      return;
+    }
+    // Read at the click (no useSearchParams: no Suspense needed on every page that shows this)
+    const from = new URLSearchParams(window.location.search).get('from');
+    router.replace(safeNext(from) || (backTo as string));
+  };
   return (
     <div data-closebar className="flex items-start gap-3">
       <div className="min-w-0 flex-1">
