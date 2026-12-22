@@ -12,6 +12,7 @@ import Spinner from '@/shared/ui/Spinner';
 type StaffRow = {
   user_id: number; name: string; categories: string[]; is_available: boolean; checked_in: boolean;
   batches_today: number; open_batch: { size: number; done: number } | null;
+  can_receive?: boolean; // false: no leads.view (or batches hidden for them), so a run skips them
 };
 type Overview = {
   settings: { batch_size: number; max_batches_per_day: number; work_start: string; work_end: string };
@@ -126,7 +127,7 @@ export default function AutoAssign() {
     <div className="space-y-6">
       <PageTitle
         title="Lead auto-assign"
-        sub={`Batches of ${s.batch_size} records, max ${s.max_batches_per_day} per person per day, ${s.work_start}–${s.work_end} IST. Only to people who are checked in, receiving tasks, and have categories. (Edit config/assign.ini to change.)`}
+        sub={`Batches of ${s.batch_size} records, max ${s.max_batches_per_day} per person per day, ${s.work_start}–${s.work_end} IST. Only to people who work on leads, are checked in, receiving tasks, and have categories. (Edit config/assign.ini to change.)`}
       >
         <div className="flex gap-2">
           <button disabled={busy || run !== null} title={run ? 'Close the run editor first (Cancel)' : undefined} onClick={preview} className="btn-ghost">{doing === 'preview' && <Spinner />}Preview</button>
@@ -177,6 +178,7 @@ export default function AutoAssign() {
                   <td className="p-3 space-x-1">
                     <Pill value={r.checked_in ? 'present' : 'off'} label={r.checked_in ? 'checked in' : 'not in'} />
                     <Pill value={r.is_available ? 'ok' : 'off'} label={r.is_available ? 'receiving' : 'paused'} />
+                    {r.can_receive === false && <Pill value="due_soon" label="no access to My batches: skipped" />}
                   </td>
                   <td className="p-3">{r.batches_today} / {s.max_batches_per_day}</td>
                   <td className="p-3">{r.open_batch ? `${r.open_batch.done} of ${r.open_batch.size} done` : '—'}</td>
@@ -213,7 +215,7 @@ function OneRun({ rows, plan, cats, staff, busy, onChange, onRun, onClose }: {
 }) {
   const [add, setAdd] = useState('');
   const got = (id: number) => plan.find((p) => p.user_id === id)?.would_get;
-  const rest = staff.filter((s) => !rows.some((r) => r.user_id === s.user_id));
+  const rest = staff.filter((s) => s.can_receive !== false && !rows.some((r) => r.user_id === s.user_id));
   const edit = (i: number, x: Partial<RunRow>) => onChange(rows.map((r, j) => (j === i ? { ...r, ...x } : r)));
   const total = rows.filter((r) => r.on).reduce((n, r) => n + (got(r.user_id) ?? 0), 0);
   return (
