@@ -227,3 +227,12 @@ One subheading per task. Moved into the shared docs after the PR merges (see `do
 - Kept: clicking an open bottom-bar section again still goes back to the week.
 - Part 2 (next PR): Roles, Background jobs, Protected permissions, New/Edit user, All approvals on phones.
 - Not run: a look in a browser (no local backend on this machine).
+## × on pages opened from options, part 2: other pages (22 Dec 2026, branch feat/close-x-pages, on part 1)
+- Roles and Background jobs: CloseBar, × to Manage settings (the "Config files" button is gone). Protected
+  permissions: × to Roles (the "Roles" button is gone).
+- New user / Edit user: CloseBar replaces the "Users ›" breadcrumb, × to Users. UserForm's useDraft marks it unsaved,
+  so × asks "Leave anyway?" first.
+- CloseFrom (All approvals, Profile, Monitoring, any ?from= page): × now on every screen size (was computer only),
+  44px and white like CloseBar.
+- CloseBar: heading styled like PageTitle; only the × is hidden when printing, the title prints.
+- Not run: a look in a browser (no local backend on this machine).
