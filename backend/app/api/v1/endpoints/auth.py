@@ -37,6 +37,7 @@ async def _me(db: AsyncSession, user: User) -> MeOut:
         theme=user.theme,
         theme_toggle=cfg().portal.theme_toggle,
         draft_hours=cfg().portal.draft_hours,
+        photo_file_id=await profile_service.photo_id(db, user.id),
     )
 
 
