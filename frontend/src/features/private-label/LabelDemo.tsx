@@ -23,6 +23,9 @@ const LabelDemo3D = dynamic(() => import('./LabelDemo3D'), {
 const STEP_AT_MS = [0, 1800, 4400];
 // The logo is kept at most this many pixels on its long side (the label draws it about 300 px wide)
 const LOGO_PX = 600;
+// The labels are drawn again this long after the visitor stops typing, not on every letter (each drawing is 9 labels
+// sent to the GPU: on every letter, typing lagged)
+const TYPE_WAIT_MS = 300;
 
 function hasWebGL(): boolean {
   try {
@@ -82,10 +85,17 @@ export default function LabelDemo() {
   }, [fontsReady, webgl]);
   useEffect(() => { document.fonts?.ready.then(() => setFontsReady((n) => n + 1)); }, []);
 
+  // The brand the labels show: the box's text once typing pauses (the box and "Send this idea" use brand itself)
+  const [drawnBrand, setDrawnBrand] = useState(brand);
+  useEffect(() => {
+    const t = setTimeout(() => setDrawnBrand(brand), TYPE_WAIT_MS);
+    return () => clearTimeout(t);
+  }, [brand]);
+
   const art = useMemo<LabelArt>(() => ({
-    brand, product, color: colorOf(colorName).bg, logo,
+    brand: drawnBrand, product, color: colorOf(colorName).bg, logo,
     logoW: logo?.width || 300, logoH: logo?.height || 300, ...fonts,
-  }), [brand, product, colorName, logo, fonts]);
+  }), [drawnBrand, product, colorName, logo, fonts]);
 
   const halt = () => { timers.current.forEach(clearTimeout); timers.current = []; };
   const play = () => {
