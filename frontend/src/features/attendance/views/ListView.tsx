@@ -91,6 +91,14 @@ export default function ListView({
                         Holiday
                       </span>
                     </div>
+                  ) : d.state === 'absent' ? (
+                    // A past working day with no check-in (the backend decides; Sundays, holidays and leave never are)
+                    <div className="w-full relative flex items-center justify-center">
+                      <div className="w-full h-[1.5px] bg-red-500" />
+                      <span className="absolute rounded border border-red-600 bg-red-600 px-3 py-0.5 text-[11px] font-bold text-white">
+                        Absent
+                      </span>
+                    </div>
                   ) : d.state === 'not_joined' ? (
                     <div className="w-full relative flex items-center justify-center">
                       <div className="w-full h-[1.5px] bg-slate-200" />
