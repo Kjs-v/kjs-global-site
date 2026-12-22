@@ -17,6 +17,7 @@ from app.models.attendance import Attendance, AttendancePunch
 from app.models.shift import Shift
 from app.models.user import AvailabilityLog, User
 from app.services import audit_service, break_service, meeting_service, monitoring_link_service
+from app.services.attendance import half_days
 from app.services.calendar_service import CalendarService, holiday_set
 
 
@@ -263,12 +264,17 @@ async def today(db: AsyncSession, user: User, now: datetime | None = None) -> di
 
 # ---------- Week view ----------
 def _day_state(
-    d: date, row: Attendance | None, holidays: set[date], today_: date, joined_on: date | None = None
+    d: date,
+    row: Attendance | None,
+    holidays: set[date],
+    today_: date,
+    joined_on: date | None = None,
+    half: bool = False,  # approved half day (half_days.approved): it stays one after they check in
 ) -> str:
     if row and row.check_in_at:
-        return row.status
-    if row and row.status in ("leave", "half_day"):
-        return row.status
+        return "half_day" if half else row.status
+    if row and (row.status == "leave" or (row.status == "half_day" and d not in holidays)):
+        return row.status  # a half day whose day became a holiday: nobody was absent for the other half
     if d in holidays:
         return "holiday"
     if d.weekday() == 6:
@@ -310,12 +316,12 @@ async def week(db: AsyncSession, user_id: int, week_start: date, now: datetime |
     now_dt = now or datetime.now(timezone.utc)
     break_mins = await break_service.minutes(db, list(rows.values()), now_dt)
     today_ = local_day(now_dt)
+    halves = await half_days.approved(db, days[0], days[-1], [user_id])
     out, summary = [], {"present": 0, "leave": 0, "absent": 0, "holiday": 0, "not_joined": 0}
     for d in days:
         row = rows.get(d)
-        state = _day_state(d, row, holidays, today_, joined_on)
-        if state in summary:
-            summary[state] += 1
+        state = _day_state(d, row, holidays, today_, joined_on, (user_id, d) in halves)
+        half_days.count(summary, state, bool(row and row.check_in_at), d < today_)
         d_punches = punches_by_day.get(d, [])
         d_punches.sort(key=lambda x: x.punched_at)
         punches_out = [{"type": p.punch_type, "time": hm(p.punched_at), "notes": p.notes} for p in d_punches]
@@ -378,12 +384,13 @@ async def team_day(db: AsyncSession, day: date) -> list[dict]:
     )
     holidays = await holiday_set(db, day.year, day.year)
     today_ = local_day(datetime.now(timezone.utc))
+    halves = await half_days.approved(db, day, day)
     return [
         {
             "user_id": u.id,
             "name": u.name,
             "is_available": u.is_available,
-            "state": _day_state(day, a, holidays, today_, u.joined_on),
+            "state": _day_state(day, a, holidays, today_, u.joined_on, (u.id, day) in halves),
             "check_in": hm(a.check_in_at) if a else None,
             "check_out": hm(a.check_out_at) if a else None,
             "hours": hours(a),
@@ -430,6 +437,7 @@ async def month(
     holidays = await holiday_set(db, year, year)
     today_ = local_day(now or datetime.now(timezone.utc))
     break_mins = await break_service.minutes(db, list(rows.values()), now)
+    halves = await half_days.approved(db, start_date, end_date, [user_id])
 
     days_out = []
     summary = {"present": 0, "leave": 0, "absent": 0, "holiday": 0, "off": 0, "not_joined": 0, "upcoming": 0}
@@ -442,9 +450,8 @@ async def month(
             working_days_count += 1
 
         row = rows.get(cur_date)
-        state = _day_state(cur_date, row, holidays, today_, joined_on)
-        if state in summary:
-            summary[state] += 1
+        state = _day_state(cur_date, row, holidays, today_, joined_on, (user_id, cur_date) in halves)
+        half_days.count(summary, state, bool(row and row.check_in_at), cur_date < today_)
 
         days_out.append(
             {

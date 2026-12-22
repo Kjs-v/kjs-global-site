@@ -2,6 +2,7 @@
 // Leave Applications: my leave requests with their status (moved from the page as is).
 import { Pill } from '@/shared/ui/ui';
 import type { LeaveRequest } from '../api';
+import { halfLabel } from '../leave';
 
 export default function LeavesView({ leaves, onApplyLeave }: { leaves: LeaveRequest[]; onApplyLeave: () => void }) {
   return (
@@ -47,7 +48,7 @@ export default function LeavesView({ leaves, onApplyLeave }: { leaves: LeaveRequ
                   <span className="font-semibold text-slate-900 capitalize">{l.leave_type} Leave</span>
                   <span className="text-xs text-slate-500">
                     ({l.working_days} working {l.working_days === 1 ? 'day' : 'days'})
-                    {l.is_half_day && ` · Half Day (${l.half_day_session || 'first'})`}
+                    {l.is_half_day && ` · ${halfLabel(l.half_day_session)}`}
                   </span>
                 </div>
                 <p className="text-xs font-mono text-slate-600">

@@ -35,7 +35,8 @@ def _leave_out(req: LeaveRequest, user_name: str, working_days: float | int) -> 
 
 
 def _dates(req: LeaveRequest) -> str:
-    half = " (half day)" if req.is_half_day else ""
+    which = {"first_half": ", first half", "second_half": ", second half"}.get(req.half_day_session or "", "")
+    half = f" (half day{which})" if req.is_half_day else ""
     if req.start_date == req.end_date:
         return f"{req.start_date:%d %b %Y}{half}"
     return f"{req.start_date:%d %b %Y} to {req.end_date:%d %b %Y}"

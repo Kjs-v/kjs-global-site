@@ -19,6 +19,7 @@ from app.models.attendance import Attendance
 from app.models.shift import Shift
 from app.models.user import User
 from app.services import break_service
+from app.services.attendance import half_days
 from app.services.attendance_service import _day_state, hours
 from app.services.calendar_service import holiday_set
 
@@ -33,6 +34,7 @@ def _build_excel_workbook(
     today_: date,
     status_filter: str | None,
     break_mins: dict[int, int],
+    halves: set[tuple[int, date]],
 ) -> io.BytesIO:
     wb = Workbook()
     ws_detail = wb.active
@@ -78,9 +80,9 @@ def _build_excel_workbook(
         emp_summary[u.id] = {
             "name": u.name,
             "email": u.email,
-            "present_days": 0,
-            "leave_days": 0,
-            "absent_days": 0,
+            "present": 0,
+            "leave": 0,
+            "absent": 0,
             "total_hours": 0.0,
         }
         shift = shifts.get(u.shift_id) if u.shift_id else None
@@ -89,20 +91,16 @@ def _build_excel_workbook(
         d = start_date
         while d <= end_date:
             row = att_rows.get((u.id, d))
-            state = _day_state(d, row, holidays, today_, u.joined_on)
+            state = _day_state(d, row, holidays, today_, u.joined_on, (u.id, d) in halves)
 
             if status_filter and state.lower() != status_filter.lower():
                 d += timedelta(days=1)
                 continue
 
             h = hours(row) if row else 0.0
-            if state == "present":
-                emp_summary[u.id]["present_days"] += 1
+            half_days.count(emp_summary[u.id], state, bool(row and row.check_in_at), d < today_)
+            if state in ("present", "half_day"):
                 emp_summary[u.id]["total_hours"] += h
-            elif state == "leave":
-                emp_summary[u.id]["leave_days"] += 1
-            elif state == "absent":
-                emp_summary[u.id]["absent_days"] += 1
 
             ws_detail.append(
                 [
@@ -154,15 +152,15 @@ def _build_excel_workbook(
 
     s_row = 2
     for uid, s in emp_summary.items():
-        avg_h = round(s["total_hours"] / s["present_days"], 2) if s["present_days"] > 0 else 0.0
+        avg_h = round(s["total_hours"] / s["present"], 2) if s["present"] > 0 else 0.0
         ws_sum.append(
             [
                 uid,
                 s["name"],
                 s["email"],
-                s["present_days"],
-                s["leave_days"],
-                s["absent_days"],
+                s["present"],
+                s["leave"],
+                s["absent"],
                 round(s["total_hours"], 2),
                 avg_h,
             ]
@@ -218,6 +216,7 @@ async def export_excel(
     holidays = await holiday_set(db, start_date.year, end_date.year)
     today_ = today_local()
     break_mins = await break_service.minutes(db, list(att_rows.values()))
+    halves = await half_days.approved(db, start_date, end_date, [u.id for u in users])
 
     return await asyncio.to_thread(
         _build_excel_workbook,
@@ -230,4 +229,5 @@ async def export_excel(
         today_,
         status_filter,
         break_mins,
+        halves,
     )

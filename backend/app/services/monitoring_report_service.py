@@ -19,12 +19,12 @@ from app.core.errors import AppError
 from app.core.modules import visible
 from app.models.attendance import Attendance, AttendancePunch
 from app.models.lead import Lead, LeadNote
-from app.models.leave import LeaveRequest
 from app.models.task import Task
 from app.models.user import User
 from app.services import attendance_service as att
 from app.services import audit_service, break_service
 from app.services import monitoring_service as svc
+from app.services.attendance import half_days
 
 LAPTOP_SUMS = ("worked_min", "active_min", "idle_min", "productive_min", "neutral_min", "unproductive_min")
 
@@ -96,21 +96,7 @@ async def _attendance(
         )
 
     # Checking in on a half day turns its row into "present", so the leave itself is asked
-    halves = set(
-        (
-            await db.execute(
-                select(LeaveRequest.user_id, LeaveRequest.start_date).where(
-                    LeaveRequest.user_id.in_([u.id for u in people]),
-                    LeaveRequest.status == "approved",
-                    LeaveRequest.is_half_day.is_(True),
-                    LeaveRequest.start_date >= start,
-                    LeaveRequest.start_date <= end,
-                )
-            )
-        )
-        .tuples()
-        .all()
-    )
+    halves = await half_days.approved(db, start, end, [u.id for u in people])
 
     out = {}
     for u in people:
