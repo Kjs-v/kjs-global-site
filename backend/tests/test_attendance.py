@@ -189,7 +189,7 @@ async def test_leave_application_and_approval(client):
 
     # 3. Admin approves leave
     r_decide = await client.post(
-        f"/api/v1/attendance/leaves/approvals/{leave_id}", json={"approve": True}, headers=HDR
+        f"/api/v1/attendance/leaves/approvals/{leave_id}", json={"approve": True, "step": "hr"}, headers=HDR
     )
     assert r_decide.status_code == 200
     assert r_decide.json()["status"] == "approved"
@@ -401,7 +401,7 @@ async def test_leave_approval_does_not_overwrite_check_in(client):
     # Admin approves
     await login(client, "admin_leave_approver@kjsindia.com")
     r_appr = await client.post(
-        f"/api/v1/attendance/leaves/approvals/{leave_id}", headers=HDR, json={"approve": True}
+        f"/api/v1/attendance/leaves/approvals/{leave_id}", headers=HDR, json={"approve": True, "step": "hr"}
     )
     assert r_appr.status_code == 200
 

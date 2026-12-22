@@ -63,14 +63,20 @@ ACTIONS = {
 }
 _ID = {key: re.compile(rf"[?&]{key}=(\d+)") for _, key in ACTIONS.values()}
 
+_STEP = re.compile(r"[?&]step=(manager|hr)\b")
+
 
 def action_of(kind: str, link: str) -> dict | None:
-    """{"type": "leave", "id": 12} for a request the bot chat can approve or reject, else None."""
+    """{"type": "leave", "id": 12, "step": "hr"} (step: leave only) for a request the bot chat can approve or reject,
+    else None."""
     if kind not in ACTIONS:
         return None
     what, key = ACTIONS[kind]
     m = _ID[key].search(link or "")
-    return {"type": what, "id": int(m.group(1))} if m else None
+    if m is None:
+        return None
+    step = _STEP.search(link) if what == "leave" else None
+    return {"type": what, "id": int(m.group(1))} | ({"step": step.group(1)} if step else {})
 
 
 def _text(n: Notification) -> str:

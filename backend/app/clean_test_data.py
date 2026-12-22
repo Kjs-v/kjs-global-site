@@ -55,6 +55,7 @@ EMPTIED = (
     "regularizations",
     "leave_ledger",  # append-only: _delete_records lets itself past its trigger
     "leave_balance_locks",
+    "leave_approvals",
     "leave_requests",
     "availability_log",
     "buyer_records",

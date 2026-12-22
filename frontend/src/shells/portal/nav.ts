@@ -24,7 +24,7 @@ export type NavGroup = { group: string; items: NavItem[] };
 export const allowed = (perm: Perm, mine: readonly string[]) =>
   perm === null || (Array.isArray(perm) ? perm.some((p) => mine.includes(p)) : mine.includes(perm));
 
-const APPROVE_PERMS = ['staff.approve', 'attendance.manage', 'files.approve'];
+const APPROVE_PERMS = ['staff.approve', 'attendance.manage', 'files.approve', 'leave.approve_hr'];
 const MONITORING_PERMS = ['monitoring.view', 'monitoring.approve'];
 /** Who reads the Leads page: works leads, sees them all, or gives them out (leads.assign may come alone). */
 const LEAD_PERMS = ['leads.view', 'leads.view_all', 'leads.assign'];
@@ -162,7 +162,7 @@ export const NAV: NavGroup[] = [
 
 /** Pages that left the menu (admin plan, 7 Dec): they open from buttons, names and notifications. On a computer
  *  they always show the × (shells/portal/CloseFrom.tsx), even without ?from=, so there is a way out. */
-export const OFF_MENU = ['/admin/approvals', '/employee/monitoring', '/employee/me'];
+export const OFF_MENU = ['/admin/approvals', '/employee/monitoring', '/employee/me', '/employee/leave-approvals'];
 
 const under = (path: string, start: string) => path === start || path.startsWith(start + '/');
 

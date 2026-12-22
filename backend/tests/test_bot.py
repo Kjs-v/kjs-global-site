@@ -183,16 +183,16 @@ async def test_a_request_in_the_bot_chat_carries_its_buttons_and_says_who_decide
     leave_id = await _leave_request(client)
     await login(client, "boss@kjsindia.com")
     m = next(x for x in await _bot_messages(client) if x["meta"]["kind"] == "leave.request")
-    assert m["meta"]["action"] == {"type": "leave", "id": leave_id} and "done" not in m["meta"]
+    assert m["meta"]["action"] == {"type": "leave", "id": leave_id, "step": "hr"} and "done" not in m["meta"]
     # The button calls the same API as the Approvals page
     r = await client.post(
-        f"/api/v1/attendance/leaves/approvals/{leave_id}", json={"approve": True}, headers=HDR
+        f"/api/v1/attendance/leaves/approvals/{leave_id}", json={"approve": True, "step": "hr"}, headers=HDR
     )
     assert r.status_code == 200
     m = next(x for x in await _bot_messages(client) if x["meta"]["kind"] == "leave.request")
     assert m["meta"]["done"] == f"Approved by {await _name('boss@kjsindia.com')}"
     again = await client.post(
-        f"/api/v1/attendance/leaves/approvals/{leave_id}", json={"approve": False}, headers=HDR
+        f"/api/v1/attendance/leaves/approvals/{leave_id}", json={"approve": False, "step": "hr"}, headers=HDR
     )
     assert again.status_code == 409  # the page then shows "Already decided"
 
@@ -204,9 +204,9 @@ async def test_the_buttons_need_the_same_permission_as_the_page(client):
     await make_user("boss@kjsindia.com", role="admin")
     await make_user("other@kjsindia.com")
     leave_id = await _leave_request(client)
-    await login(client, "other@kjsindia.com")  # no attendance.manage
+    await login(client, "other@kjsindia.com")  # not their manager, no leave.approve_hr
     r = await client.post(
-        f"/api/v1/attendance/leaves/approvals/{leave_id}", json={"approve": True}, headers=HDR
+        f"/api/v1/attendance/leaves/approvals/{leave_id}", json={"approve": True, "step": "hr"}, headers=HDR
     )
     assert r.status_code == 403
 
@@ -215,6 +215,11 @@ def test_only_requests_with_an_id_get_buttons():
     assert bot_service.action_of("leave.request", "/admin/team-attendance?leave=12") == {
         "type": "leave",
         "id": 12,
+    }
+    assert bot_service.action_of("leave.request", "/employee/leave-approvals?leave=12&step=manager") == {
+        "type": "leave",
+        "id": 12,
+        "step": "manager",
     }
     assert bot_service.action_of("attendance.request", "/admin/approvals?punch=3") == {
         "type": "punch",
@@ -321,7 +326,11 @@ async def test_deciding_one_request_never_marks_another(client):
     ).json()["id"]
     await _copy()
     await login(client, "boss@kjsindia.com")
-    await client.post(f"/api/v1/attendance/leaves/approvals/{first}", json={"approve": False}, headers=HDR)
+    await client.post(
+        f"/api/v1/attendance/leaves/approvals/{first}",
+        json={"approve": False, "step": "hr", "rejection_reason": "No cover"},
+        headers=HDR,
+    )
     by_id = {
         m["meta"]["action"]["id"]: m["meta"] for m in await _bot_messages(client) if m["meta"].get("action")
     }
@@ -337,7 +346,7 @@ async def test_a_manager_can_not_approve_their_own_request_from_the_bot(client):
     await login(client, "lead@kjsindia.com")
     leave_id = (await client.post("/api/v1/attendance/leaves", json=LEAVE, headers=HDR)).json()["id"]
     r = await client.post(
-        f"/api/v1/attendance/leaves/approvals/{leave_id}", json={"approve": True}, headers=HDR
+        f"/api/v1/attendance/leaves/approvals/{leave_id}", json={"approve": True, "step": "hr"}, headers=HDR
     )
     assert r.status_code == 403 and r.json()["code"] == "own_request"  # the page shows the server's message
 

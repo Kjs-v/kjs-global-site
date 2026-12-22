@@ -26,7 +26,7 @@ LATER = ist("2026-10-30", "12:00")
 
 async def _people() -> tuple[User, User]:
     await make_user("half@kjsindia.com")
-    await make_user("boss@kjsindia.com", permissions=["attendance.manage"])
+    await make_user("boss@kjsindia.com", permissions=["attendance.manage", "leave.approve_hr"])
     async with AsyncSessionLocal() as db:
         me = await db.scalar(select(User).where(User.email == "half@kjsindia.com"))
         me.joined_on = date(2026, 1, 1)
@@ -40,7 +40,7 @@ async def _leave(me: User, boss: User, approve: bool | None = True, half: bool =
             db, await db.merge(me), "casual", D, D, "Doctor", half, "first_half" if half else None
         )
         if approve is not None:
-            await leave_service.decide_leave(db, await db.merge(boss), r["id"], approve, "No")
+            await leave_service.decide_leave(db, await db.merge(boss), r["id"], approve, "No cover")
 
 
 async def _work(me: User) -> None:
@@ -180,8 +180,10 @@ async def test_what_the_form_sends_and_what_the_approver_sees(client):
     r = await client.post("/api/v1/attendance/leaves", json=body, headers=HDR)
     assert r.status_code == 201 and r.json()["working_days"] == 0.5
     lid = r.json()["id"]
-    # The employee can't approve it (no attendance.manage)
-    no = await client.post(f"/api/v1/attendance/leaves/approvals/{lid}", json={"approve": True}, headers=HDR)
+    # The employee can't approve it (not theirs to decide)
+    no = await client.post(
+        f"/api/v1/attendance/leaves/approvals/{lid}", json={"approve": True, "step": "hr"}, headers=HDR
+    )
     assert no.status_code == 403
     await login(client, "boss@kjsindia.com")
     waiting = (await client.get("/api/v1/attendance/leaves/approvals", headers=HDR)).json()
@@ -195,13 +197,13 @@ async def test_an_admin_may_still_approve_their_own(client):
     """For now (Vineet, 22 Dec); others can't."""
     for email, role, extra, want in (
         ("admin@kjsindia.com", "admin", [], 200),
-        ("hr@kjsindia.com", "employee", ["attendance.manage"], 403),
+        ("hr@kjsindia.com", "employee", ["attendance.manage", "leave.approve_hr"], 403),
     ):
         await signed_in(client, email, role=role, permissions=extra)
         body = {"leave_type": "casual", "start_date": DAY, "end_date": DAY, "reason": "Doctor"}
         body |= {"is_half_day": True, "half_day_session": "first_half"}
         lid = (await client.post("/api/v1/attendance/leaves", json=body, headers=HDR)).json()["id"]
         r = await client.post(
-            f"/api/v1/attendance/leaves/approvals/{lid}", json={"approve": True}, headers=HDR
+            f"/api/v1/attendance/leaves/approvals/{lid}", json={"approve": True, "step": "hr"}, headers=HDR
         )
         assert r.status_code == want

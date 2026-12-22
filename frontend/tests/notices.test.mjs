@@ -340,6 +340,17 @@ test('summary bodies show all lines; other notifications stay at two lines', asy
 });
 
 // ---------- KJS Bot: approving a file delete asks first (features/chat/bot.ts confirmText) ----------
+test('bot buttons: leave sends its step, and a rejection its reason', async () => {
+  const { decisionBody, reasonQuestion } = await load('bot');
+  const leave = { type: 'leave', id: 4, step: 'manager' };
+  assert.deepEqual(decisionBody(leave, true), { approve: true, step: 'manager' });
+  assert.deepEqual(decisionBody(leave, false, 'No cover'), { approve: false, step: 'manager', rejection_reason: 'No cover' });
+  assert.deepEqual(decisionBody({ type: 'punch', id: 7 }, false), { approve: false });
+  assert.ok(reasonQuestion(leave, false));
+  assert.equal(reasonQuestion(leave, true), null);
+  assert.equal(reasonQuestion({ type: 'file', id: 9 }, false), null);
+});
+
 test('bot buttons: only approving a file delete asks for confirmation', async () => {
   const { confirmText } = await load('bot');
   assert.equal(confirmText({ type: 'file', id: 9 }, true), 'Delete this file for good?');

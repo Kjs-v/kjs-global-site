@@ -47,9 +47,17 @@ export type TeamReport = {
   }[];
 };
 
+/** What happened at one step of a leave request (services/leave/approval.py). */
+export type LeaveStep = {
+  step: 'manager' | 'hr'; decision: 'approved' | 'rejected' | 'skipped' | 'reassigned';
+  by: string | null; to: string | null; comment: string; at: string;
+};
+
 export type LeaveRequest = {
   id: number; user_id: number; user_name: string; leave_type: string;
   start_date: string; end_date: string; is_half_day: boolean; half_day_session: string | null;
   reason: string; status: 'pending' | 'approved' | 'rejected' | 'cancelled'; working_days: number;
   decided_by?: number; decided_at?: string; rejection_reason?: string; created_at?: string;
+  stage: 'manager' | 'hr'; // the step it waits at, or was decided at
+  steps: LeaveStep[]; waiting_for: string | null; can_decide: boolean; can_reassign: boolean;
 };

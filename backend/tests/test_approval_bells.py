@@ -24,7 +24,8 @@ from tests.helpers.board_people import _create_as_plain_owner, _team
 
 # nav.ts PAGES (the admin pages a bell can open): path -> any one of these permissions opens it
 PAGES = {
-    "/admin/approvals": {"staff.approve", "attendance.manage", "files.approve"},
+    "/admin/approvals": {"staff.approve", "attendance.manage", "files.approve", "leave.approve_hr"},
+    "/employee/leave-approvals": {"leave.approve_hr"},  # opens for everyone: a manager needs no permission
     "/admin/team-attendance": {"attendance.manage"},
 }
 
@@ -35,22 +36,23 @@ async def people(client):
     return {
         "admin": await make_user("admin1@kjsindia.com", role="admin"),
         "hr": await make_user("hr@kjsindia.com", permissions=["staff.approve"]),
-        "boss": await make_user("boss@kjsindia.com", permissions=["attendance.manage"]),
+        "boss": await make_user("boss@kjsindia.com", permissions=["attendance.manage", "leave.approve_hr"]),
         "files": await make_user("files@kjsindia.com", permissions=["files.approve"]),
         "all3": await make_user(
-            "all3@kjsindia.com", permissions=["staff.approve", "attendance.manage", "files.approve"]
+            "all3@kjsindia.com",
+            permissions=["staff.approve", "attendance.manage", "files.approve", "leave.approve_hr"],
         ),
         "me": await make_user("me@kjsindia.com", permissions=["leads.view"]),
         # Holds everything, but must not be rung: switched off, and a sign-up still waiting
         "off": await make_user(
             "off@kjsindia.com",
             status="disabled",
-            permissions=["staff.approve", "attendance.manage", "files.approve"],
+            permissions=["staff.approve", "attendance.manage", "files.approve", "leave.approve_hr"],
         ),
         "waiting": await make_user(
             "waiting@kjsindia.com",
             status="pending",
-            permissions=["staff.approve", "attendance.manage", "files.approve"],
+            permissions=["staff.approve", "attendance.manage", "files.approve", "leave.approve_hr"],
         ),
     }
 
@@ -115,10 +117,10 @@ async def test_a_missed_punch_rings_every_attendance_approver_once(people):
     _check(await _bells("attendance.request"), [p["admin"], p["boss"], p["all3"]], "attendance.manage")
 
 
-async def test_a_leave_rings_every_attendance_approver_once(people):
+async def test_a_leave_without_a_manager_rings_every_hr_approver_once(people):
     p = people
     await _do(leave_service.request_leave, p["me"], "sick", MONDAY, MONDAY, "x")
-    _check(await _bells("leave.request"), [p["admin"], p["boss"], p["all3"]], "attendance.manage")
+    _check(await _bells("leave.request"), [p["admin"], p["boss"], p["all3"]], "leave.approve_hr")
 
 
 async def test_a_file_delete_rings_every_file_approver_once(people):
@@ -143,7 +145,7 @@ async def test_an_approver_asking_for_themselves_is_not_rung(people):
     )
     fid = await _file_of(p["files"])
     await _do(file_service.request_delete, p["files"], fid, "mine")
-    _check(await _bells("leave.request"), [p["admin"], p["boss"]], "attendance.manage")
+    _check(await _bells("leave.request"), [p["admin"], p["boss"]], "leave.approve_hr")
     _check(await _bells("attendance.request"), [p["admin"], p["all3"]], "attendance.manage")
     _check(await _bells("file.delete_request"), [p["admin"], p["all3"]], "files.approve")
 
