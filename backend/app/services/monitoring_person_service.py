@@ -192,9 +192,7 @@ async def _leads_and_tasks(
         if see_tasks
         else []
     )
-    rows = [
-        {"id": x.id, "name": x.display_name, "status": x.status, "updated_at": x.updated_at} for x in leads
-    ]
+    rows = [dict(id=x.id, name=x.display_name, status=x.status, updated_at=x.updated_at) for x in leads]
     rows.sort(key=lambda r: r["updated_at"])  # longest untouched first: those need a nudge
     return {
         "more_leads": len(rows) > size,
