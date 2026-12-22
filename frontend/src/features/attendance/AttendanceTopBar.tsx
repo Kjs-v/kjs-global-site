@@ -4,15 +4,11 @@
 import { useState, type ReactNode } from 'react';
 import type { MonthView } from './api';
 import { shiftMonth, type YearMonth } from './time';
+import { VIEW_TITLES, type ActiveNav } from './view-names';
 
-export type ActiveNav = 'list' | 'tabular' | 'calendar' | 'overtime' | 'leaves' | 'regularization' | 'reports' | 'shifts';
+export type { ActiveNav };
 // The four views: picked from the ••• menu at the top right
-const VIEWS: { id: ActiveNav; label: string }[] = [
-  { id: 'list', label: 'List View' },
-  { id: 'tabular', label: 'Tabular View' },
-  { id: 'calendar', label: 'Calendar View' },
-  { id: 'overtime', label: 'Overtime View' },
-];
+const VIEWS: { id: ActiveNav; label: string }[] = (['list', 'tabular', 'calendar', 'overtime'] as const).map((id) => ({ id, label: VIEW_TITLES[id] }));
 
 export default function AttendanceTopBar({
   tabs,

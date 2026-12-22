@@ -5,6 +5,9 @@ import { useCallback, useEffect, useState } from 'react';
 import { api } from '@/shared/lib/api';
 import { addDays, todayIST } from '@/shared/ui/ui';
 import LoadError, { errorText } from '@/shared/ui/LoadError';
+import CloseBar from '@/shared/ui/CloseBar';
+import { useMe } from '@/shared/lib/me';
+import { canSee } from '@/shared/lib/modules';
 import { duration, END_LABEL, KIND_LABEL, type Meeting, type MeetingList } from './meetings';
 
 const when = (iso: string) =>
@@ -107,6 +110,7 @@ function Row({ m, showName, minChars, reload }: { m: Meeting; showName: boolean;
 }
 
 export function MeetingsPage() {
+  const attendanceOn = canSee(useMe(), 'attendance'); // × goes there only when it is on for me
   const [start, setStart] = useState(() => addDays(todayIST(), -29));
   const [end, setEnd] = useState(() => todayIST());
   const [data, setData] = useState<MeetingList | null>(null);
@@ -125,19 +129,14 @@ export function MeetingsPage() {
 
   return (
     <div className="mx-auto max-w-5xl space-y-6 p-6">
-      <div className="flex flex-wrap items-end justify-between gap-3">
-        <div>
-          <h1 className="text-xl font-bold text-slate-900">Meetings</h1>
-          <p className="text-xs text-slate-500">
-            Online and offline meetings. The laptop is not tracked and does not lock in a meeting, and the time counts
-            as productive.
-          </p>
-        </div>
-        <div className="flex items-end gap-2 text-xs">
+      {/* A tab of Attendance: × goes back to it (22 Dec), or to Today when attendance is switched off (modules.ini) */}
+      <CloseBar title="Meetings" backLabel={attendanceOn ? 'Attendance' : 'Today'} backTo={attendanceOn ? '/employee/attendance' : '/employee/dashboard'}
+        sub="Online and offline meetings. The laptop is not tracked and does not lock in a meeting, and the time counts as productive.">
+        <div className="flex flex-wrap items-end gap-2 text-xs">
           <label>From <input type="date" value={start} max={end} onChange={(e) => setStart(e.target.value)} className="input py-1" /></label>
           <label>To <input type="date" value={end} min={start} max={todayIST()} onChange={(e) => setEnd(e.target.value)} className="input py-1" /></label>
         </div>
-      </div>
+      </CloseBar>
 
       {err != null && <LoadError error={err} onRetry={load} />}
 

@@ -214,3 +214,16 @@ One subheading per task. Moved into the shared docs after the PR merges (see `do
 - Not done (plan step "only if still slow"): jar lid as one InstancedMesh, pixel ratio cap, wipe at 30 a second.
 - Open: the two numbers sit at the top of the files like WIPE_MS / RESTORE_MS, not in config/*.ini.
 - Not run: a check on a real phone.
+## × on pages opened from options, part 1: Attendance (22 Dec 2026, branch feat/close-x-attendance)
+- Ask: every page or view opened from another page's options gets a × at the top right (not a "Back" button).
+  Prototype agreed first (claude.ai artifact "Portal back button prototype").
+- New shared/ui/CloseBar.tsx: title left, round × right, every screen size. × uses useLeaveRouter ("Leave anyway?").
+- Attendance: the open view is in the address (?view=leaves; features/attendance/view-names.ts, parseView). Every
+  view but the week list (4 bottom sections + Tabular/Calendar/Overtime) shows CloseBar; × goes to the week list.
+  Opening a view pushes a history step, so the phone's back button closes it.
+- Meetings (a tab of Attendance): CloseBar, × goes to /employee/attendance.
+- One × per page: CloseFrom's div has data-closefrom, CloseBar has data-closebar; globals.css hides CloseFrom
+  when both are on the page.
+- Kept: clicking an open bottom-bar section again still goes back to the week.
+- Part 2 (next PR): Roles, Background jobs, Protected permissions, New/Edit user, All approvals on phones.
+- Not run: a look in a browser (no local backend on this machine).
