@@ -11,6 +11,7 @@ import { useMe } from '@/shared/lib/me';
 import UserForm from '@/features/users/UserForm';
 import { EmptyState } from '@/shared/ui/ui';
 import CloseBar from '@/shared/ui/CloseBar';
+import { mayOpen } from '@/shells/portal/nav';
 import Loading from '@/shared/ui/Loading';
 import LoadError from '@/shared/ui/LoadError';
 import { api } from '@/shared/lib/api';
@@ -31,7 +32,7 @@ export default function EditUserPage() {
   }, [load]);
   return (
     <div className="space-y-5">
-      <CloseBar title={user?.name ?? 'Edit user'} backLabel="Users" backTo="/admin/users" />
+      <CloseBar title={user?.name ?? 'Edit user'} backLabel="Users" backTo="/admin/users" canOpen={(p) => mayOpen(p, me.permissions)} />
       {loadErr ? <LoadError error={loadErr} onRetry={load} /> : user === undefined ? <Loading /> : user === null ? <EmptyState title="User not found" /> : (
         <>
           {/* key: another user's page always gets a fresh form, never the last user's fields */}

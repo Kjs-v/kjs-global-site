@@ -268,12 +268,14 @@ test('× bar on pages opened from options: each goes back to the page it was ope
     const src = read(`(admin)/admin/settings/${file}/page.tsx`);
     assert.match(src, /<CloseBar[^>]*backTo=\{backTarget\('\/admin\/settings', me\.permissions\)\}/, file);
     assert.doesNotMatch(src, />Config files<|>Roles<\/Link>/, file);
+    assert.match(src, /canOpen=\{\(p\) => mayOpen\(p, me\.permissions\)\}/, file);
   }
   for (const [file, back] of cases) {
     const src = read(file);
     assert.match(src, new RegExp(`<CloseBar[^>]*backTo="${back.replace(/\//g, '\\/')}"`), file);
     // Forbidden: the old ways back stay gone, so a page never has two (a breadcrumb or a "Config files" button)
     assert.doesNotMatch(src, /aria-label="Breadcrumb"|>Config files</, file);
+    assert.match(src, /canOpen=\{\(p\) => mayOpen\(p, me\.permissions\)\}/, `${file}: a ?from= page they may not open is skipped`);
   }
 });
 

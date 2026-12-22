@@ -241,3 +241,6 @@ One subheading per task. Moved into the shared docs after the PR merges (see `do
   Settings pages' × uses nav.ts backTarget (Manage settings, or the start page without staff.approve); Protected
   permissions goes to Manage settings (nothing links to it from Roles). Edit links in All approvals and the
   dashboard staff table carry ?from=, so Edit user's × goes back there.
+- Second review fixes (22 Dec): attendance remembers the address it pushed (`opened`) and steps back only from
+  there; Meetings' × goes to Today when attendance is off; CloseBar `canOpen` (nav.ts mayOpen) skips a ?from= page
+  the person may not open (Settings and Users pages pass it).
