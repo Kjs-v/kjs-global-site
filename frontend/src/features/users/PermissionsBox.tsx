@@ -57,7 +57,10 @@ export default function PermissionsBox({ user, onSaved }: { user: StaffUser; onS
       {perms && (
         <div className="grid gap-1 sm:grid-cols-2">
           {perms.map((p) => {
-            const role = fromRole.has(p.key);
+            // Greyed only when the role alone gives it: an extra the role also gives stays removable (else it
+            // would sit hidden and outlive the role dropping it)
+            const extra = chosen.includes(p.key);
+            const role = fromRole.has(p.key) && !extra;
             return (
               <label key={p.key} className="flex items-center gap-2 text-sm">
                 <input
@@ -69,6 +72,7 @@ export default function PermissionsBox({ user, onSaved }: { user: StaffUser; onS
                 />
                 {p.label}
                 {role && <span className="text-xs text-slate-400">from their role</span>}
+                {extra && fromRole.has(p.key) && <span className="text-xs text-slate-400">also from their role</span>}
                 {!role && p.can_give === false && <span aria-hidden className="text-xs text-slate-400">🔒</span>}
               </label>
             );

@@ -59,3 +59,32 @@ async def test_staff_cannot_read_anyones_role_permissions(client):
     await person(STAFF, "Staff")
     await login(client, STAFF)
     assert (await client.get("/api/v1/admin/users", headers=HDR)).status_code == 403
+
+
+async def test_an_extra_the_role_also_gives_can_be_removed_and_goes_when_the_role_drops_it(client):
+    """Review fix: an extra that the role later also gives stays removable (the box shows it tickable)."""
+    await person(SUPER, "Super admin")
+    hr = await person(HR, "HR", extras=["boards.manage"])
+    await login(client, SUPER)
+    hid = await role_id("HR")
+    r = await client.patch(
+        f"/api/v1/admin/roles/{hid}",
+        headers=HDR,
+        json={"version": 1, "permissions": sorted(HR_PERMS | {"boards.manage"})},
+    )
+    assert r.status_code == 200
+    row = await _row(client, hr)
+    assert "boards.manage" in row["permissions"] and "boards.manage" in row["role_permissions"], (
+        "both: overlap"
+    )
+    # The admin unticks the extra: only the extras are saved
+    r = await client.put(f"/api/v1/admin/users/{hr}/permissions", headers=HDR, json={"permissions": []})
+    assert r.status_code == 200 and r.json()["permissions"] == []
+    assert "boards.manage" in (await login(client, HR)).json()["permissions"], "still from the role"
+    # The role drops it: gone (no hidden extra left behind)
+    await login(client, SUPER)
+    r = await client.patch(
+        f"/api/v1/admin/roles/{hid}", headers=HDR, json={"version": 2, "permissions": sorted(HR_PERMS)}
+    )
+    assert r.status_code == 200
+    assert "boards.manage" not in (await login(client, HR)).json()["permissions"]
