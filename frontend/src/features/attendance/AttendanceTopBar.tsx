@@ -1,6 +1,6 @@
 'use client';
 // The attendance page's top bar: Mine / Team tabs (passed in by the page), the week or month arrows, and the
-// List / Calendar buttons with the ••• menu of views (moved from the page as is).
+// ••• menu of views.
 import { useState, type ReactNode } from 'react';
 import type { MonthView } from './api';
 import { shiftMonth, type YearMonth } from './time';
@@ -62,24 +62,8 @@ export default function AttendanceTopBar({
         </button>
       </div>
 
-      {/* Right View Quick Icons matching reference */}
+      {/* Right: the ••• menu of views (the List / Calendar quick icons were removed 22 Dec; the menu has both) */}
       <div className="flex flex-1 basis-0 items-center justify-end gap-1 text-slate-500">
-        <div className="flex items-center rounded border border-slate-300 overflow-hidden shadow-2xs">
-          <button
-            onClick={() => setActiveNav('list')}
-            className={`px-2.5 py-1.5 text-xs transition-colors ${activeNav === 'list' ? 'bg-slate-200 text-slate-900 font-bold' : 'bg-white text-slate-600 hover:bg-slate-50'}`}
-            title="List View"
-          >
-            ▦
-          </button>
-          <button
-            onClick={() => setActiveNav('calendar')}
-            className={`px-2.5 py-1.5 text-xs border-l border-slate-300 transition-colors ${activeNav === 'calendar' ? 'bg-slate-200 text-slate-900 font-bold' : 'bg-white text-slate-600 hover:bg-slate-50'}`}
-            title="Calendar View"
-          >
-            📅
-          </button>
-        </div>
         {/* ••• opens the list of views (they used to be in the page's own left sidebar) */}
         <div className="relative">
           <button
