@@ -253,3 +253,7 @@ html.portal-dark body:has(.portal-new, .portal-wait) .status-dark  { --st-bg: #e
 }
 .bell-shake { animation: bell-shake 0.6s ease-in-out; transform-origin: 50% 15%; }
 @media (prefers-reduced-motion: reduce) { .bell-shake { animation: none; } }
+
+/* One × per page: a page with its own × bar (shared/ui/CloseBar, data-closebar) hides the portal's × above it
+   (shells/portal/CloseFrom, data-closefrom), so a page opened with ?from= never shows two. */
+:has(> [data-closefrom]):has([data-closebar]) > [data-closefrom] { display: none; }
