@@ -1,7 +1,8 @@
 from datetime import date, datetime
 
-from sqlalchemy import Boolean, Date, DateTime, ForeignKey, Index, Integer, String, Text, text
+from sqlalchemy import Boolean, Date, DateTime, ForeignKey, Index, Integer, String, Text, case, func, text
 from sqlalchemy.dialects.postgresql import JSONB
+from sqlalchemy.ext.hybrid import hybrid_property
 from sqlalchemy.orm import Mapped, mapped_column
 
 from app.models.base import Base, TimestampMixin
@@ -62,6 +63,31 @@ class Lead(Base, TimestampMixin):
     # "Extra Info": columns from an imported Excel / CSV file with no field of their own, kept because the
     # person chose "Add" ({"GST No": "36AB..."}). Migration 0022.
     extra: Mapped[dict] = mapped_column(JSONB, default=dict, server_default="{}")
+
+    @hybrid_property
+    def display_name(self) -> str:
+        """What to call this lead on a screen or in a bell: a lead staff type in may have no name. Only the phone's
+        last 4 digits: the lead page hides the number until it is asked for."""
+        digits = "".join(ch for ch in (self.phone or "") if ch in "0123456789")
+        return (
+            (self.name or "").strip()
+            or (self.company or "").strip()
+            or (f"Phone ending {digits[-4:]}" if digits else "")
+            or (self.email or "").strip()
+            or "No name"
+        )
+
+    @display_name.inplace.expression
+    @classmethod
+    def _display_name_sql(cls):  # the same rule for a query
+        digits = func.regexp_replace(cls.phone, "[^0-9]", "", "g")
+        return func.coalesce(
+            func.nullif(func.trim(cls.name), ""),
+            func.nullif(func.trim(cls.company), ""),
+            case((digits != "", func.concat("Phone ending ", func.right(digits, 4)))),
+            func.nullif(func.trim(cls.email), ""),
+            "No name",
+        )
 
 
 class LeadNote(Base, TimestampMixin):

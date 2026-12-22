@@ -60,6 +60,7 @@ async def list_for(
                 id=lead.id,
                 source=lead.source,
                 name=lead.name,
+                display_name=lead.display_name,
                 company=lead.company,
                 email=lead.email,
                 phone=lead.phone,

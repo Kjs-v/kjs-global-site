@@ -116,7 +116,7 @@ async def _crm_events(
     if work:
         for n, name in (
             await db.execute(
-                select(LeadNote, Lead.name)
+                select(LeadNote, Lead.display_name)
                 .join(Lead, Lead.id == LeadNote.lead_id)
                 .where(LeadNote.user_id == u.id, LeadNote.created_at >= t0, LeadNote.created_at < t1)
             )
@@ -192,7 +192,9 @@ async def _leads_and_tasks(
         if see_tasks
         else []
     )
-    rows = [{"id": x.id, "name": x.name, "status": x.status, "updated_at": x.updated_at} for x in leads]
+    rows = [
+        {"id": x.id, "name": x.display_name, "status": x.status, "updated_at": x.updated_at} for x in leads
+    ]
     rows.sort(key=lambda r: r["updated_at"])  # longest untouched first: those need a nudge
     return {
         "more_leads": len(rows) > size,

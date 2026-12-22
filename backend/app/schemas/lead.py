@@ -13,7 +13,7 @@ from pydantic import (
 
 from app.core.config.ini import cfg
 from app.core.config.ini_models import KokoIni
-from app.schemas.common import Email, OneLine, RequiredPhone
+from app.schemas.common import Email, OneLine, Phone, RequiredPhone
 
 
 def _top(name: str) -> int:
@@ -103,7 +103,8 @@ class LeadIn(BaseModel):
 class LeadOut(BaseModel):
     id: int
     source: str
-    name: str
+    name: str  # as typed; may be "" on an internal lead
+    display_name: str  # what screens show: the name, else what we do have (Lead.display_name)
     company: str
     email: str
     phone: str
@@ -136,12 +137,13 @@ MAX_EXTRA = 30  # Extra Info columns on one lead
 
 
 class InternalLeadIn(BaseModel):
-    """A lead staff type in by hand (a phone call, a trade fair, a walk-in). It is theirs from the start."""
+    """A lead staff type in by hand (a phone call, a trade fair, a walk-in). It is theirs from the start.
+    No field is a must (Dec 2026), but at least leads.ini min_fields of them must be filled."""
 
-    name: OneLine = Field(min_length=2, max_length=120)
+    name: OneLine = Field(default="", max_length=120)
     company: OneLine = Field(default="", max_length=200)
     email: Email | None = None
-    phone: RequiredPhone = Field(max_length=30)
+    phone: Phone = Field(default="", max_length=30)  # empty is fine; a typed one must be a real number
     country: OneLine = Field(default="", max_length=80)
     buyer_type: OneLine = Field(default="", max_length=40)
     category_slug: str | None = Field(default=None, max_length=120)
@@ -149,6 +151,25 @@ class InternalLeadIn(BaseModel):
     message: str = Field(default="", max_length=4000)
     # "Extra Info": file columns we have no field for, that the person chose to Add
     extra: dict[ExtraName, ExtraValue] = Field(default_factory=dict, max_length=MAX_EXTRA)
+
+    @model_validator(mode="after")
+    def enough_filled(self):
+        # Checked after cleaning (only spaces = empty). Extra Info doesn't count: it isn't one of our fields
+        filled = (
+            self.name,
+            self.company,
+            self.email,
+            self.phone,
+            self.country,
+            self.buyer_type,
+            self.category_slug,
+            self.quantity,
+            self.message,
+        )
+        need = cfg().leads.min_fields
+        if sum(bool((v or "").strip()) for v in filled) < need:
+            raise ValueError(f"Please fill at least {need} field{'' if need == 1 else 's'}.")
+        return self
 
 
 class InternalLeadFormIn(InternalLeadIn):

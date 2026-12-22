@@ -13,7 +13,7 @@ CSV = (
     b"Name,Mobile,Company,Email\n"
     b"Ravi,+91 90000 11111,Ravi Traders,ravi@x.in\n"
     b"Neha,+91 90000 22222,Neha Foods,not-an-email\n"  # bad email
-    b",+91 90000 33333,No Name Ltd,\n"  # no name
+    b",+91 90000 33333,No Name Ltd,\n"  # no name: fine, two fields are filled
     b"Ravi again,+91 9000011111,Ravi Traders,\n"
 )  # same phone as row 1
 
@@ -35,7 +35,7 @@ async def test_preview_checks_every_row_and_saves_nothing(client):
     assert len(rows) == 4
     assert rows[0]["problems"] == [] and rows[0]["duplicate"] is None
     assert any(p.startswith("Email") for p in rows[1]["problems"])
-    assert any(p.startswith("Name") for p in rows[2]["problems"])
+    assert rows[2]["problems"] == []
     assert rows[3]["duplicate"] == "file"  # same phone as an earlier row
     assert await _count(Lead) == 0
 
@@ -70,11 +70,20 @@ async def test_import_is_all_or_nothing(client):
     await _staff(client)
     leads = [
         {"name": "Ravi", "phone": "+91 90000 11111"},
-        {"name": "X", "phone": "+91 90000 22222"},
-    ]  # name too short
+        {"name": "Neha"},
+    ]  # one field only
     r = await client.post(IMPORT, json={"leads": leads}, headers=HDR)
     assert r.status_code == 422
     assert await _count(Lead) == 0
+
+
+async def test_preview_marks_rows_with_too_few_fields(client):
+    await _staff(client)
+    csv = b"Name,Mobile,Company,GST No\nRavi,,,\n,,Ravi Traders,36ABC\nNeha,,Neha Foods,\n"
+    r = await client.post(PREVIEW, files={"file": ("b.csv", csv, "text/csv")}, headers=HDR)
+    problems = [x["problems"] for x in r.json()["rows"]]
+    few = ["Please fill at least 2 fields."]
+    assert problems == [few, few, []]  # row 2: Extra Info (GST No) doesn't count
 
 
 async def test_import_limits(client):

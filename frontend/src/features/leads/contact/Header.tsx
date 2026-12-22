@@ -22,13 +22,13 @@ export default function Header({ lead, enquiries }: { lead: Lead; enquiries: Lea
   return (
     <div className="card flex flex-wrap items-start gap-4 p-4">
       <span className="flex h-12 w-12 shrink-0 items-center justify-center rounded-lg bg-orange-50 text-xl font-bold text-orange-600">
-        {lead.name.charAt(0).toUpperCase()}
+        {lead.display_name.charAt(0).toUpperCase()}
       </span>
       <div className="min-w-0 flex-1 space-y-2">
         <div className="flex flex-wrap items-center gap-2">
-          <h1 className="text-xl font-semibold">{lead.name}</h1>
+          <h1 className="text-xl font-semibold">{lead.display_name}</h1>
           <Pill value={lead.status} />
-          {lead.company && <span className="text-sm text-slate-500">· {lead.company}</span>}
+          {lead.company && lead.company !== lead.display_name && <span className="text-sm text-slate-500">· {lead.company}</span>}
         </div>
         <div className="flex flex-wrap gap-2 text-xs">
           {lead.email && <a href={`mailto:${lead.email}`} className="max-w-full rounded-full bg-slate-100 px-3 py-1 [overflow-wrap:anywhere] hover:bg-slate-200">{lead.email}</a>}

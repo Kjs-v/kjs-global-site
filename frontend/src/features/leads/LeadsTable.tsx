@@ -77,8 +77,8 @@ export default function LeadsTable() {
         <div key={l.id} className="space-y-2 rounded-2xl border border-portal-line bg-portal-card p-4 shadow-portal">
           <div className="flex flex-wrap items-center gap-2">
             <Pill value={l.status} />
-            <span className="font-semibold text-portal-ink">{l.name}</span>
-            {l.company && <span className="text-sm text-portal-muted">· {l.company}</span>}
+            <span className="font-semibold text-portal-ink">{l.display_name}</span>
+            {l.company && l.company !== l.display_name && <span className="text-sm text-portal-muted">· {l.company}</span>}
             {l.country && <span className="text-sm text-portal-muted">· {l.country}</span>}
             <span className="ml-auto text-xs text-portal-muted">
               {SOURCE_LABEL[l.source] ?? l.source} · {fmtIST(l.created_at)} IST · {l.owner_name ? `Owner: ${l.owner_name}` : 'Unassigned'}

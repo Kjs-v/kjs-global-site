@@ -293,3 +293,11 @@ test('newest: an older answer arriving late never replaces a newer badge count',
   assert.equal(tk.newest(o, 3), true); // a newer load counts again
   assert.equal(o.shown, 3);
 });
+
+test('a typed-in lead: only its nine fields count, and only when really filled', async () => {
+  const { filledCount } = await load('features/leads/filled');
+  assert.equal(filledCount({}), 0);
+  assert.equal(filledCount({ name: 'Ravi', company: '   ', phone: '' }), 1); // spaces and an empty phone don't count
+  assert.equal(filledCount({ email: 'a@test.com', message: 'Coffee' }), 2);
+  assert.equal(filledCount({ name: 'Ravi', files: 'card.pdf', extra: 'x' }), 1); // not lead fields
+});

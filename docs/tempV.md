@@ -42,3 +42,16 @@ Later (reviews, not crucial, not fixed):
   ticket panel's Assignee / Members and the New ticket form.
 
 After merging: `alembic upgrade head` on the server (0072).
+
+
+## Add a lead: no field is a must (22 Dec)
+
+1. A lead staff type in or import needs any 2 of its 9 fields (`leads.ini` `min_fields`), not a name and phone.
+   Files and Extra Info don't count. A typed phone or email must still be valid. Website, Koko and partner forms
+   are unchanged; "Make a lead" from a record still needs a phone.
+2. No name: screens, bells, tickets and the bot use `Lead.display_name` (company, "Phone ending 3210", email,
+   "No name"). The Excel download keeps the name as typed (empty).
+3. Known limit: with no phone and no email a lead can't be matched to its buyer, so the same buyer added twice
+   stays two buyers.
+4. On the server: copy the new `min_fields` line of `config/leads.ini` (without it the default, 2, is used).
+   No migration.

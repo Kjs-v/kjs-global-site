@@ -150,7 +150,11 @@ async def _leads(db: AsyncSession, u: User, now: datetime) -> str:
     if not rows:
         return "No new leads on you."
     lines = [f"New leads on you: {len(rows)}"]
-    lines += [f"{lead.name}" + (f" ({lead.company})" if lead.company else "") for lead in rows[:LIST_MAX]]
+    lines += [
+        lead.display_name
+        + (f" ({lead.company})" if lead.company and lead.company != lead.display_name else "")
+        for lead in rows[:LIST_MAX]
+    ]
     if len(rows) > LIST_MAX:
         lines.append(f"+{len(rows) - LIST_MAX} more on the Leads page")
     return "\n".join(lines)
