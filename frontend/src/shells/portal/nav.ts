@@ -17,7 +17,8 @@ export type Tab = { href: string; label: string; perm: Perm; badge?: Badge; alon
 // `alone` / `icon`: the menu link's name and icon when this is the only tab open to the person (default: the tab's
 // label, the link's icon)
 /** `tabs`: one menu link for several pages. It opens the first tab this person may open, and stays lit on all of them. */
-export type NavItem = { href: string; label: string; icon: IconName; perm: Perm; badge?: Badge; tabs?: Tab[] };
+export type NavItem = { href: string; label: string; icon: IconName; perm: Perm; badge?: Badge; tabs?: Tab[]; needsBoard?: boolean };
+// `needsBoard`: shown only to someone with an order board (useNoBoards.ts); the page itself still opens for everyone
 export type NavGroup = { group: string; items: NavItem[] };
 
 export const allowed = (perm: Perm, mine: readonly string[]) =>
@@ -98,7 +99,7 @@ export const NAV: NavGroup[] = [
       { href: '/employee/chat', label: 'Chat', icon: 'chat', perm: null, badge: 'chat' },
       { href: '/employee/attendance', label: 'Attendance', icon: 'clock', perm: anyOf(ATTENDANCE_TABS), tabs: ATTENDANCE_TABS },
       { href: '/employee/batches', label: 'My batches', icon: 'layers', perm: 'leads.view' }, // who may be given records (assign can_receive)
-      { href: '/employee/order-boards', label: 'My order boards', icon: 'board', perm: null },
+      { href: '/employee/order-boards', label: 'My order boards', icon: 'board', perm: null, needsBoard: true },
       // Not in the menu (admin plan, 7 Dec): My activity opens on Today; Profile from your name (top right, or the
       // card at the bottom of this menu).
     ],
@@ -206,11 +207,13 @@ export function tabsFor(tabs: Tab[], me: Pick<Me, 'permissions' | 'modules'>): T
 export const pagesOf = (n: NavItem): string[] => (n.tabs ? n.tabs.map((t) => t.href) : [n.href]);
 
 /** The groups and links this person sees: allowed by permission and in an area that is on for them. A link with tabs
- * shows if any tab does, and opens the first one this person may open. A group with no links left is left out. */
-export function navFor(me: Pick<Me, 'permissions' | 'modules'>): NavGroup[] {
+ * shows if any tab does, and opens the first one this person may open. A group with no links left is left out.
+ * `noBoards`: this person has no order board, so My order boards is left out. */
+export function navFor(me: Pick<Me, 'permissions' | 'modules'>, noBoards = false): NavGroup[] {
   return NAV.map((g) => ({
     ...g,
     items: g.items.flatMap((n) => {
+      if (n.needsBoard && noBoards) return [];
       if (n.tabs) {
         const mine = tabsFor(n.tabs, me);
         // One tab only: the link is named after it (`alone`, else its label, e.g. "All Enquiries") and shows its count
