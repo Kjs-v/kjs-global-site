@@ -55,3 +55,34 @@ After merging: `alembic upgrade head` on the server (0072).
    stays two buyers.
 4. On the server: copy the new `min_fields` line of `config/leads.ini` (without it the default, 2, is used).
    No migration.
+
+
+## HR fixes by permission, and the Leave Management System (22 Dec, #185 to #195)
+
+Merge in number order. #186 and #187 (My batches, My order boards) are a branch of their own; the rest are stacked.
+
+Facts to fold in after the merge:
+1. Half day leave works end to end (session picked, 0.5 counted). Approved half day and never came = 0.5 leave + 0.5
+   absent.
+2. My batches and My order boards show by permission. The team attendance report shows on screen first; the Excel needs
+   `attendance.download` (new).
+3. Leave has two steps: the manager (`users.reporting_to`), then HR (`leave.approve_hr`). No manager = straight to HR.
+   One person who is both decides once. Admins may approve their own leave for now (Vineet, to change later).
+4. Tables: `leave_types`, `leave_policies`, `leave_ledger` (rows are only ever added; the balance is their sum),
+   `leave_balance_locks`, `leave_settings`, `leave_approvals`, `leave_days`. Migrations 0073 to 0077.
+5. Too few days never stop a request: HR splits the rest into unpaid and advance. An advance takes the balance below 0
+   and the next credits fill it.
+6. Permissions: `leave.approve_hr`, `leave.manage` (types, policies, go-live, runs), `leave.adjust` (days by hand).
+7. Switch: `leave` in `modules.ini`. `off` = as before; `admin` = HR's page works, staff see no balance; `on` = all.
+   It needs `attendance`. Settings: `config/leave.ini`.
+8. Documents and reasons may be medical: only the employee, who decides, and HR. Never in bells, bot, log or reports.
+9. Job `leave_credits` gives, carries and ends days. Each credit has its own key, so running twice gives nothing twice.
+
+To do when it goes live, in order:
+1. `alembic upgrade head`; copy `config/leave.ini` and the new `modules.ini`, `bot.ini`, `reminders.ini` lines.
+2. `leave = admin`. HR checks everyone's joining date and manager, sets a policy per type, picks a go-live date ahead.
+3. On that day: Leave > Giving days, look at the preview and the last run. Then `leave = on`.
+
+Known limits: leave asked for before go-live never touches a balance. Leave asked for in a new leave year before its
+days are given counts as short. A changed entitlement counts from the next period. No probation. Encashment is a record
+only. Not checked in a browser yet.
