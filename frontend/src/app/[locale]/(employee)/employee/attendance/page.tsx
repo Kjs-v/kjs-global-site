@@ -3,7 +3,7 @@
 // List View (Timeline Graphic Bar), Tabular View, Calendar View, Overtime View, Regularization, Reports, Shifts.
 // The open view is in the address (?view=leaves): a reload and the phone's back button keep it. Any view but the week
 // list has a × back to it (22 Dec).
-import { Suspense, useMemo, useRef, useState } from 'react';
+import { Suspense, useEffect, useMemo, useRef, useState } from 'react';
 import { useRouter, useSearchParams } from 'next/navigation';
 import { addDays, Msg } from '@/shared/ui/ui';
 import CloseBar from '@/shared/ui/CloseBar';
@@ -48,11 +48,17 @@ function Attendance() {
   // a link, a notification or the browser's own Back it replaces instead, so × never lands on some older view.
   // Other values in the address (?from=) are kept.
   const opened = useRef<string | null>(null);
+  const expected = useRef<string | null>(null); // the address move() went to last
+  const current = viewHref(HERE, activeNav, params.toString());
+  // The address changed some other way (the browser's Back or Forward, a link): forget what this page opened
+  useEffect(() => {
+    if (current !== expected.current) opened.current = null;
+  }, [current]);
   const move = (nav: ActiveNav) => {
     if (nav === activeNav) return;
-    const here = viewHref(HERE, activeNav, params.toString());
     const href = viewHref(HERE, nav, params.toString());
-    const ours = opened.current === here;
+    const ours = opened.current === current;
+    expected.current = href;
     if (nav === 'list' && ours) {
       opened.current = null;
       router.back();
