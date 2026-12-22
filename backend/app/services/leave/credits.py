@@ -1,5 +1,4 @@
-"""The leave run: gives the days that are due, closes ended cycles (carry on, end, encash), and says when days are
-about to end. Once a day for everyone; people it failed for are tried again on the next tick.
+"""The leave run: gives the days that are due, closes ended cycles (closing.py), and says when days are about to end. Once a day for everyone; people it failed for are tried again on the next tick.
 
 Safe to run twice and after days of being off: it goes on from the last day already paid for, never before the go-live
 date, and every row has its own key. One short transaction per person: one failure stops nobody else. A policy that
@@ -23,45 +22,51 @@ from app.models.leave_ledger import LeaveBalanceLock, LeaveLedger, LeavePolicy, 
 from app.models.user import User
 from app.services import notification_service
 from app.services.leave import ledger
-from app.services.leave.policies import go_live, is_live
-from app.services.leave.schedule import DAY, add_months, after_months, cycle_of, period_at, share
+from app.services.leave.closing import close_cycles, end_days, next_policy, policy_at
+from app.services.leave.policies import go_live
+from app.services.leave.schedule import DAY, after_months, period_at, share
 from app.services.reminder_service import sent_once
 
 log = logging.getLogger(__name__)
 ZERO = Decimal(0)
-
-
-def _policy_on(policies: list[LeavePolicy], day: date) -> LeavePolicy | None:
-    """policies: newest first."""
-    return next((p for p in policies if p.effective_from <= day), None)
-
-
-def _first_policy_after(policies: list[LeavePolicy], day: date) -> date | None:
-    return min((p.effective_from for p in policies if p.effective_from > day), default=None)
+OUT = date(9999, 12, 31)  # credit_from of someone whose department does not have the type
 
 
 # ---------- One person, one type (the caller holds the lock) ----------
+async def _paid_until(db: AsyncSession, user_id: int, type_id: int) -> date | None:
+    return await db.scalar(
+        select(func.max(LeaveLedger.period_end)).where(
+            LeaveLedger.user_id == user_id, LeaveLedger.leave_type_id == type_id
+        )
+    )
+
+
+async def _credit_from(db: AsyncSession, user_id: int, type_id: int) -> date | None:
+    return await db.scalar(
+        select(LeaveBalanceLock.credit_from).where(
+            LeaveBalanceLock.user_id == user_id, LeaveBalanceLock.leave_type_id == type_id
+        )
+    )
+
+
+async def _from(db: AsyncSession, user: User, kind: LeaveType, start: date) -> tuple[date, date]:
+    """(the first day not paid for yet, the first day this person may have this type)."""
+    joined = user.joined_on or start
+    works_from = after_months(joined, kind.min_service_months) if kind.min_service_months else joined
+    paid = await _paid_until(db, user.id, kind.id)
+    back = await _credit_from(db, user.id, kind.id)
+    return max(d for d in (start, back, paid + DAY if paid else None) if d), works_from
+
+
 async def _give_due(
     db: AsyncSession, user: User, kind: LeaveType, policies: list[LeavePolicy], start: date, today: date
 ) -> list[dict]:
-    joined = user.joined_on or start
-    works_from = after_months(joined, kind.min_service_months) if kind.min_service_months else joined
-    paid = await db.scalar(
-        select(func.max(LeaveLedger.period_end)).where(
-            LeaveLedger.user_id == user.id, LeaveLedger.leave_type_id == kind.id
-        )
-    )
-    back = await db.scalar(
-        select(LeaveBalanceLock.credit_from).where(
-            LeaveBalanceLock.user_id == user.id, LeaveBalanceLock.leave_type_id == kind.id
-        )
-    )
-    day = max(d for d in (start, back, paid + DAY if paid else None) if d)
+    day, works_from = await _from(db, user, kind, start)
     given = []
     while day <= today:
-        p = _policy_on(policies, day)
+        p = policy_at(policies, day)
         if p is None:
-            day = _first_policy_after(policies, day)
+            day = next_policy(policies, day)
             if day is None:
                 break
             continue
@@ -75,6 +80,9 @@ async def _give_due(
         first = max(day, works_from) if p.prorate else day
         days = share(period, first)
         if days > 0:
+            # What ended before this day first: old days pay an open advance and meet the limit, not the new ones
+            await close_cycles(db, user, kind, policies, start, due)
+            await end_days(db, user, kind, policies, due)
             ends = None if p.unused == "carry" else period.cycle_end
             new = await ledger.give(
                 db,
@@ -93,84 +101,43 @@ async def _give_due(
     return given
 
 
-async def _close_cycles(
-    db: AsyncSession, user: User, kind: LeaveType, policies: list[LeavePolicy], start: date, today: date
+async def _give_earned(
+    db: AsyncSession, user: User, kind: LeaveType, policies: list[LeavePolicy], start: date, last: date
 ) -> None:
-    """Days carried into the next cycle: up to the limit, and with their own last day if HR set one. Once per cycle."""
-    mine = (LeaveBalanceLock.user_id == user.id, LeaveBalanceLock.leave_type_id == kind.id)
-    done = await db.scalar(select(LeaveBalanceLock.closed_until).where(*mine))
-    day = max(start, done + DAY) if done else start
-    while True:
-        p = _policy_on(policies, day)
-        if p is None:
-            day = _first_policy_after(policies, day)
-            if day is None or day > today:
-                return
-            continue
-        end = cycle_of(p, day)[1]
-        if end >= today:
-            return
-        p = _policy_on(policies, end)
-        day = end + DAY
-        await db.execute(update(LeaveBalanceLock).where(*mine).values(closed_until=end))
-        if p.unused != "carry":
-            continue
-        rows = await ledger.rows_of(db, user.id, kind.id)
-        lots = [x for x in ledger.work_out(rows, end)[0] if x.expires_on is None]
-        total = sum((x.left for x in lots), ZERO)
-        over = max(total - p.carry_limit, ZERO) if p.carry_limit is not None else ZERO
-        carried = ZERO
-        for lot in lots:
-            row = {"user_id": user.id, "type_id": kind.id, "credit_id": lot.id, "effective_on": end}
-            drop = min(over, lot.left)
-            over -= drop
-            if drop:
-                await ledger.post(db, **row, kind="expiry", days=-drop, key=f"over:{lot.id}:{end}")
-            keep = lot.left - drop
-            if keep and p.carry_expires_months:
-                await ledger.post(db, **row, kind="carry_forward", days=-keep, key=f"carry:{lot.id}:{end}")
-                carried += keep
-        if carried:
-            await ledger.post(
-                db,
-                user_id=user.id,
-                type_id=kind.id,
-                kind="carry_forward",
-                days=carried,
-                effective_on=day,
-                expires_on=add_months(day, p.carry_expires_months) - DAY,
-                key=f"carry:{user.id}:{kind.id}:{end}",
-            )
-
-
-async def _end_days(
-    db: AsyncSession, user: User, kind: LeaveType, policies: list[LeavePolicy], today: date
-) -> None:
-    """Credits past their last day: what is left ends, or is encashed (a run's days, where the policy says so). They
-    can't be used from that day on whether or not this has run: this is the record of it."""
-    rows = await ledger.rows_of(db, user.id, kind.id)
-    ended = [
-        r
-        for r in rows
-        if r.credit_id is None and r.kind in ledger.CREDITS and r.expires_on and r.expires_on < today
-    ]
-    for r in ended:
-        left = r.days + sum((x.days for x in rows if x.credit_id == r.id), ZERO)
-        if left <= 0:
-            continue
-        p = _policy_on(policies, r.expires_on)
-        encash = r.kind == "auto_credit" and p is not None and p.unused == "encash"
-        before = sum(1 for x in rows if x.credit_id == r.id and x.kind in ("expiry", "encashment"))
-        await ledger.post(
+    """They stop getting this type after `last`: what is due, and for days given at a period's end the part of the open
+    period they have worked for."""
+    await _give_due(db, user, kind, policies, start, last)
+    day, works_from = await _from(db, user, kind, start)
+    first, p = max(day, works_from), policy_at(policies, day)
+    if p is None or p.timing == "upfront" or first > last:
+        return
+    period = period_at(p, day)
+    days = share(period, first, last)
+    if days > 0:
+        await ledger.give(
             db,
             user_id=user.id,
             type_id=kind.id,
-            kind="encashment" if encash else "expiry",
-            days=-left,
-            effective_on=r.expires_on,
-            credit_id=r.id,
-            key=f"end:{r.id}:{before}",  # leave cancelled later may bring some back: they end again
+            kind="auto_credit",
+            days=days,
+            effective_on=last,
+            expires_on=None if p.unused == "carry" else period.cycle_end,
+            period_end=last,
+            key=f"credit:{user.id}:{kind.id}:{last}",
         )
+
+
+def _gets(user: User, kind: LeaveType) -> bool:
+    return not kind.departments or (user.branch or "") in kind.departments
+
+
+async def _not_before(db: AsyncSession, user_id: int, type_id: int, day: date) -> None:
+    """No credits for days before this one."""
+    await db.execute(
+        insert(LeaveBalanceLock)
+        .values(user_id=user_id, leave_type_id=type_id, credit_from=day)
+        .on_conflict_do_update(index_elements=["user_id", "leave_type_id"], set_={"credit_from": day})
+    )
 
 
 async def _warn(db: AsyncSession, user: User, kind: LeaveType, today: date) -> None:
@@ -199,14 +166,22 @@ async def _one(db: AsyncSession, user_id: int, rules: list, start: date, today: 
         return []
     out = []
     for kind, policies in rules:
-        if kind.departments and (user.branch or "") not in kind.departments:
-            continue
         await ledger.lock(db, user.id, kind.id)
+        seen = await _credit_from(db, user.id, kind.id)  # None: no run has seen them have this type
+        if not _gets(user, kind):
+            # Not their department's (any more): once, what they earned while it was. Nothing for the time they are out
+            if seen != OUT:
+                if seen:
+                    await _give_earned(db, user, kind, policies, start, today - DAY)
+                await _not_before(db, user.id, kind.id, OUT)
+            continue
+        if seen is None or seen == OUT:  # OUT: in (again), from today on
+            await _not_before(db, user.id, kind.id, today if seen else start)
         given = await _give_due(db, user, kind, policies, start, today)
-        await _close_cycles(
+        await close_cycles(
             db, user, kind, policies, start, today
         )  # after: a late run still owes the old cycle days
-        await _end_days(db, user, kind, policies, today)
+        await end_days(db, user, kind, policies, today)
         await _warn(db, user, kind, today)
         out += [{"user_id": user.id, "name": user.name, "type": kind.name, **g} for g in given]
     return out
@@ -309,17 +284,25 @@ async def preview(db: AsyncSession) -> dict:
     }
 
 
-async def back_again(db: AsyncSession, user_id: int) -> None:
-    """Switched on again: no credits for the time they were off. The caller commits."""
-    if not is_live(await go_live(db)):
+async def switched_off(db: AsyncSession, user: User, today: date | None = None) -> None:
+    """Their account goes off: they keep what they earned until today. The caller commits."""
+    start, today = await go_live(db), today or today_local()
+    if start is None or start > today:
         return
-    today = today_local()
-    for i in (await db.scalars(select(LeaveType.id).where(LeaveType.paid))).all():
-        await db.execute(
-            insert(LeaveBalanceLock)
-            .values(user_id=user_id, leave_type_id=i, credit_from=today)
-            .on_conflict_do_update(index_elements=["user_id", "leave_type_id"], set_={"credit_from": today})
-        )
+    for kind, policies in await _rules(db):
+        if _gets(user, kind):
+            await ledger.lock(db, user.id, kind.id)
+            await _give_earned(db, user, kind, policies, start, today)
+
+
+async def back_again(db: AsyncSession, user_id: int, today: date | None = None) -> None:
+    """Switched on again: no credits for the time they were off. The caller commits."""
+    start, today = await go_live(db), today or today_local()
+    if start is None or start > today:
+        return
+    for i in (await db.scalars(select(LeaveType.id).where(LeaveType.paid).order_by(LeaveType.id))).all():
+        if await _credit_from(db, user_id, i) != OUT:  # out: the run sees to it when they are in again
+            await _not_before(db, user_id, i, today)
 
 
 async def grant(

@@ -19,6 +19,7 @@ from app.models.leave_ledger import LeaveLedger, LeaveType
 from app.models.user import User
 from app.services.calendar_service import CalendarService, holiday_set
 from app.services.leave import ledger
+from app.services.leave.closing import came_back
 from app.services.leave.policies import go_live, is_live, policy_on
 
 ZERO = Decimal(0)
@@ -115,10 +116,13 @@ async def reserve(db: AsyncSession, req: LeaveRequest, old: LeaveRequest | None 
     takes, short = cover(_without(rows, old), days)
     _add_days(db, req, [(d, n) for d, _, n in takes], "paid")
     _add_days(db, req, short, "short")
-    held = -sum((r.days for r in rows if old and r.request_id == old.id), ZERO)
+    held: dict[int | None, Decimal] = defaultdict(lambda: ZERO)  # by credit: only those same days come back
+    for r in rows:
+        if old and r.request_id == old.id:
+            held[r.credit_id] -= r.days
     for day, credit, part in takes:
-        skip = min(held, part)
-        held -= skip
+        skip = max(min(held[credit], part), ZERO)
+        held[credit] -= skip
         if part > skip:
             await ledger.post(
                 db,
@@ -135,14 +139,16 @@ async def reserve(db: AsyncSession, req: LeaveRequest, old: LeaveRequest | None 
 
 async def _undo(
     db: AsyncSession, req: LeaveRequest, back: str, by: User | None, day: date | None = None
-) -> None:
-    """Gives days back to the credit they came from: release (reserved), reversal (taken). Never the same twice."""
+) -> dict[int, list[tuple[date, Decimal]]]:
+    """Gives days back to the credit they came from: release (reserved), reversal (taken). Never the same twice.
+    Returns what went back now, by type."""
+    given: dict[int, list[tuple[date, Decimal]]] = defaultdict(list)
     source = {"release": "reserve", "reversal": "deduct"}[back]
     q = select(LeaveLedger).where(LeaveLedger.request_id == req.id, LeaveLedger.kind == source)
     if day is not None:
         q = q.where(LeaveLedger.effective_on == day)
     for r in (await db.scalars(q.order_by(LeaveLedger.id))).all():
-        await ledger.post(
+        new = await ledger.post(
             db,
             user_id=r.user_id,
             type_id=r.leave_type_id,
@@ -154,6 +160,9 @@ async def _undo(
             by=by.id if by else None,
             key=f"{back}:{r.id}",
         )
+        if new and r.credit_id:
+            given[r.leave_type_id].append((r.effective_on, -r.days))
+    return given
 
 
 async def _lock(db: AsyncSession, user_id: int, codes: set[str]) -> None:
@@ -173,7 +182,8 @@ async def reverse(db: AsyncSession, req: LeaveRequest, by: User | None, day: dat
     """Approved leave cancelled, or one of its days became a holiday."""
     if req.counted:
         await _lock(db, req.user_id, {req.leave_type})
-        await _undo(db, req, "reversal", by, day)
+        for type_id, back in (await _undo(db, req, "reversal", by, day)).items():
+            await came_back(db, req.user_id, type_id, back)
 
 
 async def settle(
@@ -188,10 +198,16 @@ async def settle(
     codes = {r.leave_type for r in (req, old) if r and r.counted}
     if codes:
         await _lock(db, req.user_id, codes)
-    if old and old.counted:
-        await _undo(db, old, "reversal", hr)
-    if not req.counted:
-        return
+    given = await _undo(db, old, "reversal", hr) if old and old.counted else {}
+    if req.counted:
+        await _take(db, req, hr, unpaid, advance)
+    for type_id, back in given.items():  # after the new days took theirs
+        await came_back(db, req.user_id, type_id, back)
+
+
+async def _take(
+    db: AsyncSession, req: LeaveRequest, hr: User, unpaid: Decimal | None, advance: Decimal | None
+) -> None:
     await _undo(db, req, "release", hr)
     await db.execute(delete(LeaveDay).where(LeaveDay.request_id == req.id))
     kind = await type_of(db, req.leave_type)

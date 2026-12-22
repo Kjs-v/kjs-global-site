@@ -70,8 +70,9 @@ def _round(d: Decimal) -> Decimal:
     return d.quantize(CENT, ROUND_HALF_UP)
 
 
-def share(p: Period, first: date) -> Decimal:
-    """What the period is worth from `first` on."""
-    if first <= p.start:
+def share(p: Period, first: date, last: date | None = None) -> Decimal:
+    """What the period is worth from `first` on (to `last`, both counted)."""
+    first, last = max(first, p.start), min(last or p.end, p.end)
+    if (first, last) == (p.start, p.end):
         return p.days
-    return _round(p.days * ((p.end - first).days + 1) / ((p.end - p.start).days + 1))
+    return _round(p.days * ((last - first).days + 1) / ((p.end - p.start).days + 1))

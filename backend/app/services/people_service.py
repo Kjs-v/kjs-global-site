@@ -106,7 +106,7 @@ def person_out(u: User, placed: set[int]) -> dict:
 async def _target(db: AsyncSession, actor: User, user_id: int, status: str = "active") -> User:
     """The person to change, row locked (roles lock first, as everywhere), after the who-may-change-whom rules."""
     await role_service.lock(db)  # the roles lock, then the protected list as saved now (plan F)
-    u = await db.get(User, user_id, with_for_update=True, populate_existing=True)
+    u = await db.get(User, user_id, with_for_update={"key_share": True}, populate_existing=True)
     if u is None or u.status not in ("active", "disabled"):  # sign-ups are decided in Approvals
         raise AppError(404, "not_found", "Employee not found.")
     auth_service.check_can_manage(actor, u)
