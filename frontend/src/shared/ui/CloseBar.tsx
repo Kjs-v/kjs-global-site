@@ -29,7 +29,8 @@ export default function CloseBar({ title, backLabel, sub, children, backTo, onCl
     // Read at the click (no useSearchParams: no Suspense needed on every page that shows this)
     const from = new URLSearchParams(window.location.search).get('from');
     const back = safeNext(from);
-    router.replace(back && (!canOpen || canOpen(back)) ? back : (backTo as string));
+    // canOpen checks the page itself: /admin/dashboard?open=staff is /admin/dashboard
+    router.replace(back && (!canOpen || canOpen(back.split(/[?#]/)[0])) ? back : (backTo as string));
   };
   return (
     <div data-closebar className="flex items-start gap-3 print:hidden">
