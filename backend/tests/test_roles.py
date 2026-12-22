@@ -42,6 +42,9 @@ async def test_each_role_has_its_permissions_and_me_names_the_role(client):
             "staff.approve",
             "attendance.manage",
             "attendance.download",
+            "leave.approve_hr",
+            "leave.manage",
+            "leave.adjust",
             "calendar.edit",
             "tasks.assign",
             "audit.view",
@@ -374,6 +377,7 @@ async def test_the_migration_stops_without_the_super_admin_account_and_is_safe_t
 
     await run_step(people_migration(), "give_admin_role_keys")
     await run_step(_load("0073_attendance_download"), "upgrade")
+    await run_step(_load("0074_leave_ledger"), "give_permissions")
     async with AsyncSessionLocal() as db:
         boss = await db.scalar(select(User).where(User.email == "boss@kjsindia.com"))
     assert effective_permissions(boss) == effective_permissions("admin", []), (
@@ -627,6 +631,9 @@ async def test_the_migration_rollback_keeps_each_persons_access():
         "staff.approve",
         "attendance.manage",
         "attendance.download",
+        "leave.approve_hr",
+        "leave.manage",
+        "leave.adjust",
         "calendar.edit",
         "tasks.assign",
         "audit.view",

@@ -87,6 +87,14 @@ async def clean_db():
             )
         )
         await conn.execute(
+            text(  # the leave types as migration 0074 starts them
+                "INSERT INTO leave_types (code, name, paid, half_day, needs_document, archived, departments, "
+                "min_service_months, sort_order) SELECT code, initcap(code) || ' leave', code <> 'unpaid', true, "
+                "false, false, CAST('[]' AS jsonb), 0, n FROM unnest(ARRAY['casual','sick','earned','unpaid']) "
+                "WITH ORDINALITY AS t(code, n)"
+            )
+        )
+        await conn.execute(
             text(  # the protected list as migration 0052 starts it (the TRUNCATE above emptied it)
                 "INSERT INTO protected_permissions (key) VALUES ('jobs.manage'), ('leads.assign'), ('leads.download')"
             )

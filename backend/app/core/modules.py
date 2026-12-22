@@ -16,7 +16,7 @@ from fastapi import Depends
 from sqlalchemy import select
 
 from app.core.config.ini import cfg
-from app.core.config.ini_models import ModulesIni
+from app.core.config.ini_modules import ModulesIni
 from app.core.database import AsyncSessionLocal
 from app.core.deps import current_user
 from app.core.errors import AppError

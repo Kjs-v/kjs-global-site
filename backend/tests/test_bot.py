@@ -354,6 +354,7 @@ async def test_a_reader_who_cant_open_the_request_gets_no_buttons(client, monkey
     monkeypatch.setenv("KJS__MODULES__BREAKS", "off")
     monkeypatch.setenv("KJS__MODULES__MEETINGS", "off")
     monkeypatch.setenv("KJS__MODULES__PEOPLE", "off")
+    monkeypatch.setenv("KJS__MODULES__LEAVE", "off")
     ini.reload_now()
     await login(client, "boss@kjsindia.com")
     m = next(x for x in await _bot_messages(client) if x["meta"]["kind"] == "leave.request")

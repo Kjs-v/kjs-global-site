@@ -132,7 +132,15 @@ async def test_a_name_like_a_formula_stays_text(client):
 
 async def test_attendance_switched_off(client, monkeypatch):
     await _boss(client, "attendance.manage")
-    for area in ("ATTENDANCE", "BREAKS", "MEETINGS", "MONITORING", "BATCHES", "PEOPLE"):  # the others need it
+    for area in (
+        "ATTENDANCE",
+        "BREAKS",
+        "MEETINGS",
+        "MONITORING",
+        "BATCHES",
+        "PEOPLE",
+        "LEAVE",
+    ):  # the others need it
         monkeypatch.setenv(f"KJS__MODULES__{area}", "off")
     ini.reload_now()
     code = (await client.get(R, params=WEEK, headers=HDR)).status_code
