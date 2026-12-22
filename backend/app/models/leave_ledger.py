@@ -17,7 +17,9 @@ from sqlalchemy import (
     Numeric,
     String,
     UniqueConstraint,
+    false,
     func,
+    true,
 )
 from sqlalchemy.dialects.postgresql import JSONB
 from sqlalchemy.orm import Mapped, mapped_column
@@ -62,7 +64,9 @@ class LeavePolicy(Base, TimestampMixin):
     )  # 1 = calendar year, 4 = financial year, else custom
     credit_every: Mapped[str] = mapped_column(
         String(12)
-    )  # monthly | quarterly | half_yearly | yearly | custom
+    )  # monthly | quarterly | half_yearly | yearly | custom | days
+    every_days: Mapped[int | None] = mapped_column(Integer)  # "days" only: credit_days for every so many days
+    credit_days: Mapped[Decimal | None] = mapped_column(Numeric(6, 2))
     credit_months: Mapped[list[int]] = mapped_column(
         JSONB, default=list
     )  # custom only: the cycle's months (1-12)
@@ -70,11 +74,19 @@ class LeavePolicy(Base, TimestampMixin):
         String(10)
     )  # upfront (first day of the period) | accrued (its last day)
     prorate: Mapped[bool] = mapped_column(Boolean, default=True)  # someone who joins mid-cycle gets a share
-    unused: Mapped[str] = mapped_column(String(10))  # at the cycle's end: carry | expire | encash
-    carry_limit: Mapped[Decimal | None] = mapped_column(Numeric(6, 2))  # carry only; NULL = no limit
+    # At the cycle's end: carry | expire | encash | mix (carry up to carry_limit, encash up to encash_limit, the rest ends)
+    unused: Mapped[str] = mapped_column(String(10))
+    carry_limit: Mapped[Decimal | None] = mapped_column(Numeric(6, 2))  # carry, mix; NULL = no limit
+    encash_limit: Mapped[Decimal | None] = mapped_column(Numeric(6, 2))  # encash, mix; NULL = no limit
+    # Days that end may pay an advance taken for the next cycle (False: LeaveLedger.own_year on each credit)
+    pay_next_year: Mapped[bool] = mapped_column(Boolean, default=True, server_default=true())
     carry_expires_months: Mapped[int | None] = mapped_column(Integer)  # carried days end then; NULL = never
     allow_advance: Mapped[bool] = mapped_column(Boolean, default=False)  # HR may let the balance go below 0
     created_by: Mapped[int | None] = mapped_column(ForeignKey("users.id", ondelete="SET NULL"))
+
+    @property
+    def carries(self) -> bool:
+        return self.unused in ("carry", "mix")
 
 
 class LeaveLedger(Base):
@@ -95,6 +107,8 @@ class LeaveLedger(Base):
     effective_on: Mapped[date] = mapped_column(Date)
     expires_on: Mapped[date | None] = mapped_column(Date)  # the last day a credit can be used
     period_end: Mapped[date | None] = mapped_column(Date)  # a run's credit: the last day it pays for
+    # A credit that never pays an advance for leave after its last day
+    own_year: Mapped[bool] = mapped_column(Boolean, default=False, server_default=false())
     credit_id: Mapped[int | None] = mapped_column(ForeignKey("leave_ledger.id"), index=True)
     request_id: Mapped[int | None] = mapped_column(ForeignKey("leave_requests.id"), index=True)
     reason: Mapped[str] = mapped_column(String(300), default="")
