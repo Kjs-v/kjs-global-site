@@ -170,6 +170,10 @@ test('My work: My activity and Profile left the menu; their pages still open and
   for (const p of ['/employee/dashboard', '/employee/chat']) assert.ok(links.includes(p), p);
   const staff = nav.navFor({ permissions: [], modules: {} }).flatMap((g) => g.items).map((i) => i.label);
   assert.deepEqual(staff, ['Today', 'Chat', 'Attendance', 'My order boards', 'Tasks & Track']);
+  // No order board: the link goes, nothing else does; the page still opens (a bell's link)
+  const without = nav.navFor({ permissions: [], modules: {} }, true).flatMap((g) => g.items).map((i) => i.label);
+  assert.deepEqual(without, ['Today', 'Chat', 'Attendance', 'Tasks & Track']);
+  assert.equal(nav.mayOpen('/employee/order-boards', []), true);
   // My batches is for people who work on leads (HR doesn't; the leads.view tick brings it back)
   const batches = (permissions, modules = {}) => nav.navFor({ permissions, modules }).flatMap((g) => g.items).some((i) => i.label === 'My batches');
   assert.equal(batches(['staff.approve', 'attendance.manage', 'calendar.edit', 'tasks.assign', 'audit.view']), false);

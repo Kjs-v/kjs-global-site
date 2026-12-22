@@ -2,7 +2,7 @@
 
 from datetime import date, datetime, timezone
 
-from sqlalchemy import case, select
+from sqlalchemy import case, exists, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.clock import local_day
@@ -69,6 +69,22 @@ async def _board_out(
         "current_step": current.name if current else None,
         "current_used_pct": used_pct(current, today, holidays) if current else None,
     }
+
+
+async def has_boards(db: AsyncSession, user: User) -> bool:
+    """Does My order boards have anything for this person? They manage boards, or are on or own any (finished too)."""
+    if can_manage(user):
+        return True
+    return bool(
+        await db.scalar(
+            select(
+                or_(
+                    exists().where(BoardPerson.user_id == user.id),
+                    exists().where(OrderBoard.created_by == user.id),
+                )
+            )
+        )
+    )
 
 
 async def list_boards(db: AsyncSession, user: User, include_finished: bool = False) -> list[dict]:
