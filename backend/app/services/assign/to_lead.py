@@ -44,9 +44,9 @@ async def make_lead(db: AsyncSession, user: User, record_id: int) -> dict:
             "not_worked",
             "Give it a result first (someone answered; not spam, wrong number and the like).",
         )
-    if not r.phone.strip():  # every lead needs a phone (the lead form's rule)
+    if not r.phone.strip():  # a worked record was a call: no phone, no lead
         raise AppError(422, "no_contact", "This record has no phone: add one on the New lead form instead.")
-    # The same checks as every other lead (phone required and valid, a real email, a one-line name)
+    # The same checks as every other lead (a valid phone, a real email, a one-line name)
     try:
         data = InternalLeadIn(
             name=(r.contact_name.strip() or r.company.strip())[:120],

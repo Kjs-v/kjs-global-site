@@ -178,7 +178,7 @@ def _people_q(f: dict, user: User):
         select(
             literal("lead", String).label("kind"),
             head.id.label("id"),
-            head.name.label("name"),
+            head.display_name.label("name"),  # the page only: the download keeps the name as typed
             head.company.label("company"),
             head.email.label("email"),
             head.phone.label("phone"),

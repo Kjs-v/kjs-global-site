@@ -158,6 +158,8 @@ type PhoneProps = {
   defaultValue?: string | null;
   maxLength?: number; // of the whole saved phone ("+91 …"), the database column size
   placeholder?: string;
+  /** False: may stay empty (Add a lead). A number that is typed is still checked. */
+  required?: boolean;
   /** The country picked in a country field next to it: the code follows it until the visitor picks one (4a). */
   linkedCountry?: string | null;
 };
@@ -167,7 +169,7 @@ type PhoneProps = {
  * A saved phone is sent back exactly as it was until the person changes the code or the number, so saving
  * something else (a profile's notification settings) never rewrites or blocks an older number.
  */
-export function PhoneInput({ id, name = 'phone', defaultValue, maxLength = 30, placeholder = 'Phone / WhatsApp', linkedCountry }: PhoneProps) {
+export function PhoneInput({ id, name = 'phone', defaultValue, maxLength = 30, placeholder = 'Phone / WhatsApp', required = true, linkedCountry }: PhoneProps) {
   const saved = (defaultValue ?? '').trim();
   const [code, setCode] = useState(() => splitPhone(saved).code);
   const [number, setNumber] = useState(() => splitPhone(saved).number);
@@ -229,7 +231,7 @@ export function PhoneInput({ id, name = 'phone', defaultValue, maxLength = 30, p
         onChange={(e) => { setNumber(e.target.value); setEdited(true); }}
         maxLength={Math.max(6, maxLength - country.dial.length - 2)}
         placeholder={placeholder}
-        required // every form with a phone needs one (Nov 2026); the server refuses an empty phone too
+        required={required} // every form but Add a lead needs a phone; the server checks the same
         className="input min-w-0 flex-1"
       />
       <input type="hidden" name={name} value={edited ? composed : saved} />

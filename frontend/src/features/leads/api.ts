@@ -5,6 +5,7 @@ import { api } from '@/shared/lib/api';
 export type Lead = {
   extra?: Record<string, string>; // "Extra Info": file columns we have no field for, kept by choice
   id: number; source: string; name: string; company: string; email: string; phone: string; country: string;
+  display_name: string; // what to show: the name, else the company, the phone's last digits, the email or "No name"
   buyer_type: string; quantity: string; message: string; chat_summary: string; source_page: string;
   status: 'new' | 'contacted' | 'closed'; product_name: string | null; category_name: string | null; created_at: string;
   assigned_to: number | null; owner_name: string | null; responded_at: string | null; resolved_at: string | null;

@@ -211,14 +211,14 @@ async def assign(db: AsyncSession, user: User, lead_id: int, to_user_id: int) ->
             db,
             [target.id],
             "lead.assigned",
-            f"Lead assigned to you: {lead.name}",
+            f"Lead assigned to you: {lead.display_name}",
             f"From {user.name}{more}.",
             "/employee/dashboard",
         )
         await notification_service.copy_to_admins(
             db,
             "lead.assigned",
-            f"Lead given to {target.name}: {lead.name}",
+            f"Lead given to {target.name}: {lead.display_name}",
             f"From {user.name}{more}.",
             "/admin/leads",
             actor=user.id,

@@ -208,6 +208,7 @@ class LeadsIni(BaseModel):
     # A typed-in lead that went to the buyer's colleague: its creator may add files (the visiting card picked in the
     # same form) for this many minutes after saving, never read them (one buyer, one person)
     creator_file_minutes: int = Field(30, ge=1, le=1440)
+    min_fields: int = Field(2, ge=1, le=9)  # a typed-in / imported lead: fewest filled fields (any of the 9)
 
 
 class WebsiteBuilderIni(BaseModel):

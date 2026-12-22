@@ -146,7 +146,7 @@ async def join_holder(
             )
         )
     await add_to_ticket(db, actor, who, pid, free)
-    names = ", ".join(sorted({x.name for x in free}))
+    names = ", ".join(sorted({x.display_name for x in free}))
     notification_service.notify(
         db,
         [who.id],
@@ -189,9 +189,9 @@ async def add_to_ticket(
         t = await ticket_work_service.work_ticket(
             db,
             actor,
-            title=f"Enquiry from {first.name}"[:200]
+            title=f"Enquiry from {first.display_name}"[:200]
             if len(leads) == 1
-            else f"{len(leads)} enquiries from {first.name}"[:200],
+            else f"{len(leads)} enquiries from {first.display_name}"[:200],
             description=(
                 f"Given to {who.name}: this buyer is already with you. Work it on My leads. This ticket closes by itself"
                 " when none of these enquiries is still open with you."

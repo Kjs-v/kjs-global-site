@@ -62,7 +62,7 @@ export default function ContactPage() {
 
   return (
     <div className="space-y-4">
-      <Back name={lead.name} />
+      <Back name={lead.display_name} />
       {loadErr != null && <LoadError error={loadErr} onRetry={load} />}
       <div className="grid gap-4 xl:grid-cols-[minmax(0,1fr)_20rem]">
         <div className="min-w-0 space-y-4">

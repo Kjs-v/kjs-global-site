@@ -12,6 +12,8 @@ import { Msg } from '@/shared/ui/ui';
 import { PhoneInput } from '@/shared/ui/CountryPicker';
 import { api, upload } from '@/shared/lib/api';
 import { useLoad } from '@/shared/lib/use-load';
+import { useMe } from '@/shared/lib/me';
+import { filledCount } from './filled';
 import { type Lead } from './api';
 import { type Category } from '@/features/catalogue/api';
 import LoadError, { errorText } from '@/shared/ui/LoadError';
@@ -28,6 +30,7 @@ type SamePerson = { count: number; lead_id: number | null };
 
 export default function AddLead({ onSaved }: { onSaved: () => void }) {
   const router = useRouter();
+  const minFields = useMe().limits?.lead_min_fields ?? 2;
   const form = useRef<HTMLFormElement>(null);
   const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null);
   const [busy, setBusy] = useState(false);
@@ -77,6 +80,12 @@ export default function AddLead({ onSaved }: { onSaved: () => void }) {
     if (busy || reading) return; // Enter pressed while a file is still being read
     const f = Object.fromEntries(new FormData(e.currentTarget)) as Record<string, string>;
     const who = `${(f.phone ?? '').trim()}|${(f.email ?? '').trim().toLowerCase()}`;
+    // No field is a must, but a lead with next to nothing on it is no use to anyone
+    if (filledCount(f) < minFields) {
+      setSame(null);
+      setMsg({ ok: false, text: `Please fill at least ${minFields} field${minFields === 1 ? '' : 's'}.` });
+      return;
+    }
     setBusy(true);
     setMsg(null);
     try {
@@ -155,12 +164,13 @@ export default function AddLead({ onSaved }: { onSaved: () => void }) {
         </div>
       )}
       <DraftNote draft={draft} />
+      <p className="text-sm text-slate-500">Fill what you know: at least {minFields} field{minFields === 1 ? '' : 's'}.</p>
       <form method="post" key={fillKey} ref={form} onSubmit={save} className="space-y-4">
         <fieldset disabled={loading} aria-busy={loading} className="min-w-0 space-y-4 border-0 p-0">
         <div className="grid gap-3 sm:grid-cols-2">
-          <div><label className="label" htmlFor="il-name">Name *</label><input id="il-name" name="name" required minLength={2} maxLength={120} className="input" defaultValue={v('name')} placeholder={ph('name')} /></div>
+          <div><label className="label" htmlFor="il-name">Name</label><input id="il-name" name="name" maxLength={120} className="input" defaultValue={v('name')} placeholder={ph('name')} /></div>
           <div><label className="label" htmlFor="il-company">Company</label><input id="il-company" name="company" maxLength={200} className="input" defaultValue={v('company')} placeholder={ph('company')} /></div>
-          <div><label className="label" htmlFor="il-phone">Phone / WhatsApp *</label><PhoneInput id="il-phone" maxLength={30} defaultValue={v('phone')} placeholder={ph('phone', 'Phone / WhatsApp')} /></div>
+          <div><label className="label" htmlFor="il-phone">Phone / WhatsApp</label><PhoneInput id="il-phone" required={false} maxLength={30} defaultValue={v('phone')} placeholder={ph('phone', 'Phone / WhatsApp')} /></div>
           <div><label className="label" htmlFor="il-email">Email</label><input id="il-email" name="email" type="email" maxLength={255} className="input" defaultValue={v('email')} placeholder={ph('email')} /></div>
           <div><label className="label" htmlFor="il-country">Country</label><input id="il-country" name="country" maxLength={80} className="input" defaultValue={v('country')} placeholder={ph('country')} /></div>
           <div>
