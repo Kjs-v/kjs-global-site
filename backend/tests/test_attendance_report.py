@@ -230,6 +230,6 @@ def test_a_long_excel_takes_no_longer_per_row(monkeypatch):
 
     monkeypatch.setattr(Worksheet, "max_row", property(counting))
     ws = Workbook().active
-    export._write(ws, ["Name", "Note"], [["=1+1", n] for n in range(300)], 5)
+    export.write_sheet(ws, ["Name", "Note"], [["=1+1", n] for n in range(300)], 5)
     assert looked < 10
     assert ws["A301"].value == "=1+1" and ws["A301"].data_type == "s" and ws["B301"].value == 299
