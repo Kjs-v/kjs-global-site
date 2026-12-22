@@ -11,6 +11,7 @@ from app.models.lead import Lead
 from app.services.assign import pool, reclaim
 from tests.conftest import HDR, login, signed_in
 from tests.helpers.job_fixes import _setup
+from tests.helpers.routes import api_routes
 
 CSV = (
     "Company,Contact,Email,Phone,Category,Notes\n"
@@ -83,9 +84,7 @@ async def _xlsx(**filters):
 
 
 async def test_the_download_is_not_open_yet_it_comes_with_the_pin():
-    from app.main import app
-
-    assert not [r for r in app.routes if "export" in getattr(r, "path", "") and "/assign/" in r.path]
+    assert not [r for r in api_routes() if "export" in r.path and "/assign/" in r.path]
 
 
 async def test_the_excel_filters_and_never_makes_formulas_or_fails_on_odd_characters(client):
