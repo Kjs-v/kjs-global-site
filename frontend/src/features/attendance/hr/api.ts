@@ -7,9 +7,10 @@ export type LeaveType = {
 };
 export type Policy = {
   id: number; leave_type_id: number; effective_from: string; entitlement: number; cycle_start_month: number;
-  credit_every: 'monthly' | 'quarterly' | 'half_yearly' | 'yearly' | 'custom'; credit_months: number[];
-  timing: 'upfront' | 'accrued'; prorate: boolean; unused: 'carry' | 'expire' | 'encash';
-  carry_limit: number | null; carry_expires_months: number | null; allow_advance: boolean;
+  credit_every: 'monthly' | 'quarterly' | 'half_yearly' | 'yearly' | 'custom' | 'days'; credit_months: number[];
+  every_days: number | null; credit_days: number | null; // 'days' only: so many days for every so many days
+  timing: 'upfront' | 'accrued'; prorate: boolean; unused: 'carry' | 'expire' | 'encash' | 'mix';
+  carry_limit: number | null; carry_expires_months: number | null; encash_limit: number | null; allow_advance: boolean; pay_next_year: boolean;
 };
 export type PersonBalance = {
   id: number; name: string; employee_code: string; department: string; joined_on: string | null; manager_id: number | null; balances: LeaveBalance[];
@@ -33,34 +34,6 @@ export type Preview = {
   day: string; failed: Failed[]; no_joining_date: string[]; no_policy: string[];
   rows: { user_id: number; name: string; type: string; days: number; on: string; ends: string | null; until: string }[];
 };
-
-export const MONTHS = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
-export const EVERY: Record<Policy['credit_every'], string> = {
-  monthly: 'every month', quarterly: 'every 3 months', half_yearly: 'every 6 months', yearly: 'once a year', custom: 'in the months you pick',
-};
-
-/** A policy in one sentence. */
-export function policyText(p: Policy): string {
-  const when = p.credit_every === 'custom' ? `in ${p.credit_months.map((m) => MONTHS[m - 1]).join(', ')}` : EVERY[p.credit_every];
-  const unused = p.unused === 'expire' ? 'Unused days end with the year.' : p.unused === 'encash' ? 'Unused days are encashed.'
-    : `Unused days are carried on${p.carry_limit != null ? `, at most ${p.carry_limit}` : ''}${p.carry_expires_months ? `, for ${p.carry_expires_months} months` : ''}.`;
-  return `${p.entitlement} days a year from ${MONTHS[p.cycle_start_month - 1]}, given ${when}, at the ${p.timing === 'upfront' ? 'start' : 'end'} of the period. ${unused}`
-    + `${p.prorate ? ' Someone who joins midway gets a share.' : ' Someone who joins midway gets it in full.'}${p.allow_advance ? ' HR may give an advance.' : ''}`;
-}
-
-/** The policy form as the API wants it. Fields that don't belong to the choice made are left out. */
-export function policyBody(f: FormData) {
-  const num = (k: string) => (f.get(k) ? Number(f.get(k)) : null);
-  const every = String(f.get('credit_every'));
-  const carry = f.get('unused') === 'carry';
-  return {
-    effective_from: f.get('effective_from'), entitlement: Number(f.get('entitlement')), cycle_start_month: Number(f.get('cycle_start_month')),
-    credit_every: every, credit_months: every === 'custom' ? f.getAll('credit_months').map(Number) : [],
-    timing: f.get('timing'), prorate: f.get('prorate') === 'on', unused: f.get('unused'),
-    carry_limit: carry ? num('carry_limit') : null, carry_expires_months: carry ? num('carry_expires_months') : null,
-    allow_advance: f.get('allow_advance') === 'on',
-  };
-}
 
 /** A new key for a form: the same form sent twice counts once. */
 export const formKey = (): string => crypto.randomUUID();

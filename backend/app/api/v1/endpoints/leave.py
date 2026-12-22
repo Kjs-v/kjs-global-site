@@ -177,19 +177,31 @@ class PolicyIn(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
     effective_from: date
-    entitlement: Days
+    entitlement: Days | None = None  # days a year; "days" works it out
     cycle_start_month: int = Field(ge=1, le=12)
-    credit_every: Literal["monthly", "quarterly", "half_yearly", "yearly", "custom"]
+    credit_every: Literal["monthly", "quarterly", "half_yearly", "yearly", "custom", "days"]
     credit_months: list[int] = Field(default=[], max_length=12)
+    every_days: int | None = Field(None, ge=1, le=365)
+    credit_days: Days | None = None
     timing: Literal["upfront", "accrued"]
     prorate: bool = True
-    unused: Literal["carry", "expire", "encash"]
+    unused: Literal["carry", "expire", "encash", "mix"]
     carry_limit: Days | None = None
     carry_expires_months: int | None = Field(None, ge=1, le=60)
+    encash_limit: Days | None = None
     allow_advance: bool = False
+    pay_next_year: bool = True
 
     @model_validator(mode="after")
     def fits(self):
+        if self.credit_every == "days":
+            if not self.every_days or not self.credit_days or self.entitlement is not None:
+                raise ValueError("Say how many days are given, and for every how many days.")
+            self.entitlement = self.credit_days * (365 // self.every_days)
+            if self.entitlement > 999:
+                raise ValueError("That is more than 999 days a year.")
+        elif self.entitlement is None or self.every_days is not None or self.credit_days is not None:
+            raise ValueError("Say how many days a year are given.")
         months = self.credit_months
         if self.credit_every == "custom":
             if not months or len(set(months)) != len(months) or not all(1 <= m <= 12 for m in months):
@@ -197,8 +209,15 @@ class PolicyIn(BaseModel):
             self.credit_months = sorted(months)
         elif months:
             raise ValueError("Months are for custom credits only.")
-        if self.unused != "carry" and (self.carry_limit is not None or self.carry_expires_months is not None):
+        carries = self.unused in ("carry", "mix")
+        if not carries and (self.carry_limit is not None or self.carry_expires_months is not None):
             raise ValueError("A carry-forward limit or end is only for days that are carried forward.")
+        if self.unused == "mix" and self.carry_limit is None:
+            raise ValueError("Say how many days are carried on at most: the ones above it are encashed.")
+        if self.unused not in ("encash", "mix") and self.encash_limit is not None:
+            raise ValueError("A limit on encashing is only for days that are encashed.")
+        if carries and not self.pay_next_year:
+            raise ValueError("Days that are carried on belong to the next year too.")
         return self
 
 

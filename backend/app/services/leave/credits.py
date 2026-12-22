@@ -70,7 +70,7 @@ async def _give_due(
             if day is None:
                 break
             continue
-        period = period_at(p, day)
+        period = period_at(p, day, works_from)
         due = max(day, works_from) if p.timing == "upfront" else period.end
         if works_from > period.end:  # not here yet, or not long enough
             day = period.end + DAY
@@ -83,7 +83,7 @@ async def _give_due(
             # What ended before this day first: old days pay an open advance and meet the limit, not the new ones
             await close_cycles(db, user, kind, policies, start, due)
             await end_days(db, user, kind, policies, due)
-            ends = None if p.unused == "carry" else period.cycle_end
+            ends = None if p.carries else period.cycle_end
             new = await ledger.give(
                 db,
                 user_id=user.id,
@@ -92,6 +92,7 @@ async def _give_due(
                 days=days,
                 effective_on=due,
                 expires_on=ends,
+                own_year=bool(ends) and not p.pay_next_year,
                 period_end=period.end,
                 key=f"credit:{user.id}:{kind.id}:{period.end}",
             )
@@ -111,7 +112,7 @@ async def _give_earned(
     first, p = max(day, works_from), policy_at(policies, day)
     if p is None or p.timing == "upfront" or first > last:
         return
-    period = period_at(p, day)
+    period = period_at(p, day, works_from)
     days = share(period, first, last)
     if days > 0:
         await ledger.give(
@@ -121,7 +122,8 @@ async def _give_earned(
             kind="auto_credit",
             days=days,
             effective_on=last,
-            expires_on=None if p.unused == "carry" else period.cycle_end,
+            expires_on=None if p.carries else period.cycle_end,
+            own_year=not p.carries and not p.pay_next_year,
             period_end=last,
             key=f"credit:{user.id}:{kind.id}:{last}",
         )

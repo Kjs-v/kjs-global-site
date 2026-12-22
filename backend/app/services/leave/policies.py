@@ -21,11 +21,15 @@ POLICY_FIELDS = (
     "cycle_start_month",
     "credit_every",
     "credit_months",
+    "every_days",
+    "credit_days",
     "timing",
     "prorate",
     "unused",
     "carry_limit",
     "carry_expires_months",
+    "encash_limit",
+    "pay_next_year",
     "allow_advance",
 )
 TYPE_FIELDS = (

@@ -7,8 +7,10 @@ import Loading from '@/shared/ui/Loading';
 import LoadError, { errorText } from '@/shared/ui/LoadError';
 import { useToast } from '@/shared/ui/Toast';
 import { Button, Card, Chip, fmtDay, todayIST } from '@/shared/ui/ui';
-import { policyText, type LeaveType, type People, type Policy } from './api';
+import type { LeaveType, People, Policy } from './api';
+import { comesText, nDays, policyText, unusedText } from './policy';
 import PolicyForm from './PolicyForm';
+import { MonthStrip } from './PolicyYear';
 import { useLoad } from './useLoad';
 
 export default function LeaveTypes() {
@@ -20,7 +22,9 @@ export default function LeaveTypes() {
   const done = () => { setAdding(false); load(); };
   return (
     <div className="space-y-4">
-      {data.map((t) => <TypeCard key={t.id} t={t} departments={people?.departments ?? []} onSaved={load} />)}
+      <div className="grid items-start gap-4 lg:grid-cols-2">
+        {data.map((t) => <TypeCard key={t.id} t={t} departments={people?.departments ?? []} onSaved={load} />)}
+      </div>
       {adding
         ? <Card title="New leave type"><TypeForm departments={people?.departments ?? []} onSaved={done} onCancel={() => setAdding(false)} /></Card>
         : <Button onClick={() => setAdding(true)}>Add a leave type</Button>}
@@ -28,29 +32,38 @@ export default function LeaveTypes() {
   );
 }
 
-function rules(t: LeaveType): string {
-  return [
-    t.departments.length ? `only ${t.departments.join(', ')}` : 'everyone',
-    t.min_service_months ? `after ${t.min_service_months} months of service` : '',
-    t.half_day ? 'half days allowed' : 'whole days only', t.needs_document ? 'needs a document' : '',
-  ].filter(Boolean).join(', ');
-}
+const whoGets = (t: LeaveType) => [
+  t.departments.length ? `only ${t.departments.join(', ')}` : 'everyone', t.min_service_months ? `after ${t.min_service_months} months of service` : '',
+].filter(Boolean).join(', ');
+const rules = (t: LeaveType) => [
+  whoGets(t), t.half_day ? 'half days allowed' : 'whole days only', t.needs_document ? 'needs a document' : '',
+].filter(Boolean).join(', ');
 
 function TypeCard({ t, departments, onSaved }: { t: LeaveType; departments: string[]; onSaved: () => void }) {
   const [editing, setEditing] = useState(false);
-  const [open, setOpen] = useState(false);
+  const [wide, setWide] = useState(false); // while its policies are open: the whole row
   return (
-    <Card title={t.name} sub={rules(t)} action={(
+    <Card title={t.name} sub={rules(t)} className={wide || editing ? 'lg:col-span-2' : ''} action={(
       <span className="flex flex-wrap items-center gap-2">
         {t.archived && <Chip>Archived</Chip>}
         {!t.paid && <Chip>Unpaid</Chip>}
-        {t.paid && <Button size="sm" aria-expanded={open} onClick={() => setOpen(!open)}>{open ? 'Hide policies' : 'Policies'}</Button>}
         <Button size="sm" onClick={() => setEditing(!editing)}>{editing ? 'Close' : 'Edit'}</Button>
       </span>
     )}>
       {editing && <TypeForm t={t} departments={departments} onSaved={() => { setEditing(false); onSaved(); }} onCancel={() => setEditing(false)} />}
-      {open && <Policies t={t} />}
+      {t.paid ? <Policies t={t} open={wide} onOpen={setWide} /> : <p className="text-sm text-portal-text">No balance: nothing is counted down, so it needs no policy.</p>}
     </Card>
+  );
+}
+
+/** The rule at a glance: the days a year, how they come, what happens to unused ones. */
+function Glance({ p }: { p: Policy }) {
+  return (
+    <div className="space-y-3">
+      <p className="flex flex-wrap items-baseline gap-x-2"><span className="text-3xl font-bold tabular-nums text-portal-ink">{p.entitlement}</span><span className="text-sm text-portal-muted">{nDays(p.entitlement).replace(/^\S+ /, '')} a year</span></p>
+      <MonthStrip rule={p} small />
+      <p className="text-sm text-portal-text"><b className="text-portal-ink">{comesText(p)}</b>; {unusedText(p)}.</p>
+    </div>
   );
 }
 
@@ -107,7 +120,7 @@ export function Tick({ name, label, on }: { name: string; label: string; on: boo
   return <label className="flex items-center gap-1.5"><input type="checkbox" name={name} defaultChecked={on} /> {label}</label>;
 }
 
-function Policies({ t }: { t: LeaveType }) {
+function Policies({ t, open, onOpen }: { t: LeaveType; open: boolean; onOpen: (open: boolean) => void }) {
   const toast = useToast();
   const { data, err, load } = useLoad<Policy[]>(`/leave/types/${t.id}/policies`);
   const [adding, setAdding] = useState(false);
@@ -124,18 +137,25 @@ function Policies({ t }: { t: LeaveType }) {
   }
   if (err) return <LoadError error={err} onRetry={load} />;
   if (!data) return <Loading />;
-  const current = data.find((p) => p.effective_from <= todayIST())?.id; // newest first
+  const current = data.find((p) => p.effective_from <= todayIST()); // newest first
+  const next = data.filter((p) => p.effective_from > todayIST()).pop();
+  const shown = current ?? next;
   return (
-    <div className="mt-3 space-y-3 text-sm">
-      {!data.length && <p className="text-amber-700">No policy yet: nobody gets {t.name} until there is one.</p>}
-      {data.map((p) => (
-        <div key={p.id} className="flex flex-wrap items-start justify-between gap-2 border-t pt-3">
-          <div className="max-w-2xl"><p className="font-semibold">From {fmtDay(p.effective_from, true)} {p.id === current && <Chip tone="ok">Now</Chip>}</p><p className="text-slate-600">{policyText(p)}</p></div>
+    <div className="mt-3 space-y-4 text-sm">
+      {shown ? <Glance p={shown} /> : <p className="rounded-lg bg-amber-50 p-3 text-amber-800">No policy yet: nobody gets {t.name} until there is one.</p>}
+      {next && <p className="text-portal-text"><Chip tone="info">{current ? 'Changes' : 'Starts'} on {fmtDay(next.effective_from, true)}</Chip></p>}
+      <div className="flex flex-wrap gap-2">
+        {!adding && <Button size="sm" variant={shown ? 'outline' : 'primary'} onClick={() => { setAdding(true); onOpen(true); }}>{shown ? 'Change the policy' : 'Set the policy'}</Button>}
+        {!!data.length && !adding && <Button size="sm" variant="ghost" aria-expanded={open} onClick={() => onOpen(!open)}>{open ? 'Hide' : 'All versions'}</Button>}
+      </div>
+      {adding && <PolicyForm typeId={t.id} typeName={t.name} who={whoGets(t)} last={data[0]} onSaved={() => { setAdding(false); onOpen(false); load(); }} onCancel={() => { setAdding(false); onOpen(false); }} />}
+      {open && !adding && data.map((p) => (
+        <div key={p.id} className="flex flex-wrap items-start justify-between gap-2 border-t border-portal-line pt-3">
+          <div className="max-w-2xl"><p className="font-semibold text-portal-ink">From {fmtDay(p.effective_from, true)} {p.id === current?.id && <Chip tone="ok">Now</Chip>}</p><p className="text-portal-text">{policyText(p)}</p></div>
           <Button size="sm" variant="danger" onClick={() => void remove(p)}>Remove</Button>
         </div>
       ))}
       {failed && <p role="alert" className="text-red-700">{failed}</p>}
-      {adding ? <PolicyForm typeId={t.id} last={data[0]} onSaved={() => { setAdding(false); load(); }} onCancel={() => setAdding(false)} /> : <Button size="sm" onClick={() => setAdding(true)}>New policy</Button>}
     </div>
   );
 }

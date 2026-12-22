@@ -5,7 +5,8 @@ import Loading from '@/shared/ui/Loading';
 import LoadError from '@/shared/ui/LoadError';
 import { addDays, Button, EmptyState, todayIST } from '@/shared/ui/ui';
 import { shiftMonth, type YearMonth } from '../time';
-import { MONTHS, typesOf, type Away, type People } from './api';
+import { typesOf, type Away, type People } from './api';
+import { MONTHS } from './policy';
 import { useLoad } from './useLoad';
 
 export default function LeaveCalendar() {

@@ -1,7 +1,8 @@
 """When a policy gives days, and how many. Only dates and numbers: no database here.
 
 A 12-month cycle is cut into periods (monthly, quarterly, half-yearly, yearly, or the months HR picked). Each period is
-worth its part of the yearly days; upfront it is given on its first day, accrued on its last."""
+worth its part of the yearly days; upfront it is given on its first day, accrued on its last. "days": every so many days
+from the cycle's first day (or the person's own) are a period; the last ones that don't fill it give nothing."""
 
 from dataclasses import dataclass
 from datetime import date, timedelta
@@ -52,8 +53,17 @@ def _cuts(p: LeavePolicy) -> tuple[list[tuple[int, int]], int]:
     return list(zip([0, *ends[:-1]], ends, strict=True)), len(at)
 
 
-def period_at(p: LeavePolicy, day: date) -> Period:
+def period_at(p: LeavePolicy, day: date, since: date | None = None) -> Period:
+    """The period this day is in. `since`: the first day this person may have the type ("days" counts from it)."""
     start, end = cycle_of(p, day)
+    if p.credit_every == "days":
+        if since and start < since <= end:
+            if day < since:
+                return Period(start, since - DAY, Decimal(0), end)
+            start = since
+        first = start + (day - start) // (p.every_days * DAY) * p.every_days * DAY
+        last = first + (p.every_days - 1) * DAY
+        return Period(first, last, p.credit_days, end) if last <= end else Period(first, end, Decimal(0), end)
     off = (day.month - p.cycle_start_month) % 12
     cuts, n = _cuts(p)
     for i, (a, b) in enumerate(cuts):

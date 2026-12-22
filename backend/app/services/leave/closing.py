@@ -7,7 +7,7 @@ from decimal import Decimal
 from sqlalchemy import select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.models.leave_ledger import LeaveBalanceLock, LeavePolicy, LeaveType
+from app.models.leave_ledger import LeaveBalanceLock, LeaveLedger, LeavePolicy, LeaveType
 from app.models.user import User
 from app.services.leave import ledger
 from app.services.leave.schedule import DAY, add_months, cycle_of
@@ -68,14 +68,36 @@ async def came_back(db: AsyncSession, user_id: int, type_id: int, back: list[tup
         await _close(db, user_id, type_id, p, done, days)
 
 
+def _cash_room(p: LeavePolicy | None, rows: list[LeaveLedger], end: date) -> Decimal:
+    """How many more days of the cycle that ends on this day may be encashed."""
+    if p is None or p.unused not in ("encash", "mix"):
+        return ZERO
+    if p.encash_limit is None:
+        return Decimal("Infinity")
+    first = cycle_of(p, end)[0]
+    done = -sum((r.days for r in rows if r.kind == "encashment" and first <= r.effective_on <= end), ZERO)
+    return max(p.encash_limit - done, ZERO)
+
+
+async def _drop(db: AsyncSession, row: dict, days: Decimal, room: Decimal, key: str) -> Decimal:
+    """Days leave a credit: encashed as far as there is room, the rest ends. Returns the days encashed."""
+    cash = min(days, room)
+    if cash > 0:
+        await ledger.post(db, **row, kind="encashment", days=-cash, key=key)
+    if days > cash:
+        await ledger.post(db, **row, kind="expiry", days=cash - days, key=key + (":x" if cash > 0 else ""))
+    return cash
+
+
 async def _close(
     db: AsyncSession, user_id: int, type_id: int, p: LeavePolicy, end: date, back: Decimal | None = None
 ) -> None:
-    """Days without a last day of their own at the cycle's end. Carry: up to the limit, with a last day if HR set one. Else
-    a run's days end here (given while the policy still carried them); days HR gave by hand without a last day stay.
+    """Days without a last day of their own at the cycle's end. Carry: up to the limit, with a last day if HR set one; mix:
+    what is above it is encashed, up to its own limit. Else a run's days end here (given while the policy still carried
+    them); days HR gave by hand without a last day stay.
     `back`: closed before; only so many days came back since, so no more than that is taken now."""
     rows = await ledger.rows_of(db, user_id, type_id)
-    carry = p.unused == "carry"
+    carry, room = p.carries, _cash_room(p, rows, end)
     then = rows if back is None else [r for r in rows if r.effective_on <= end]
     by_run = {r.id for r in rows if r.kind == "auto_credit"}
     lots = [x for x in ledger.work_out(then, end)[0] if x.expires_on is None and (carry or x.id in by_run)]
@@ -98,8 +120,7 @@ async def _close(
         drop = min(over, free)
         over -= drop
         if drop:
-            kind = "encashment" if p.unused == "encash" else "expiry"
-            await ledger.post(db, **row, kind=kind, days=-drop, key=f"over:{lot.id}:{end}{again}")
+            room -= await _drop(db, row, drop, room, f"over:{lot.id}:{end}{again}")
         keep = free - drop
         if carry and keep and p.carry_expires_months:
             await ledger.post(db, **row, kind="carry_forward", days=-keep, key=f"carry:{lot.id}:{end}{again}")
@@ -130,6 +151,7 @@ async def end_days(
         for r in rows
         if r.credit_id is None and r.kind in ledger.CREDITS and r.expires_on and r.expires_on < today
     ]
+    rooms: dict[date, Decimal] = {}  # what may still be encashed, by the last day of the cycle
     for r in ended:
         left = r.days + sum((x.days for x in rows if x.credit_id == r.id), ZERO)
         if left <= 0:
@@ -139,15 +161,11 @@ async def end_days(
         if left <= 0:
             continue
         p = policy_at(policies, r.expires_on)
+        if r.expires_on not in rooms:
+            rooms[r.expires_on] = _cash_room(p, rows, r.expires_on)
         encash = r.kind == "auto_credit" and p is not None and p.unused == "encash"
         before = sum(1 for x in rows if x.credit_id == r.id and x.kind in ("expiry", "encashment"))
-        await ledger.post(
-            db,
-            user_id=user.id,
-            type_id=kind.id,
-            kind="encashment" if encash else "expiry",
-            days=-left,
-            effective_on=r.expires_on,
-            credit_id=r.id,
-            key=f"end:{r.id}:{before}",  # leave cancelled later may bring some back: they end again
-        )
+        row = {"user_id": user.id, "type_id": kind.id, "credit_id": r.id, "effective_on": r.expires_on}
+        # Leave cancelled later may bring some back: they end again, so the key counts
+        cash = await _drop(db, row, left, rooms[r.expires_on] if encash else ZERO, f"end:{r.id}:{before}")
+        rooms[r.expires_on] -= cash

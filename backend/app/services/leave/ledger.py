@@ -34,6 +34,7 @@ class Lot:
     left: Decimal
     effective_on: date
     expires_on: date | None
+    pays_until: date | None = None  # it pays no advance for leave after this day (None: any)
 
 
 async def lock(db: AsyncSession, user_id: int, type_id: int) -> None:
@@ -63,6 +64,7 @@ async def post(
     request_id: int | None = None,
     reason: str = "",
     by: int | None = None,
+    own_year: bool = False,
 ) -> int | None:
     """Adds one row; its id, or None if this key was already saved (nothing is added twice). The caller commits."""
     if kind not in KINDS:
@@ -82,6 +84,7 @@ async def post(
             reason=reason,
             created_by=by,
             idempotency_key=key,
+            own_year=own_year,
         )
         .on_conflict_do_nothing(index_elements=["idempotency_key"])
         .returning(LeaveLedger.id)
@@ -98,16 +101,17 @@ async def rows_of(db: AsyncSession, user_id: int, type_id: int | None = None) ->
 def work_out(rows: list[LeaveLedger], on: date) -> tuple[list[Lot], Decimal]:
     """(the credits usable on this day with what is left, first to use first; the advance they don't cover)."""
     left: dict[int, Decimal] = {}
-    owed = ZERO  # an advance has no credit of its own: the credits below fill it up
+    # An advance has no credit of its own: the credits below fill it up. By the day of that leave
+    owed: dict[date, Decimal] = defaultdict(lambda: ZERO)
     for r in rows:
         if r.credit_id is None and r.kind in CREDITS:  # days carried on leave the old credit: a debit on it
             left[r.id] = left.get(r.id, ZERO) + r.days
         elif r.credit_id is not None:
             left[r.credit_id] = left.get(r.credit_id, ZERO) + r.days
         else:
-            owed -= r.days
+            owed[r.effective_on] -= r.days
     lots = [
-        Lot(r.id, left[r.id], r.effective_on, r.expires_on)
+        Lot(r.id, left[r.id], r.effective_on, r.expires_on, r.expires_on if r.own_year else None)
         for r in rows
         if r.credit_id is None
         and r.kind in CREDITS
@@ -116,11 +120,12 @@ def work_out(rows: list[LeaveLedger], on: date) -> tuple[list[Lot], Decimal]:
     ]
     lots.sort(key=lambda x: (x.expires_on or date.max, x.effective_on, x.id))
     for lot in lots:
-        paid = min(owed, lot.left)
-        if paid > 0:
-            lot.left -= paid
-            owed -= paid
-    return [x for x in lots if x.left > 0], max(owed, ZERO)
+        for day in sorted(owed):
+            paid = min(owed[day], lot.left)
+            if paid > 0 and (lot.pays_until is None or day <= lot.pays_until):
+                lot.left -= paid
+                owed[day] -= paid
+    return [x for x in lots if x.left > 0], max(sum(owed.values(), ZERO), ZERO)
 
 
 async def available(db: AsyncSession, user_id: int, type_id: int, on: date | None = None) -> Decimal:
@@ -177,10 +182,13 @@ async def pay_back(db: AsyncSession, user_id: int, type_id: int, credit: int, da
     """Uses up to `days` of this credit for the open advances, oldest first. Returns the days it did not need."""
     rows = await rows_of(db, user_id, type_id)
     given_back = {r.idempotency_key for r in rows if r.kind == "reversal"}
+    until = next((r.expires_on for r in rows if r.id == credit and r.own_year), None)
     for r in rows:
         if days <= 0:
             break
         if r.kind != "deduct" or r.credit_id is not None or f"reversal:{r.id}" in given_back:
+            continue
+        if until and r.effective_on > until:
             continue
         # The advance row goes back and is taken again from this credit, so cancelling that leave gives this credit back
         paid = min(days, -r.days)
