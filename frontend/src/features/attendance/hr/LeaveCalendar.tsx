@@ -5,17 +5,18 @@ import Loading from '@/shared/ui/Loading';
 import LoadError from '@/shared/ui/LoadError';
 import { addDays, Button, EmptyState, todayIST } from '@/shared/ui/ui';
 import { shiftMonth, type YearMonth } from '../time';
-import { MONTHS, type Away, type People } from './api';
+import { MONTHS, typesOf, type Away, type People } from './api';
 import { useLoad } from './useLoad';
 
 export default function LeaveCalendar() {
   const [ym, setYm] = useState<YearMonth>(() => { const [y, m] = todayIST().split('-').map(Number); return { year: y, month: m }; });
   const [dept, setDept] = useState('');
+  const [type, setType] = useState('');
   const start = `${ym.year}-${String(ym.month).padStart(2, '0')}-01`;
   const n = new Date(Date.UTC(ym.year, ym.month, 0)).getUTCDate();
   const days = Array.from({ length: n }, (_, i) => addDays(start, i));
   const { data: people } = useLoad<People>('/leave/people');
-  const { data, err, load } = useLoad<Away[]>(`/leave/calendar?${new URLSearchParams({ start, end: days[n - 1], department: dept })}`);
+  const { data, err, load } = useLoad<Away[]>(`/leave/calendar?${new URLSearchParams({ start, end: days[n - 1], department: dept, leave_type: type })}`);
   const rows = useMemo(() => { // by person, not by name: two people may share one
     const out = new Map<number, Away[]>();
     for (const a of data ?? []) out.set(a.user_id, [...(out.get(a.user_id) ?? []), a]);
@@ -31,6 +32,9 @@ export default function LeaveCalendar() {
         </div>
         <label><span className="label">Department</span>
           <select className="input" value={dept} onChange={(e) => setDept(e.target.value)}><option value="">Everyone</option>{people?.departments.map((d) => <option key={d}>{d}</option>)}</select>
+        </label>
+        <label><span className="label">Type</span>
+          <select className="input" value={type} onChange={(e) => setType(e.target.value)}><option value="">All</option>{typesOf(people?.people ?? []).map((t) => <option key={t.code} value={t.code}>{t.name}</option>)}</select>
         </label>
         <p className="text-xs text-slate-500"><Box status="approved" /> approved <Box status="pending" /> waiting</p>
       </div>

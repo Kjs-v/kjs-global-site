@@ -42,6 +42,7 @@ async def people(db: AsyncSession) -> list[dict]:
             "employee_code": u.employee_code,
             "department": u.branch,
             "joined_on": u.joined_on,
+            "manager_id": u.reporting_to,
             "balances": ledger.lines(types, rows[u.id], today),
         }
         for u in await db.scalars(select(User).where(User.status == "active").order_by(User.name))

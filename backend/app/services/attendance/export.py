@@ -38,7 +38,7 @@ SUMMARY_HEADS = [
 ]
 
 
-def _write(ws, heads: list[str], lines: list[list], min_width: int) -> None:
+def write_sheet(ws, heads: list[str], lines: list[list], min_width: int) -> None:
     font = Font(name="Calibri", size=11, bold=True, color="FFFFFF")
     fill = PatternFill(start_color="1E293B", end_color="1E293B", fill_type="solid")
     center = Alignment(horizontal="center", vertical="center")
@@ -64,7 +64,7 @@ def _workbook(data: dict) -> io.BytesIO:
     wb = Workbook()
     ws = wb.active
     ws.title = "Detailed Attendance"
-    _write(
+    write_sheet(
         ws,
         DETAIL_HEADS,
         [
@@ -87,7 +87,7 @@ def _workbook(data: dict) -> io.BytesIO:
         12,
     )
     keys = ("user_id", "name", "email", "present", "leave", "absent", "total_hours", "avg_hours")
-    _write(
+    write_sheet(
         wb.create_sheet(title="Employee Summary"),
         SUMMARY_HEADS,
         [[s[k] for k in keys] for s in data["summary"]],
