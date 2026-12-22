@@ -7,6 +7,7 @@ export { default as LeaveModal } from './LeaveModal';
 export { default as MissedPunchModal } from './MissedPunchModal';
 export * from './api';
 export * from './time';
+export * from './view-names';
 export { useAttendance } from './useAttendance';
 export { useLiveClock } from './useLiveClock';
 export { default as AttendanceTopBar, type ActiveNav } from './AttendanceTopBar';
