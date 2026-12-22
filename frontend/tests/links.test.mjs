@@ -251,5 +251,7 @@ test('one × per page: the portal × is marked, and a page with its own × bar h
   assert.doesNotMatch(read('shared/ui/CloseBar.tsx'), /\buseRouter\(\)/);
   // A view inside the page (onClose) asks too, and ?from= (the page it was opened from) wins over the fixed place
   assert.match(read('shared/ui/CloseBar.tsx'), /if \(okToLeave\(\)\) onClose\(\)/);
-  assert.match(read('shared/ui/CloseBar.tsx'), /safeNext\(from\) \|\| /);
+  assert.match(read('shared/ui/CloseBar.tsx'), /back && \(!canOpen \|\| canOpen\(back\)\) \? back : /);
+  // Meetings: × to Attendance only when that area is on for the person
+  assert.match(read('features/meetings/MeetingsPage.tsx'), /canSee\(useMe\(\), 'attendance'\)/);
 });

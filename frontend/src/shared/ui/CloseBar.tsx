@@ -15,9 +15,11 @@ type Props = {
   backLabel: string;
   sub?: React.ReactNode;
   children?: React.ReactNode; // buttons or filters beside the title
+  /** May this person open a page? A ?from= page they may not open is skipped for `backTo` (pass nav.ts mayOpen). */
+  canOpen?: (path: string) => boolean;
 } & ({ backTo: string; onClose?: never } | { onClose: () => void; backTo?: never });
 
-export default function CloseBar({ title, backLabel, sub, children, backTo, onClose }: Props) {
+export default function CloseBar({ title, backLabel, sub, children, backTo, onClose, canOpen }: Props) {
   const router = useLeaveRouter();
   const close = () => {
     if (onClose) {
@@ -26,7 +28,8 @@ export default function CloseBar({ title, backLabel, sub, children, backTo, onCl
     }
     // Read at the click (no useSearchParams: no Suspense needed on every page that shows this)
     const from = new URLSearchParams(window.location.search).get('from');
-    router.replace(safeNext(from) || (backTo as string));
+    const back = safeNext(from);
+    router.replace(back && (!canOpen || canOpen(back)) ? back : (backTo as string));
   };
   return (
     <div data-closebar className="flex items-start gap-3 print:hidden">
