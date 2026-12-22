@@ -44,6 +44,7 @@ def test_every_file_owner_is_registered():
         "chat_draft",
         "complaint",
         "lead",
+        "leave",
         "product",
         "ticket",
         "user",

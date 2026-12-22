@@ -4,10 +4,25 @@ from sqlalchemy import and_, func, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import aliased
 
+from app.models.file import StoredFile
 from app.models.leave import LeaveApproval, LeaveRequest
+from app.models.leave_ledger import LeaveType
 from app.models.user import User
 from app.services.leave import usage
 from app.services.leave.common import at_manager, days_of, is_hr, leave_out, manager_of
+
+
+async def _documents(db: AsyncSession, ids: list[int]) -> dict[int, int]:
+    q = (
+        select(StoredFile.owner_id, func.count())
+        .where(
+            StoredFile.owner_type == "leave",
+            StoredFile.owner_id.in_([str(i) for i in ids]),
+            StoredFile.deleted_at.is_(None),
+        )
+        .group_by(StoredFile.owner_id)
+    )
+    return {int(i): n for i, n in (await db.execute(q)).all()}
 
 
 async def shown(db: AsyncSession, reqs: list[LeaveRequest], reader: User) -> list[dict]:
@@ -39,6 +54,8 @@ async def shown(db: AsyncSession, reqs: list[LeaveRequest], reader: User) -> lis
             }
         )
     days, split, hr, out = await days_of(db, reqs), await usage.split_of(db, reqs), is_hr(reader), []
+    types = {t.code: t for t in await db.scalars(select(LeaveType))}
+    documents = await _documents(db, ids)
     for r in reqs:
         waiting = r.status == "pending"
         boss = await manager_of(db, r) if waiting and r.stage == "manager" else None
@@ -50,6 +67,9 @@ async def shown(db: AsyncSession, reqs: list[LeaveRequest], reader: User) -> lis
             | (split.get(r.id) or {})
             | {
                 "stage": stage,
+                "type_name": types[r.leave_type].name if r.leave_type in types else r.leave_type,
+                "needs_document": r.leave_type in types and types[r.leave_type].needs_document,
+                "documents": documents.get(r.id, 0),
                 "replaces_id": r.replaces_id,
                 "cancel_asked": r.cancel_asked_at is not None and r.status == "approved",
                 "can_cancel": r.user_id == reader.id
