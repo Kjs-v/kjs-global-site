@@ -65,6 +65,9 @@ class UserOut(BaseModel):
     role_id: int | None = None  # their role (roles table, Part 3); `permissions` are their own extra ticks
     status: str
     permissions: list[str]
+    # What their role gives (copied onto them, users.role_permissions): shown ticked and greyed on the Permissions
+    # box. Read-only here: saving permissions only ever saves `permissions` (the extras)
+    role_permissions: list[str] = []
     created_at: datetime
     employee_code: str = ""
     branch: str = ""  # shown as "Department"
