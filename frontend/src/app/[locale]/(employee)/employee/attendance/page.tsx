@@ -3,10 +3,11 @@
 // List View (Timeline Graphic Bar), Tabular View, Calendar View, Overtime View, Regularization, Reports, Shifts.
 // The open view is in the address (?view=leaves): a reload and the phone's back button keep it. Any view but the week
 // list has a × back to it (22 Dec).
-import { Suspense, useMemo, useState } from 'react';
+import { Suspense, useMemo, useRef, useState } from 'react';
 import { useRouter, useSearchParams } from 'next/navigation';
 import { addDays, Msg } from '@/shared/ui/ui';
 import CloseBar from '@/shared/ui/CloseBar';
+import { okToLeave } from '@/shared/lib/leave-guard';
 import Loading from '@/shared/ui/Loading';
 import { parseView, VIEW_TITLES, viewHref } from '@/features/attendance/view-names';
 import { elapsedToday, weekRangeLabel } from '@/features/attendance/time';
@@ -40,12 +41,26 @@ export default function AttendancePage() {
 function Attendance() {
   const me = useMe();
   const router = useRouter();
-  const activeNav = parseView(useSearchParams().get('view'));
-  // Opening a view adds a step to the history (the back button closes it); the week list replaces it
-  const setActiveNav = (nav: ActiveNav) => {
+  const params = useSearchParams();
+  const activeNav = parseView(params.get('view'));
+  // Opening a view from the week list adds a step to the history, so the back button closes it; closing a view this
+  // page opened steps back (no second week list in the history); one view to another replaces. Other values in the
+  // address (?from=) are kept.
+  const opened = useRef(false);
+  const move = (nav: ActiveNav) => {
     if (nav === activeNav) return;
-    if (nav === 'list') router.replace(HERE, { scroll: false });
-    else router.push(viewHref(HERE, nav), { scroll: false });
+    const href = viewHref(HERE, nav, params.toString());
+    if (nav === 'list' && opened.current) {
+      opened.current = false;
+      router.back();
+    } else if (activeNav === 'list') {
+      opened.current = true;
+      router.push(href, { scroll: false });
+    } else router.replace(href, { scroll: false });
+  };
+  // The bars and the ••• menu: "Leave anyway?" first while a form is half filled (CloseBar's × asks by itself)
+  const setActiveNav = (nav: ActiveNav) => {
+    if (nav !== activeNav && okToLeave()) move(nav);
   };
 
   // Modals
@@ -107,7 +122,7 @@ function Attendance() {
         <div className="flex-1 overflow-y-auto px-6 py-4">
           {activeNav !== 'list' && (
             <div className="mb-4">
-              <CloseBar title={VIEW_TITLES[activeNav]} backLabel="Attendance" onClose={() => setActiveNav('list')} />
+              <CloseBar title={VIEW_TITLES[activeNav]} backLabel="Attendance" onClose={() => move('list')} />
             </div>
           )}
           {/* VIEW 1: LIST VIEW (Pixel faithful to reference image) */}

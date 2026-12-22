@@ -233,6 +233,13 @@ test('viewHref: the week list is the plain page (no × there); every other view 
   assert.equal(parseView(new URL(viewHref('/employee/attendance', 'shifts'), ORIGIN).searchParams.get('view')), 'shifts');
 });
 
+test('viewHref: switching views keeps the rest of the address (?from=), and the week list drops only view', () => {
+  assert.equal(viewHref('/employee/attendance', 'reports', 'from=%2Fadmin%2Fapprovals'), '/employee/attendance?from=%2Fadmin%2Fapprovals&view=reports');
+  assert.equal(viewHref('/employee/attendance', 'leaves', 'view=reports&from=%2Fx'), '/employee/attendance?view=leaves&from=%2Fx');
+  assert.equal(viewHref('/employee/attendance', 'list', 'view=reports&from=%2Fx'), '/employee/attendance?from=%2Fx');
+  assert.equal(viewHref('/employee/attendance', 'list', 'view=reports'), '/employee/attendance');
+});
+
 test('one × per page: the portal × is marked, and a page with its own × bar hides it', async () => {
   const { readFileSync } = await import('node:fs');
   const read = (p) => readFileSync(new URL(`../src/${p}`, import.meta.url), 'utf8');
@@ -242,4 +249,7 @@ test('one × per page: the portal × is marked, and a page with its own × bar h
   // Its × asks "Leave anyway?" first: it moves with the guarded router, never the plain one
   assert.match(read('shared/ui/CloseBar.tsx'), /useLeaveRouter\(\)/);
   assert.doesNotMatch(read('shared/ui/CloseBar.tsx'), /\buseRouter\(\)/);
+  // A view inside the page (onClose) asks too, and ?from= (the page it was opened from) wins over the fixed place
+  assert.match(read('shared/ui/CloseBar.tsx'), /if \(okToLeave\(\)\) onClose\(\)/);
+  assert.match(read('shared/ui/CloseBar.tsx'), /safeNext\(from\) \|\| /);
 });
