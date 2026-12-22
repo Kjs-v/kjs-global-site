@@ -38,7 +38,7 @@ export function YearEnd({ rule }: { rule: Rule }) {
   if (!parts.length) return null;
   return (
     <div>
-      <p className="mb-2 text-[13px] text-portal-text">If someone used none of the {nDays(rule.entitlement)}, on {monthName(rule.cycle_start_month, 0)} 1:</p>
+      <p className="mb-2 text-[13px] text-portal-text">If someone used none of the {nDays(rule.entitlement)}, on 1 {monthName(rule.cycle_start_month, 0)}:</p>
       <div aria-hidden className="flex h-2.5 gap-0.5 overflow-hidden rounded-full">
         {parts.map((x) => <span key={x.key} className={x.tone} style={{ flexGrow: end[x.key] }} />)}
       </div>

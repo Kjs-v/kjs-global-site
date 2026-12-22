@@ -27,7 +27,7 @@ Facts to fold in after the merge:
 3. Leave has two steps: the manager (`users.reporting_to`), then HR (`leave.approve_hr`). No manager = straight to HR.
    One person who is both decides once. Admins may approve their own leave for now (Vineet, to change later).
 4. Tables: `leave_types`, `leave_policies`, `leave_ledger` (rows are only ever added; the balance is their sum),
-   `leave_balance_locks`, `leave_settings`, `leave_approvals`, `leave_days`. Migrations 0073 to 0077.
+   `leave_balance_locks`, `leave_settings`, `leave_approvals`, `leave_days`. Migrations 0073 to 0078.
 5. Too few days never stop a request: HR splits the rest into unpaid and advance. An advance takes the balance below 0
    and the next credits fill it.
 6. Permissions: `leave.approve_hr`, `leave.manage` (types, policies, go-live, runs), `leave.adjust` (days by hand).
@@ -43,13 +43,14 @@ Facts to fold in after the merge:
 14. `clean_test_data` clears the go-live date and keeps the leave types and policies.
 15. Dependabot skips version updates of httpx and fastapi (security ones still come): fastapi 0.168 hides the routes from
     the route tests, httpx 0.29 clashes with firebase-admin (#196).
+16. Policy options (migration 0078): X days for every N calendar days (not days worked; counted from the first day of the leave
+    year or the joining date), a limit on encashing, a mix (carry up to X, encash up to Y, the rest ends), and whether days
+    that end may pay an advance for next year. A credit keeps the rule it was given under (`leave_ledger.own_year`).
 
 To do when it goes live, in order:
 1. `alembic upgrade head`; copy `config/leave.ini` and the new `modules.ini` and `attendance.ini` lines.
 2. `leave = admin`. HR checks everyone's joining date and manager, sets a policy per type, picks a go-live date ahead.
 3. On that day: Leave > Giving days, look at the preview and the last run. Then `leave = on`.
-
-HR to confirm: days ending this year also pay an advance taken for leave early next year.
 
 Known limits: leave asked for before go-live never touches a balance. Leave asked for in a new leave year before its
 days are given counts as short. A changed entitlement counts from the next period. No probation. Encashment is a record
