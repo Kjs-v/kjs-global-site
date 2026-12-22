@@ -4,7 +4,7 @@
 import { useCallback, useEffect, useState } from 'react';
 import { api } from '@/shared/lib/api';
 import LoadError from '@/shared/ui/LoadError';
-import { Button, fmtDay } from '@/shared/ui/ui';
+import { Button, fmtDay, todayIST } from '@/shared/ui/ui';
 import type { LeaveBalance } from './api';
 import LeaveHistory from './LeaveHistory';
 import { nDays } from './leave';
@@ -18,7 +18,7 @@ export default function LeaveBalances({ refresh }: { refresh: unknown }) {
   }, []);
   useEffect(() => { load(); }, [load, refresh]);
   if (err) return <LoadError error={err} onRetry={load} />;
-  if (!data?.go_live) return null;
+  if (!data?.go_live || data.go_live > todayIST()) return null; // HR picked a day ahead: nothing to show until then
   return (
     <section className="space-y-3" aria-label="My leave balance">
       <div className="flex items-center justify-between gap-2">

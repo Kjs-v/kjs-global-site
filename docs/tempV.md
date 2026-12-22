@@ -49,8 +49,8 @@ Facts to fold in after the merge:
 
 To do when it goes live, in order:
 1. `alembic upgrade head`; copy `config/leave.ini` and the new `modules.ini` and `attendance.ini` lines.
-2. `leave = admin`. HR checks everyone's joining date and manager, sets a policy per type, picks a go-live date ahead.
-3. On that day: Leave > Giving days, look at the preview and the last run. Then `leave = on`.
+2. `leave = on` (22 Dec: staff see no balance before the go-live date). HR checks everyone's joining date and manager, sets a policy per type, picks a go-live date ahead.
+3. On that day: Leave > Giving days, look at the preview and the last run. Something wrong: `leave = admin` hides balances from staff.
 
 Known limits: leave asked for before go-live never touches a balance. Leave asked for in a new leave year before its
 days are given counts as short. A changed entitlement counts from the next period. No probation. Encashment is a record
