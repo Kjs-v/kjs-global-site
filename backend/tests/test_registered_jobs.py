@@ -14,6 +14,7 @@ EXPECTED_JOBS = {
     "break_reminders",
     "daily_summary",
     "leads_take_back",
+    "leave_credits",
     "meeting_approval",
     "meeting_mom_reminders",
     "meetings_from_unlocks",

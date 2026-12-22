@@ -66,7 +66,9 @@ class LeavePolicy(Base, TimestampMixin):
     credit_months: Mapped[list[int]] = mapped_column(
         JSONB, default=list
     )  # custom only: the cycle's months (1-12)
-    timing: Mapped[str] = mapped_column(String(10))  # upfront (start of the period) | accrued (after its end)
+    timing: Mapped[str] = mapped_column(
+        String(10)
+    )  # upfront (first day of the period) | accrued (its last day)
     prorate: Mapped[bool] = mapped_column(Boolean, default=True)  # someone who joins mid-cycle gets a share
     unused: Mapped[str] = mapped_column(String(10))  # at the cycle's end: carry | expire | encash
     carry_limit: Mapped[Decimal | None] = mapped_column(Numeric(6, 2))  # carry only; NULL = no limit
@@ -92,6 +94,7 @@ class LeaveLedger(Base):
     days: Mapped[Decimal] = mapped_column(Numeric(6, 2))
     effective_on: Mapped[date] = mapped_column(Date)
     expires_on: Mapped[date | None] = mapped_column(Date)  # the last day a credit can be used
+    period_end: Mapped[date | None] = mapped_column(Date)  # a run's credit: the last day it pays for
     credit_id: Mapped[int | None] = mapped_column(ForeignKey("leave_ledger.id"), index=True)
     request_id: Mapped[int | None] = mapped_column(ForeignKey("leave_requests.id"), index=True)
     reason: Mapped[str] = mapped_column(String(300), default="")
@@ -111,6 +114,10 @@ class LeaveBalanceLock(Base):
     leave_type_id: Mapped[int] = mapped_column(
         ForeignKey("leave_types.id", ondelete="CASCADE"), primary_key=True
     )
+    credit_from: Mapped[date | None] = mapped_column(Date)  # no credits for days before it (was switched off)
+    closed_until: Mapped[date | None] = mapped_column(
+        Date
+    )  # the last cycle whose carry-over is done ended then
 
 
 class LeaveSettings(Base):
@@ -121,6 +128,7 @@ class LeaveSettings(Base):
 
     id: Mapped[int] = mapped_column(primary_key=True, autoincrement=False)
     go_live: Mapped[date | None] = mapped_column(Date)
+    last_run: Mapped[dict | None] = mapped_column(JSONB)  # how the last credit run went (leave/credits.py)
     updated_by: Mapped[int | None] = mapped_column(ForeignKey("users.id", ondelete="SET NULL"))
     updated_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), server_default=func.now(), onupdate=func.now()

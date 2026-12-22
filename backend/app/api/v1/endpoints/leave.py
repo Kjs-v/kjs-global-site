@@ -24,17 +24,17 @@ Days = Annotated[Decimal, Field(ge=0, le=999, max_digits=6, decimal_places=2)]
 HR = {"leave.approve_hr", "leave.manage", "leave.adjust"}
 
 
-async def _running(user: User = Depends(current_user)) -> User:
+async def area_on(user: User = Depends(current_user)) -> User:
     if not running("leave"):
         raise AppError(404, "module_off", "This part of the portal isn't available yet.", {"module": "leave"})
     return user
 
 
-_running.module = "leave"  # read by the route map test
-SET_UP = [Depends(_running), Depends(require_permission("leave.manage"))]
+area_on.module = "leave"  # read by the route map test
+SET_UP = [Depends(area_on), Depends(require_permission("leave.manage"))]
 
 
-async def any_hr(user: User = Depends(_running)) -> User:
+async def any_hr(user: User = Depends(area_on)) -> User:
     if not HR & effective_permissions(user):
         raise AppError(403, "forbidden", "You don't have permission to do this.", {"needs": "leave.manage"})
     return user
@@ -103,7 +103,7 @@ class AdjustIn(BaseModel):
         return v.strip() if isinstance(v, str) else v
 
 
-@router.post("/people/{user_id}/adjust", dependencies=[Depends(_running)])
+@router.post("/people/{user_id}/adjust", dependencies=[Depends(area_on)])
 async def adjust(
     user_id: int,
     data: AdjustIn,
