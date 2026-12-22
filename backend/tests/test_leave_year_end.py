@@ -71,6 +71,19 @@ async def test_only_what_the_advance_does_not_need_ends(client):
     assert await _rows("expiry") == [(DEC, -3, None)] and await _left(JAN) == 5
 
 
+async def test_carried_days_pay_the_open_advance_before_the_limit(client):
+    await _amy()
+    await _live()
+    await _policy(12, "yearly", unused="carry", carry_limit=D(5))
+    await _run(LIVE)
+    taken = await _leave(date(2027, 3, 1), 12)
+    await _leave(date(2027, 4, 1), 3, advance=True)
+    await _cancel(taken)
+    assert await _left(DEC) == 9
+    await _run(JAN)
+    assert await _left(JAN) == 17 and await _rows("expiry") == [(DEC, -4, None)]
+
+
 @pytest.mark.parametrize("unused, kind", [("expire", "expiry"), ("encash", "encashment")])
 async def test_carried_days_end_once_the_policy_no_longer_carries(client, unused, kind):
     await _amy()
