@@ -43,20 +43,26 @@ function Attendance() {
   const router = useRouter();
   const params = useSearchParams();
   const activeNav = parseView(params.get('view'));
-  // Opening a view from the week list adds a step to the history, so the back button closes it; closing a view this
-  // page opened steps back (no second week list in the history); one view to another replaces. Other values in the
-  // address (?from=) are kept.
-  const opened = useRef(false);
+  // Opening a view from the week list adds a step to the history, so the back button closes it; one view to another
+  // replaces. Closing steps back only when the address is still the one this page put there itself (`opened`): after
+  // a link, a notification or the browser's own Back it replaces instead, so × never lands on some older view.
+  // Other values in the address (?from=) are kept.
+  const opened = useRef<string | null>(null);
   const move = (nav: ActiveNav) => {
     if (nav === activeNav) return;
+    const here = viewHref(HERE, activeNav, params.toString());
     const href = viewHref(HERE, nav, params.toString());
-    if (nav === 'list' && opened.current) {
-      opened.current = false;
+    const ours = opened.current === here;
+    if (nav === 'list' && ours) {
+      opened.current = null;
       router.back();
     } else if (activeNav === 'list') {
-      opened.current = true;
+      opened.current = href;
       router.push(href, { scroll: false });
-    } else router.replace(href, { scroll: false });
+    } else {
+      opened.current = nav !== 'list' && ours ? href : null;
+      router.replace(href, { scroll: false });
+    }
   };
   // The bars and the ••• menu: "Leave anyway?" first while a form is half filled (CloseBar's × asks by itself)
   const setActiveNav = (nav: ActiveNav) => {
