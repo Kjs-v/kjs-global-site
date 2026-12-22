@@ -69,6 +69,7 @@ async def _setup(client) -> None:
         db.add(Notification(user_id=admin.id, kind="x", title="t"))
         for owner_type, owner_id in (
             ("lead", str(lead.id)),
+            ("leave", "1"),  # a medical note
             ("user", str(quiet.id)),
             ("user", str(admin.id)),
             ("product", "p"),
@@ -104,7 +105,7 @@ async def test_check_only_changes_nothing(client, fake_firebase):
     await _setup(client)
     r = await clean.run(**QUIET)
     assert r["counts"]["employees"] == 3 and r["counts"]["tables"]["leads"] == 1 and not r["done"]
-    assert r["counts"]["files"] == 2  # the lead's and the employee's; never the admin's or the product's
+    assert r["counts"]["files"] == 3  # the lead's, the leave's and the employee's; never the admin's or the product's
     await _nothing_changed(fake_firebase)
 
 
@@ -180,6 +181,7 @@ async def test_apply_removes_records_and_employees_and_keeps_the_rest(client, fa
     assert all(u.email.endswith("@invalid") and u.phone is None and u.firebase_uid is None for u in left)
     assert (
         ("lead", True) in files
+        and ("leave", True) in files
         and ("product", False) in files
         and ("user", False) in files
         and ("user", True) in files
