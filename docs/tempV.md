@@ -55,3 +55,9 @@ To do when it goes live, in order:
 Known limits: leave asked for before go-live never touches a balance. Leave asked for in a new leave year before its
 days are given counts as short. A changed entitlement counts from the next period. No probation. Encashment is a record
 only. Not checked in a browser yet.
+
+## Holidays and approved leave (22 Dec)
+
+1. A holiday that is removed puts approved leave (or the half day) of that day back in attendance; HR still looks at the
+   balance. A day someone punched is never touched.
+2. Working on a holiday is a normal worked day, also with an approved half day: no half leave is counted.

@@ -272,7 +272,9 @@ def _day_state(
     half: bool = False,  # approved half day (half_days.approved): it stays one after they check in
 ) -> str:
     if row and row.check_in_at:
-        return "half_day" if half else row.status
+        return (
+            "half_day" if half and d not in holidays else row.status
+        )  # a holiday takes no leave: just worked
     if row and (row.status == "leave" or (row.status == "half_day" and d not in holidays)):
         return row.status  # a half day whose day became a holiday: nobody was absent for the other half
     if d in holidays:
