@@ -8,7 +8,8 @@ from pathlib import Path
 import pytest
 from alembic.migration import MigrationContext
 from alembic.operations import Operations
-from openpyxl import load_workbook
+from openpyxl import Workbook, load_workbook
+from openpyxl.worksheet.worksheet import Worksheet
 from sqlalchemy import select
 
 from app.core.config import ini
@@ -17,6 +18,7 @@ from app.models.role import Role
 from app.models.user import User
 from app.services import attendance_service as att
 from app.services import monitoring_report_service
+from app.services.attendance import export
 from tests.conftest import HDR, login, make_user
 from tests.helpers.clock import ist
 from tests.helpers.monitoring import use_fake_monitoring
@@ -206,3 +208,20 @@ async def test_the_migration_gives_it_once_to_whoever_has_attendance_manage():
     async with engine.begin() as conn:
         await conn.run_sync(_run("downgrade"))
     assert await state() == before
+
+
+def test_a_long_excel_takes_no_longer_per_row(monkeypatch):
+    """6,000 rows took 48 s: each row looked through all the rows before it."""
+    looked = 0  # how often every cell so far was read
+    real = Worksheet.max_row.fget
+
+    def counting(self):
+        nonlocal looked
+        looked += 1
+        return real(self)
+
+    monkeypatch.setattr(Worksheet, "max_row", property(counting))
+    ws = Workbook().active
+    export._write(ws, ["Name", "Note"], [["=1+1", n] for n in range(300)], 5)
+    assert looked < 10
+    assert ws["A301"].value == "=1+1" and ws["A301"].data_type == "s" and ws["B301"].value == 299
