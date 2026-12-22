@@ -105,7 +105,7 @@ async def test_check_only_changes_nothing(client, fake_firebase):
     await _setup(client)
     r = await clean.run(**QUIET)
     assert r["counts"]["employees"] == 3 and r["counts"]["tables"]["leads"] == 1 and not r["done"]
-    assert r["counts"]["files"] == 3  # the lead's, the leave's and the employee's; never the admin's or the product's
+    assert r["counts"]["files"] == 3  # the lead's, the leave's, the employee's; not the admin's or product's
     await _nothing_changed(fake_firebase)
 
 
