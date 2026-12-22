@@ -1,8 +1,15 @@
 'use client';
 // Complete Zoho People Attendance Screen:
 // List View (Timeline Graphic Bar), Tabular View, Calendar View, Overtime View, Regularization, Reports, Shifts.
-import { useMemo, useState } from 'react';
+// The open view is in the address (?view=leaves): a reload and the phone's back button keep it. Any view but the week
+// list has a × back to it (22 Dec).
+import { Suspense, useEffect, useMemo, useRef, useState } from 'react';
+import { useRouter, useSearchParams } from 'next/navigation';
 import { addDays, Msg } from '@/shared/ui/ui';
+import CloseBar from '@/shared/ui/CloseBar';
+import { okToLeave } from '@/shared/lib/leave-guard';
+import Loading from '@/shared/ui/Loading';
+import { parseView, VIEW_TITLES, viewHref } from '@/features/attendance/view-names';
 import { elapsedToday, weekRangeLabel } from '@/features/attendance/time';
 import ListView from '@/features/attendance/views/ListView';
 import TabularView from '@/features/attendance/views/TabularView';
@@ -25,9 +32,49 @@ import { ATTENDANCE_TABS } from '@/shells/portal/nav';
 import { useMe } from '@/shared/lib/me';
 import LoadError from '@/shared/ui/LoadError';
 
+const HERE = '/employee/attendance';
+
+// useSearchParams needs a Suspense boundary
 export default function AttendancePage() {
+  return <Suspense fallback={<Loading />}><Attendance /></Suspense>;
+}
+
+function Attendance() {
   const me = useMe();
-  const [activeNav, setActiveNav] = useState<ActiveNav>('list');
+  const router = useRouter();
+  const params = useSearchParams();
+  const activeNav = parseView(params.get('view'));
+  // Opening a view from the week list adds a step to the history, so the back button closes it; one view to another
+  // replaces. Closing steps back only when the address is still the one this page put there itself (`opened`): after
+  // a link, a notification or the browser's own Back it replaces instead, so × never lands on some older view.
+  // Other values in the address (?from=) are kept.
+  const opened = useRef<string | null>(null);
+  const expected = useRef<string | null>(null); // the address move() went to last
+  const current = viewHref(HERE, activeNav, params.toString());
+  // The address changed some other way (the browser's Back or Forward, a link): forget what this page opened
+  useEffect(() => {
+    if (current !== expected.current) opened.current = null;
+  }, [current]);
+  const move = (nav: ActiveNav) => {
+    if (nav === activeNav) return;
+    const href = viewHref(HERE, nav, params.toString());
+    const ours = opened.current === current;
+    expected.current = href;
+    if (nav === 'list' && ours) {
+      opened.current = null;
+      router.back();
+    } else if (activeNav === 'list') {
+      opened.current = href;
+      router.push(href, { scroll: false });
+    } else {
+      opened.current = nav !== 'list' && ours ? href : null;
+      router.replace(href, { scroll: false });
+    }
+  };
+  // The bars and the ••• menu: "Leave anyway?" first while a form is half filled (CloseBar's × asks by itself)
+  const setActiveNav = (nav: ActiveNav) => {
+    if (nav !== activeNav && okToLeave()) move(nav);
+  };
 
   // Modals
   const [showLeaveModal, setShowLeaveModal] = useState(false);
@@ -87,6 +134,11 @@ export default function AttendancePage() {
 
         {/* 3. Main Views Scrollable Area */}
         <div className="flex-1 overflow-y-auto px-6 py-4">
+          {activeNav !== 'list' && (
+            <div className="mb-4">
+              <CloseBar title={VIEW_TITLES[activeNav]} backLabel="Attendance" onClose={() => move('list')} />
+            </div>
+          )}
           {/* VIEW 1: LIST VIEW (Pixel faithful to reference image) */}
           {activeNav === 'list' && <ListView weekData={weekData} isCheckedIn={isCheckedIn} todayLiveElapsed={todayLiveElapsed} />}
 
