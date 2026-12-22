@@ -293,14 +293,16 @@ function ChatPageInner() {
 
   return (
     // Fills the screen under the portal header (2.75rem; 3.5rem in the new look) and the page padding (1rem / 2rem each side)
-    <div className="card relative flex h-[calc(100dvh-2.75rem-2rem)] overflow-hidden md:h-[calc(100dvh-2.75rem-4rem)] newlook:h-[calc(100dvh-3.5rem-2rem)] newlook:md:h-[calc(100dvh-3.5rem-4rem)]">
-      <aside className={`w-full shrink-0 border-r bg-stone-50 md:block md:w-80 ${activeId ? 'hidden' : 'block'}`}>
+    // From md up: rounder, a deeper shadow, and the list and the chat as two panels inside it (the padding is inside
+    // the same height). On a phone only one panel shows, so it keeps the full width.
+    <div className="card relative flex h-[calc(100dvh-2.75rem-2rem)] overflow-hidden md:h-[calc(100dvh-2.75rem-4rem)] md:gap-2 md:rounded-[1.375rem] md:p-2 md:shadow-[0_1px_2px_rgb(16_24_40/0.04),0_12px_32px_-8px_rgb(16_24_40/0.16)] newlook:h-[calc(100dvh-3.5rem-2rem)] newlook:md:h-[calc(100dvh-3.5rem-4rem)]">
+      <aside className={`chat-panel w-full shrink-0 overflow-hidden md:block md:w-80 md:rounded-2xl ${activeId ? 'hidden' : 'block'}`}>
         <ChatList
           chats={chats} activeId={activeId} meId={me.id} presence={presence} typingIn={typingIds}
           onSelect={select} onNew={() => setNewChat(true)} onOpenDm={openDm}
         />
       </aside>
-      <section className={`min-w-0 flex-1 flex-col ${activeId ? 'flex' : 'hidden md:flex'}`}>
+      <section className={`min-w-0 flex-1 flex-col overflow-hidden md:rounded-2xl md:border md:border-slate-200 ${activeId ? 'flex' : 'hidden md:flex'}`}>
         {socket === 'offline' && <p role="status" className="bg-amber-50 px-3 py-1 text-center text-xs text-amber-800">Reconnecting… messages you send are still saved.</p>}
         {socket === 'logged_out' && <p role="alert" className="bg-red-50 px-3 py-1 text-center text-xs text-red-700">You have been logged out. Reload the page to log in again.</p>}
         {!activeId && <p className="m-auto p-6 text-center text-sm text-slate-400">Pick a chat on the left, or press + to start one.</p>}

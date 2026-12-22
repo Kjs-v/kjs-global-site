@@ -21,6 +21,14 @@
   --portal-gold-2: 247 199 106;    /* #f7c76a primary button top, gold on navy */
   --portal-gold-text: 180 83 9;    /* #b45309 links and gold labels on white (5:1) */
   --portal-shadow: 0 1px 2px rgb(16 24 40 / 0.04), 0 1px 3px rgb(16 24 40 / 0.06);
+  /* KJS Chat (features/chat; the .chat-* classes in app/globals.css) */
+  --chat-panel: 246 247 249;       /* #f6f7f9 the list of chats */
+  --chat-area: 250 251 252;        /* #fafbfc behind the messages */
+  --chat-dot: 228 231 236;         /* #e4e7ec the dots on it */
+  --chat-theirs: 255 255 255;      /* other people's bubbles */
+  --chat-theirs-line: 232 234 239;
+  --chat-mine: 254 246 228;        /* #fef6e4 my bubbles (light gold: @mention text on it is 4.8:1) */
+  --chat-mine-line: 247 220 160;
 }
 
 body:has(.portal-new) {
@@ -51,5 +59,12 @@ html.portal-dark body:has(.portal-new, .portal-wait) {
   --portal-shadow: 0 1px 2px rgb(0 0 0 / 0.4), 0 1px 3px rgb(0 0 0 / 0.3);
   --kjs-paper: 11 17 28;           /* bg-paper: the page */
   --kjs-gold-dark: 247 199 106;    /* text-gold-dark: readable on dark */
+  --chat-panel: 24 32 47;          /* #18202f */
+  --chat-area: 15 21 33;           /* #0f1521 */
+  --chat-dot: 36 47 66;
+  --chat-theirs: 28 37 54;         /* #1c2536 */
+  --chat-theirs-line: 44 56 77;
+  --chat-mine: 58 44 18;           /* #3a2c12 deep gold */
+  --chat-mine-line: 107 82 24;
 }
 } /* end @media screen */

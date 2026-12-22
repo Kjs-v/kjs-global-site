@@ -185,6 +185,21 @@ One subheading per task. Moved into the shared docs after the PR merges (see `do
   "seen" record for the ticket, only comments written after the person's account was made (users.created_at, not
   joined_on: that date can be set in the past or be empty) count. Test: a new user sees 0, then 1 for a newer one.
 
+## Chat outer box redesign (21 Dec 2026, branch feat/chat-outer-box)
+- Styling only, frontend only: no backend, API, config or package change. Mockup: claude.ai design canvas "Chat outer box redesign".
+- Colours: --chat-* in shared/ui/tokens.css (light + dark values), used by the .chat-* classes in app/globals.css.
+- ChatPage: from md up the box is rounder with a deeper shadow; the list and the chat are two inset panels (padding
+  inside the same height, so the height sums are unchanged). Phone: full width as before.
+- ChatList: tinted panel, bigger heading, gold + button, active row white with a gold edge. Unread badge stays red.
+- Avatar (ChatIcon): channels, groups and the bot get a navy rounded square with gold.
+- MessagePane: taller header, "People (n)" as a bordered button with an icon, dotted message background, date pill.
+- MessageRow: bubbles, mine right in gold, others left in white; an @mention of me = gold ring (not a fill).
+  Hover bar on the free side (left of mine); Reactions' menus open to the right for mine (ReactButton openTo).
+- Composer: one rounded bar (attach, text, emoji, send inside), gold ring on focus, round gold send arrow
+  ("Uploading…" still shows). Text 16 px on phones (no iPhone zoom).
+- Left out (separate tasks): All/Unread/Channels filters, search in a chat, online count.
+- Run: tsc, npm test (321 pass), npm run build, eslint (same 9 old warnings in chat, none new).
+  Not run: a look in a browser (no local backend on this machine).
 ## Private label page speed (21 Dec 2026, branch fix/private-label-speed)
 - Report: /private-label "too slow, almost stops loading". Server is fine (HTML in ~0.15 s, ~0.5 MB in all); the
   3D label demo overworks the browser. Chrome: a key press took 361 ms (87 ms our code + 274 ms getting the frame

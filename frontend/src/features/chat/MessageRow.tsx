@@ -69,25 +69,31 @@ export default function MessageRow({ m, me, people, showName, readOnly, onChange
     setAskDelete(false);
   }
 
+  // A bubble: mine on the right in gold, everyone else's on the left. A message that @mentions me gets a gold ring
+  // (not a gold fill, so it never looks like my own). The same person within 5 minutes: bubbles stack, no name line.
+  const bubble = `chat-bubble ${mine ? 'chat-mine' : 'chat-theirs'} ${mentionsMe && !m.deleted ? 'ring-2 ring-gold/70' : ''}`;
   return (
-    <div className={`group relative rounded py-px pl-10 pr-2 ${showName ? 'mt-2 pt-1' : ''} ${mentionsMe && !m.deleted ? 'bg-amber-50' : 'hover:bg-stone-50'}`}>
-      {showName && (bot ? (
-        <span className="absolute left-1 top-1.5"><Avatar id={0} name={m.sender_name} /></span>
-      ) : (
-        <button type="button" onClick={() => onPerson(sender)} aria-label={`${m.sender_name}: profile`} className="absolute left-1 top-1.5 rounded-full">
-          <Avatar id={sender} name={m.sender_name} />
-        </button>
-      ))}
+    <div className={`group relative flex gap-2 px-1 ${mine ? 'flex-row-reverse' : ''} ${showName ? 'mt-3' : 'mt-1'}`}>
+      <div className="w-9 shrink-0">
+        {showName && (bot ? (
+          <Avatar id={0} name={m.sender_name} />
+        ) : (
+          <button type="button" onClick={() => onPerson(sender)} aria-label={`${m.sender_name}: profile`} className="rounded-full">
+            <Avatar id={sender} name={m.sender_name} />
+          </button>
+        ))}
+      </div>
+      <div className={`flex min-w-0 max-w-[75%] flex-col ${mine ? 'items-end' : 'items-start'}`}>
       {showName && (
-        <p className="text-xs">
+        <p className="pb-0.5 text-xs">
           {bot
             ? <span className="font-semibold text-slate-800">{m.sender_name}</span>
             : <button type="button" onClick={() => onPerson(sender)} className="font-semibold text-slate-800 hover:underline">{m.sender_name}</button>}
-          <span className="ml-2 text-slate-400">{timeOf(m.created_at)}</span>
+          <span className="ml-2 text-slate-500">{timeOf(m.created_at)}</span>
         </p>
       )}
       {editing ? (
-        <div className="space-y-1 py-1">
+        <div className="w-[28rem] max-w-full space-y-1 py-1">
           <textarea value={text} onChange={(e) => setText(e.target.value)} maxLength={me.limits?.chat_body_max ?? BODY_MAX} rows={2} className="input" aria-label="Edit message" />
           <div className="flex gap-2 text-xs">
             <button type="button" onClick={save} className="btn-gold px-3 py-1">Save</button>
@@ -95,9 +101,9 @@ export default function MessageRow({ m, me, people, showName, readOnly, onChange
           </div>
         </div>
       ) : m.deleted ? (
-        <p className="py-0.5 text-sm italic text-slate-400">Message deleted</p>
+        <p className="chat-bubble chat-theirs text-sm italic text-slate-500">Message deleted</p>
       ) : m.body ? ( // a message with only files has no text line
-        <p className="whitespace-pre-wrap break-words py-0.5 text-sm text-slate-800">
+        <p className={`${bubble} whitespace-pre-wrap break-words text-sm text-slate-800`}>
           <Body m={m} people={people} />
           {m.edited_at && <span className="ml-1 text-[10px] text-slate-400">(edited)</span>}
         </p>
@@ -108,9 +114,12 @@ export default function MessageRow({ m, me, people, showName, readOnly, onChange
       )}
       {bot && <BotActions m={m} onChanged={onChanged} />}
       {!m.deleted && <ReactionChips reactions={m.reactions ?? []} meId={me.id} people={people} disabled={readOnly} onToggle={react} />}
+      {err && <p role="alert" className="text-xs text-red-600">{err}</p>}
+      </div>
+      {/* The hover bar sits on the free side, away from the bubble: left of mine, right of everyone else's */}
       {!m.deleted && !editing && !readOnly && (
-        <div className="absolute right-1 top-0 hidden items-center gap-1 rounded border bg-white px-1 text-xs shadow-sm group-focus-within:flex group-hover:flex">
-          <ReactButton onPick={react} />
+        <div className={`absolute top-0 hidden items-center gap-1 rounded-lg border border-slate-200 bg-white px-1 py-0.5 text-xs shadow-sm group-focus-within:flex group-hover:flex ${mine ? 'left-1' : 'right-1'}`}>
+          <ReactButton onPick={react} openTo={mine ? 'right' : 'left'} />
           {!mine ? null : askDelete ? (
             <>
               <span className="py-0.5">Delete?</span>
@@ -125,7 +134,6 @@ export default function MessageRow({ m, me, people, showName, readOnly, onChange
           )}
         </div>
       )}
-      {err && <p role="alert" className="text-xs text-red-600">{err}</p>}
     </div>
   );
 }

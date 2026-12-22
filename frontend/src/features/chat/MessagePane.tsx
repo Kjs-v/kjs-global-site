@@ -9,6 +9,7 @@ import Composer from './Composer';
 import Details from './ChatDetails';
 import { fmtDay, todayIST, addDays } from '@/shared/ui/ui';
 import { ChatIcon } from './Avatar';
+import { Icon } from '@/shared/ui/icons';
 import { PRESENCE_LABEL, typingText, type Presence } from './people';
 
 const OLDER_RETRY_MS = 3000;
@@ -85,7 +86,7 @@ export default function MessagePane({ me, chat, people, messages, hasMore, prese
       : chat.description || `${chat.member_count} people`;
   return (
     <div className="flex h-full min-w-0 flex-col">
-      <div className="flex items-center gap-3 border-b px-3 py-2">
+      <div className="flex items-center gap-3 border-b border-slate-200 bg-white px-4 py-3">
         <button type="button" onClick={onBack} aria-label="Back to chats" className="rounded p-1 hover:bg-stone-100 md:hidden">←</button>
         {chat.dm_user ? (
           <button type="button" onClick={() => onPerson(chat.dm_user!.id)} aria-label={`${chat.dm_user.name}: profile`} className="rounded-full">
@@ -93,7 +94,7 @@ export default function MessagePane({ me, chat, people, messages, hasMore, prese
           </button>
         ) : <ChatIcon kind={chat.kind} title={chat.title} dmUser={chat.dm_user} presence={dmState} />}
         <div className="min-w-0 flex-1">
-          <h2 className="truncate text-sm font-bold">
+          <h2 className="truncate text-base font-bold text-slate-900">
             {chat.dm_user ? (
               <button type="button" onClick={() => onPerson(chat.dm_user!.id)} className="hover:underline">{chat.title}</button>
             ) : chat.kind === 'channel' ? `# ${chat.title}` : chat.title}
@@ -101,14 +102,15 @@ export default function MessagePane({ me, chat, people, messages, hasMore, prese
           <p className="truncate text-xs text-slate-500">{subtitle}</p>
         </div>
         {chat.kind !== 'dm' && chat.kind !== 'bot' && (
-          <button type="button" onClick={() => setDetails(!details)} aria-expanded={details} className="rounded px-2 py-1 text-xs text-slate-600 hover:bg-stone-100">
+          <button type="button" onClick={() => setDetails(!details)} aria-expanded={details} className={`flex items-center gap-1.5 rounded-xl border px-3 py-1.5 text-xs font-semibold ${details ? 'border-gold bg-gold/15 text-slate-900' : 'border-slate-200 text-slate-600 hover:bg-stone-100'}`}>
+            <Icon name="users" className="h-4 w-4" />
             People ({chat.member_count})
           </button>
         )}
       </div>
       {details && <Details me={me} chat={chat} people={people} presence={presence} onChanged={onChatChanged} onPerson={onPerson} />}
 
-      <div ref={box} onScroll={onScroll} className="flex-1 overflow-y-auto px-3 py-2" aria-live="polite">
+      <div ref={box} onScroll={onScroll} className="chat-area flex-1 overflow-y-auto px-3 py-2 md:px-5" aria-live="polite">
         {hasMore && !olderErr && <p className="py-2 text-center text-xs text-slate-400">Scroll up for older messages</p>}
         {hasMore && olderErr && <p role="alert" className="py-2 text-center text-xs text-red-600">Couldn&apos;t load older messages. Scroll up again to retry.</p>}
         {!hasMore && messages.length === 0 && <p className="py-8 text-center text-sm text-slate-400">No messages yet. Say hello!</p>}
@@ -121,8 +123,10 @@ export default function MessagePane({ me, chat, people, messages, hasMore, prese
           return (
             <Fragment key={m.id}>
               {newDay && (
-                <div className="my-3 flex items-center gap-2 text-[11px] font-semibold text-slate-400">
-                  <span className="h-px flex-1 bg-stone-200" />{dayLabel(dayOf(m.created_at))}<span className="h-px flex-1 bg-stone-200" />
+                <div className="my-3 flex items-center gap-2 text-xs font-semibold text-slate-500">
+                  <span className="h-px flex-1 bg-stone-200" />
+                  <span className="rounded-full border border-slate-200 bg-white px-2.5 py-0.5">{dayLabel(dayOf(m.created_at))}</span>
+                  <span className="h-px flex-1 bg-stone-200" />
                 </div>
               )}
               <MessageRow m={m} me={me} people={people} showName={!sameRun} readOnly={chat.archived} onChanged={onChanged} onPerson={onPerson} />
