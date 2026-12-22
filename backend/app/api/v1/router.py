@@ -17,6 +17,7 @@ from app.api.v1.endpoints import (
     koko,
     leads_hub,
     leave,
+    leave_overview,
     leave_requests,
     leave_runs,
     monitoring,
@@ -64,6 +65,7 @@ api_router.include_router(
 )
 api_router.include_router(leave.router, prefix="/leave", tags=["Leave"])  # area set per route
 api_router.include_router(leave_runs.router, prefix="/leave", tags=["Leave"])
+api_router.include_router(leave_overview.router, prefix="/leave", tags=["Leave"])
 api_router.include_router(tasks.router, prefix="/tasks", tags=["Tasks"])
 api_router.include_router(tickets.router, prefix="/tickets", tags=["Tickets"], dependencies=area("tickets"))
 api_router.include_router(

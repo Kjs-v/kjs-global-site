@@ -196,12 +196,15 @@ async def give(db: AsyncSession, *, kind: str, days: Decimal, **row) -> int | No
 
 
 async def balances(db: AsyncSession, user_id: int) -> list[dict]:
-    """One line per paid type that is in use, or has something left on it."""
-    today = today_local()
-    rows: dict[int, list[LeaveLedger]] = defaultdict(list)
-    for r in await rows_of(db, user_id):
-        rows[r.leave_type_id].append(r)
     types = (await db.scalars(select(LeaveType).order_by(LeaveType.sort_order, LeaveType.id))).all()
+    return lines(list(types), await rows_of(db, user_id), today_local())
+
+
+def lines(types: list[LeaveType], all_rows: list[LeaveLedger], today: date) -> list[dict]:
+    """One person's balance: a line per paid type that is in use, or has something left on it."""
+    rows: dict[int, list[LeaveLedger]] = defaultdict(list)
+    for r in all_rows:
+        rows[r.leave_type_id].append(r)
     out = []
     for t in types:
         mine = rows.get(t.id, [])

@@ -52,6 +52,7 @@ const BEFORE = {
   '/admin/settings/protected': ['roles.manage'], // new 11 Dec (plan F): Settings › Protected permissions
   '/admin/ticket-settings': ['tickets.manage'], // new 11 Dec: Settings › Ticket settings (super admin)
   '/admin/leads-hub': ['leads.view', 'leads.view_all', 'leads.assign'], // 12 Dec; 13 Dec: only redirects
+  '/admin/leave': ['leave.approve_hr', 'leave.manage', 'leave.adjust'], // new 22 Dec: balances, types, policies, runs
   '/admin/screen': ['screen.manage'], // new 15 Dec: Manage dashboard, the office TV (super admin)
 };
 const EVERY_PERM = [...new Set(Object.values(BEFORE).flat())];
@@ -233,7 +234,7 @@ const navAreas = async () => (navAreaMod ??= await load('shells/portal/nav', `
 test('Employees: one link with People · Team · Monitoring, each tab with its permission; Holidays stays', async () => {
   const nav = await navLib();
   const group = nav.NAV.find((g) => g.group === 'Employees');
-  assert.deepEqual(group.items.map((i) => i.label), ['Employees', 'Holidays']);
+  assert.deepEqual(group.items.map((i) => i.label), ['Employees', 'Leave', 'Holidays']);
   const links = nav.NAV.flatMap((g) => g.items).map((i) => i.href);
   for (const p of ['/admin/monitoring', '/admin/team-attendance', '/admin/approvals']) assert.ok(!links.includes(p), `${p} still its own link`);
   assert.deepEqual(nav.EMPLOYEE_TABS.map((t) => [t.label, t.href]),
@@ -404,4 +405,15 @@ test('pageName: odd addresses get no wrong name', async () => {
   assert.equal(pageName('/ADMIN/HOLIDAYS'), null); // addresses are exact
   assert.equal(pageName('/admin/holidays-old'), null); // only starts the same
   assert.equal(pageName('/employee/attendance'), 'Attendance: Mine');
+});
+
+test('Leave: in the menu for HR as soon as the switch is not off, never by permission alone', async () => {
+  const nav = await navLib();
+  const has = (me) => nav.navFor(me).some((g) => g.items.some((n) => n.href === '/admin/leave'));
+  for (const p of ['leave.approve_hr', 'leave.manage', 'leave.adjust']) {
+    assert.equal(has({ permissions: [p], limits: { leave_setup: 1 } }), true, p);
+    assert.equal(has({ permissions: [p], limits: { leave_setup: 0 } }), false, `${p}, switched off`);
+    assert.equal(has({ permissions: [p] }), false, `${p}, an older server`);
+  }
+  assert.equal(has({ permissions: ['attendance.manage'], limits: { leave_setup: 1 } }), false);
 });
