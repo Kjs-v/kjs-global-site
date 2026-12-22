@@ -225,7 +225,7 @@ const navAreas = async () => (navAreaMod ??= await load('shells/portal/nav', `
 test('Employees: one link with People · Team · Monitoring, each tab with its permission; Holidays stays', async () => {
   const nav = await navLib();
   const group = nav.NAV.find((g) => g.group === 'Employees');
-  assert.deepEqual(group.items.map((i) => i.label), ['Employees', 'Holidays']);
+  assert.deepEqual(group.items.map((i) => i.label), ['Employees', 'Leave', 'Holidays']);
   const links = nav.NAV.flatMap((g) => g.items).map((i) => i.href);
   for (const p of ['/admin/monitoring', '/admin/team-attendance', '/admin/approvals']) assert.ok(!links.includes(p), `${p} still its own link`);
   assert.deepEqual(nav.EMPLOYEE_TABS.map((t) => [t.label, t.href]),
