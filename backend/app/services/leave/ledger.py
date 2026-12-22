@@ -59,6 +59,7 @@ async def post(
     key: str,
     expires_on: date | None = None,
     credit_id: int | None = None,
+    period_end: date | None = None,
     request_id: int | None = None,
     reason: str = "",
     by: int | None = None,
@@ -76,6 +77,7 @@ async def post(
             effective_on=effective_on,
             expires_on=expires_on,
             credit_id=credit_id,
+            period_end=period_end,
             request_id=request_id,
             reason=reason,
             created_by=by,
@@ -98,7 +100,7 @@ def work_out(rows: list[LeaveLedger], on: date) -> tuple[list[Lot], Decimal]:
     left: dict[int, Decimal] = {}
     owed = ZERO  # an advance has no credit of its own: the credits below fill it up
     for r in rows:
-        if r.kind in CREDITS:
+        if r.credit_id is None and r.kind in CREDITS:  # days carried on leave the old credit: a debit on it
             left[r.id] = left.get(r.id, ZERO) + r.days
         elif r.credit_id is not None:
             left[r.credit_id] = left.get(r.credit_id, ZERO) + r.days
@@ -107,7 +109,10 @@ def work_out(rows: list[LeaveLedger], on: date) -> tuple[list[Lot], Decimal]:
     lots = [
         Lot(r.id, left[r.id], r.effective_on, r.expires_on)
         for r in rows
-        if r.kind in CREDITS and r.effective_on <= on and (r.expires_on is None or r.expires_on >= on)
+        if r.credit_id is None
+        and r.kind in CREDITS
+        and r.effective_on <= on
+        and (r.expires_on is None or r.expires_on >= on)
     ]
     lots.sort(key=lambda x: (x.expires_on or date.max, x.effective_on, x.id))
     for lot in lots:
@@ -158,6 +163,36 @@ async def take(
         )
         days -= part
     return max(days, ZERO)
+
+
+async def give(db: AsyncSession, *, kind: str, days: Decimal, **row) -> int | None:
+    """post() for new days: they pay back an open advance first. Call lock() before. None = this key was saved already."""
+    credit = await post(db, kind=kind, days=days, **row)
+    if credit is None:
+        return None
+    rows = await rows_of(db, row["user_id"], row["type_id"])
+    given_back = {r.idempotency_key for r in rows if r.kind == "reversal"}
+    for r in rows:
+        if days <= 0:
+            break
+        if r.kind != "deduct" or r.credit_id is not None or f"reversal:{r.id}" in given_back:
+            continue
+        # The advance row goes back and is taken again from this credit, so cancelling that leave gives this credit back
+        paid = min(days, -r.days)
+        days -= paid
+        same = {
+            "user_id": r.user_id,
+            "type_id": r.leave_type_id,
+            "effective_on": r.effective_on,
+            "request_id": r.request_id,
+            "reason": "Advance paid back",
+        }
+        await post(db, **same, kind="reversal", days=-r.days, key=f"reversal:{r.id}")
+        key = f"payback:{r.id}:{credit}"
+        await post(db, **same, kind="deduct", days=-paid, credit_id=credit, key=key)
+        if paid < -r.days:
+            await post(db, **same, kind="deduct", days=r.days + paid, key=key + ":rest")
+    return credit
 
 
 async def balances(db: AsyncSession, user_id: int) -> list[dict]:
@@ -241,6 +276,7 @@ async def adjust(
     expires_on: date | None,
     reason: str,
     key: str,
+    commit: bool = True,
 ) -> list[dict]:
     """HR adds or takes days by hand. The same `key` again (a double click, a retry) changes nothing."""
     if user_id == actor.id and actor.role != "admin":
@@ -270,7 +306,7 @@ async def adjust(
     if done is None:
         row = {"user_id": user_id, "type_id": type_id, "reason": reason, "by": actor.id}
         if add:
-            await post(
+            await give(
                 db,
                 **row,
                 kind="manual_credit",
@@ -289,5 +325,6 @@ async def adjust(
             entity_id=user_id,  # the reason stays in the ledger: it may be about someone's health
             after={"type": leave_type.code, "days": str(days if add else -days), "from": str(effective_on)},
         )
-        await db.commit()
-    return await balances(db, user_id)
+        if commit:
+            await db.commit()
+    return await balances(db, user_id) if commit else []
