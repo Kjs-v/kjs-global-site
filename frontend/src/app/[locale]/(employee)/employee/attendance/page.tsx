@@ -1,8 +1,14 @@
 'use client';
 // Complete Zoho People Attendance Screen:
 // List View (Timeline Graphic Bar), Tabular View, Calendar View, Overtime View, Regularization, Reports, Shifts.
-import { useMemo, useState } from 'react';
+// The open view is in the address (?view=leaves): a reload and the phone's back button keep it. Any view but the week
+// list has a × back to it (22 Dec).
+import { Suspense, useMemo, useState } from 'react';
+import { useRouter, useSearchParams } from 'next/navigation';
 import { addDays, Msg } from '@/shared/ui/ui';
+import CloseBar from '@/shared/ui/CloseBar';
+import Loading from '@/shared/ui/Loading';
+import { parseView, VIEW_TITLES, viewHref } from '@/features/attendance/view-names';
 import { elapsedToday, weekRangeLabel } from '@/features/attendance/time';
 import ListView from '@/features/attendance/views/ListView';
 import TabularView from '@/features/attendance/views/TabularView';
@@ -24,9 +30,23 @@ import { ATTENDANCE_TABS } from '@/shells/portal/nav';
 import { useMe } from '@/shared/lib/me';
 import LoadError from '@/shared/ui/LoadError';
 
+const HERE = '/employee/attendance';
+
+// useSearchParams needs a Suspense boundary
 export default function AttendancePage() {
+  return <Suspense fallback={<Loading />}><Attendance /></Suspense>;
+}
+
+function Attendance() {
   const me = useMe();
-  const [activeNav, setActiveNav] = useState<ActiveNav>('list');
+  const router = useRouter();
+  const activeNav = parseView(useSearchParams().get('view'));
+  // Opening a view adds a step to the history (the back button closes it); the week list replaces it
+  const setActiveNav = (nav: ActiveNav) => {
+    if (nav === activeNav) return;
+    if (nav === 'list') router.replace(HERE, { scroll: false });
+    else router.push(viewHref(HERE, nav), { scroll: false });
+  };
 
   // Modals
   const [showLeaveModal, setShowLeaveModal] = useState(false);
@@ -85,6 +105,11 @@ export default function AttendancePage() {
 
         {/* 3. Main Views Scrollable Area */}
         <div className="flex-1 overflow-y-auto px-6 py-4">
+          {activeNav !== 'list' && (
+            <div className="mb-4">
+              <CloseBar title={VIEW_TITLES[activeNav]} backLabel="Attendance" onClose={() => setActiveNav('list')} />
+            </div>
+          )}
           {/* VIEW 1: LIST VIEW (Pixel faithful to reference image) */}
           {activeNav === 'list' && <ListView weekData={weekData} isCheckedIn={isCheckedIn} todayLiveElapsed={todayLiveElapsed} />}
 

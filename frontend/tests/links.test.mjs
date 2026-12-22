@@ -210,3 +210,36 @@ test('isLinkToPage: other pages, new tabs, downloads and non-links do not count'
   assert.equal(isLinkToPage({ button: 0, ctrlKey: false, metaKey: false, shiftKey: false, altKey: false, target: null }, '/admin/users', SITE), false);
   assert.equal(isLinkToPage(clickOn('http://[bad'), '/admin/users', SITE), false); // a broken address: no crash
 });
+
+// ---------- the × back from a view or a page opened from options (view-names.ts, CloseBar, 22 Dec) ----------
+const { parseView, viewHref, VIEW_TITLES } = await load('view-names');
+
+test('parseView: each attendance view in ?view= opens that view', () => {
+  for (const v of ['tabular', 'calendar', 'overtime', 'leaves', 'regularization', 'reports', 'shifts', 'list']) {
+    assert.equal(parseView(v), v);
+    assert.ok(VIEW_TITLES[v], `${v} has a title for its × bar`);
+  }
+});
+
+test('parseView: no ?view=, an unknown or odd value opens the week list (never a crash or a blank page)', () => {
+  for (const v of [null, undefined, '', 'LEAVES', 'leaves ', 'nope', 'constructor', '__proto__', 'toString', 'hasOwnProperty']) {
+    assert.equal(parseView(v), 'list', String(v));
+  }
+});
+
+test('viewHref: the week list is the plain page (no × there); every other view adds ?view=', () => {
+  assert.equal(viewHref('/employee/attendance', 'list'), '/employee/attendance');
+  assert.equal(viewHref('/employee/attendance', 'leaves'), '/employee/attendance?view=leaves');
+  assert.equal(parseView(new URL(viewHref('/employee/attendance', 'shifts'), ORIGIN).searchParams.get('view')), 'shifts');
+});
+
+test('one × per page: the portal × is marked, and a page with its own × bar hides it', async () => {
+  const { readFileSync } = await import('node:fs');
+  const read = (p) => readFileSync(new URL(`../src/${p}`, import.meta.url), 'utf8');
+  assert.match(read('shells/portal/CloseFrom.tsx'), /data-closefrom/);
+  assert.match(read('shared/ui/CloseBar.tsx'), /data-closebar/);
+  assert.match(read('app/globals.css'), /:has\(> \[data-closefrom\]\):has\(\[data-closebar\]\) > \[data-closefrom\] \{ display: none; \}/);
+  // Its × asks "Leave anyway?" first: it moves with the guarded router, never the plain one
+  assert.match(read('shared/ui/CloseBar.tsx'), /useLeaveRouter\(\)/);
+  assert.doesNotMatch(read('shared/ui/CloseBar.tsx'), /\buseRouter\(\)/);
+});

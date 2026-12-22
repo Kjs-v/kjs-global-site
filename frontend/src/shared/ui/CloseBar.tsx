@@ -1,0 +1,34 @@
+'use client';
+// The title row of a page or view opened from another page's options (an attendance section, Meetings, a settings
+// page): its name on the left and a round × on the right, on every screen size. × goes back to `backTo` (asking
+// "Leave anyway?" first while a form is half filled), or runs `onClose` for a view inside the same page.
+// data-closebar: the portal's own × (shells/portal/CloseFrom) hides itself on a page that has this one, so a page
+// never shows two (app/globals.css).
+import { useLeaveRouter } from '@/shared/lib/useLeaveRouter';
+
+type Props = {
+  title: string;
+  /** Where × goes, in words, for screen readers and the tooltip: "Attendance", "Settings" */
+  backLabel: string;
+  sub?: React.ReactNode;
+  children?: React.ReactNode; // buttons or filters beside the title
+} & ({ backTo: string; onClose?: never } | { onClose: () => void; backTo?: never });
+
+export default function CloseBar({ title, backLabel, sub, children, backTo, onClose }: Props) {
+  const router = useLeaveRouter();
+  const close = () => (onClose ? onClose() : router.replace(backTo as string));
+  return (
+    <div data-closebar className="flex items-start gap-3 print:hidden">
+      <div className="min-w-0 flex-1">
+        <h1 className="text-xl font-bold text-slate-900 newlook:text-portal-ink">{title}</h1>
+        {sub && <div className="text-xs text-slate-500">{sub}</div>}
+        {/* Under the title, so × keeps the top right on a phone too */}
+        {children && <div className="mt-2 flex flex-wrap items-end gap-2">{children}</div>}
+      </div>
+      <button type="button" onClick={close} aria-label={`Close and go back to ${backLabel}`} title={`Close (back to ${backLabel})`}
+        className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-white text-xl text-slate-600 ring-1 ring-slate-200 hover:bg-stone-100 hover:text-slate-900">
+        <span aria-hidden>×</span>
+      </button>
+    </div>
+  );
+}

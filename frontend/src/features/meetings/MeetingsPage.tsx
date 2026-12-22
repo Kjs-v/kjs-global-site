@@ -5,6 +5,7 @@ import { useCallback, useEffect, useState } from 'react';
 import { api } from '@/shared/lib/api';
 import { addDays, todayIST } from '@/shared/ui/ui';
 import LoadError, { errorText } from '@/shared/ui/LoadError';
+import CloseBar from '@/shared/ui/CloseBar';
 import { duration, END_LABEL, KIND_LABEL, type Meeting, type MeetingList } from './meetings';
 
 const when = (iso: string) =>
@@ -125,19 +126,14 @@ export function MeetingsPage() {
 
   return (
     <div className="mx-auto max-w-5xl space-y-6 p-6">
-      <div className="flex flex-wrap items-end justify-between gap-3">
-        <div>
-          <h1 className="text-xl font-bold text-slate-900">Meetings</h1>
-          <p className="text-xs text-slate-500">
-            Online and offline meetings. The laptop is not tracked and does not lock in a meeting, and the time counts
-            as productive.
-          </p>
-        </div>
-        <div className="flex items-end gap-2 text-xs">
+      {/* A tab of Attendance: × goes back to it (22 Dec) */}
+      <CloseBar title="Meetings" backLabel="Attendance" backTo="/employee/attendance"
+        sub="Online and offline meetings. The laptop is not tracked and does not lock in a meeting, and the time counts as productive.">
+        <div className="flex flex-wrap items-end gap-2 text-xs">
           <label>From <input type="date" value={start} max={end} onChange={(e) => setStart(e.target.value)} className="input py-1" /></label>
           <label>To <input type="date" value={end} min={start} max={todayIST()} onChange={(e) => setEnd(e.target.value)} className="input py-1" /></label>
         </div>
-      </div>
+      </CloseBar>
 
       {err != null && <LoadError error={err} onRetry={load} />}
 
