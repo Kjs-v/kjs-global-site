@@ -108,11 +108,7 @@ async def decide_leave(
         _skip(db, req)
     step = step or req.stage
     if step != req.stage:
-        why = (
-            "is waiting for the manager first"
-            if req.stage == "manager"
-            else "was already approved by the manager"
-        )
+        why = "is waiting for the manager first" if req.stage == "manager" else "is with HR now"
         raise AppError(409, "other_step", f"This leave request {why}. Load the page again.")
     if not may[step]:
         raise AppError(403, "forbidden", "This leave request is not yours to decide.")
@@ -177,6 +173,12 @@ async def _finish(db: AsyncSession, req: LeaveRequest, approver: User, approve: 
 
 
 # ---------- The manager step moves ----------
+async def _locked(db: AsyncSession, q) -> list[LeaveRequest]:
+    """Locked and as saved now: one decided at this very moment is left out, never moved back."""
+    q = q.order_by(LeaveRequest.id).with_for_update(of=LeaveRequest).execution_options(populate_existing=True)
+    return list((await db.scalars(q)).all())
+
+
 async def _move(db: AsyncSession, reqs: list[LeaveRequest], actor: User | None) -> None:
     for req in reqs:
         boss = await manager_of(db, req)
@@ -194,7 +196,7 @@ async def manager_changed(db: AsyncSession, actor: User | None, user_ids: list[i
     q = select(LeaveRequest).where(
         _at_manager(), LeaveRequest.manager_id.is_(None), LeaveRequest.user_id.in_(user_ids)
     )
-    await _move(db, list((await db.scalars(q)).all()), actor)
+    await _move(db, await _locked(db, q), actor)
 
 
 async def approver_left(db: AsyncSession, actor: User | None, user_id: int) -> None:
@@ -204,7 +206,7 @@ async def approver_left(db: AsyncSession, actor: User | None, user_id: int) -> N
         .join(User, User.id == LeaveRequest.user_id)
         .where(_at_manager(), func.coalesce(LeaveRequest.manager_id, User.reporting_to) == user_id)
     )
-    await _move(db, list((await db.scalars(q)).all()), actor)
+    await _move(db, await _locked(db, q), actor)
 
 
 async def reassign(db: AsyncSession, hr: User, leave_id: int, user_id: int, reason: str) -> dict:

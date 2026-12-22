@@ -46,7 +46,6 @@ async def test_the_switch_off_hides_it(client, monkeypatch):
 
     await team()
     monkeypatch.setenv("KJS__MODULES__PEOPLE", "off")
-    monkeypatch.setenv("KJS__MODULES__LEAVE", "off")
     ini.reload_now()
     await login(client, ADMIN)
     r = await client.get(URL)
