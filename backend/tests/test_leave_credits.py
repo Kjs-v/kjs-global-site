@@ -179,26 +179,91 @@ async def test_days_start_after_the_months_of_service(client):
     assert (await _run(date(2027, 5, 1)))["credits"] == 1
 
 
+async def _off(day: date) -> None:
+    async with AsyncSessionLocal() as db:
+        amy = await db.get(User, await uid(AMY))
+        await credits.switched_off(db, amy, day)
+        amy.status = "disabled"
+        await db.commit()
+
+
+async def _on(day: date) -> None:
+    async with AsyncSessionLocal() as db:
+        amy = await db.get(User, await uid(AMY))
+        amy.status = "active"
+        await credits.back_again(db, amy.id, day)
+        await db.commit()
+
+
 async def test_nothing_for_the_time_someone_was_switched_off(client):
+    await _amy()
+    await _live()
+    await _policy()
+    await _off(date(2027, 2, 10))
+    await _run(date(2027, 5, 1))
+    assert [d for d, _, _ in await _rows()] == [LIVE, date(2027, 2, 1)]  # January and February were theirs
+    await _on(date(2027, 5, 16))
+    await _run(date(2027, 6, 1))
+    assert (await _rows())[2:] == [
+        (date(2027, 5, 16), 0.52, date(2027, 12, 31)),  # 16 of 31 days, and nothing for March and April
+        (date(2027, 6, 1), 1, date(2027, 12, 31)),
+    ]
+
+
+async def test_days_earned_before_being_switched_off_are_kept(client):
+    """Yearly days given at the year's end: off and on again in the middle must not lose the first half."""
+    await _amy()
+    await _live()
+    await _policy(12, "yearly", timing="accrued", unused="carry")
+    await _off(date(2027, 6, 30))
+    assert await _rows() == [(date(2027, 6, 30), 5.95, None)]  # 181 of 365 days
+    await _on(date(2027, 6, 30))  # a mistake: on again the same day
+    await _off(date(2027, 6, 30))
+    await _on(date(2027, 6, 30))
+    assert (await _run(date(2027, 12, 30)))["credits"] == 0
+    await _run(date(2027, 12, 31))
+    assert [n for _, n, _ in await _rows()] == [5.95, 6.05]
+
+
+async def test_switching_an_account_off_and_on_through_the_portal(client):
     amy = await _amy()
     today = today_local()
-    first = today.replace(day=1) - timedelta(days=1)  # balances started some months ago
-    await _live(first.replace(day=1) - timedelta(days=95))
-    await _policy(since=date(2020, 1, 1))
+    await _live(today - timedelta(days=40))
+    await _policy(12, "yearly", since=date(2020, 1, 1), timing="accrued", unused="carry")
     await make_user("admin@kjsindia.com", role="admin")
+    for status in ("disabled", "active"):
+        async with AsyncSessionLocal() as db:
+            await set_status(db, await db.get(User, await uid("admin@kjsindia.com")), amy, status)
+    got = await _rows()
+    assert len(got) >= 1 and all(d <= today for d, _, _ in got) and sum(n for _, n, _ in got) > 1
+
+
+# ---------- A type for some departments ----------
+async def _department(name: str) -> None:
     async with AsyncSessionLocal() as db:
-        admin = await db.get(User, await uid("admin@kjsindia.com"))
-        await set_status(db, admin, amy, "disabled")
-        await credits.run(db, today)
+        (await db.get(User, await uid(AMY))).branch = name
         await db.commit()
+
+
+async def test_moving_into_a_department_gives_nothing_for_the_months_before(client):
+    await _amy()
+    await _live()
+    await _policy()
     async with AsyncSessionLocal() as db:
-        q = select(func.count()).select_from(LeaveLedger).where(LeaveLedger.user_id == amy)
-        assert await db.scalar(q) == 0
-        await set_status(db, await db.get(User, await uid("admin@kjsindia.com")), amy, "active")
-        await credits.run(db, today)
+        (await db.get(LeaveType, await type_id())).departments = ["Sales"]
         await db.commit()
-        got = (await db.scalars(select(LeaveLedger).where(LeaveLedger.user_id == amy))).all()
-    assert [r.effective_on for r in got] == [today]  # from today on, not the months before
+    for day in (LIVE, date(2027, 3, 31)):
+        assert (await _run(day))["credits"] == 0
+    await _department("Sales")
+    await _run(date(2027, 4, 1))
+    assert await _rows() == [(date(2027, 4, 1), 1, date(2027, 12, 31))]
+    # Out again, and back in July: April stays, May and June are not theirs
+    await _department("Accounts")
+    for day in (date(2027, 4, 2), date(2027, 6, 30)):
+        assert (await _run(day))["credits"] == 0
+    await _department("Sales")
+    await _run(date(2027, 7, 1))
+    assert [d for d, _, _ in await _rows()] == [date(2027, 4, 1), date(2027, 7, 1)]
 
 
 # ---------- A policy that changes ----------

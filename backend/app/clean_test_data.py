@@ -14,7 +14,8 @@ The site address and both counts must match at the moment of deleting (the table
 happens: a wrong server, or someone real who arrived after the check, stops it.
 
 Kept: admins, products, categories, website content (slides, logos, offers, texts), partner applications,
-website visits, holidays, shifts, job titles and the activity log (which still holds old names and emails).
+website visits, holidays, shifts, job titles, leave types and policies (not the go-live date: HR picks the real one) and
+the activity log (which still holds old names and emails).
 
 1. The records go and every employee is logged out and disabled: all or nothing, only the first time. Their
    uploaded files are marked deleted; the purge_deleted_files job removes the stored copies once jobs are on.
@@ -147,6 +148,9 @@ async def _delete_records(site: str, employees: int | None, records: int | None)
         await db.execute(text("SET LOCAL kjs.clean_test_data = 'on'"))  # until this commit (migration 0074)
         for t in await _tables(db):
             await db.execute(text(f"DELETE FROM {t}"))
+        # The policies stay, but HR picks the real go-live day
+        if await db.scalar(text("SELECT to_regclass('leave_settings')")):
+            await db.execute(text("UPDATE leave_settings SET go_live = NULL, last_run = NULL"))
         # Out at once, so nobody adds new records while step 2 goes through them one by one
         await db.execute(
             text(f"DELETE FROM user_sessions WHERE user_id IN (SELECT id FROM users WHERE {EMPLOYEES})")

@@ -168,9 +168,14 @@ async def take(
 async def give(db: AsyncSession, *, kind: str, days: Decimal, **row) -> int | None:
     """post() for new days: they pay back an open advance first. Call lock() before. None = this key was saved already."""
     credit = await post(db, kind=kind, days=days, **row)
-    if credit is None:
-        return None
-    rows = await rows_of(db, row["user_id"], row["type_id"])
+    if credit is not None:
+        await pay_back(db, row["user_id"], row["type_id"], credit, days)
+    return credit
+
+
+async def pay_back(db: AsyncSession, user_id: int, type_id: int, credit: int, days: Decimal) -> Decimal:
+    """Uses up to `days` of this credit for the open advances, oldest first. Returns the days it did not need."""
+    rows = await rows_of(db, user_id, type_id)
     given_back = {r.idempotency_key for r in rows if r.kind == "reversal"}
     for r in rows:
         if days <= 0:
@@ -192,7 +197,7 @@ async def give(db: AsyncSession, *, kind: str, days: Decimal, **row) -> int | No
         await post(db, **same, kind="deduct", days=-paid, credit_id=credit, key=key)
         if paid < -r.days:
             await post(db, **same, kind="deduct", days=r.days + paid, key=key + ":rest")
-    return credit
+    return max(days, ZERO)
 
 
 async def balances(db: AsyncSession, user_id: int) -> list[dict]:

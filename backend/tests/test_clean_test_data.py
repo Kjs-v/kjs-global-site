@@ -305,3 +305,18 @@ async def test_every_table_that_names_a_person_is_decided():
         )
     assert refs - kept - set(clean.EMPTIED) == set()
     assert settings.PUBLIC_BASE_URL
+
+
+async def test_the_test_go_live_date_goes_so_hr_can_pick_the_real_one(client, fake_firebase):
+    from datetime import date
+
+    from app.models.leave_ledger import LeaveSettings
+
+    await _setup(client)
+    async with AsyncSessionLocal() as db:
+        await db.merge(LeaveSettings(id=1, go_live=date(2026, 1, 1), last_run={"day": "2026-01-02"}))
+        await db.commit()
+    assert (await _apply())["done"]
+    async with AsyncSessionLocal() as db:
+        row = await db.get(LeaveSettings, 1)
+        assert row.go_live is None and row.last_run is None

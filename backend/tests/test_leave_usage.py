@@ -367,6 +367,22 @@ async def test_new_dates_refused_leave_the_old_leave_alone(client, ten):
     assert await _status(leave) == "approved" and await left() == 8 and len(await _on_leave()) == 2
 
 
+async def test_new_dates_paid_by_another_credit_reserve_it(client):
+    """The old dates used days that end before the new ones: those can't pay, so the others must be held."""
+    await team()
+    await live_since()
+    amy = await uid(AMY)
+    await credit(amy, 2, "ending", ends=MON + timedelta(days=5))
+    await credit(amy, 2, "later")
+    leave = await ask(client, days=2)
+    await both_yes(client, leave)
+    r = await send(client, "amy", f"/{leave}/change", leave_body(MON + timedelta(days=7), 2))
+    assert r.status_code == 201, r.text
+    assert r.json()["split"]["short"] == 0 and await _sum("reserve") == -4  # 2 when it was asked, 2 now
+    assert await left() == 0  # nobody else's request can take them meanwhile
+    assert (await both_yes(client, r.json()["id"])).status_code == 200
+
+
 async def test_new_dates_with_all_days_used_need_no_split(client):
     """Moving 2 approved days with 0 left: the old days pay for the new ones."""
     await team()

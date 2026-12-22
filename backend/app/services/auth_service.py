@@ -267,8 +267,9 @@ def check_can_manage(actor: User, target: User) -> None:
 async def set_status(db: AsyncSession, admin: User, user_id: int, status: str) -> User:
     # Locked: a lead handed to this person right now waits, then sees them switched off (R98, leads.work.assign)
     await role_service.lock(db)  # the roles lock, then the protected list as saved now (plan F)
+    # key_share: a leave decision that names them right now can still be saved (it holds the request this waits for)
     user = await get_or_404(
-        db, User, user_id, "User not found.", with_for_update=True, populate_existing=True
+        db, User, user_id, "User not found.", with_for_update={"key_share": True}, populate_existing=True
     )
     check_can_manage(admin, user)
     if user.status in ("pending", "rejected"):
@@ -281,6 +282,8 @@ async def set_status(db: AsyncSession, admin: User, user_id: int, status: str) -
         # (A non-admin approver activates new sign-ups through approve(), with its checks.)
         raise AppError(403, "forbidden", "Only an admin can turn an account back on.")
     before = {"status": user.status}
+    if before["status"] == "active" and status != "active":
+        await credits.switched_off(db, user)
     user.status = status
     returned = leads_back = 0
     if status != "active":
@@ -292,7 +295,7 @@ async def set_status(db: AsyncSession, admin: User, user_id: int, status: str) -
         leads_back = await lead_service.return_open_leads(db, admin, user)
         await changes.employee_left(db, admin, user.id)  # their own waiting leave is cancelled
         await approval.approver_left(db, admin, user.id)  # leave waiting for their yes goes to HR
-    else:
+    elif before["status"] != "active":
         await credits.back_again(db, user.id)
     audit_service.record(
         db,

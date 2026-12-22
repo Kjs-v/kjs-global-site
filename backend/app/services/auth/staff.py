@@ -155,7 +155,7 @@ async def create_user(db: AsyncSession, admin: User, data) -> tuple[User, str]:
 async def update_user(db: AsyncSession, admin: User, user_id: int, changes: dict) -> User:
     """Only the fields in `changes` change; the account as a whole is then checked (UserUpdateIn)."""
     await role_service.lock(db)  # the roles lock, then the protected list as saved now (plan F)
-    user = await get_or_404(db, User, user_id, "User not found.", with_for_update=True)
+    user = await get_or_404(db, User, user_id, "User not found.", with_for_update={"key_share": True})
     check_can_manage(admin, user)
     if admin.role != "admin":  # same rule as approve(): existing accounts are the admin's to change
         raise AppError(403, "forbidden", "Only an admin can change an existing account.")
