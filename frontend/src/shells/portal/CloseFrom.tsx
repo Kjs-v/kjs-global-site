@@ -21,7 +21,7 @@ function Close() {
   const back = (from !== null && safeNext(from)) || home;
   return (
     // A row of its own above the page (not on top of it), so it never covers the page's own buttons or fields
-    <div className="mb-2 hidden justify-end lg:flex print:hidden">
+    <div data-closefrom className="mb-2 hidden justify-end lg:flex print:hidden">
       <button type="button" onClick={() => router.replace(back)} aria-label="Close and go back"
         className="flex h-9 w-9 items-center justify-center rounded-full text-xl text-slate-600 ring-1 ring-slate-200 hover:bg-stone-100 hover:text-slate-900">
         <span aria-hidden>×</span>
