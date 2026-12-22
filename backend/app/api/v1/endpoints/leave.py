@@ -18,6 +18,7 @@ from app.core.modules import area, running
 from app.core.permissions import effective_permissions
 from app.models.user import User
 from app.services.leave import changes, ledger, policies, usage
+from app.services.leave.common import check_dates
 
 router = APIRouter()
 Days = Annotated[Decimal, Field(ge=0, le=999, max_digits=6, decimal_places=2)]
@@ -66,8 +67,7 @@ async def check(
     db: AsyncSession = Depends(get_db),
 ):
     """Before it is sent: how many days, and how many the balance does not cover (HR then decides about those)."""
-    if not 0 <= (end_date - start_date).days <= 366:
-        raise AppError(422, "bad_dates", "Pick an end date after the start date, at most a year later.")
+    check_dates(start_date, end_date)
     old = await changes.own(db, user, replaces) if replaces else None
     return await usage.check(db, user, leave_type, start_date, end_date, half, old)
 

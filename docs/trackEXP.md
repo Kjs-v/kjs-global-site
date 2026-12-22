@@ -286,3 +286,9 @@ Add changes here, newest at the bottom, like this:
    Every morning and evening a short summary of your day appears in the bell. A new "KJS Bot" chat keeps all your
    notifications, lets managers approve or reject requests right there, and answers /today, /leaves, /tickets,
    /leads and /hours.
+
+20. 22 Dec
+
+   A TV in the office can now show today's numbers, sales, support and who is working on what, with pop-ups for urgent
+   things. Each ticket has one person responsible; others can follow it. The ticket list is simpler and works on a
+   phone. Adding a lead needs only any two details. The Permissions box now also shows what a person's role gives them.

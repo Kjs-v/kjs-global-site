@@ -244,7 +244,24 @@ async def split_of(db: AsyncSession, reqs: list[LeaveRequest]) -> dict[int, dict
     q = select(LeaveDay.request_id, LeaveDay.how, func.sum(LeaveDay.days)).where(LeaveDay.request_id.in_(ids))
     for i, how, n in (await db.execute(q.group_by(LeaveDay.request_id, LeaveDay.how))).all():
         out[i]["split"][how] = float(n)
+    for r in reqs:
+        if r.counted and r.status == "pending":
+            out[r.id]["split"] |= await _split_now(db, r)
     return out
+
+
+async def _split_now(db: AsyncSession, req: LeaveRequest) -> dict[str, float]:
+    """What the balance covers of a waiting request today: the same sum as settle(), or HR would be asked to split days
+    that a new credit, a holiday or other leave has changed since it was sent. Nothing is saved."""
+    kind = await type_of(db, req.leave_type)
+    if not kind.paid:
+        return {}
+    old = await db.get(LeaveRequest, req.replaces_id) if req.replaces_id else None
+    own = {req.id} | ({old.id} if old and old.status == "approved" else set())
+    rows = [r for r in await ledger.rows_of(db, req.user_id, kind.id) if r.request_id not in own]
+    days = await _working(db, req.start_date, req.end_date, req.is_half_day, await go_live(db))
+    takes, short = cover(rows, days)
+    return {"paid": float(sum(n for _, _, n in takes)), "short": float(sum(n for _, n in short))}
 
 
 # ---------- Attendance ----------

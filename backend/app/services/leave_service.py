@@ -13,6 +13,7 @@ from app.services import audit_service
 from app.services.calendar_service import CalendarService, holiday_set
 from app.services.leave import approval, changes, usage
 from app.services.leave.approval import decide_leave  # noqa: F401  (its name before the split)
+from app.services.leave.common import check_dates
 from app.services.leave.lists import shown
 
 LOCK = 7401  # pg_advisory_xact_lock(LOCK, user id): this person's leave requests
@@ -31,8 +32,7 @@ async def request_leave(
 ) -> dict:
     """replaces: the request whose dates this one changes. While that one waits, it is cancelled now; approved leave
     stays until this one is approved."""
-    if end_date < start_date:
-        raise AppError(422, "bad_dates", "End date cannot be earlier than start date.")
+    check_dates(start_date, end_date)
 
     # One request of this person at a time, or a double tap saves the same leave twice (held until the commit)
     await db.execute(text("SELECT pg_advisory_xact_lock(:k, :u)"), {"k": LOCK, "u": user.id})
@@ -135,11 +135,17 @@ def why_not(kind: LeaveType, user: User, on: date) -> str | None:
 
 
 async def _to_replace(db: AsyncSession, user: User, leave_id: int) -> LeaveRequest | None:
-    """The approved leave to replace; None when it still waited (it is cancelled here)."""
+    """The approved leave to replace; None when it still waited (it is cancelled here). New dates that were still waiting
+    themselves: the newest ones take their place, for the same approved leave."""
     old = await changes.own(db, user, leave_id)
     if old.status == "pending":
         await changes.withdraw(db, old, user, "New dates")
-        return None
+        if old.replaces_id is None:
+            return None
+        await db.flush()
+        old = await changes.own(db, user, old.replaces_id)
+        if old.status != "approved":
+            return None  # cancelled meanwhile: these are simply new dates
     if old.status != "approved":
         raise AppError(409, "already_decided", f"This leave request was already {old.status}.")
     if old.cancel_asked_at:
