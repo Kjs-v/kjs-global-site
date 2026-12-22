@@ -266,6 +266,22 @@ async def test_moving_into_a_department_gives_nothing_for_the_months_before(clie
     assert [d for d, _, _ in await _rows()] == [date(2027, 4, 1), date(2027, 7, 1)]
 
 
+async def test_leaving_a_department_keeps_what_was_earned_once(client):
+    """Given at the year's end, so nothing was given yet when they leave."""
+    await _amy()
+    await _department("Sales")
+    await _live()
+    await _policy(12, "yearly", timing="accrued", unused="carry")
+    async with AsyncSessionLocal() as db:
+        (await db.get(LeaveType, await type_id())).departments = ["Sales"]
+        await db.commit()
+    assert (await _run(date(2027, 6, 29)))["credits"] == 0
+    await _department("Accounts")
+    for day in (date(2027, 7, 1), date(2027, 9, 1)):
+        await _run(day)
+    assert await _rows() == [(date(2027, 6, 30), 5.95, None)]
+
+
 # ---------- A policy that changes ----------
 async def test_a_new_policy_starts_with_the_next_period(client):
     await _amy()
