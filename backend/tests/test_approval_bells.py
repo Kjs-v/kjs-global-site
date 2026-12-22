@@ -156,6 +156,7 @@ async def test_attendance_switched_off_rings_nobody_for_leaves_or_punches(people
         "MONITORING",
         "BATCHES",
         "PEOPLE",
+        "LEAVE",
     ):  # the others need attendance
         monkeypatch.setenv(f"KJS__MODULES__{area}", "off")
     ini.reload_now()

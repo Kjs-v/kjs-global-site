@@ -195,7 +195,7 @@ async def test_someone_who_left_is_never_on_the_tv(client):
 
 async def test_attendance_off_shows_everyone_offline_never_an_error(client, monkeypatch):
     await _super(client)
-    for area in ("ATTENDANCE", "BREAKS", "MEETINGS", "MONITORING", "PEOPLE", "BATCHES"):
+    for area in ("ATTENDANCE", "BREAKS", "MEETINGS", "MONITORING", "PEOPLE", "BATCHES", "LEAVE"):
         monkeypatch.setenv(f"KJS__MODULES__{area}", "off")
     ini.reload_now()
     assert ini.cfg().modules.attendance == "off"

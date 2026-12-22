@@ -145,6 +145,7 @@ async def test_attendance_hidden_from_staff_rings_only_admins(team, monkeypatch)
         "MONITORING",
         "BATCHES",
         "PEOPLE",
+        "LEAVE",
     ):  # the others need the first
         monkeypatch.setenv(f"KJS__MODULES__{area}", "admin")
     ini.reload_now()
