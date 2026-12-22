@@ -65,6 +65,12 @@ async def break_end(user: User = Depends(current_user), db: AsyncSession = Depen
     return await svc.today(db, user)
 
 
+# Always my own. No `breaks` area: breaks taken before it was switched off can still be seen
+@router.get("/breaks")
+async def my_breaks(day: date, user: User = Depends(current_user), db: AsyncSession = Depends(get_db)):
+    return await break_service.my_day(db, user.id, day)
+
+
 class MeetingStartIn(BaseModel):
     kind: str = Field(max_length=20)  # online | office | outside
     title: str = Field(max_length=1000)  # the real limit is meetings.title_max (checked in the service)
