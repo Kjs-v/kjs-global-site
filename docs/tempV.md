@@ -79,7 +79,7 @@ Facts to fold in after the merge:
 9. Job `leave_credits` gives, carries and ends days. Each credit has its own key, so running twice gives nothing twice.
 
 To do when it goes live, in order:
-1. `alembic upgrade head`; copy `config/leave.ini` and the new `modules.ini`, `bot.ini`, `reminders.ini` lines.
+1. `alembic upgrade head`; copy `config/leave.ini` and the new `modules.ini` and `attendance.ini` lines.
 2. `leave = admin`. HR checks everyone's joining date and manager, sets a policy per type, picks a go-live date ahead.
 3. On that day: Leave > Giving days, look at the preview and the last run. Then `leave = on`.
 
