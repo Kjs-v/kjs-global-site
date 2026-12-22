@@ -53,6 +53,7 @@ AREA_OF_FILE_OWNER = {
     "website": "website_admin",
     "ticket": "tickets",
     "chat": "chat",
+    "leave": "attendance",  # a leave request's documents
     "chat_draft": "chat",  # a chat file not sent yet (chat_files.py)
 }
 # A folder of an owner that belongs to another area: client pack photos follow the Website builder's switch

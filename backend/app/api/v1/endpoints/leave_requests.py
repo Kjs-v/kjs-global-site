@@ -5,7 +5,7 @@ from datetime import date
 from decimal import Decimal
 from typing import Annotated, Literal
 
-from fastapi import APIRouter, Depends
+from fastapi import APIRouter, Depends, UploadFile
 from pydantic import BaseModel, Field
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -14,7 +14,7 @@ from app.core.deps import current_user, require_permission
 from app.core.errors import AppError
 from app.models.user import User
 from app.services import leave_service
-from app.services.leave import approval, changes, lists
+from app.services.leave import approval, changes, documents, lists
 
 router = APIRouter()
 Days = Annotated[Decimal, Field(ge=0, le=366, max_digits=5, decimal_places=2)]
@@ -56,6 +56,26 @@ async def change_leave(
 @router.post("/leaves/{leave_id}/cancel")
 async def cancel_leave(leave_id: int, user: User = Depends(current_user), db: AsyncSession = Depends(get_db)):
     return await changes.cancel(db, user, leave_id)
+
+
+@router.get("/leave-types")
+async def leave_types(user: User = Depends(current_user), db: AsyncSession = Depends(get_db)):
+    return await leave_service.types_for(db, user)
+
+
+# Reading them: /files?owner_type=leave&owner_id=<request> (documents.py decides who may)
+@router.post("/leaves/{leave_id}/documents", status_code=201)
+async def add_document(
+    leave_id: int, file: UploadFile, user: User = Depends(current_user), db: AsyncSession = Depends(get_db)
+):
+    return await documents.add(db, user, leave_id, file)
+
+
+@router.delete("/leaves/{leave_id}/documents/{file_id}", status_code=204)
+async def remove_document(
+    leave_id: int, file_id: int, user: User = Depends(current_user), db: AsyncSession = Depends(get_db)
+):
+    await documents.remove(db, user, leave_id, file_id)
 
 
 # ---------- Deciding ----------

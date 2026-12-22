@@ -46,9 +46,10 @@ export async function uploadFiles(ownerType: string, ownerId: string, files: Fil
   return failed;
 }
 
-export default function FileList({ ownerType, ownerId, canUpload = true, canRequestDelete = true, publicToggle = false, canDecide = false }: {
+export default function FileList({ ownerType, ownerId, canUpload = true, canRequestDelete = true, publicToggle = false, canDecide = false, onRemove }: {
   ownerType: string; ownerId: string; canUpload?: boolean; publicToggle?: boolean;
   canRequestDelete?: boolean; // false = can only look (e.g. someone else's lead): no "Request delete"
+  onRemove?: (f: StoredFile) => void; // the owner takes it away at once, no approver (a leave document)
   canDecide?: boolean; // may approve / reject delete requests here (e.g. an order board's owner)
 }) {
   const [files, setFiles] = useState<StoredFile[]>([]);
@@ -162,6 +163,7 @@ export default function FileList({ ownerType, ownerId, canUpload = true, canRequ
             {f.is_public && <Pill value="ok" label="on website" />}
             <span className="ml-auto flex items-center gap-2">
               <a href={downloadUrl(f.id)} className="text-xs underline">Download</a>
+              {onRemove && <button onClick={() => onRemove(f)} className="text-xs text-red-700 underline">Remove</button>}
               {f.delete_status === 'requested'
                 ? <Pill value="pending" label="delete requested" />
                 : canRequestDelete && <button onClick={() => askDelete(f)} className="text-xs text-red-700 underline">Request delete</button>}

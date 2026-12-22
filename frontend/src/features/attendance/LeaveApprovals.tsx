@@ -12,8 +12,9 @@ import LoadError, { errorText } from '@/shared/ui/LoadError';
 import { useToast } from '@/shared/ui/Toast';
 import { Button, EmptyState, fmtDay } from '@/shared/ui/ui';
 import LeaveSteps from './LeaveSteps';
+import LeaveDocuments from './LeaveDocuments';
 import type { LeaveRequest } from './api';
-import { halfLabel, leaveStatus } from './leave';
+import { halfLabel, leaveStatus, nDays, splitProblem, splitText } from './leave';
 
 /** `hideEmpty`: nothing at all when nothing waits (a section on someone else's page). */
 export default function LeaveApprovals({ hideEmpty = false }: { hideEmpty?: boolean }) {
@@ -33,26 +34,33 @@ export default function LeaveApprovals({ hideEmpty = false }: { hideEmpty?: bool
   if (err) return <LoadError error={err} onRetry={load} />;
   if (!rows) return hideEmpty ? null : <Loading />;
   if (!rows.length && hideEmpty) return null;
-  const mine = rows.filter((r) => r.can_decide);
-  const others = rows.filter((r) => !r.can_decide);
+  const forMe = (r: LeaveRequest) => r.can_decide || (r.cancel_asked && r.can_decide_cancel);
+  const mine = rows.filter(forMe);
+  const others = rows.filter((r) => !forMe(r));
   return (
     <section className="space-y-3">
       <h2 className="text-base font-bold text-portal-ink">Leave requests ({mine.length})</h2>
       {!mine.length && <EmptyState tone="done" title="No leave waiting for you" text="Leave requests you decide show here." />}
-      {mine.map((l) => <Request key={`${l.id} ${l.stage}`} l={l} onDone={load} />)}
+      {mine.map((l) => <Request key={rowKey(l)} l={l} onDone={load} />)}
       {others.length > 0 && (
         <>
           <h3 className="pt-2 text-sm font-semibold text-slate-600">Waiting for their manager ({others.length})</h3>
-          {others.map((l) => <Request key={`${l.id} ${l.stage}`} l={l} onDone={load} />)}
+          {others.map((l) => <Request key={rowKey(l)} l={l} onDone={load} />)}
         </>
       )}
     </section>
   );
 }
 
+// A new row (buttons free, HR's split filled in again) when the request moved on or other days are short now
+const rowKey = (l: LeaveRequest) => `${l.id} ${l.stage} ${l.waiting_for} ${l.split?.short ?? 0}`;
+
 function Request({ l, onDone }: { l: LeaveRequest; onDone: () => void }) {
   const toast = useToast();
-  const [asking, setAsking] = useState<'reject' | 'reassign' | null>(null);
+  const [asking, setAsking] = useState<'reject' | 'reassign' | 'cancel' | 'keep' | null>(null);
+  const short = l.can_decide && l.stage === 'hr' ? l.split?.short ?? 0 : 0; // the balance does not cover these days
+  const [unpaid, setUnpaid] = useState(String(short));
+  const [advance, setAdvance] = useState('0');
   const [reason, setReason] = useState('');
   const [to, setTo] = useState('');
   const [people, setPeople] = useState<Colleague[]>([]);
@@ -70,10 +78,16 @@ function Request({ l, onDone }: { l: LeaveRequest; onDone: () => void }) {
     } catch (e) {
       setErr(errorText(e, 'Could not save.'));
       setBusy(false);
+      onDone(); // it may have changed meanwhile: show how it is now
     }
   }
-  const decide = (approve: boolean) => send('', { approve, step: l.stage, ...(approve ? {} : { rejection_reason: reason.trim() }) },
-    approve ? (l.stage === 'manager' ? 'Approved. HR decides next.' : 'Leave approved') : 'Leave rejected');
+  function decide(approve: boolean) {
+    const split = approve && short > 0 ? { unpaid: Number(unpaid), advance: Number(advance) } : {};
+    const wrong = approve && short > 0 ? splitProblem(short, Number(unpaid), Number(advance)) : null;
+    if (wrong) return setErr(wrong);
+    void send('', { approve, step: l.stage, ...split, ...(approve ? {} : { rejection_reason: reason.trim() }) },
+      approve ? (l.stage === 'manager' ? 'Approved. HR decides next.' : 'Leave approved') : 'Leave rejected');
+  }
   function askWho() {
     setAsking('reassign');
     if (!people.length) api<Colleague[]>('/employee/colleagues').then(setPeople).catch((e) => setErr(errorText(e, 'Could not load the names.')));
@@ -84,25 +98,38 @@ function Request({ l, onDone }: { l: LeaveRequest; onDone: () => void }) {
       <div className="flex flex-wrap items-center gap-3">
         <div className="min-w-[12rem]">
           <span className="font-semibold text-slate-900">{l.user_name}</span>
-          <p className="text-xs text-slate-500"><span className="capitalize">{l.leave_type}</span> leave · {l.working_days} working {l.working_days === 1 ? 'day' : 'days'}</p>
+          <p className="text-xs text-slate-500">{l.type_name} · {l.working_days} working {l.working_days === 1 ? 'day' : 'days'}</p>
         </div>
         <div>
           <span className="font-medium text-slate-800">{fmtDay(l.start_date)}{l.start_date !== l.end_date && ` to ${fmtDay(l.end_date)}`}</span>
           {l.is_half_day && <span className="ml-2 rounded bg-slate-100 px-1.5 py-0.5 text-xs text-slate-600">{halfLabel(l.half_day_session)}</span>}
-          <p className="text-xs text-slate-500">{l.can_decide ? leaveStatus(l) : `Waiting for ${l.waiting_for}`}</p>
+          <p className="text-xs text-slate-500">{l.can_decide || l.cancel_asked ? leaveStatus(l) : `Waiting for ${l.waiting_for}`}</p>
         </div>
         <span className="max-w-sm break-words text-slate-500">“{l.reason}”</span>
         <span className="ml-auto flex gap-2">
           {l.can_decide && <Button size="sm" variant="primary" disabled={busy} onClick={() => decide(true)}>Approve<span className="sr-only"> {l.user_name}</span></Button>}
           {l.can_decide && <Button size="sm" disabled={busy} onClick={() => setAsking('reject')}>Reject<span className="sr-only"> {l.user_name}</span></Button>}
+          {l.cancel_asked && l.can_decide_cancel && <Button size="sm" variant="primary" disabled={busy} onClick={() => setAsking('cancel')}>Cancel the leave<span className="sr-only"> of {l.user_name}</span></Button>}
+          {l.cancel_asked && l.can_decide_cancel && <Button size="sm" disabled={busy} onClick={() => setAsking('keep')}>Keep it<span className="sr-only">: {l.user_name}</span></Button>}
           {l.can_reassign && <Button size="sm" disabled={busy} onClick={askWho}>Give to someone else<span className="sr-only">: {l.user_name}</span></Button>}
         </span>
       </div>
+      {l.replaces_id != null && <p className="text-xs text-slate-500">New dates: the approved leave stays until HR approves these.</p>}
+      {splitText(l.split) && <p className="text-xs text-amber-700">{splitText(l.split)}</p>}
+      {short > 0 && (
+        <fieldset className="flex flex-wrap items-end gap-2">
+          <legend className="text-xs text-slate-600">The balance does not cover {nDays(short)}. How are they paid?</legend>
+          <label><span className="label">Unpaid</span><input type="number" min="0" step="0.01" className="input w-24" value={unpaid} onChange={(e) => setUnpaid(e.target.value)} /></label>
+          <label><span className="label">Advance</span><input type="number" min="0" step="0.01" className="input w-24" value={advance} onChange={(e) => setAdvance(e.target.value)} /></label>
+        </fieldset>
+      )}
+      <LeaveDocuments leave={l} />
       <LeaveSteps steps={l.steps} />
       {asking && (
         <form className="flex flex-wrap items-end gap-2" onSubmit={(e) => {
           e.preventDefault();
-          if (asking === 'reject') void decide(false);
+          if (asking === 'reject') decide(false);
+          else if (asking === 'cancel' || asking === 'keep') void send('/cancel', { approve: asking === 'cancel', reason: reason.trim() }, asking === 'cancel' ? 'Leave cancelled' : 'The leave stays');
           else void send('/reassign', { user_id: Number(to), reason: reason.trim() }, 'Given to someone else');
         }}>
           {asking === 'reassign' && (
@@ -116,7 +143,7 @@ function Request({ l, onDone }: { l: LeaveRequest; onDone: () => void }) {
           <label className="min-w-[14rem] flex-1"><span className="label">{asking === 'reject' ? 'Why are you rejecting it?' : 'Why?'}</span>
             <input autoFocus required minLength={3} maxLength={255} className="input" value={reason} onChange={(e) => setReason(e.target.value)} />
           </label>
-          <Button size="sm" type="submit" variant="primary" disabled={busy || !enough || (asking === 'reassign' && !to)}>{asking === 'reject' ? 'Reject' : 'Give'}</Button>
+          <Button size="sm" type="submit" variant="primary" disabled={busy || !enough || (asking === 'reassign' && !to)}>{{ reject: 'Reject', reassign: 'Give', cancel: 'Cancel the leave', keep: 'Keep the leave' }[asking]}</Button>
           <Button size="sm" disabled={busy} onClick={() => { setAsking(null); setReason(''); }}>Cancel</Button>
         </form>
       )}

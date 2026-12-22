@@ -20,6 +20,7 @@ import RegularizationView from '@/features/attendance/views/RegularizationView';
 import ReportsView from '@/features/attendance/views/ReportsView';
 import ShiftsView from '@/features/attendance/views/ShiftsView';
 import LeaveModal from '@/features/attendance/LeaveModal';
+import type { LeaveRequest } from '@/features/attendance/api';
 import MissedPunchModal from '@/features/attendance/MissedPunchModal';
 import { useAttendance } from '@/features/attendance/useAttendance';
 import { useLiveClock } from '@/features/attendance/useLiveClock';
@@ -78,6 +79,7 @@ function Attendance() {
   // Modals
   const [showLeaveModal, setShowLeaveModal] = useState(false);
   const [showRegModal, setShowRegModal] = useState(false);
+  const [changeLeave, setChangeLeave] = useState<LeaveRequest | null>(null); // Change dates of this request
 
   const liveClock = useLiveClock(); // ticks every second: the punch button, and the List view's live hours and bars
 
@@ -150,7 +152,7 @@ function Attendance() {
           {activeNav === 'overtime' && weekData && <OvertimeView weekData={weekData} />}
 
           {/* VIEW: LEAVE APPLICATIONS & APPROVAL STATUS */}
-          {activeNav === 'leaves' && <LeavesView leaves={leaves} onApplyLeave={() => setShowLeaveModal(true)} />}
+          {activeNav === 'leaves' && <LeavesView leaves={leaves} onApplyLeave={() => setShowLeaveModal(true)} onChange={setChangeLeave} onSaved={loadWorkspace} />}
 
           {/* VIEW 5: REGULARIZATION */}
           {activeNav === 'regularization' && <RegularizationView regs={regs} onNewRequest={() => setShowRegModal(true)} />}
@@ -175,6 +177,8 @@ function Attendance() {
 
       {/* Apply Leave Modal */}
       {showLeaveModal && <LeaveModal setMsg={setMsg} onClose={() => setShowLeaveModal(false)} onSaved={loadWorkspace} />}
+
+      {changeLeave && <LeaveModal key={changeLeave.id} change={changeLeave} setMsg={setMsg} onClose={() => setChangeLeave(null)} onSaved={loadWorkspace} />}
 
       {/* Missed Punch Modal */}
       {showRegModal && <MissedPunchModal setMsg={setMsg} onClose={() => setShowRegModal(false)} onSaved={loadWorkspace} />}

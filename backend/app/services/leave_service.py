@@ -5,6 +5,7 @@ from datetime import date
 from sqlalchemy import select, text
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.core.clock import today_local
 from app.core.errors import AppError
 from app.models.leave import LeaveRequest
 from app.models.leave_ledger import LeaveType
@@ -132,6 +133,22 @@ def why_not(kind: LeaveType, user: User, on: date) -> str | None:
         if months < kind.min_service_months:
             return f"{kind.name} starts after {kind.min_service_months} months of service."
     return None
+
+
+async def types_for(db: AsyncSession, user: User) -> list[dict]:
+    """The types this person may ask for now (the form's list)."""
+    q = select(LeaveType).where(LeaveType.archived.is_(False)).order_by(LeaveType.sort_order, LeaveType.id)
+    return [
+        {
+            "code": t.code,
+            "name": t.name,
+            "paid": t.paid,
+            "half_day": t.half_day,
+            "needs_document": t.needs_document,
+        }
+        for t in await db.scalars(q)
+        if why_not(t, user, today_local()) is None
+    ]
 
 
 async def _to_replace(db: AsyncSession, user: User, leave_id: int) -> LeaveRequest | None:

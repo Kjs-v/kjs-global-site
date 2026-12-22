@@ -47,9 +47,22 @@ export type TeamReport = {
   }[];
 };
 
+/** Days of a request by how they are paid for. short: the balance does not cover them and HR has not split them yet. */
+export type LeaveSplit = { paid: number; unpaid: number; advance: number; short: number };
+export type LeaveTypeOption = { code: string; name: string; paid: boolean; half_day: boolean; needs_document: boolean };
+export type LeaveCheck = { counted: boolean; days: number; covered: number; short: number };
+export type LeaveBalance = {
+  type_id: number; code: string; name: string; available: number; pending: number; used: number;
+  next_expiry: { on: string; days: number } | null;
+};
+export type LedgerRow = {
+  id: number; type: string; kind: string; days: number; effective_on: string; expires_on: string | null;
+  request_id: number | null; reason: string; by: string | null; created_at: string;
+};
+
 /** What happened at one step of a leave request (services/leave/approval.py). */
 export type LeaveStep = {
-  step: 'manager' | 'hr'; decision: 'approved' | 'rejected' | 'skipped' | 'reassigned';
+  step: 'manager' | 'hr' | 'cancel'; decision: 'approved' | 'rejected' | 'skipped' | 'reassigned' | 'replaced' | 'asked' | 'cancelled';
   by: string | null; to: string | null; comment: string; at: string;
 };
 
@@ -60,4 +73,8 @@ export type LeaveRequest = {
   decided_by?: number; decided_at?: string; rejection_reason?: string; created_at?: string;
   stage: 'manager' | 'hr'; // the step it waits at, or was decided at
   steps: LeaveStep[]; waiting_for: string | null; can_decide: boolean; can_reassign: boolean;
+  type_name: string; needs_document: boolean; documents: number;
+  replaces_id: number | null; // new dates for that (approved) request
+  cancel_asked: boolean; can_cancel: boolean; can_decide_cancel: boolean;
+  split?: LeaveSplit; // only once balances have started
 };
