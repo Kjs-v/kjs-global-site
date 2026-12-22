@@ -1,11 +1,12 @@
 'use client';
-// The account corner of the staff portal (UI updates part 2, step 1): a round avatar with initials, a small
+// The account corner of the staff portal (UI updates part 2, step 1): a round avatar (photo, else initials), a small
 // menu under it (who you are, My profile, Log out), and the "are you sure?" popup before logging out.
 import Link from 'next/link';
 import ProfileLink from './ProfileLink';
 import { roleLabel } from '@/shared/lib/can';
 import { useEffect, useRef, useState } from 'react';
 import type { Me } from '@/shared/lib/api';
+import { viewUrl } from '@/shared/lib/preview';
 import Spinner from '@/shared/ui/Spinner';
 import { LEAVE_TEXT, hasUnsaved } from '@/shared/lib/leave-guard';
 
@@ -16,10 +17,17 @@ function initials(name: string) {
   return two.toUpperCase();
 }
 
-/** Round badge with the person's initials. The gold ring marks the account (it matches the brand). */
-export function Avatar({ name, className = 'h-9 w-9 text-sm' }: { name: string; className?: string }) {
+/** Round badge: the person's photo when they have one, else their initials. The gold ring marks the account
+ *  (it matches the brand). A photo that fails to load falls back to the initials. */
+export function Avatar({ name, photoId, className = 'h-9 w-9 text-sm' }: { name: string; photoId?: number | null; className?: string }) {
+  const [broken, setBroken] = useState<number | null>(null);
+  const ring = 'ring-2 ring-gold ring-offset-2 ring-offset-white newlook:ring-0 newlook:ring-offset-0';
+  if (photoId && broken !== photoId) {
+    // eslint-disable-next-line @next/next/no-img-element -- a private file behind the login, not a public image
+    return <img src={viewUrl(photoId)} alt="" aria-hidden onError={() => setBroken(photoId)} className={`shrink-0 rounded-full object-cover ${ring} ${className}`} />;
+  }
   return (
-    <span aria-hidden className={`inline-flex shrink-0 items-center justify-center rounded-full bg-ink font-bold text-gold-light ring-2 ring-gold ring-offset-2 ring-offset-white newlook:bg-gradient-to-br newlook:from-portal-gold-2 newlook:to-[#e7a531] newlook:text-portal-ink newlook:ring-0 newlook:ring-offset-0 ${className}`}>
+    <span aria-hidden className={`inline-flex shrink-0 items-center justify-center rounded-full bg-ink font-bold text-gold-light ${ring} newlook:bg-gradient-to-br newlook:from-portal-gold-2 newlook:to-[#e7a531] newlook:text-portal-ink ${className}`}>
       {initials(name)}
     </span>
   );
@@ -83,7 +91,7 @@ export default function AccountMenu({ me, onLogout }: { me: Me; onLogout: () => 
         aria-label={`Account: ${me.name}`}
         className="flex items-center gap-2 rounded-full p-1 pr-1 hover:bg-stone-100 md:pr-3 newlook:hover:bg-portal-bg"
       >
-        <Avatar name={me.name} className="h-8 w-8 text-xs" />
+        <Avatar name={me.name} photoId={me.photo_file_id} className="h-8 w-8 text-xs" />
         <span className="hidden text-sm font-semibold md:inline">{me.name.split(' ')[0]}</span>
         <svg viewBox="0 0 20 20" fill="currentColor" aria-hidden className={`hidden h-4 w-4 text-slate-400 transition-transform md:block ${open ? 'rotate-180' : ''}`}>
           <path fillRule="evenodd" d="M5.2 7.2a.75.75 0 0 1 1.06 0L10 10.94l3.74-3.74a.75.75 0 1 1 1.06 1.06l-4.27 4.27a.75.75 0 0 1-1.06 0L5.2 8.26a.75.75 0 0 1 0-1.06z" />
@@ -95,7 +103,7 @@ export default function AccountMenu({ me, onLogout }: { me: Me; onLogout: () => 
           className="absolute right-0 z-50 mt-2 w-72 max-w-[calc(100vw-2rem)] overflow-hidden rounded-xl border bg-white shadow-xl animate-in fade-in zoom-in-95 duration-150 motion-reduce:animate-none"
         >
           <div className="flex items-center gap-3 bg-gradient-to-br from-ink to-ink-soft p-4 text-white">
-            <Avatar name={me.name} className="h-11 w-11 text-base ring-offset-ink" />
+            <Avatar name={me.name} photoId={me.photo_file_id} className="h-11 w-11 text-base ring-offset-ink" />
             <div className="min-w-0">
               <p className="truncate font-semibold">{me.name}</p>
               <p className="truncate text-xs text-stone-300">{me.email}</p>

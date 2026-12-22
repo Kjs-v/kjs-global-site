@@ -592,7 +592,7 @@ Don't know a word in here? Search for it in `kb.md` (Ctrl + F).
     `window.history.state` as the first argument (Next 16 then skips its router, which later writes the old
     address back). kb: "replaceState in Next 16".
 
-81. 11 Dec. Tasks & Track became a ticketing tool (Nishita, #46-#48, #50, #52, #53, #56, #57, #59 on
+81. 11 Dec (assignees and the list changed by decision 98). Tasks & Track became a ticketing tool (Nishita, #46-#48, #50, #52, #53, #56, #57, #59 on
     kjs-global-site; migrations 0048, 0048a). Spec: the prototype artifact. Module `tickets` in modules.ini, limits
     in `config/tickets.ini`. Backlog R147-R148.
     i.    Everyone sees every ticket; anyone raises, takes, changes status, comments, adds files and links. Every
@@ -805,6 +805,40 @@ Don't know a word in here? Search for it in `kb.md` (Ctrl + F).
     v.    Commands (no AI): /help, /today, /leaves (taken this year; there is no leave balance data), /tickets,
           /leads, /hours. Same data and permissions as the pages.
 
+97. 15 Dec. Office TV screen (Vineet, #156-#163; migrations 0066-0069). A TV on the wall opens `/screen`.
+    i.    Three pages in turn: Today, Sales, Support, plus the "Working on now" panel and pop-ups (PC locked, P1
+          ticket, website or portal down). Counts and ticket numbers; a ticket title only if the super admin allows it.
+    ii.   A TV is not a user. It shows a 6-character code (10 minutes); the super admin types it in Reports & settings
+          › Manage dashboard (`/admin/screen`). The TV's key opens only the screen's own data; Switch off works at once.
+    iii.  Permission `screen.manage`: the super admin only, never a personal extra. Area `screen` in modules.ini
+          (`admin` for now). What is shown is set on the page (`screen_settings`); how it runs is in `config/screen.ini`.
+          Code life and wrong-code limits stay in code (security).
+    iv.   People: everyone shows until hidden (`screen_people`); a hidden person is never sent or named.
+    v.    Job `screen_site_check`: down after `site_down_after` (2) failed checks in a row; one pop-up per event.
+
+98. 17 Dec. Tasks & Track list, one assignee per ticket (Vineet, #173-#175; migration 0072). Changes decision 81.
+    i.    List: Severity, Type, Project and Assignee drop-downs and an Escalated on/off button. Columns: Ticket, Title,
+          Status, Severity, Project, Assignee, Response SLA, Resolution SLA. 20 a page (in `tickets.ts`, not config),
+          newest first; Ticket and both SLA headers sort (Response SLA: answered ones last). Phones: cards; status tabs and drop-downs scroll.
+    ii.   A ticket has one assignee (`tickets.assignee_id`) or none. Everyone else linked is a member (table
+          `ticket_assignees`; the assignee is a member too). At the switch-over the first active person assigned became
+          the assignee. Report a problem: members only. Board step: the head is the assignee.
+    iii.  Assignee only: Mine, the Assignee filter, auto-assign, bot, daily summary, TV. Assignee + members: comment and
+          status bells. Due reminders and late alerts: the assignee, else the active members.
+    iv.   Auto-assign skips a ticket that never had an assignee but has active members (Report a problem). One someone
+          unassigned is still handed out (they stay a member). A head-only change on a step doesn't move its open tickets.
+
+99. 22 Dec. Add a lead: no field is a must (Vineet, #181). No migration.
+    i.    A lead staff type in or import needs any 2 of its 9 fields (`leads.ini min_fields`); files and Extra Info don't
+          count. A typed phone or email must still be valid. Website, Koko and partner forms are unchanged; "Make a
+          lead" from a record still needs a phone.
+    ii.   No name: screens, bells, tickets and the bot use `Lead.display_name` (company, "Phone ending 3210", email,
+          "No name"). The Excel keeps the name as typed (empty).
+
+100. 22 Dec. The Permissions box shows what the role gives (Vineet, #180). No migration.
+    i.    Employees › edit › Permissions: the role's permissions are ticked and greyed ("from their role"); to remove
+          one, change the role. Saving still sends the person's extras only. An extra the role also gives stays removable.
+
 
 ---------------------------------------------------------------------------------------------------
 
@@ -819,7 +853,7 @@ Don't know a word in here? Search for it in `kb.md` (Ctrl + F).
    v.    `api/v1/endpoints/`: thin routes. Read the request, call a service, return the result.
    vi.   `jobs/`: the background loop.
    vii.  `knowledge/kjs_facts.md`: Koko's facts (now also editable in Admin > Koko).
-   viii. `alembic/versions/`: migrations 0001 to 0063 on `main` (14 Dec; 0048a follows 0048, 0049 follows 0048a). Check open PRs before taking a number.
+   viii. `alembic/versions/`: migrations 0001 to 0072 on `main` (22 Dec; 0048a follows 0048, 0049 follows 0048a). Check open PRs before taking a number.
    ix.   `backend/CLAUDE.md` and `frontend/CLAUDE.md`: how to run, test and typecheck each part.
 
 
@@ -902,6 +936,14 @@ Don't know a word in here? Search for it in `kb.md` (Ctrl + F).
 ---------------------------------------------------------------------------------------------------
 
 ## 9. Session log (newest first)
+
+1. 15-22 Dec 2026 (office TV screen, Tasks & Track list and one assignee, add a lead, Permissions box; Vineet)
+
+   i.    PRs #156-#163, #173-#175, #180, #181. Decisions 97-100; backlog section 44.
+   ii.   After pulling: `alembic upgrade head` (0066 to 0072; 0070 and 0071 are other people's).
+   iii.  Server: also copy `config/screen.ini`, the `screen` line of `modules.ini` and the `min_fields` line of
+         `config/leads.ini` (without that line the default, 2, is used).
+   iv.   The backend tests ran in CI. The TV page and the new ticket list were not checked by eye yet (backlog R183, R184).
 
 1. 14 Dec 2026 (Activity log in pages, chat upgrade; Kunal)
 

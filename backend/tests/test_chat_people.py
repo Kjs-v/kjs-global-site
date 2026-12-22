@@ -93,3 +93,41 @@ async def test_the_photo_is_the_newest_profile_picture_and_colleagues_can_open_i
     p = (await client.get(f"{C}/people/{ids['ravi']}")).json()
     assert p["photo_file_id"] == max(ids_up)
     assert (await client.get(f"/api/v1/files/{p['photo_file_id']}/view")).status_code == 200
+
+
+# ---------- The photos on the round icons (GET /chat/photos) and my own photo (GET /auth/me) ----------
+async def _upload_photo(client, user_id: int) -> int:
+    r = await client.post(
+        "/api/v1/files",
+        data={"owner_type": "user", "owner_id": str(user_id)},
+        files={"file": ("me.png", real_png(), "image/png")},
+        headers=HDR,
+    )
+    assert r.status_code == 201, r.text
+    return r.json()["id"]
+
+
+async def test_photos_need_login(client):
+    assert (await client.get(f"{C}/photos")).status_code == 401
+
+
+async def test_photos_list_the_newest_photo_of_active_people_only(client):
+    ids = await _team("asha", "ravi", "gone", "nophoto")
+    await login(client, "ravi@kjsindia.com")
+    await _upload_photo(client, ids["ravi"])
+    newest = await _upload_photo(client, ids["ravi"])
+    await login(client, "gone@kjsindia.com")
+    await _upload_photo(client, ids["gone"])
+    await _set(ids["gone"], status="disabled")
+    await login(client, "asha@kjsindia.com")  # an ordinary colleague
+    r = await client.get(f"{C}/photos")
+    assert r.status_code == 200, r.text
+    assert r.json()["photos"] == {str(ids["ravi"]): newest}  # no disabled person, no one without a photo
+
+
+async def test_me_carries_my_photo(client):
+    ids = await _team("asha")
+    await login(client, "asha@kjsindia.com")
+    assert (await client.get("/api/v1/auth/me")).json()["photo_file_id"] is None
+    fid = await _upload_photo(client, ids["asha"])
+    assert (await client.get("/api/v1/auth/me")).json()["photo_file_id"] == fid
