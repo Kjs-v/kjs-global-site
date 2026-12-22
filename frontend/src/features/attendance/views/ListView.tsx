@@ -77,11 +77,11 @@ export default function ListView({
                         Weekend
                       </span>
                     </div>
-                  ) : d.state === 'leave' ? (
+                  ) : d.state === 'leave' || (d.state === 'half_day' && !d.check_in) ? (
                     <div className="w-full relative flex items-center justify-center">
                       <div className="w-full h-[1.5px] bg-sky-300" />
                       <span className="absolute rounded border border-sky-300 bg-white px-2.5 py-0.5 text-[11px] font-medium text-sky-800">
-                        Leave
+                        {d.state === 'leave' ? 'Leave' : 'Half day leave'}
                       </span>
                     </div>
                   ) : d.state === 'holiday' ? (

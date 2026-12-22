@@ -5,6 +5,7 @@ import { useCallback, useEffect, useState } from 'react';
 import { addDays, EmptyState, fmtDay, PageTitle, Pill, todayIST } from '@/shared/ui/ui';
 import { useToast } from '@/shared/ui/Toast';
 import { api } from '@/shared/lib/api';
+import { halfLabel } from './leave';
 import { type LeaveRequest, type Regularization, type Shift } from './api';
 import { approvalsChanged } from '@/shared/lib/portal-session';
 import Loading from '@/shared/ui/Loading';
@@ -157,7 +158,7 @@ export default function TeamAttendance({ tabs }: { tabs: React.ReactNode }) {
             </div>
             <div>
               <span className="font-medium text-slate-800">{fmtDay(l.start_date)} {l.start_date !== l.end_date ? `to ${fmtDay(l.end_date)}` : ''}</span>
-              {l.is_half_day && <span className="ml-2 text-xs bg-slate-100 text-slate-600 px-1.5 py-0.5 rounded">Half Day</span>}
+              {l.is_half_day && <span className="ml-2 text-xs bg-slate-100 text-slate-600 px-1.5 py-0.5 rounded">{halfLabel(l.half_day_session)}</span>}
             </div>
             <span className="text-slate-500 max-w-sm truncate">“{l.reason}”</span>
             <span className="ml-auto flex gap-2">
@@ -293,7 +294,8 @@ export default function TeamAttendance({ tabs }: { tabs: React.ReactNode }) {
                 >
                   <option value="">All Statuses</option>
                   <option value="present">Present Only</option>
-                  <option value="leave">Leaves Only</option>
+                  <option value="leave">Full-day Leaves Only</option>
+                  <option value="half_day">Half Days Only</option>
                   <option value="absent">Absents Only</option>
                 </select>
               </div>

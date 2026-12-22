@@ -3,7 +3,8 @@
 import { api } from '@/shared/lib/api';
 import { errorText } from '@/shared/ui/LoadError';
 import FormModal from './FormModal';
-import { useRef } from 'react';
+import { leaveBody } from './leave';
+import { useRef, useState } from 'react';
 import { useFormDraft } from '@/shared/lib/useFormDraft';
 import DraftNote from '@/shared/ui/DraftNote';
 
@@ -21,6 +22,7 @@ export default function LeaveModal({
   // What was typed is kept for draft_hours. Sent or cancelled: gone.
   const formEl = useRef<HTMLFormElement>(null);
   const draft = useFormDraft('leave-request', formEl);
+  const [half, setHalf] = useState(false);
   const cancel = () => { draft.clear(); onClose(); };
 
   async function handleApplyLeave(e: React.FormEvent<HTMLFormElement>) {
@@ -31,14 +33,7 @@ export default function LeaveModal({
     try {
       await api('/attendance/leaves', {
         method: 'POST',
-        body: {
-          leave_type: f.leave_type,
-          start_date: f.start_date,
-          end_date: f.end_date,
-          reason: f.reason,
-          is_half_day: f.is_half_day === 'on',
-          half_day_session: f.half_day_session || null,
-        },
+        body: leaveBody(f),
       });
       setMsg({ ok: true, text: 'Leave application submitted!' });
       draft.clear();
@@ -63,16 +58,25 @@ export default function LeaveModal({
       </div>
       <div className="grid grid-cols-2 gap-3">
         <div>
-          <label className="label">Start Date</label>
+          <label className="label">{half ? 'Date' : 'Start Date'}</label>
           <input type="date" name="start_date" required className="input" />
         </div>
-        <div>
+        {/* Both stay on the page, one hidden: a draft fills every field at once */}
+        <div className={half ? 'hidden' : ''}>
           <label className="label">End Date</label>
-          <input type="date" name="end_date" required className="input" />
+          <input type="date" name="end_date" required={!half} className="input" />
+        </div>
+        <div className={half ? '' : 'hidden'}>
+          <label className="label" htmlFor="half_day_session">Which half</label>
+          <select id="half_day_session" name="half_day_session" required={half} defaultValue="" className="input">
+            <option value="">Choose…</option>
+            <option value="first_half">First half</option>
+            <option value="second_half">Second half</option>
+          </select>
         </div>
       </div>
       <label className="flex items-center gap-2 text-slate-700">
-        <input type="checkbox" name="is_half_day" className="h-4 w-4 rounded border-slate-300" />
+        <input type="checkbox" name="is_half_day" checked={half} onChange={(e) => setHalf(e.target.checked)} className="h-4 w-4 rounded border-slate-300" />
         Half Day Leave
       </label>
       <div>
