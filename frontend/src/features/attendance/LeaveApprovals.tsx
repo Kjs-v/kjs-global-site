@@ -41,16 +41,19 @@ export default function LeaveApprovals({ hideEmpty = false }: { hideEmpty?: bool
     <section className="space-y-3">
       <h2 className="text-base font-bold text-portal-ink">Leave requests ({mine.length})</h2>
       {!mine.length && <EmptyState tone="done" title="No leave waiting for you" text="Leave requests you decide show here." />}
-      {mine.map((l) => <Request key={`${l.id} ${l.stage}`} l={l} onDone={load} />)}
+      {mine.map((l) => <Request key={rowKey(l)} l={l} onDone={load} />)}
       {others.length > 0 && (
         <>
           <h3 className="pt-2 text-sm font-semibold text-slate-600">Waiting for their manager ({others.length})</h3>
-          {others.map((l) => <Request key={`${l.id} ${l.stage}`} l={l} onDone={load} />)}
+          {others.map((l) => <Request key={rowKey(l)} l={l} onDone={load} />)}
         </>
       )}
     </section>
   );
 }
+
+// A new row (buttons free, HR's split filled in again) when the request moved on or other days are short now
+const rowKey = (l: LeaveRequest) => `${l.id} ${l.stage} ${l.waiting_for} ${l.split?.short ?? 0}`;
 
 function Request({ l, onDone }: { l: LeaveRequest; onDone: () => void }) {
   const toast = useToast();
@@ -75,6 +78,7 @@ function Request({ l, onDone }: { l: LeaveRequest; onDone: () => void }) {
     } catch (e) {
       setErr(errorText(e, 'Could not save.'));
       setBusy(false);
+      onDone(); // it may have changed meanwhile: show how it is now
     }
   }
   function decide(approve: boolean) {

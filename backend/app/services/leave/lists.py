@@ -9,7 +9,7 @@ from app.models.leave import LeaveApproval, LeaveRequest
 from app.models.leave_ledger import LeaveType
 from app.models.user import User
 from app.services.leave import usage
-from app.services.leave.common import at_manager, days_of, is_hr, leave_out, manager_of
+from app.services.leave.common import at_manager, days_of, is_hr, leave_out, manager_of, was_given
 
 
 async def _documents(db: AsyncSession, ids: list[int]) -> dict[int, int]:
@@ -30,9 +30,7 @@ async def shown(db: AsyncSession, reqs: list[LeaveRequest], reader: User) -> lis
     if not reqs:
         return []
     ids = [r.id for r in reqs]
-    names = {
-        u.id: u.name for u in await db.scalars(select(User).where(User.id.in_({r.user_id for r in reqs})))
-    }
+    people = {u.id: u for u in await db.scalars(select(User).where(User.id.in_({r.user_id for r in reqs})))}
     by, to = aliased(User), aliased(User)
     steps: dict[int, list[dict]] = {i: [] for i in ids}
     q = (
@@ -61,9 +59,11 @@ async def shown(db: AsyncSession, reqs: list[LeaveRequest], reader: User) -> lis
         boss = await manager_of(db, r) if waiting and r.stage == "manager" else None
         stage = "hr" if waiting and boss is None else r.stage  # a manager who left meanwhile: HR's already
         own_ok = r.user_id != reader.id or reader.role == "admin"
-        mine = reader.id in (boss.id, r.user_id) if boss else hr
+        mine = (
+            reader.id in (boss.id, r.user_id) if boss else hr and not was_given(r, people[r.user_id], reader)
+        )
         out.append(
-            leave_out(r, names.get(r.user_id, ""), days[r.id])
+            leave_out(r, people[r.user_id].name, days[r.id])
             | (split.get(r.id) or {})
             | {
                 "stage": stage,

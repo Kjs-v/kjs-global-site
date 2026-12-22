@@ -17,7 +17,7 @@ from app.models.leave import LeaveApproval, LeaveRequest
 from app.models.user import User
 from app.services import audit_service, notification_service
 from app.services.leave import usage
-from app.services.leave.common import HR, KIND, at_manager, dates, is_hr, link, manager_of
+from app.services.leave.common import HR, KIND, at_manager, dates, is_hr, link, manager_of, was_given
 from app.services.leave.lists import shown
 
 
@@ -33,8 +33,14 @@ async def start_step(db: AsyncSession, req: LeaveRequest, actor: User | None) ->
         _skip(db, req)
     who = {boss.id} if boss else set(await notification_service.users_with(db, HR, "attendance"))
     who -= {req.user_id}
-    name = await db.scalar(select(User.name).where(User.id == req.user_id))
-    title = f"{name} asked for leave: {dates(req)}"
+    employee = await db.get(User, req.user_id)
+    if (
+        boss is None
+        and req.manager_id in who
+        and was_given(req, employee, await db.get(User, req.manager_id))
+    ):
+        who -= {req.manager_id}
+    title = f"{employee.name} asked for leave: {dates(req)}"
     body = "Approve or reject it on the Leave to approve page."
     notification_service.notify(db, who, KIND, title, body, link(req, req.stage))
     await notification_service.copy_to_admins(
@@ -80,6 +86,10 @@ async def decide_leave(
         raise AppError(409, "other_step", f"This leave request {why}. Load the page again.")
     if not may[step]:
         raise AppError(403, "forbidden", "This leave request is not yours to decide.")
+    if step == "hr" and was_given(req, await db.get(User, req.user_id), approver):
+        raise AppError(
+            403, "did_first_step", "HR gave you the manager's step, so someone else must do the HR step."
+        )
     reason = (rejection_reason or "").strip()
     if not approve and len(reason) < 3:
         raise AppError(422, "reason_needed", "Say why you are rejecting it.")

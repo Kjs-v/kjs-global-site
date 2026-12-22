@@ -48,9 +48,9 @@ def write_sheet(ws, heads: list[str], lines: list[list], min_width: int) -> None
     ws.append(heads)
     for c in ws[1]:
         c.font, c.fill, c.alignment = font, fill, center
-    for line in lines:
-        ws.append(line)
-        for i, c in enumerate(ws[ws.max_row], 1):
+    for n, line in enumerate(lines, 2):
+        for i, value in enumerate(line, 1):
+            c = ws.cell(n, i, value)  # never ws[n] or ws.max_row here: both read every cell so far again
             c.border = border
             c.alignment = left if i in (2, 3) else center
             if isinstance(c.value, str):
