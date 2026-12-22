@@ -171,10 +171,14 @@ async def holiday_added(db: AsyncSession, actor: User, day: date) -> None:
 
 
 async def holiday_removed(db: AsyncSession, actor: User, day: date) -> None:
-    """A working day again inside approved leave: HR looks at it, nothing is taken by itself. The caller commits."""
-    reqs = (await db.scalars(_approved_on(day))).all()
+    """A working day again inside approved leave: it shows as leave again (not absent). HR looks at the balance, nothing is
+    taken by itself. The caller commits."""
+    q = _approved_on(day).with_for_update().execution_options(populate_existing=True)
+    reqs = (await db.scalars(q)).all()
     if day.weekday() == 6 or not reqs:
         return
+    for req in reqs:
+        await usage.mark_day(db, req, day)
     who = set(await notification_service.users_with(db, HR, "attendance"))
     names = await notification_service.names_of(db, {r.user_id for r in reqs})
     title = f"{day:%d %b %Y} is a working day again, inside approved leave"

@@ -284,20 +284,23 @@ async def _split_now(db: AsyncSession, req: LeaveRequest) -> dict[str, float]:
 async def mark_attendance(db: AsyncSession, req: LeaveRequest) -> None:
     """After HR's yes: the working days become leave (or half_day). A day with a punch is never touched."""
     holidays = await holiday_set(db, req.start_date.year, req.end_date.year)
-    status = "half_day" if req.is_half_day else "leave"
     day = req.start_date
     while day <= req.end_date:
         if CalendarService.is_working_day(day, holidays):
-            att = await db.scalar(
-                select(Attendance).where(Attendance.user_id == req.user_id, Attendance.day == day)
-            )
-            if att is None:
-                db.add(Attendance(user_id=req.user_id, day=day, status=status, source="leave"))
-            elif att.check_in_at is None:
-                att.status, att.source = status, "leave"
+            await mark_day(db, req, day)
         day += timedelta(days=1)
     # "Receiving tasks" is NOT switched off: nothing switched it back on after the leave. Auto-assign skips anyone with
     # approved leave today instead.
+
+
+async def mark_day(db: AsyncSession, req: LeaveRequest, day: date) -> None:
+    """One working day of approved leave. The caller knows that it is one."""
+    status = "half_day" if req.is_half_day else "leave"
+    att = await db.scalar(select(Attendance).where(Attendance.user_id == req.user_id, Attendance.day == day))
+    if att is None:
+        db.add(Attendance(user_id=req.user_id, day=day, status=status, source="leave"))
+    elif att.check_in_at is None:
+        att.status, att.source = status, "leave"
 
 
 async def clear_attendance(db: AsyncSession, req: LeaveRequest, day: date | None = None) -> None:

@@ -424,6 +424,7 @@ async def test_a_holiday_added_later_gives_the_day_back(client, ten):
             select(Notification).where(Notification.user_id == hr.id, Notification.kind == "leave.holiday")
         )
     assert note and "amy" in note.body and await left() == 8
+    assert await _on_leave() == [MON + timedelta(days=n) for n in range(3)]  # on leave again, not absent
     await send(client, "hr", f"/approvals/{leave}/cancel", {"approve": True, "reason": "Plans changed"})
     assert await left() == 10  # the day given back once is not given back again
 
