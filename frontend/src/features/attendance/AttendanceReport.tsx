@@ -2,13 +2,14 @@
 // Team attendance > View report: a range of days on screen first (each day, or each person's totals). The Excel has the
 // same rows and filters; its button shows only with attendance.download (the server checks it too).
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { api, SAVE_TIMEOUT_MS } from '@/shared/lib/api';
+import { api } from '@/shared/lib/api';
 import { useMe } from '@/shared/lib/me';
 import Loading from '@/shared/ui/Loading';
 import LoadError from '@/shared/ui/LoadError';
 import { useToast } from '@/shared/ui/Toast';
 import { EmptyState, fmtDay, PageTitle, Pill, Segmented, todayIST } from '@/shared/ui/ui';
 import { type TeamReport } from './api';
+import { saveFile } from './saveFile';
 
 const STATUS = [['', 'All statuses'], ['present', 'Present only'], ['leave', 'Full-day leaves only'], ['half_day', 'Half days only'], ['absent', 'Absents only']];
 const TH = 'whitespace-nowrap p-3';
@@ -43,16 +44,9 @@ export default function AttendanceReport({ onClose }: { onClose: () => void }) {
   async function download() {
     setBusy(true);
     try {
-      const res = await fetch(`/api/v1/attendance/export?${query}`, { headers: { 'x-requested-with': 'kjs' }, signal: AbortSignal.timeout(SAVE_TIMEOUT_MS) });
-      if (!res.ok) throw new Error((await res.json().catch(() => null))?.message ?? 'Could not make the file. Try again.');
-      const url = URL.createObjectURL(await res.blob());
-      const a = Object.assign(document.createElement('a'), { href: url, download: `KJS_Attendance_${f.start}_${f.end}.xlsx` });
-      document.body.appendChild(a);
-      a.click();
-      a.remove();
-      setTimeout(() => URL.revokeObjectURL(url), 10_000);
+      await saveFile(`/attendance/export?${query}`, `KJS_Attendance_${f.start}_${f.end}.xlsx`);
     } catch (e) {
-      toast(e instanceof Error && e.name === 'Error' ? e.message : 'Could not make the file. Try again.', 'error');
+      toast((e as Error).message, 'error');
     } finally {
       setBusy(false);
     }

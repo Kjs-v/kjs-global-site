@@ -16,7 +16,7 @@ PERMISSIONS: dict[str, str] = {
     "audit.view": "See the audit log",
     "calendar.edit": "Manage the holiday calendar",
     "attendance.manage": "See team attendance and approve regularizations",
-    "attendance.download": "Download team attendance as Excel (needs the permission above too)",
+    "attendance.download": "Download team attendance and leave as Excel (only what they may see on screen)",
     "leave.approve_hr": "Leave: the HR step (the second approval, after the manager)",
     "leave.manage": "Leave: types, policies and the go-live date",
     "leave.adjust": "Leave: add or take days by hand on someone's balance",

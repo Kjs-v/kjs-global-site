@@ -72,7 +72,7 @@ test('every kind of ledger row has a name', () => {
 });
 
 // ---------- HR's leave page (features/attendance/hr/api.ts) ----------
-const { policyText, policyBody } = await load('features/attendance/hr/api');
+const { policyText, policyBody, managersOf, typesOf } = await load('features/attendance/hr/api');
 const policy = {
   effective_from: '2027-01-01', entitlement: 12, cycle_start_month: 4, credit_every: 'monthly', credit_months: [], timing: 'upfront',
   prorate: true, unused: 'carry', carry_limit: 5, carry_expires_months: 3, allow_advance: false,
@@ -95,4 +95,14 @@ test('the policy form leaves out what does not belong to the choice made', () =>
   f.set('unused', 'carry');
   f.set('carry_limit', '0');
   assert.equal(policyBody(f).carry_limit, 0); // 0 = nothing is carried, not "no limit"
+});
+
+test("the report's filters: managers are the people somebody reports to, types are listed once", () => {
+  const people = [
+    { id: 1, name: 'Amy', manager_id: 2, balances: [{ code: 'casual', name: 'Casual' }] },
+    { id: 2, name: 'Mia', manager_id: null, balances: [{ code: 'casual', name: 'Casual' }, { code: 'sick', name: 'Sick' }] },
+    { id: 3, name: 'Zed', manager_id: 99, balances: [] }, // their manager is not active any more
+  ];
+  assert.deepEqual(managersOf(people), [{ id: 2, name: 'Mia' }]);
+  assert.deepEqual(typesOf(people).map((t) => t.code), ['casual', 'sick']);
 });

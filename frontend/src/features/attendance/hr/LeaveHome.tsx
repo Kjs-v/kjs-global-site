@@ -6,6 +6,7 @@ import { Tabs } from '@/shared/ui/ui';
 import LeaveApprovals from '../LeaveApprovals';
 import LeaveBalancesTab from './LeaveBalancesTab';
 import LeaveCalendar from './LeaveCalendar';
+import LeaveReport from './LeaveReport';
 import LeaveRuns from './LeaveRuns';
 import LeaveTypes from './LeaveTypes';
 
@@ -13,6 +14,7 @@ const TABS = [
   { key: 'waiting', label: 'Waiting', perm: 'leave.approve_hr', show: () => <LeaveApprovals /> },
   { key: 'balances', label: 'Balances', perm: null, show: () => <LeaveBalancesTab /> },
   { key: 'calendar', label: 'Calendar', perm: null, show: () => <LeaveCalendar /> },
+  { key: 'report', label: 'Report', perm: null, show: () => <LeaveReport /> },
   { key: 'types', label: 'Types and policies', perm: 'leave.manage', show: () => <LeaveTypes /> },
   { key: 'runs', label: 'Giving days', perm: null, show: () => <LeaveRuns /> },
 ];
