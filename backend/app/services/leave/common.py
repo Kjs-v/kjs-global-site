@@ -1,8 +1,13 @@
 """What the leave files share: who decides, how a request reads, its days, and its link."""
 
+from datetime import date
+
 from sqlalchemy import and_
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.core.clock import today_local
+from app.core.config.ini import cfg
+from app.core.errors import AppError
 from app.core.modules import visible
 from app.core.permissions import effective_permissions
 from app.models.leave import LeaveRequest
@@ -23,6 +28,12 @@ async def manager_of(db: AsyncSession, req: LeaveRequest) -> User | None:
     boss_id = req.manager_id or employee.reporting_to
     boss = await db.get(User, boss_id) if boss_id and boss_id != req.user_id else None
     return boss if boss and boss.status == "active" and visible(boss, "attendance") else None
+
+
+def was_given(req: LeaveRequest, employee: User, user: User) -> bool:
+    """HR gave this person the manager step, so the HR step is someone else's: else one person could give it to themselves
+    (or to each other) and decide alone. The employee's own manager and admins may do both."""
+    return req.manager_id == user.id and employee.reporting_to != user.id and user.role != "admin"
 
 
 def at_manager():
@@ -48,6 +59,17 @@ def leave_out(req: LeaveRequest, user_name: str, working_days: float | int) -> d
         "rejection_reason": req.rejection_reason,
         "created_at": req.created_at.isoformat() if req.created_at else None,
     }
+
+
+def check_dates(first: date, last: date) -> None:
+    """Before anything counts these days: a mistyped year would keep the server busy for minutes."""
+    if last < first:
+        raise AppError(422, "bad_dates", "End date cannot be earlier than start date.")
+    most, ahead = cfg().leave.max_request_days, cfg().leave.max_days_ahead
+    if (last - first).days >= most:
+        raise AppError(422, "too_long", f"One leave request can be at most {most} days long.", {"max": most})
+    if (last - today_local()).days > ahead:
+        raise AppError(422, "too_far", f"Leave can end at most {ahead} days from today.", {"max": ahead})
 
 
 def dates(req: LeaveRequest) -> str:

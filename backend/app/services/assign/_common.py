@@ -7,7 +7,9 @@ import re
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.config.ini import cfg
+from app.core.modules import visible
 from app.core.outcomes import WASTE
+from app.core.permissions import effective_permissions
 from app.models.batch import Batch, BuyerRecord
 from app.models.user import User
 from app.services import ticket_work_service
@@ -27,6 +29,12 @@ def _giveable() -> tuple:
         BuyerRecord.result.not_in(WASTE),  # never sent again, whatever happened to its status
         BuyerRecord.no_reply_count < cfg().assign.no_reply_tries,  # its tries are used up
     )
+
+
+def can_receive(user: User) -> bool:
+    """May this person be given imported records? They must work on leads (leads.view) and see My batches: anyone else
+    would hold a batch they can't open."""
+    return visible(user, "batches") and "leads.view" in effective_permissions(user)
 
 
 def _phone(phone: str | None) -> tuple[str, bool]:

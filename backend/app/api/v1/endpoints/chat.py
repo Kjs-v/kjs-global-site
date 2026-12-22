@@ -27,6 +27,7 @@ from app.services import (
     chat_sidebar,
     chat_typing,
 )
+from app.services.auth import profile as profile_service
 
 log = logging.getLogger(__name__)
 router = APIRouter()
@@ -86,6 +87,12 @@ async def my_channels(user: User = Depends(current_user), db: AsyncSession = Dep
 async def person(user_id: int, _: User = Depends(current_user), db: AsyncSession = Depends(get_db)):
     """A colleague's work details for the profile panel (chat_people.py says exactly which)."""
     return await chat_people.profile(db, user_id)
+
+
+@router.get("/photos")
+async def photos(_: User = Depends(current_user), db: AsyncSession = Depends(get_db)):
+    """{user id: photo file id} for the round icons. Every staff member may already open profile photos."""
+    return {"photos": await profile_service.photo_ids(db)}
 
 
 @router.get("/presence")

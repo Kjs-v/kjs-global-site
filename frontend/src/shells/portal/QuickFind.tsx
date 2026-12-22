@@ -7,6 +7,7 @@ import type { Me } from '@/shared/lib/api';
 import { Icon } from '@/shared/ui/icons';
 import { navFor } from './nav';
 import { findPlaces, placesOf } from './quick-find';
+import { useNoBoards } from './useNoBoards';
 
 /** Opens on Ctrl K / ⌘K anywhere in the portal, or from `openRef` (the sidebar's "Find a page" button). */
 export default function QuickFind({ me, openRef, onOpen, onClose }: {
@@ -21,7 +22,8 @@ export default function QuickFind({ me, openRef, onOpen, onClose }: {
   const [at, setAt] = useState(0);
   const id = useId();
   const downOnBackdrop = useRef(false);
-  const places = useMemo(() => placesOf(navFor(me)), [me]);
+  const noBoards = useNoBoards(me.id);
+  const places = useMemo(() => placesOf(navFor(me, noBoards)), [me, noBoards]);
   const found = findPlaces(places, text);
 
   const open = () => {

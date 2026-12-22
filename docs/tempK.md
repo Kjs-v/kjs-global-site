@@ -57,3 +57,25 @@ Merge order: monitoring #15 and its deploy first, then KJS #165, then KJS #164.
 - KJS frontend: CSV Windows-1252 test fails locally only (not touched by this work); CI frontend passes.
 
 New terms for kb.md: daily idle limit, install link, meeting (laptop state), MoM.
+
+## Profile photo instead of initials: top bar, sidebar, chat (22 Dec)
+
+Branch `feat/profile-photo-avatars` (not committed yet). A person's photo = their newest picture in their profile
+files (owner "user"), the same one UserCard and the chat profile panel already showed.
+
+### What changed
+- Backend: `services/auth/profile.py` has `photo_id(db, user_id)` and `photo_ids(db)` (one grouped query, active
+  people only). `chat_people.py` now uses `photo_id` from there (its own copy removed).
+- `GET /auth/me` sends `photo_file_id` (`MeOut`). New `GET /chat/photos` -> `{photos: {user id: file id}}`, any
+  logged-in staff member (photos were already readable by everyone, `auth/profile.py _photo_access`).
+- Frontend: `shells/portal/AccountMenu.tsx` `Avatar` takes `photoId` (top-right button, its menu, the sidebar card
+  in `PortalShell.tsx`). `features/chat/photos.ts` asks `/chat/photos` once per page load; `features/chat/Avatar.tsx`
+  shows the photo. Both fall back to initials if there is no photo or it fails to load.
+- Tests: `backend/tests/test_chat_people.py`: photos need login (401), only the newest photo of active people,
+  `/auth/me` carries my photo.
+
+### Not checked yet / for later
+- Backend tests not run on this laptop (no `backend/.venv`, no Docker test DB): run them or let CI.
+- A new photo shows in the top bar after the next `/auth/me` (next page change), and in chat after a reload.
+- Other round icons still show initials only: Employees pages (`features/people/parts.tsx`), boards (`BoardDetail.tsx`).
+- `npm test` on this laptop: 1 old failure (CSV Windows-encoded test), same on `main`.
