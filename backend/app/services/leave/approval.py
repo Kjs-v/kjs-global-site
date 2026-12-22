@@ -37,6 +37,12 @@ async def manager_of(db: AsyncSession, req: LeaveRequest) -> User | None:
     return boss if boss and boss.status == "active" and visible(boss, "attendance") else None
 
 
+def was_given(req: LeaveRequest, employee: User, user: User) -> bool:
+    """HR gave this person the manager step, so the HR step is someone else's: else one person could give it to themselves
+    (or to each other) and decide alone. The employee's own manager and admins may do both."""
+    return req.manager_id == user.id and employee.reporting_to != user.id and user.role != "admin"
+
+
 def _skip(db: AsyncSession, req: LeaveRequest) -> None:
     req.stage = "hr"
     db.add(LeaveApproval(request_id=req.id, step="manager", decision="skipped", comment="No manager"))
@@ -49,8 +55,14 @@ async def start_step(db: AsyncSession, req: LeaveRequest, actor: User | None) ->
         _skip(db, req)
     who = {boss.id} if boss else set(await notification_service.users_with(db, HR, "attendance"))
     who -= {req.user_id}
-    name = await db.scalar(select(User.name).where(User.id == req.user_id))
-    title = f"{name} asked for leave: {dates(req)}"
+    employee = await db.get(User, req.user_id)
+    if (
+        boss is None
+        and req.manager_id in who
+        and was_given(req, employee, await db.get(User, req.manager_id))
+    ):
+        who -= {req.manager_id}
+    title = f"{employee.name} asked for leave: {dates(req)}"
     body = "Approve or reject it on the Leave to approve page."
     notification_service.notify(db, who, KIND, title, body, link(req, req.stage))
     await notification_service.copy_to_admins(
@@ -112,6 +124,10 @@ async def decide_leave(
         raise AppError(409, "other_step", f"This leave request {why}. Load the page again.")
     if not may[step]:
         raise AppError(403, "forbidden", "This leave request is not yours to decide.")
+    if step == "hr" and was_given(req, await db.get(User, req.user_id), approver):
+        raise AppError(
+            403, "did_first_step", "HR gave you the manager's step, so someone else must do the HR step."
+        )
     reason = (rejection_reason or "").strip()
     if not approve and len(reason) < 3:
         raise AppError(422, "reason_needed", "Say why you are rejecting it.")
@@ -251,9 +267,7 @@ async def shown(db: AsyncSession, reqs: list[LeaveRequest], reader: User) -> lis
     if not reqs:
         return []
     ids = [r.id for r in reqs]
-    names = {
-        u.id: u.name for u in await db.scalars(select(User).where(User.id.in_({r.user_id for r in reqs})))
-    }
+    people = {u.id: u for u in await db.scalars(select(User).where(User.id.in_({r.user_id for r in reqs})))}
     by, to = aliased(User), aliased(User)
     steps: dict[int, list[dict]] = {i: [] for i in ids}
     q = (
@@ -280,9 +294,11 @@ async def shown(db: AsyncSession, reqs: list[LeaveRequest], reader: User) -> lis
         boss = await manager_of(db, r) if waiting and r.stage == "manager" else None
         stage = "hr" if waiting and boss is None else r.stage  # a manager who left meanwhile: HR's already
         own_ok = r.user_id != reader.id or reader.role == "admin"
-        mine = reader.id in (boss.id, r.user_id) if boss else hr
+        mine = (
+            reader.id in (boss.id, r.user_id) if boss else hr and not was_given(r, people[r.user_id], reader)
+        )
         out.append(
-            leave_out(r, names.get(r.user_id, ""), days[r.id])
+            leave_out(r, people[r.user_id].name, days[r.id])
             | {
                 "stage": stage,
                 "steps": steps[r.id],
