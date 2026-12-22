@@ -38,7 +38,14 @@ async def test_each_role_has_its_permissions_and_me_names_the_role(client):
     expect = {
         SUPER: set(PERMISSIONS),
         ADMIN: set(ADMIN_BASE),
-        HR: {"staff.approve", "attendance.manage", "calendar.edit", "tasks.assign", "audit.view"},
+        HR: {
+            "staff.approve",
+            "attendance.manage",
+            "attendance.download",
+            "calendar.edit",
+            "tasks.assign",
+            "audit.view",
+        },
         MANAGER: {
             "leads.view",
             "leads.view_all",
@@ -294,15 +301,19 @@ async def test_one_default_role_and_new_sign_ups_get_it(client):
 # ---------- The migration (0044) ----------
 
 
-def _migration():
+def _load(name: str):
     import importlib.util
     from pathlib import Path
 
-    path = Path(__file__).resolve().parents[1] / "alembic" / "versions" / "0044_roles.py"
-    spec = importlib.util.spec_from_file_location("m0044", path)
+    path = Path(__file__).resolve().parents[1] / "alembic" / "versions" / f"{name}.py"
+    spec = importlib.util.spec_from_file_location(name, path)
     mod = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(mod)
     return mod
+
+
+def _migration():
+    return _load("0044_roles")
 
 
 async def _run_fill(mod):
@@ -362,6 +373,7 @@ async def test_the_migration_stops_without_the_super_admin_account_and_is_safe_t
     from tests.test_people_base import _run as run_step
 
     await run_step(people_migration(), "give_admin_role_keys")
+    await run_step(_load("0073_attendance_download"), "upgrade")
     async with AsyncSessionLocal() as db:
         boss = await db.scalar(select(User).where(User.email == "boss@kjsindia.com"))
     assert effective_permissions(boss) == effective_permissions("admin", []), (
@@ -614,6 +626,7 @@ async def test_the_migration_rollback_keeps_each_persons_access():
         "leads.view",
         "staff.approve",
         "attendance.manage",
+        "attendance.download",
         "calendar.edit",
         "tasks.assign",
         "audit.view",

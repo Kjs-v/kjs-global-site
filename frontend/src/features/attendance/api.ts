@@ -35,6 +35,18 @@ export type MonthView = {
   days: MonthDay[]; summary: Record<string, number>; total_hours: number; working_days: number;
 };
 
+/** The team report (GET /attendance/report): one page of days, and everyone's totals. The Excel has the same rows. */
+export type TeamReport = {
+  page: number; pages: number; total: number;
+  detail: {
+    user_id: number; name: string; email: string; day: string; shift: string; check_in: string | null; check_out: string | null;
+    hours: number; state: string; source: string | null; break_minutes: number;
+  }[];
+  summary: {
+    user_id: number; name: string; email: string; present: number; leave: number; absent: number; total_hours: number; avg_hours: number;
+  }[];
+};
+
 export type LeaveRequest = {
   id: number; user_id: number; user_name: string; leave_type: string;
   start_date: string; end_date: string; is_half_day: boolean; half_day_session: string | null;
