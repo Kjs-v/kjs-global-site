@@ -10,7 +10,8 @@ HHMM = r"^([01]\d|2[0-3]):[0-5]\d$"
 
 class AttendanceIni(BaseModel):
     max_shift_hours: int = Field(16, ge=8, le=24)  # longest believable shift (check-out after midnight)
-    max_export_days: int = Field(366, ge=7, le=1100)  # longest date range for the Excel export
+    max_export_days: int = Field(366, ge=7, le=1100)  # longest date range for the report and its Excel
+    report_page_size: int = Field(100, ge=10, le=500)  # days (rows) per page of the report on screen
 
 
 class BreaksIni(BaseModel):

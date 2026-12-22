@@ -25,6 +25,7 @@ from app.core.permissions import (
     ADMIN_BASE,
     EMPLOYEE_DEFAULTS,
     GIVE_PROTECTED,
+    HR_DEFAULTS,
     PERMISSIONS,
     effective_permissions,
     protected,
@@ -48,12 +49,7 @@ def starting_roles() -> list[tuple[str, list[str], bool, bool]]:
     return [
         (SUPER, sorted(PERMISSIONS), True, False),
         ("Admin", sorted(ADMIN_BASE), False, False),
-        (
-            "HR",
-            ["attendance.manage", "audit.view", "calendar.edit", "staff.approve", "tasks.assign"],
-            False,
-            False,
-        ),
+        ("HR", list(HR_DEFAULTS), False, False),
         (
             "Manager",
             [

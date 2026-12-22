@@ -38,7 +38,14 @@ async def test_each_role_has_its_permissions_and_me_names_the_role(client):
     expect = {
         SUPER: set(PERMISSIONS),
         ADMIN: set(ADMIN_BASE),
-        HR: {"staff.approve", "attendance.manage", "calendar.edit", "tasks.assign", "audit.view"},
+        HR: {
+            "staff.approve",
+            "attendance.manage",
+            "attendance.download",
+            "calendar.edit",
+            "tasks.assign",
+            "audit.view",
+        },
         MANAGER: {
             "leads.view",
             "leads.view_all",
@@ -614,6 +621,7 @@ async def test_the_migration_rollback_keeps_each_persons_access():
         "leads.view",
         "staff.approve",
         "attendance.manage",
+        "attendance.download",
         "calendar.edit",
         "tasks.assign",
         "audit.view",

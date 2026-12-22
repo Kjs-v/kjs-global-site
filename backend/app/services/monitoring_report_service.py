@@ -285,6 +285,8 @@ def _workbook(data: dict, department: str | None) -> bytes:
 
 async def excel(db: AsyncSession, user: User, start: date, end: date, department: str | None) -> bytes:
     data = await report(db, user, start, end)
+    if "attendance.download" not in svc.perms(user):  # on screen yes, in a file no (as Team attendance)
+        data["sees"]["attendance"] = False
     if data["link"] == "down":  # a file outlives the moment: never one that silently misses its laptop half
         raise AppError(
             503, "monitoring_unreachable", "The monitoring server is not answering. Try again in a minute."

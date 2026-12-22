@@ -1,11 +1,9 @@
 """Attendance, availability, shifts, leaves, and reports. Own data: any logged-in staff member.
 Team views and approvals: the `attendance.manage` permission."""
 
-import urllib.parse
 from datetime import date, time
 
 from fastapi import APIRouter, Depends, Path, Query
-from fastapi.responses import StreamingResponse
 from pydantic import BaseModel, Field
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -22,7 +20,6 @@ from app.services import (
     meeting_service,
     shift_service,
 )
-from app.services.attendance import export as attendance_export
 from app.services.attendance import regularization
 
 router = APIRouter()
@@ -367,29 +364,3 @@ async def decide_leave(
     db: AsyncSession = Depends(get_db),
 ):
     return await leave_service.decide_leave(db, user, leave_id, data.approve, data.rejection_reason)
-
-
-# ---------- Excel Export ----------
-@router.get("/export")
-async def export_attendance(
-    start_date: date = Query(...),
-    end_date: date = Query(...),
-    user_id: int | None = Query(None),
-    status: str | None = Query(None),
-    _: User = Depends(require_permission("attendance.manage")),
-    db: AsyncSession = Depends(get_db),
-):
-    stream = await attendance_export.export_excel(
-        db, start_date, end_date, user_id=user_id, status_filter=status
-    )
-    filename = f"KJS_Attendance_{start_date}_{end_date}.xlsx"
-    encoded_filename = urllib.parse.quote(filename)
-    headers = {
-        "Content-Disposition": f"attachment; filename=\"{filename}\"; filename*=UTF-8''{encoded_filename}",
-        "Cache-Control": "no-cache",
-    }
-    return StreamingResponse(
-        stream,
-        media_type="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
-        headers=headers,
-    )
