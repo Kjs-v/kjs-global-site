@@ -15,7 +15,7 @@ Not folded: these are steps to do, not facts yet.
 4. Make the Kjs-v repos private (deploy keys first).
 
 
-## HR fixes by permission, and the Leave Management System (22 Dec, #185 to #197)
+## HR fixes by permission, and the Leave Management System (22 Dec, #185 to #196, and #199)
 
 Merge in number order. #186 and #187 (My batches, My order boards) are a branch of their own; the rest are stacked.
 
