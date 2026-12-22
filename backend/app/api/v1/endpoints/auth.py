@@ -9,7 +9,7 @@ from app.core.config.ini import cfg
 from app.core.database import get_db
 from app.core.deps import CSRF_HEADER, current_user, visitor_keys
 from app.core.errors import AppError
-from app.core.modules import visible_to
+from app.core.modules import running, visible_to
 from app.core.permissions import effective_permissions
 from app.models.role import Role
 from app.models.user import User
@@ -60,6 +60,7 @@ def portal_limits() -> dict[str, int]:
         "ticket_min_description_words": c.tickets.min_description_words,
         "ticket_body_max": c.tickets.body_max,
         "ticket_reason_max": c.tickets.reason_max,
+        "leave_setup": int(running("leave")),  # 1 = HR's leave page works (staff see nothing before `on`)
         "ticket_panel_width": c.tickets.panel_width,
         "ticket_panel_width_min": c.tickets.panel_width_min,
         "ticket_panel_width_max": c.tickets.panel_width_max,

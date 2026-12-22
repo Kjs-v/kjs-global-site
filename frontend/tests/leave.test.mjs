@@ -70,3 +70,29 @@ test('every kind of ledger row has a name', () => {
   for (const k of ['auto_credit', 'manual_credit', 'carry_forward', 'manual_debit', 'reserve', 'release', 'deduct', 'reversal', 'expiry', 'encashment']) assert.notEqual(kindName(k), k);
   assert.equal(kindName('new_kind'), 'new_kind');
 });
+
+// ---------- HR's leave page (features/attendance/hr/api.ts) ----------
+const { policyText, policyBody } = await load('features/attendance/hr/api');
+const policy = {
+  effective_from: '2027-01-01', entitlement: 12, cycle_start_month: 4, credit_every: 'monthly', credit_months: [], timing: 'upfront',
+  prorate: true, unused: 'carry', carry_limit: 5, carry_expires_months: 3, allow_advance: false,
+};
+
+test('a policy reads as a sentence', () => {
+  assert.match(policyText(policy), /^12 days a year from April, given every month, at the start of the period\. Unused days are carried on, at most 5, for 3 months\./);
+  assert.match(policyText({ ...policy, credit_every: 'custom', credit_months: [3, 9], timing: 'accrued', unused: 'expire', prorate: false }), /in March, September, at the end.*end with the year.*in full/);
+});
+
+test('the policy form leaves out what does not belong to the choice made', () => {
+  const f = new FormData();
+  for (const [k, v] of Object.entries({ ...policy, prorate: 'on', credit_months: 3 })) if (v !== false) f.append(k, String(v));
+  assert.deepEqual(policyBody(f), { ...policy, credit_months: [] }); // months only for custom
+  f.set('unused', 'expire');
+  assert.deepEqual([policyBody(f).carry_limit, policyBody(f).carry_expires_months], [null, null]);
+  f.set('credit_every', 'custom');
+  f.append('credit_months', '9');
+  assert.deepEqual(policyBody(f).credit_months, [3, 9]);
+  f.set('unused', 'carry');
+  f.set('carry_limit', '0');
+  assert.equal(policyBody(f).carry_limit, 0); // 0 = nothing is carried, not "no limit"
+});

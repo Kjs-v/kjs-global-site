@@ -24,6 +24,7 @@ export const allowed = (perm: Perm, mine: readonly string[]) =>
   perm === null || (Array.isArray(perm) ? perm.some((p) => mine.includes(p)) : mine.includes(perm));
 
 const APPROVE_PERMS = ['staff.approve', 'attendance.manage', 'files.approve', 'leave.approve_hr'];
+const LEAVE_PERMS = ['leave.approve_hr', 'leave.manage', 'leave.adjust'];
 const MONITORING_PERMS = ['monitoring.view', 'monitoring.approve'];
 /** Who reads the Leads page: works leads, sees them all, or gives them out (leads.assign may come alone). */
 const LEAD_PERMS = ['leads.view', 'leads.view_all', 'leads.assign'];
@@ -39,6 +40,7 @@ export const PAGES: { path: string; perm: Perm }[] = [
   { path: '/admin/monitoring', perm: MONITORING_PERMS },
   { path: '/admin/people', perm: ['people.view', 'people.manage'] },
   { path: '/admin/holidays', perm: 'calendar.edit' },
+  { path: '/admin/leave', perm: LEAVE_PERMS },
   // Old lead lists (13 Dec): they only send people to /employee/leads, so anyone who works leads may open them
   { path: '/admin/leads', perm: LEAD_PERMS },
   { path: '/admin/leads-hub', perm: LEAD_PERMS },
@@ -124,6 +126,8 @@ export const NAV: NavGroup[] = [
       // notifications, and Today's Approvals button (for people who approve but can't open the dashboard).
       // Employees: People · Team · Monitoring (EMPLOYEE_TABS); the team's attendance is a tab of Attendance (My work)
       { href: '/admin/users', label: 'Employees', icon: 'users', perm: anyOf(EMPLOYEE_TABS), badge: 'monitoring', tabs: EMPLOYEE_TABS },
+      // Shown from the pilot on (leave = admin): HR sets the types and policies before staff see any balance
+      { href: '/admin/leave', label: 'Leave', icon: 'calendar', perm: page('/admin/leave') },
       { href: '/admin/holidays', label: 'Holidays', icon: 'calendar', perm: page('/admin/holidays') },
     ],
   },
@@ -207,10 +211,11 @@ export const pagesOf = (n: NavItem): string[] => (n.tabs ? n.tabs.map((t) => t.h
 
 /** The groups and links this person sees: allowed by permission and in an area that is on for them. A link with tabs
  * shows if any tab does, and opens the first one this person may open. A group with no links left is left out. */
-export function navFor(me: Pick<Me, 'permissions' | 'modules'>): NavGroup[] {
+export function navFor(me: Pick<Me, 'permissions' | 'modules' | 'limits'>): NavGroup[] {
   return NAV.map((g) => ({
     ...g,
     items: g.items.flatMap((n) => {
+      if (n.href === '/admin/leave' && !me.limits?.leave_setup) return [];
       if (n.tabs) {
         const mine = tabsFor(n.tabs, me);
         // One tab only: the link is named after it (`alone`, else its label, e.g. "All Enquiries") and shows its count
