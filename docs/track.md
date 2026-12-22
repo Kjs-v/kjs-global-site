@@ -8,7 +8,7 @@ The simple version for KJS is `trackEXP.md`. Keep both in step.
 
 ---------------------------------------------------------------------------------------------------
 
-## 1. Status today (13 Dec 2026)
+## 1. Status today (22 Dec 2026)
 
 1. Phase 1 (all features): DONE
 
@@ -294,6 +294,13 @@ The simple version for KJS is `trackEXP.md`. Keep both in step.
    ii.   New config: `reminders.ini`, `bot.ini`, `modules.ini bot = on`, three lines in `notifications.ini`.
    iii.  Follow-ups: `backlog.md` section 43 (R173-R182).
 
+4zk. Office TV screen, ticket list, add a lead, Permissions box (Vineet): merged 15-22 Dec
+
+   i.    #156-#163 the TV screen and Manage dashboard, #173-#175 the ticket list and one assignee per ticket, #180 the
+         Permissions box, #181 no must fields when adding a lead. Decisions 97-100. Migrations 0066-0069, 0072.
+   ii.   New config: `screen.ini`, `modules.ini screen = admin`, `leads.ini min_fields`.
+   iii.  Follow-ups: `backlog.md` section 44 (R183-R187).
+
 
 5. Waiting on
 
@@ -428,7 +435,8 @@ The simple version for KJS is `trackEXP.md`. Keep both in step.
     10 Dec: Excel / CSV preview in the browser (4ze). 11 Dec: tickets replace Tasks & Track (4zd).
     11-13 Dec: jobs back on, outcomes, batch tickets, leads page (4zf). 13 Dec: one Leads page, one row per
     buyer, no lead timers (4zg). 14 Dec: Activity log in pages, chat upgrade (4zh), code clean-up P1-P33 (4zi). 15 Dec: mention alert,
-    reminders, daily summary, KJS Bot (4zj).
+    reminders, daily summary, KJS Bot (4zj). 15-22 Dec: office TV screen, ticket list and one assignee, add a lead,
+    Permissions box (4zk).
 
 15. 18 Nov: coffee-only switch: photo upload when adding a product (#93), Show/Hide per category (#97,
     migration 0030, Neon migrated), the site follows the switches (#99). Coffee-only = hide Confectionery,

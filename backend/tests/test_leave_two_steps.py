@@ -308,6 +308,37 @@ async def test_reassigning_that_makes_no_sense(client, team):
     assert (await _give(client, "hr", leave, await _id("zed"))).json()["code"] == "other_step"
 
 
+async def test_whoever_hr_gave_the_step_cant_do_hrs_step_too(client, team):
+    await make_user("hr2@kjsindia.com", permissions=["leads.view", "leave.approve_hr"])
+    hr = await _id("hr")
+    mine = await _ask(client)  # to themselves
+    other = await _ask(client, day=DAY + timedelta(days=1))  # and from a colleague in HR
+    for giver, leave in (("hr", mine), ("hr2", other)):
+        assert (await _give(client, giver, leave, hr)).status_code == 200
+        r = await _decide(client, "hr", leave)
+        assert r.status_code == 200 and r.json()["can_decide"] is False
+        assert hr not in await _rung(leave, "hr")
+        r = await _decide(client, "hr", leave, step="hr")
+        assert r.status_code == 403 and r.json()["code"] == "did_first_step"
+    listed = (await client.get(f"{A}/leaves/approvals")).json()
+    assert listed == []
+    assert (await client.get("/api/v1/employee/updates", headers=HDR)).json()["leave_waiting"] == 0
+    r = await _decide(client, "hr2", mine, step="hr")
+    assert r.status_code == 200 and r.json()["status"] == "approved"
+
+
+async def test_the_real_manager_and_an_admin_may_do_both(client, team):
+    await _reports("zed", "hr")  # HR's own person
+    leave = await _ask(client, "zed")
+    await _decide(client, "hr", leave)
+    assert (await _decide(client, "hr", leave, step="hr")).json()["status"] == "approved"
+    await make_user("boss@kjsindia.com", role="admin")
+    leave = await _ask(client)
+    assert (await _give(client, "hr", leave, await _id("boss"))).status_code == 200
+    await _decide(client, "boss", leave)
+    assert (await _decide(client, "boss", leave, step="hr")).json()["status"] == "approved"
+
+
 # ---------- The 30-second check ----------
 async def test_the_count_is_what_waits_for_me(client, team, monkeypatch):
     leave = await _ask(client)

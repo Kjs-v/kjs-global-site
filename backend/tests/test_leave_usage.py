@@ -20,6 +20,7 @@ from app.services.auth_service import set_status
 from tests.conftest import HDR, login, make_user
 from tests.helpers.leave import (
     MON,
+    A,
     D,
     ask,
     both_yes,
@@ -145,6 +146,40 @@ async def test_too_few_days_never_stop_it_and_hr_splits_the_rest(client, ten):
     assert await _days(leave) == {"paid": 10, "advance": 0.5, "unpaid": 1.5} and await left() == -0.5
     await credit(await uid(AMY), 5, "next")  # the next credit fills the advance
     assert await left() == 4.5
+
+
+async def test_hr_splits_what_is_short_now_not_when_it_was_asked(client, ten):
+    leave = await ask(client, days=13)  # 12 working days, 10 left: 2 short
+    await credit(await uid(AMY), 1, "one more")
+    await send(client, "mia", f"/approvals/{leave}", {"approve": True, "step": "manager"})
+    await login(client, "hr@kjsindia.com")
+    row = (await client.get(f"{A}/leaves/approvals")).json()[0]
+    assert row["split"] == {"paid": 11, "unpaid": 0, "advance": 0, "short": 1}
+    assert await _days(leave) == {"paid": 10, "short": 2}  # looking saves nothing
+    body = {"approve": True, "step": "hr", "unpaid": row["split"]["short"]}
+    r = await send(client, "hr", f"/approvals/{leave}", body)
+    assert r.status_code == 200, r.text
+    assert r.json()["split"] == {"paid": 11, "unpaid": 1, "advance": 0, "short": 0}
+
+
+async def test_a_mistyped_year_is_refused_before_anything_is_counted(client, ten):
+    async def bad(path, first, last) -> str:
+        body = leave_body(first) | {"end_date": last.isoformat()}
+        r = await send(client, "amy", path, body)
+        q = {"leave_type": "casual", "start_date": first.isoformat(), "end_date": last.isoformat()}
+        check = await client.get("/api/v1/leave/check", params=q)
+        assert r.status_code == check.status_code == 422 and r.json()["code"] == check.json()["code"]
+        return r.json()["code"]
+
+    leave = await ask(client)
+    for path in ("", f"/{leave}/change"):
+        assert await bad(path, MON, MON.replace(year=9999, day=28)) == "too_long"
+        assert await bad(path, MON, MON + timedelta(days=366)) == "too_long"  # one day over
+        assert await bad(path, date(9999, 12, 31), date(9999, 12, 31)) == "too_far"
+        assert await bad(path, MON, MON - timedelta(days=1)) == "bad_dates"
+    assert await _status(leave) == "pending"
+    r = await send(client, "amy", f"/{leave}/change", leave_body(MON, 366))  # exactly the most
+    assert r.status_code == 201, r.text
 
 
 async def test_an_advance_only_where_the_policy_allows_it(client, ten):
@@ -307,6 +342,20 @@ async def test_new_dates_for_approved_leave_wait_for_both_approvals(client, ten)
     assert (await both_yes(client, new)).status_code == 200
     assert (await _status(leave), await _status(new)) == ("cancelled", "approved") and await left() == 7
     assert await _on_leave() == [MON + timedelta(days=n) for n in (1, 2, 3)]
+
+
+async def test_new_dates_changed_again_still_replace_the_approved_leave(client, ten):
+    leave = await ask(client, days=2)
+    await both_yes(client, leave)
+    first = (await send(client, "amy", f"/{leave}/change", leave_body(MON + timedelta(days=7), 2))).json()
+    second = await send(client, "amy", f"/{first['id']}/change", leave_body(MON + timedelta(days=1), 2))
+    assert second.status_code == 201, second.text  # it overlaps the approved leave: that is fine too
+    new = second.json()
+    assert new["replaces_id"] == leave and await _status(first["id"]) == "cancelled"
+    assert await _status(leave) == "approved" and await left() == 8
+    assert (await both_yes(client, new["id"])).status_code == 200
+    assert await _status(leave) == "cancelled" and await left() == 8  # 2 days taken, not 4
+    assert await _on_leave() == [MON + timedelta(days=n) for n in (1, 2)]
 
 
 async def test_new_dates_refused_leave_the_old_leave_alone(client, ten):

@@ -3031,3 +3031,38 @@ R182. Rejecting leave from the bot gives no reason  🟢
 
    i.    The Approvals page asks for one. Ask in the bot chat too, or send people to the page to reject.
 
+
+
+---------------------------------------------------------------------------------------------------
+
+## 44. Vineet's follow-ups (15-22 Dec: TV screen, one assignee per ticket, add a lead; PRs #156-#181)
+
+
+R183. Try the office TV screen on the real TV  🟢
+
+   i.    Browser full screen, TV sleep off, connect with a code, let the pages turn, switch it off again.
+
+
+R184. Check the new ticket list by eye  🟢
+
+   i.    At 1440, 1280 and 1024 px (menu open and closed) and a phone at 360 px; the ticket panel's Assignee / Members
+         and the New ticket form.
+
+
+R185. One assignee per ticket: small cases  🟢
+
+   i.    Someone removed from the whole board: their tickets go to the next step person, not the head.
+   ii.   A late alert with no assignee tells every member's manager, not the reporter's manager.
+   iii.  Auto-assign's "never had an assignee" reads only `assignee` events: a ticket whose assignee's user row was
+         deleted (no event) is skipped for ever. Rare: people are disabled, not deleted.
+   iv.   Auto-assign re-checks only the assignee after locking a ticket, not the members-only rule (a race of a moment).
+
+
+R186. Phones can't change the ticket sort  🟢
+
+   i.    The cards have no column headers. Add a Sort drop-down.
+
+
+R187. A lead with no phone and no email can't be matched to its buyer  🟢
+
+   i.    Known limit of decision 99: the same buyer added twice stays two buyers.
