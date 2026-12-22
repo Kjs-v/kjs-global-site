@@ -6,7 +6,6 @@ from datetime import datetime, timezone
 from sqlalchemy import and_, func, or_, select, text, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.core import modules
 from app.core.clock import local_day, to_utc, tz
 from app.core.config.ini import cfg
 from app.core.errors import AppError
@@ -17,7 +16,7 @@ from app.models.catalog import Category
 from app.models.leave import LeaveRequest
 from app.models.user import User
 from app.services import audit_service, notification_service, ticket_work_service
-from app.services.assign._common import _giveable
+from app.services.assign._common import _giveable, can_receive
 from app.services.assign.reclaim import take_back
 
 
@@ -56,12 +55,12 @@ async def _eligible(db: AsyncSession, now: datetime) -> list[tuple[User, int]]:
         ).all()
     )
     limit = cfg().assign.max_batches_per_day
-    # batches = admin (testing): only admins get batches; an employee couldn't open one, and their open batch
-    # would then block new ones (R55)
+    # Only who can open My batches (leads.view; batches = admin: only admins): anyone else's open batch would block new
+    # ones (R55)
     out = [
         (u, counts.get(u.id, 0))
         for u in users
-        if u.categories and counts.get(u.id, 0) < limit and modules.visible(u, "batches")
+        if u.categories and counts.get(u.id, 0) < limit and can_receive(u)
     ]
     return sorted(out, key=lambda x: (x[1], x[0].id))  # fewest batches today first
 
@@ -124,7 +123,7 @@ async def _run_list(
         if u is None or u.status != "active" or not cats:
             continue
         if (
-            not modules.visible(u, "batches")  # couldn't open it
+            not can_receive(u)  # couldn't open it
             or u.id in away
             or u.id in has_open
             or counts.get(u.id, 0) >= limit

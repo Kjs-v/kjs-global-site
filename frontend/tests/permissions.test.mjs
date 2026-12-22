@@ -169,7 +169,12 @@ test('My work: My activity and Profile left the menu; their pages still open and
   // Chat and Today stay (Vineet, 7 Dec: chat as it is)
   for (const p of ['/employee/dashboard', '/employee/chat']) assert.ok(links.includes(p), p);
   const staff = nav.navFor({ permissions: [], modules: {} }).flatMap((g) => g.items).map((i) => i.label);
-  assert.deepEqual(staff, ['Today', 'Chat', 'Attendance', 'My batches', 'My order boards', 'Tasks & Track']);
+  assert.deepEqual(staff, ['Today', 'Chat', 'Attendance', 'My order boards', 'Tasks & Track']);
+  // My batches is for people who work on leads (HR doesn't; the leads.view tick brings it back)
+  const batches = (permissions, modules = {}) => nav.navFor({ permissions, modules }).flatMap((g) => g.items).some((i) => i.label === 'My batches');
+  assert.equal(batches(['staff.approve', 'attendance.manage', 'calendar.edit', 'tasks.assign', 'audit.view']), false);
+  assert.equal(batches(['leads.assign']), false); // only gives leads out
+  assert.equal(batches(['leads.view']), true);
 });
 
 test('Lead & Task: Leads is one page (13 Dec), no tabs; the old lead lists only send people there', async () => {

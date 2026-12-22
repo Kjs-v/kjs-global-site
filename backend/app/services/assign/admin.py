@@ -14,7 +14,7 @@ from app.models.batch import Batch, BuyerRecord, RecordList
 from app.models.catalog import Category
 from app.models.user import User
 from app.services import audit_service
-from app.services.assign._common import WORKED, _giveable
+from app.services.assign._common import WORKED, _giveable, can_receive
 from app.services.assign.pool import in_assign_hours
 
 
@@ -74,6 +74,9 @@ async def overview(db: AsyncSession) -> dict:
                 "user_id": u.id,
                 "name": u.name,
                 "categories": u.categories,
+                "can_receive": can_receive(
+                    u
+                ),  # False: auto-assign skips them (no leads.view, or batches hidden)
                 "is_available": u.is_available,
                 "checked_in": u.id in checked_in,
                 "batches_today": today_counts.get(u.id, 0),

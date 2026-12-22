@@ -97,7 +97,7 @@ export const NAV: NavGroup[] = [
       { href: '/employee/dashboard', label: 'Today', icon: 'sun', perm: null },
       { href: '/employee/chat', label: 'Chat', icon: 'chat', perm: null, badge: 'chat' },
       { href: '/employee/attendance', label: 'Attendance', icon: 'clock', perm: anyOf(ATTENDANCE_TABS), tabs: ATTENDANCE_TABS },
-      { href: '/employee/batches', label: 'My batches', icon: 'layers', perm: null },
+      { href: '/employee/batches', label: 'My batches', icon: 'layers', perm: 'leads.view' }, // who may be given records (assign can_receive)
       { href: '/employee/order-boards', label: 'My order boards', icon: 'board', perm: null },
       // Not in the menu (admin plan, 7 Dec): My activity opens on Today; Profile from your name (top right, or the
       // card at the bottom of this menu).
