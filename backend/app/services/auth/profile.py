@@ -38,24 +38,26 @@ file_service.register_owner(
 
 # ---------- The photo ----------
 # A person's photo is their newest picture (owner "user"), not deleted: the same one UserCard shows.
-def _photos():
-    return select(StoredFile.owner_id, func.max(StoredFile.id)).where(
-        StoredFile.owner_type == "user",
-        StoredFile.content_type.like("image/%"),
-        StoredFile.delete_status != "approved",
-        StoredFile.deleted_at.is_(None),
-    )
+_IS_PHOTO = (
+    StoredFile.owner_type == "user",
+    StoredFile.content_type.like("image/%"),
+    StoredFile.delete_status != "approved",
+    StoredFile.deleted_at.is_(None),
+)
 
 
 async def photo_id(db: AsyncSession, user_id: int) -> int | None:
-    """One person's photo (a file id), or None."""
-    return await db.scalar(_photos().where(StoredFile.owner_id == str(user_id)).group_by(StoredFile.owner_id))
+    """One person's photo (a file id), or None. Only the file id is selected: db.scalar returns the first column."""
+    return await db.scalar(
+        select(func.max(StoredFile.id)).where(*_IS_PHOTO, StoredFile.owner_id == str(user_id))
+    )
 
 
 async def photo_ids(db: AsyncSession) -> dict[str, int]:
     """{user id: photo file id} for every active person who has a photo, in one query (for the chat's icons)."""
     q = (
-        _photos()
+        select(StoredFile.owner_id, func.max(StoredFile.id))
+        .where(*_IS_PHOTO)
         .join(User, cast(User.id, String) == StoredFile.owner_id)
         .where(User.status == "active")
         .group_by(StoredFile.owner_id)
