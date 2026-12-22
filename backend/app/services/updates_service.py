@@ -16,6 +16,7 @@ from app.models.lead import Lead, LeadNote
 from app.models.notification import Notification
 from app.models.user import User
 from app.services import chat_service, file_service
+from app.services.board.view import has_boards
 from app.services.leave import approval
 
 APPROVERS = {"staff.approve", "attendance.manage", "files.approve", "leave.approve_hr"}
@@ -69,6 +70,9 @@ async def counters(db: AsyncSession, user: User) -> dict:
     if "files.approve" in perms:
         approvals += len(await file_service.delete_requests(db, user))  # keeps its own hidden-area rule
     out["approvals"] = approvals if perms & APPROVERS else None
+
+    # The menu shows My order boards only to people who have one
+    out["has_boards"] = await has_boards(db, user) if visible(user, "order_boards") else None
 
     out["chat"] = await chat_service.unread_total(db, user) if visible(user, "chat") else None
     # The newest message in any of my chats (muted ones too). The chat page catches up when it changes: the

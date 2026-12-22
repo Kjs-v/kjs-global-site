@@ -11,6 +11,7 @@ import { useMonitorCount } from '@/features/monitoring/monitoring';
 import { useUpdates } from '@/shared/lib/updates';
 import { Icon } from '@/shared/ui/icons';
 import { NAV, firstPage, navFor, pagesOf, renamedOpen, renamedOrder, type NavItem } from '@/shells/portal/nav';
+import { useNoBoards } from '@/shells/portal/useNoBoards';
 
 const DEFAULT_ORDER = NAV.map((g) => g.group);
 
@@ -50,7 +51,7 @@ export default function SidebarNav({ me, pathname, onNavigate }: { me: Me; pathn
     if (!u.leads) return 0;
     return n.badge === 'leads' ? u.leads.all : u.leads[n.badge];
   };
-  const visible = navFor(me);
+  const visible = navFor(me, useNoBoards(me.id));
   const many = visible.length > 1; // one group (most staff): a plain list, no headers to open or drag
 
   const [order, setOrder] = useState<string[]>(() => {
