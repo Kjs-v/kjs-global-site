@@ -1,4 +1,4 @@
-"""Asking for leave, and one's own list. The two approvals: services/leave/approval.py."""
+"""Asking for leave, and for other dates. The two approvals: services/leave/approval.py."""
 
 from datetime import date
 
@@ -7,11 +7,13 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.errors import AppError
 from app.models.leave import LeaveRequest
+from app.models.leave_ledger import LeaveType
 from app.models.user import User
 from app.services import audit_service
 from app.services.calendar_service import CalendarService, holiday_set
-from app.services.leave import approval
+from app.services.leave import approval, changes, usage
 from app.services.leave.approval import decide_leave  # noqa: F401  (its name before the split)
+from app.services.leave.lists import shown
 
 LOCK = 7401  # pg_advisory_xact_lock(LOCK, user id): this person's leave requests
 
@@ -25,12 +27,17 @@ async def request_leave(
     reason: str,
     is_half_day: bool = False,
     half_day_session: str | None = None,
+    replaces: int | None = None,
 ) -> dict:
+    """replaces: the request whose dates this one changes. While that one waits, it is cancelled now; approved leave
+    stays until this one is approved."""
     if end_date < start_date:
         raise AppError(422, "bad_dates", "End date cannot be earlier than start date.")
 
     # One request of this person at a time, or a double tap saves the same leave twice (held until the commit)
     await db.execute(text("SELECT pg_advisory_xact_lock(:k, :u)"), {"k": LOCK, "u": user.id})
+    await _check_type(db, user, leave_type.strip().lower(), start_date, is_half_day)
+    old = await _to_replace(db, user, replaces) if replaces else None
     # Check for overlapping pending or approved leave requests
     overlap = await db.scalar(
         select(LeaveRequest.id).where(
@@ -38,6 +45,7 @@ async def request_leave(
             LeaveRequest.status.in_(["pending", "approved"]),
             LeaveRequest.start_date <= end_date,
             LeaveRequest.end_date >= start_date,
+            LeaveRequest.id != (old.id if old else 0),
         )
     )
     if overlap:
@@ -76,9 +84,11 @@ async def request_leave(
         half_day_session=half_day_session,
         reason=reason.strip(),
         status="pending",
+        replaces_id=old.id if old else None,
     )
     db.add(req)
     await db.flush()
+    await usage.reserve(db, req, old)
 
     audit_service.record(
         db,
@@ -96,15 +106,47 @@ async def request_leave(
     )
     await approval.start_step(db, req, user)
     await db.commit()
-    return (await approval.shown(db, [req], user))[0]
+    return (await shown(db, [req], user))[0]
 
 
-async def my_leaves(db: AsyncSession, user: User) -> list[dict]:
-    """My own requests, newest first, with their steps."""
-    q = (
-        select(LeaveRequest)
-        .where(LeaveRequest.user_id == user.id)
-        .order_by(LeaveRequest.id.desc())
-        .limit(300)
+async def _check_type(db: AsyncSession, user: User, code: str, start: date, half: bool) -> None:
+    kind = await usage.type_of(db, code)
+    if kind is None or kind.archived:
+        raise AppError(422, "bad_type", "Pick a leave type from the list.")
+    why = why_not(kind, user, start)
+    if why:
+        raise AppError(422, "type_not_for_you", why)
+    if half and not kind.half_day:
+        raise AppError(422, "no_half_day", f"{kind.name} can't be taken as half days.")
+
+
+def why_not(kind: LeaveType, user: User, on: date) -> str | None:
+    """Why this person can't use this type on that day (HR's rules on the type); None = they can."""
+    if kind.departments and (user.branch or "") not in kind.departments:
+        return f"{kind.name} is not for your department."
+    if kind.min_service_months:
+        joined = user.joined_on
+        months = (
+            (on.year - joined.year) * 12 + on.month - joined.month - (on.day < joined.day) if joined else 0
+        )
+        if months < kind.min_service_months:
+            return f"{kind.name} starts after {kind.min_service_months} months of service."
+    return None
+
+
+async def _to_replace(db: AsyncSession, user: User, leave_id: int) -> LeaveRequest | None:
+    """The approved leave to replace; None when it still waited (it is cancelled here)."""
+    old = await changes.own(db, user, leave_id)
+    if old.status == "pending":
+        await changes.withdraw(db, old, user, "New dates")
+        return None
+    if old.status != "approved":
+        raise AppError(409, "already_decided", f"This leave request was already {old.status}.")
+    if old.cancel_asked_at:
+        raise AppError(409, "already_asked", "You asked HR to cancel this leave: wait for the answer first.")
+    waiting = select(LeaveRequest.id).where(
+        LeaveRequest.replaces_id == old.id, LeaveRequest.status == "pending"
     )
-    return await approval.shown(db, list((await db.scalars(q)).all()), user)
+    if await db.scalar(waiting):
+        raise AppError(409, "change_waiting", "New dates for this leave are already waiting for approval.")
+    return old

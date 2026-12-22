@@ -86,7 +86,7 @@ async def post(
     )
 
 
-async def _rows(db: AsyncSession, user_id: int, type_id: int | None = None) -> list[LeaveLedger]:
+async def rows_of(db: AsyncSession, user_id: int, type_id: int | None = None) -> list[LeaveLedger]:
     q = select(LeaveLedger).where(LeaveLedger.user_id == user_id).order_by(LeaveLedger.id)
     if type_id is not None:
         q = q.where(LeaveLedger.leave_type_id == type_id)
@@ -119,7 +119,7 @@ def work_out(rows: list[LeaveLedger], on: date) -> tuple[list[Lot], Decimal]:
 
 
 async def available(db: AsyncSession, user_id: int, type_id: int, on: date | None = None) -> Decimal:
-    lots, owed = work_out(await _rows(db, user_id, type_id), on or today_local())
+    lots, owed = work_out(await rows_of(db, user_id, type_id), on or today_local())
     return sum((x.left for x in lots), ZERO) - owed
 
 
@@ -138,7 +138,7 @@ async def take(
 ) -> Decimal:
     """Takes up to `days` from the credits usable on `on`, one row per credit. Returns the days it could NOT take (0 = all
     of them). Call lock() first."""
-    lots, _ = work_out(await _rows(db, user_id, type_id), on)
+    lots, _ = work_out(await rows_of(db, user_id, type_id), on)
     for lot in lots:
         if days <= 0:
             break
@@ -164,7 +164,7 @@ async def balances(db: AsyncSession, user_id: int) -> list[dict]:
     """One line per paid type that is in use, or has something left on it."""
     today = today_local()
     rows: dict[int, list[LeaveLedger]] = defaultdict(list)
-    for r in await _rows(db, user_id):
+    for r in await rows_of(db, user_id):
         rows[r.leave_type_id].append(r)
     types = (await db.scalars(select(LeaveType).order_by(LeaveType.sort_order, LeaveType.id))).all()
     out = []

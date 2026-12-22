@@ -72,6 +72,9 @@ async def add_holiday(db: AsyncSession, actor: User, day: date, name: str) -> Ho
         entity_id=h.id,
         after={"day": day.isoformat(), "name": h.name},
     )
+    from app.services.leave import changes  # here: it imports this module
+
+    await changes.holiday_added(db, actor, day)
     await db.commit()
     return h
 
@@ -87,4 +90,7 @@ async def remove_holiday(db: AsyncSession, actor: User, holiday_id: int) -> None
         before={"day": h.day.isoformat(), "name": h.name},
     )
     await db.delete(h)
+    from app.services.leave import changes  # here: it imports this module
+
+    await changes.holiday_removed(db, actor, h.day)
     await db.commit()

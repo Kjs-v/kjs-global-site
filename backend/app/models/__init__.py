@@ -16,7 +16,7 @@ from app.models.job_setting import JobSetting  # noqa: F401
 from app.models.job_title import JobTitle  # noqa: F401
 from app.models.koko_usage import KokoUsage  # noqa: F401
 from app.models.lead import Lead, LeadNote  # noqa: F401
-from app.models.leave import LeaveApproval, LeaveRequest  # noqa: F401
+from app.models.leave import LeaveApproval, LeaveDay, LeaveRequest  # noqa: F401
 from app.models.leave_ledger import (  # noqa: F401
     LeaveBalanceLock,
     LeaveLedger,
