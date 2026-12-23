@@ -75,6 +75,11 @@ class Settings(BaseSettings):
     # http://leads-backend:8000 on the kjs_leads network. Empty = those pages say "not connected".
     LEAD_PLATFORM_URL: str = ""
 
+    # Sentry (core/sentry.py): where backend crashes are reported. Empty = off.
+    SENTRY_DSN_API: str = ""
+    # The live version (git commit): deploy.sh writes it into deploy/.env. Shown on each Sentry issue.
+    TAG: str = ""
+
     @property
     def is_production(self) -> bool:
         return self.APP_ENV == "production"

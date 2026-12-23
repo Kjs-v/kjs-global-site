@@ -13,6 +13,7 @@ from app.core.config.ini import env_problems, public_config
 from app.core.database import engine, get_db
 from app.core.errors import AppError, install_error_handlers
 from app.core.logs import RequestContextMiddleware, setup_logging
+from app.core.sentry import start_sentry
 from app.jobs import runner
 from app.services import (  # noqa: F401  (importing them registers their background jobs)
     assign,
@@ -33,6 +34,7 @@ from app.services import (  # noqa: F401  (importing them registers their backgr
 )
 
 setup_logging()
+start_sentry(settings.SENTRY_DSN_API, settings.APP_ENV, settings.TAG)
 log = logging.getLogger("app")
 
 

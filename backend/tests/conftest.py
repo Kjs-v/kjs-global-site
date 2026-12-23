@@ -25,6 +25,7 @@ os.environ.update(
         "MONITORING_BASE_URL": "",
         "MONITORING_API_KEY": "",
         "MONITORING_FEED_KEY": "",
+        "SENTRY_DSN_API": "",  # test errors never reach Sentry
         "SECRET_KEY": "test-secret",
         "STORAGE_DRIVER": "local",
         "FILE_STORAGE_PATH": tempfile.mkdtemp(prefix="kjs-test-files-"),

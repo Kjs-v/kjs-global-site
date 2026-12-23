@@ -32,6 +32,7 @@ defusedxml==0.7.1  # openpyxl uses it by itself: blocks XML tricks hidden in an 
 Pillow==13.0.0  # shrinks website images on upload (home page hero); approved by Vineet 19 Nov 2026; 13.0.0 fixes GHSA-8g5g-8vmr-9782, GHSA-v9pv-5gc8-w2m6
 
 # Observability
+sentry-sdk==3.1.0  # tells us when the backend crashes (app/core/sentry.py); approved by Vineet 23 Dec 2026
 
 # Testing packages: requirements-dev.txt (not installed in the production image, CR24.v)
 
