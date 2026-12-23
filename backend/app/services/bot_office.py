@@ -7,7 +7,8 @@ from pydantic import Field
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.core.clock import today_local
+from app.core.clock import hm, today_local
+from app.models.attendance import Attendance
 from app.models.calendar import Holiday
 from app.models.user import User
 from app.services import calendar_service
@@ -20,7 +21,7 @@ HHMM = re.compile(r"([01]\d|2[0-3]):[0-5]\d")  # as the attendance page sends it
 
 class FixPunch(Change):
     day: date | None = Field(None, description="The day of the missed punch; leave out if not said")
-    check_in: str = Field("", max_length=20, description="24-hour HH:MM; empty if not said")
+    check_in: str = Field("", max_length=20, description="24-hour HH:MM; empty if not said, never a guess")
     check_out: str = Field("", max_length=20, description="24-hour HH:MM; empty if not said")
     reason: str = Field("", max_length=5000, description="Why, in the person's words; empty if not said")
 
@@ -32,6 +33,11 @@ async def prepare_punch(db: AsyncSession, u: User, v: dict) -> Ask | Card:
     if day > today_local():
         return Ask("That day is still to come. Which day was it?", "Asked which day: it is in the future.")
     came, left = v["check_in"].strip(), v["check_out"].strip()
+    row = await db.scalar(select(Attendance).where(Attendance.user_id == u.id, Attendance.day == day))
+    was_in, was_out = (hm(row.check_in_at), hm(row.check_out_at)) if row else (None, None)
+    if not came and was_in and not left:
+        return Ask("When did you leave that day?", "Asked for the check-out time: the check-in is recorded.")
+    came = came or was_in or ""  # only the check-out was missed: the real check-in stays
     if not came:
         return Ask("When did you check in that day?", "Asked for the check-in time: it is always needed.")
     for t in (came, left):
@@ -46,8 +52,8 @@ async def prepare_punch(db: AsyncSession, u: User, v: dict) -> Ask | Card:
         return Ask("Keep the reason under 500 characters.", "Asked for a shorter reason.")
     rows = [
         ("Day", f"{day:%A %d %b %Y}"),
-        ("Check in", came),
-        ("Check out", left or "as it is"),
+        ("Check in", came + (f" (recorded: {was_in})" if was_in and was_in != came else "")),
+        ("Check out", (left or "as it is") + (f" (recorded: {was_out})" if left and was_out else "")),
         ("Reason", reason),
         ("Then", "Someone who approves attendance decides."),
     ]

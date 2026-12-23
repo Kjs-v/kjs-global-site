@@ -4,9 +4,9 @@ from datetime import date, timedelta
 
 from sqlalchemy import select, update
 
-from app.core.clock import today_local
+from app.core.clock import to_utc, today_local
 from app.core.database import AsyncSessionLocal
-from app.models.attendance import Regularization
+from app.models.attendance import Attendance, Regularization
 from app.models.calendar import Holiday
 from app.models.user import User
 from tests.conftest import make_user
@@ -49,6 +49,23 @@ async def test_fix_a_punch(client, ai):  # noqa: F811
     assert _state(await _decide(client, m["id"])) == "failed" and await _count(Regularization) == 1
 
 
+async def test_a_real_check_in_is_kept_or_shown_before_it_is_replaced(client, ai):  # noqa: F811
+    ids = await _team("ravi")
+    day = date.fromisoformat(DAY)
+    async with AsyncSessionLocal() as db:
+        db.add(Attendance(user_id=ids["ravi"], day=day, check_in_at=to_utc(day, "09:12")))
+        await db.commit()
+    cid = await _open(client)
+    assert "When did you leave" in (await _do(client, ai, cid, "fix_punch", day=DAY, reason="Forgot"))["body"]
+    m = await _do(client, ai, cid, "fix_punch", day=DAY, check_out="18:15", reason="Forgot")
+    assert "Check in: 09:12" in m["body"] and "recorded" not in m["body"]
+    await _decide(client, m["id"])
+    async with AsyncSessionLocal() as db:
+        assert await db.scalar(select(Regularization.check_in_at)) == to_utc(day, "09:12")
+    m = await _do(client, ai, cid, "fix_punch", day=DAY, check_in="09:30", check_out="18:15", reason="Forgot")
+    assert "Check in: 09:30 (recorded: 09:12)" in m["body"]
+
+
 async def test_add_a_holiday_needs_the_permission_until_confirm(client, ai):  # noqa: F811
     await _team("ravi")
     await make_user("hana@kjsindia.com", permissions=["calendar.edit"])
@@ -84,5 +101,10 @@ async def test_the_rest_is_a_link_only_to_pages_they_may_open(client, ai):  # no
     for page in ("Employees", "Nowhere", "/admin/users"):
         m = await _do(client, ai, cid, "open_page", page=page)
         assert "can't find that page" in m["body"] and "link" not in m["meta"], page
+    m = await _do(client, ai, cid, "open_page", page="Chat")
+    ai.say.calls.append(("open_page", {"page": "Meetings"}))
+    m = await _say(client, cid, "both")
+    assert "Chat page" in m["body"] and "Meetings page" in m["body"] and "opens the first one" in m["body"]
+    assert m["meta"]["link"] == "/employee/chat"
     m = await _do(client, ai, await _open(client, "root"), "open_page", page="Employees")
     assert m["meta"]["link"] == "/admin/users"

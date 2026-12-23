@@ -82,7 +82,7 @@ async def page_words(db: AsyncSession, u: User) -> dict[str, list[str]]:
 async def open_page(db: AsyncSession, u: User, now: datetime, page: str) -> str:
     if page not in _open_for(u):
         return "I can't find that page, or it isn't open for you. Look in the menu."
-    out = Linked(f"I can't do that for you here. You can do it on the {page} page.")
+    out = Linked(f"That is on the {page} page.")
     out.link = PAGES[page][0]
     return out
 

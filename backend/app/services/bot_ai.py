@@ -337,9 +337,11 @@ async def _reply(user_id: int, chat_id: int, text: str, now: datetime) -> tuple[
     parts, calls, broken = await _look(user_id, wanted, offered, now)
     if len(broken) == len(wanted):
         return DOWN, {"kind": AI_TEXT}
-    link = next((p.link for p in parts if isinstance(p, Linked)), "")
+    links = list(dict.fromkeys(p.link for p in parts if isinstance(p, Linked)))
+    if len(links) > 1:
+        parts.append("The link opens the first one. Ask me for the other page after this.")
     return "\n\n".join(dict.fromkeys(parts)), {"kind": ANSWER, "calls": calls} | (
-        {"link": link} if link else {}
+        {"link": links[0]} if links else {}
     )
 
 
