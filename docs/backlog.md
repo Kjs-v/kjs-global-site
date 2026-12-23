@@ -2604,7 +2604,7 @@ R133. Monitoring link and host nginx, known limits (28-30 Nov)  🟢
 
 R134. Bell and admin copies (1 Dec, #171)  🟢
 
-   i.    The Approvals red number doesn't count leave requests.
+   i.    The Approvals red number doesn't count leave requests. ✅ 22 Dec (#190)
    ii.   Laptop offline is not in the bell: the monitoring server leaves that alert open when the person checks
          out while offline. Fix it there first.
    iii.  Admin copies are one row per admin. With 20+ admins, one shared row per event would be better.
@@ -3027,7 +3027,7 @@ R181. Mention alert small cases  🟢
          interruption.
 
 
-R182. Rejecting leave from the bot gives no reason  🟢
+R182. Rejecting leave from the bot gives no reason  ✅ 22 Dec (#190, the bot asks for one)
 
    i.    The Approvals page asks for one. Ask in the bot chat too, or send people to the page to reject.
 
@@ -3066,3 +3066,40 @@ R186. Phones can't change the ticket sort  🟢
 R187. A lead with no phone and no email can't be matched to its buyer  🟢
 
    i.    Known limit of decision 99: the same buyer added twice stays two buyers.
+
+
+
+---------------------------------------------------------------------------------------------------
+
+## 45. Vineet's follow-ups (22-23 Dec: HR fixes, Leave Management System, breaks on My activity; PRs #185-#206)
+
+
+R188. Leave balances: go-live steps  🟠 HR to set the policies and the date
+
+   i.    On the server: `alembic upgrade head` (0078); copy the config lines (memory.md session log, 22-23 Dec).
+   ii.   HR checks everyone's joining date and manager, sets a policy per type, and picks a go-live date ahead.
+   iii.  On that day: Leave > Giving days, look at the preview and the last run. Something wrong: `leave = admin` hides
+         balances from staff.
+
+
+R189. Check the new HR pages by eye  🟢
+
+   i.    Apply (half day, documents), Leave to approve, HR's Leave page (all tabs), the team report, My batches and My
+         order boards in the menu, and My activity's "On break" box. Desktop and phone.
+
+
+R190. Admins may decide their own leave  🟢
+
+   i.    Agreed for now (decision 102). Vineet will change it later.
+
+
+R191. HR to confirm: days that end pay an advance for next year  🟢
+
+   i.    A setting in each policy (on by default): days ending this year also pay an advance taken for leave early next
+         year.
+
+
+R192. My activity: changing the day fast can show the wrong day  🟢
+
+   i.    The laptop figures and the meetings take whichever answer comes last. The breaks already ignore old answers
+         (#206): do the same for these two in `MyActivity.tsx`.
