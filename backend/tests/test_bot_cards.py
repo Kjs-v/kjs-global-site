@@ -291,6 +291,61 @@ async def test_a_separate_request_leaves_the_first_card_alone(client, ai):  # no
     assert await _count(Ticket) == 2
 
 
+async def test_a_correction_replaces_only_the_newest_card(client, ai):  # noqa: F811
+    await _team("ravi")
+    cid = await _open(client)
+    printer = await _card(client, ai, cid)
+    lights = await _card(client, ai, cid, title="Lights on floor three broken")
+    await _card(client, ai, cid, title="Lights on floor three broken", severity="Low", correction=True)
+    states = [(await _decide(client, m["id"])).json()["meta"]["card"]["state"] for m in (printer, lights)]
+    assert states == ["done", "replaced"]
+
+
+async def test_a_correction_after_confirm_never_makes_a_second_ticket(client, ai):  # noqa: F811
+    from app.services import bot_ai
+
+    await _team("ravi")
+    cid = await _open(client)
+    await _decide(client, (await _card(client, ai, cid))["id"])
+    m = await _card(client, ai, cid, severity="Low", correction=True)
+    assert m["body"] == bot_ai.SAVED and "card" not in m["meta"] and await _count(Ticket) == 1
+    assert (
+        "card" in (await _card(client, ai, cid, title="Something else is broken"))["meta"]
+    )  # a new one is fine
+
+
+async def test_comments_switched_off_in_the_settings(client, ai):  # noqa: F811
+    from app.models.ticket import TicketSettings
+
+    await _team("ravi")
+    cid = await _open(client)
+    await _decide(client, (await _card(client, ai, cid))["id"])
+    async with AsyncSessionLocal() as db:
+        number = await db.scalar(select(Ticket.number))
+    ai.say = tool("comment_on_ticket", number=number, comment="Hello there")
+    m = await _say(client, cid, "comment")
+    async with AsyncSessionLocal() as db:
+        row = await db.get(TicketSettings, 1)
+        row.data = {**row.data, "hidden_tabs": ["Comments"]}
+        await db.commit()
+    card = (await _decide(client, m["id"])).json()["meta"]["card"]
+    assert card["state"] == "failed" and "switched off" in card["note"] and await _count(TicketComment) == 0
+    assert "switched off" in (await _say(client, cid, "comment"))["body"]
+
+
+@pytest.mark.parametrize("area", ["on", "off"])
+async def test_the_balance_is_told_only_when_balances_are_open(client, ai, monkeypatch, area):  # noqa: F811
+    from tests.helpers.leave import live_since
+
+    await team()
+    await live_since()
+    cid = await _open(client, "amy")
+    monkeypatch.setenv("KJS__MODULES__LEAVE", area)
+    ini.reload_now()
+    ai.say = tool("ask_leave", **LEAVE)
+    assert ("balance does not cover" in (await _say(client, cid, "leave"))["body"]) is (area == "on")
+
+
 async def test_a_colleague_with_my_name_is_not_me(client, ai):  # noqa: F811
     await _team("ravi")
     await make_user("ravi2@kjsindia.com")

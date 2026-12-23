@@ -9,6 +9,7 @@ from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.errors import AppError
+from app.core.modules import visible
 from app.models.ticket import Ticket
 from app.models.user import User
 from app.services import leave_service, ticket_comment_service, ticket_service, ticket_settings_service
@@ -62,7 +63,11 @@ LISTS = {"severity": "severities", "type": "types", "project": "projects"}
 
 async def _ticket_words(db: AsyncSession, u: User) -> dict[str, list[str]]:
     s = await ticket_settings_service.get_settings(db)
-    return {k: [s["terms"].get(x["key"], x["key"]) for x in s[name]] for k, name in LISTS.items()}
+    # Two items may be renamed to the same word: once in the list, or the AI could refuse it
+    return {
+        k: list(dict.fromkeys(s["terms"].get(x["key"], x["key"]) for x in s[name]))
+        for k, name in LISTS.items()
+    }
 
 
 def _key(settings: dict, name: str, said: str) -> str | None:
@@ -145,8 +150,15 @@ async def save_ticket(db: AsyncSession, u: User, v: dict) -> tuple[str, str]:
     return f"Raised as {t['label']}.", ticket_service.link(t["id"])
 
 
+def _comments_open(settings: dict) -> None:
+    if "comments" in (t.casefold() for t in settings["hidden_tabs"]):  # nobody could read it on the ticket
+        raise AppError(409, "comments_hidden", "Comments are switched off in the ticket settings.")
+
+
 async def prepare_comment(db: AsyncSession, u: User, v: dict) -> Ask | Card:
-    prefix = (await ticket_settings_service.get_settings(db))["prefix"]
+    s = await ticket_settings_service.get_settings(db)
+    _comments_open(s)
+    prefix = s["prefix"]
     t = await db.scalar(select(Ticket).where(Ticket.number == v["number"], Ticket.deleted_at.is_(None)))
     if t is None:
         return Ask(f"There is no ticket {prefix}{v['number']}.", "There is no ticket with this number.")
@@ -164,6 +176,7 @@ async def prepare_comment(db: AsyncSession, u: User, v: dict) -> Ask | Card:
 
 
 async def save_comment(db: AsyncSession, u: User, v: dict) -> tuple[str, str]:
+    _comments_open(await ticket_settings_service.get_settings(db))
     await ticket_comment_service.add_comment(db, u, v["ticket_id"], v["body"], [])
     return "Comment added.", ticket_service.link(v["ticket_id"])
 
@@ -205,7 +218,8 @@ async def prepare_leave(db: AsyncSession, u: User, v: dict) -> Ask | Card:
         ("Working days", "0.5" if half else str(days)),
         ("Reason", reason),
     ]
-    short = (await usage.check(db, u, kind["code"], first, last, half))["short"]
+    # Balances are their own area: hidden (HR still sets them up) means not told here either
+    short = (await usage.check(db, u, kind["code"], first, last, half))["short"] if visible(u, "leave") else 0
     if short:
         rows.append(("Note", f"Your balance does not cover {short:g} of these days. HR decides about them."))
     if kind["needs_document"]:

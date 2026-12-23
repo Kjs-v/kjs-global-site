@@ -60,29 +60,44 @@ def _set(m: ChatMessage, state: str, note: str = "", link: str = "") -> None:
     m.meta = m.meta | {"card": card} | ({"link": link} if link else {})
 
 
-async def replace_older(db: AsyncSession, channel_id: int, new: ChatMessage) -> list[ChatMessage]:
-    """The person changed their mind ("make it High"): the older waiting cards of this kind can't be confirmed any more.
-    Not when the AI says it is a separate request, and only cards of earlier questions (two tabs: the answers can come
-    in another order). In the caller's transaction."""
-    if not new.meta["card"]["correction"]:
-        return []
-    rows = await db.scalars(
+def _cards(channel_id: int, action: str):
+    return (
         select(ChatMessage)
         .where(
             ChatMessage.channel_id == channel_id,
+            ChatMessage.sender_id.is_(None),
+            ChatMessage.meta["card"]["action"].astext == action,
+        )
+        .order_by(ChatMessage.id.desc())
+        .limit(1)
+    )
+
+
+async def already_saved(db: AsyncSession, channel_id: int, action: str) -> bool:
+    """Was the newest card of this kind confirmed? Then "make it High" must not offer a second one."""
+    last = await db.scalar(_cards(channel_id, action))
+    return last is not None and last.meta["card"]["state"] in ("saving", "done", "unsure")
+
+
+async def replace_older(db: AsyncSession, channel_id: int, new: ChatMessage) -> list[ChatMessage]:
+    """The person corrected a card ("make it High"): the newest waiting one of this kind can't be confirmed any more.
+    Only that one: others are separate requests. Only of an earlier question (two tabs: the answers can come in another
+    order). In the caller's transaction."""
+    if not new.meta["card"]["correction"]:
+        return []
+    old = await db.scalar(
+        _cards(channel_id, new.meta["card"]["action"])
+        .where(
             ChatMessage.id != new.id,
             ChatMessage.meta["to"].as_integer() < new.meta["to"],
-            ChatMessage.sender_id.is_(None),
             ChatMessage.meta["card"]["state"].astext == "pending",
-            ChatMessage.meta["card"]["action"].astext == new.meta["card"]["action"],
         )
-        .order_by(ChatMessage.id)
         .with_for_update()
     )
-    old = list(rows)
-    for m in old:
-        _set(m, "replaced")
-    return old
+    if old is None:
+        return []
+    _set(old, "replaced")
+    return [old]
 
 
 async def _mine(db: AsyncSession, user_id: int, message_id: int) -> ChatMessage:

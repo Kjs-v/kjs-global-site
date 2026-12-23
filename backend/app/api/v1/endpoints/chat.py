@@ -155,10 +155,17 @@ class CardIn(BaseModel):
 
 @router.post("/bot/cards/{message_id}", dependencies=area("bot"))
 async def decide_card(
-    message_id: Annotated[int, Path(ge=1, le=2**31 - 1)], data: CardIn, user: User = Depends(current_user)
+    message_id: Annotated[int, Path(ge=1, le=2**31 - 1)],
+    data: CardIn,
+    user: User = Depends(current_user),
+    db: AsyncSession = Depends(get_db),
 ):
     """Confirm or Cancel on a KJS Bot card (its own database sessions: bot_cards.py). Returns the message as it is now."""
-    return await bot_cards.decide(user.id, message_id, data.confirm, datetime.now(timezone.utc))
+    user_id = user.id
+    await (
+        db.commit()
+    )  # this connection goes back: decide() opens its own, and many clicks must not wait for each other
+    return await bot_cards.decide(user_id, message_id, data.confirm, datetime.now(timezone.utc))
 
 
 @router.post("/channels/{channel_id}/members")
