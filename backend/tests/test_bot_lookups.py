@@ -132,11 +132,9 @@ async def test_ticket_details_and_its_odd_numbers(client, ai):  # noqa: F811
 async def test_a_reported_problem_a_paused_and_a_renamed_ticket(client, ai):  # noqa: F811
     from datetime import datetime, timezone
 
-    from app.models.ticket_settings import TicketSettings
     from sqlalchemy import update
 
-    from app.models.ticket import Ticket
-    from app.services import ticket_settings_service
+    from app.models.ticket import Ticket, TicketSettings
 
     await _team("ravi")
     cid = await _open(client)
@@ -145,8 +143,8 @@ async def test_a_reported_problem_a_paused_and_a_renamed_ticket(client, ai):  # 
     assert "Due: " in (await _say(client, cid, "that one"))["body"]
     async with AsyncSessionLocal() as db:
         await db.execute(update(Ticket).values(source="report", sla_paused_at=datetime.now(timezone.utc)))
-        settings = await ticket_settings_service.get_settings(db)
-        await db.execute(update(TicketSettings).values(data=settings | {"terms": {"High": "Urgent"}}))
+        row = await db.get(TicketSettings, 1)
+        row.data = {**row.data, "terms": {"High": "Urgent"}}
         await db.commit()
     text = (await _say(client, cid, "that one"))["body"]
     assert "Report a problem" in text and "Mehta" not in text and "98450" not in text
@@ -159,12 +157,13 @@ async def test_a_half_day_counts_as_away_even_after_punching_in(client, ai):  # 
     from app.models.attendance import Attendance
     from app.models.leave import LeaveRequest
 
+    await make_user("boss@kjsindia.com", role="admin")  # the top of the tree
     await make_user("lead@kjsindia.com", permissions=["leads.view", "people.view"])
     await make_user("amy@kjsindia.com")
     today, amy = today_local(), await uid("amy@kjsindia.com")
     async with AsyncSessionLocal() as db:
         u = await db.get(User, amy)
-        u.branch, u.reporting_to = "Sales", await uid("lead@kjsindia.com")
+        u.branch, u.reporting_to = "Sales", await uid("boss@kjsindia.com")
         db.add(Attendance(user_id=amy, day=today, check_in_at=datetime.combine(today, time(4), timezone.utc)))
         db.add(
             LeaveRequest(
