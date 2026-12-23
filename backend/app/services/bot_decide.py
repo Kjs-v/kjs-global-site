@@ -62,8 +62,14 @@ async def _leaves(db: AsyncSession, u: User) -> list[Waiting]:
             continue
         req = await db.get(LeaveRequest, r["id"])
         step = "cancel" if cancel else r["stage"]
-        notes = []
-        if not cancel and (old := await db.get(LeaveRequest, r["replaces_id"]) if r["replaces_id"] else None):
+        short = (r.get("split") or {}).get("short", 0)
+        notes = [("Working days", f"{r['working_days']:g}")]
+        if short and not cancel:
+            notes.append(("Balance", f"does not cover {short:g} of these days"))
+        old = await db.get(LeaveRequest, r["replaces_id"]) if r["replaces_id"] and not cancel else None
+        if (
+            old and old.status == "approved"
+        ):  # cancelled meanwhile: this is new leave, as usage.replaced sees it
             notes.append(("Replaces", f"the approved leave of {dates(old)}"))
         if not cancel and r["documents"]:
             notes.append(("Documents", f"{r['documents']}, to read on the Leave approvals page"))
@@ -78,7 +84,7 @@ async def _leaves(db: AsyncSession, u: User) -> list[Waiting]:
                 req.end_date,
                 f"{'cancel ' if cancel else ''}{r['type_name']}, {dates(req)}",
                 step,
-                (r.get("split") or {}).get("short", 0) if step == "hr" else 0,
+                short if step == "hr" else 0,
                 tuple(notes),
             )
         )
@@ -223,6 +229,6 @@ DECIDE: dict[str, Action] = {
         takes=Decide,
         prepare=prepare_decide,
         save=save_decide,
-        again=lambda v: True,
+        # Not `again`: "no, reject it" after Confirm would find another request that waits, and decide that one
     ),
 }

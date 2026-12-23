@@ -12,7 +12,7 @@ from app.models.leave_ledger import LeaveType
 from app.models.meetings import Meeting
 from app.models.user import User
 from tests.conftest import make_user
-from tests.helpers.leave import MON, both_yes, send, team, uid
+from tests.helpers.leave import MON, both_yes, credit, live_since, send, team, uid
 from tests.helpers.leave import ask as ask_leave
 from tests.test_bot_ai import _open, _say, ai, tool  # noqa: F401
 from tests.test_bot_cards import _decide
@@ -243,3 +243,38 @@ async def test_two_alike_end_on_the_page_and_two_kinds_ask_the_kind(client, ai):
         await db.commit()
     m = await _do(client, ai, cid, approve=True, person="amy", day="2026-10-20")
     assert "Which one: leave, meeting?" in m["body"]
+
+
+async def test_undoing_a_decision_never_decides_another_request(client, ai):  # noqa: F811
+    await team()
+    await ask_leave(client, MON)
+    second = await ask_leave(client, MON + timedelta(days=7))
+    cid = await _open(client, "mia")
+    m = await _do(client, ai, cid, approve=True, day=MON.isoformat())
+    await _decide(client, m["id"])
+    m = await _do(client, ai, cid, approve=False, person="amy", reason="Stock count", correction=True)
+    assert "card" not in m["meta"] and (await _leave(second)).stage == "manager"
+
+
+async def test_the_manager_sees_what_the_balance_does_not_cover_and_hr_goes_to_the_page(client, ai):  # noqa: F811
+    await team()
+    await live_since()
+    await credit(await uid("amy@kjsindia.com"), 1, "bot")
+    await ask_leave(client, MON, 3)
+    m = await _do(client, ai, await _open(client, "mia"), approve=True)
+    assert "Working days: 3" in m["body"] and "does not cover 2 of" in m["body"]
+    assert _state(await _decide(client, m["id"])) == "done"
+    m = await _do(client, ai, await _open(client, "hr"), approve=True)
+    assert "Leave approvals page" in m["body"] and "card" not in m["meta"]
+
+
+async def test_old_leave_cancelled_meanwhile_is_not_replaced(client, ai):  # noqa: F811
+    await team()
+    old = await ask_leave(client, MON)
+    new = await ask_leave(client, MON + timedelta(days=7))
+    async with AsyncSessionLocal() as db:
+        await db.execute(update(LeaveRequest).where(LeaveRequest.id == old).values(status="cancelled"))
+        await db.execute(update(LeaveRequest).where(LeaveRequest.id == new).values(replaces_id=old))
+        await db.commit()
+    m = await _do(client, ai, await _open(client, "mia"), approve=True)
+    assert "card" in m["meta"] and "Replaces" not in m["body"]
