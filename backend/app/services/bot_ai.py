@@ -88,7 +88,8 @@ def system_prompt(now: datetime) -> str:
 Now: {now.astimezone(tz()):%A %d %B %Y, %H:%M} (India).
 
 RULES:
-1. When a function fits the request, call it. Its result is shown to the person directly; you will not see it.
+1. When the person asks for something a function gives, call it. Its result is shown to them directly; you will not
+   see it. A greeting, thanks or small talk is not a request: answer it in a few words, without a function.
 2. Never state facts about tickets, leads, leave, attendance, people or the company yourself: you have none.
 3. You can only look things up. You cannot create, change, approve or delete anything yet: say so, and that they can do
    it on its page in the portal. Never say that something was done.
