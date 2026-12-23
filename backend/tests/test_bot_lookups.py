@@ -206,6 +206,8 @@ async def test_a_lookup_that_breaks_still_gives_an_answer(client, ai, monkeypatc
     monkeypatch.setitem(bot_ai.ACTIONS, "leave_to_approve", bot_ai.Action("x", boom))
     ai.say = tool("show", what=["leave_to_approve"])
     assert (await _say(client, cid, "my tasks"))["body"] == bot_ai.DOWN
+    ai.say = tool("show", what=["leave_to_approve", "my_tickets"])  # one that works is still shown
+    assert (await _say(client, cid, "both"))["body"] == f"{bot_ai.PART_DOWN}\n\nNo open tickets on you."
 
 
 async def test_every_action_is_offered_to_someone_who_may_use_all():

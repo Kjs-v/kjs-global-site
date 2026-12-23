@@ -26,7 +26,7 @@ const AREA_PAGES: Record<Area, string[]> = {
   roles: ['/admin/settings/roles'],
   people: ['/admin/people'], // Employees › Team (also opened from the attendance page's bottom bar)
   tickets: ['/employee/tasks', '/admin/ticket-settings'], // Tasks & Track is the ticket list
-  bot: [], // no page of its own: the KJS Bot chat inside Chat
+  bot: ['/admin/bot'], // Super admin › Manage KJS Bot; the bot itself is a chat inside Chat
   bot_ai: [], // no page of its own: KJS Bot answers plain sentences
   screen: ['/screen', '/admin/screen'], // the office TV and Super admin › Manage dashboard
   leave: [], // leave balances; asking for leave stays with attendance

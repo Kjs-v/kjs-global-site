@@ -71,7 +71,11 @@ async def who_is_away(db: AsyncSession, u: User, now: datetime) -> str:
     half = {user_id for user_id, _ in await half_days.approved(db, local_day(now), local_day(now))}
     lines = []
     for state, words in (("leave", "On leave"), ("half_day", "Half day"), ("absent", "Not in")):
-        names = [p["name"] for p in people if ("half_day" if p["id"] in half else p["state"]) == state]
+        names = [
+            p["name"]
+            for p in people
+            if ("half_day" if p["id"] in half and p["state"] == "present" else p["state"]) == state
+        ]
         if names:
             shown = ", ".join(names[:LIST_MAX])
             lines.append(f"{words} ({len(names)}): {shown}" + (", ..." if len(names) > LIST_MAX else ""))

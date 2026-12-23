@@ -84,6 +84,7 @@ class BotIni(BaseModel):
     ai_history: int = Field(3, ge=0, le=10)  # earlier questions, with their replies, sent along
     ai_history_minutes: int = Field(60, ge=1, le=1440)  # and no older than this
     ai_max_tokens: int = Field(800, ge=100, le=4000)
+    ai_instructions_max: int = Field(2000, ge=0, le=8000)  # characters, Super admin > Manage KJS Bot
     ai_timeout_seconds: int = Field(20, ge=5, le=50)  # nginx gives up after 60 s
 
     def skipped(self, kind: str) -> bool:

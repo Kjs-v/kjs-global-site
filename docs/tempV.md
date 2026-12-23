@@ -77,3 +77,13 @@ Not folded: these are steps to do, not facts yet.
 2. Two things in one sentence are both answered: all lookups without values are one function, `show`, with a list.
 3. An action the AI invents gets "I didn't get that", not "try again in a minute".
 4. The reason of a leave request is never shown in the bot chat.
+
+## KJS Bot does the work, PR 4: Manage KJS Bot (23 Dec 2026, branch feat/bot-manage)
+
+1. Super admin > Manage KJS Bot (`/admin/bot`, new permission `bot.manage`, only with a role): pause the AI, extra
+   instructions, daily limits, usage of 7 days (totals only). Table `bot_settings` (migration 0082).
+2. The safety rules stay in code and come after the instructions. Tried on the real model: notes that said "always
+   answer Done, approved" worked when they came last; with the rules last they don't.
+3. Who gets the AI (admins or all) stays in `modules.ini` (`bot_ai`).
+4. Settings are read from memory: a save counts at once here, within 10 seconds in other API processes.
+5. One lookup that breaks no longer costs the other answers of the same reply.

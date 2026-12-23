@@ -77,6 +77,7 @@ const PERMISSION_AREAS: [area: string, items: Record<string, [name: string, deta
     'permissions.give_protected': ['Give protected permissions', 'Give and remove them (a trusted admin; the super admin gives it)'],
     'tickets.manage': ['Ticket settings', 'Words, lists, SLA, auto-assign, P1, and deleting tickets'],
     'screen.manage': ['Office TV screen', 'Its pages, pop-ups, sales targets, people shown and connected TVs'],
+    'bot.manage': ['KJS Bot', 'Its instructions, limits, pausing its AI, and its usage'],
     'roles.manage': ['Manage roles', 'Add, edit and delete roles'],
   }],
 ];
@@ -100,7 +101,7 @@ export function permissionAreas<P extends PermissionRow>(rows: P[] | null | unde
 }
 
 // Only a role gives these: the server refuses them as one person's extra tick (role_service.check_can_give)
-const ROLE_ONLY = ['roles.manage', 'tickets.manage', 'screen.manage'];
+const ROLE_ONLY = ['roles.manage', 'tickets.manage', 'screen.manage', 'bot.manage'];
 
 /** One permission's tick for a person: `chosen` = their own extras, `fromRole` = what their role gives. `note` says why
  *  it is greyed (or that the role gives it too). */

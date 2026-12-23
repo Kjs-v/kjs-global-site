@@ -36,6 +36,8 @@ PERMISSIONS: dict[str, str] = {
     "tickets.manage": "Ticket settings (words, lists, SLA, auto-assign, P1) and deleting tickets (the super admin)",
     # The office TV (/screen) and Super admin > Manage dashboard: like tickets.manage, the super admin only
     "screen.manage": "Office TV screen: its pages, pop-ups, sales targets, people shown and connected TVs (the super admin)",
+    # KJS Bot's AI (Super admin > Manage KJS Bot): like screen.manage, the super admin only
+    "bot.manage": "KJS Bot: its instructions, limits, pausing its AI, and its usage (the super admin)",
     # Decision 18: without it you give only roles below your own; the Admin role has it (admins still make admins)
     "roles.give_equal": "May give a role equal to their own (not only roles below theirs)",
     # Plan B: Settings > Background jobs. NOT in ADMIN_BASE: nobody has it until it is given (protected, plan F)
@@ -75,6 +77,7 @@ ADMIN_BASE: frozenset[str] = frozenset(PERMISSIONS) - {
     "roles.manage",
     "tickets.manage",
     "screen.manage",
+    "bot.manage",
     "jobs.manage",
     "leads.assign",
     "leads.download",

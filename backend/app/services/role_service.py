@@ -38,9 +38,9 @@ from app.services import audit_service, protected_service
 SUPER_ADMIN_EMAIL = "tech@kjsindia.com"  # the first super admin (decision 16)
 SUPER = "Super admin"
 MANAGE = "roles.manage"  # only the locked Super admin role has it
-# Ticket settings and the office TV settings: never a personal extra tick. In a role they follow rule 3 like any
+# Ticket settings, the office TV and the KJS Bot settings: never a personal extra tick. In a role they follow rule 3 like any
 # key (you give one only if you have it), so approving or re-roling someone whose role has it works as for any other.
-TICKETS_MANAGE, SCREEN_MANAGE = "tickets.manage", "screen.manage"
+TICKETS_MANAGE, SCREEN_MANAGE, BOT_MANAGE = "tickets.manage", "screen.manage", "bot.manage"
 
 
 def starting_roles() -> list[tuple[str, list[str], bool, bool]]:
@@ -260,7 +260,11 @@ def check_can_give(actor: User, permissions, extras: bool = False, role: bool = 
     asked = set(permissions) - BASELINE
     if MANAGE in asked and (extras or not is_super_admin(actor)):
         raise AppError(403, "forbidden", "Managing roles comes only with the Super admin role.")
-    for key, what in ((TICKETS_MANAGE, "Ticket settings"), (SCREEN_MANAGE, "Office TV screen settings")):
+    for key, what in (
+        (TICKETS_MANAGE, "Ticket settings"),
+        (SCREEN_MANAGE, "Office TV screen settings"),
+        (BOT_MANAGE, "KJS Bot settings"),
+    ):
         if key in asked and extras:
             raise AppError(403, "forbidden", f"{what} come only with a role, never as a personal extra.")
     old = set(before or []) - BASELINE

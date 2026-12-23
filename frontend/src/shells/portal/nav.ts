@@ -70,6 +70,7 @@ export const PAGES: { path: string; perm: Perm }[] = [
   { path: '/admin/settings/jobs', perm: 'jobs.manage' },
   { path: '/admin/settings/protected', perm: 'roles.manage' },
   { path: '/admin/ticket-settings', perm: 'tickets.manage' },
+  { path: '/admin/bot', perm: 'bot.manage' }, // Manage KJS Bot (super admin)
   { path: '/admin/screen', perm: 'screen.manage' }, // Manage dashboard: the office TV (super admin)
 ];
 
@@ -182,6 +183,7 @@ export const NAV: NavGroup[] = [
       { href: '/admin/settings/jobs', label: 'Background jobs', icon: 'settings', perm: page('/admin/settings/jobs') },
       { href: '/admin/settings/protected', label: 'Protected permissions', icon: 'users', perm: page('/admin/settings/protected') },
       { href: '/admin/ticket-settings', label: 'Ticket settings', icon: 'tasks', perm: page('/admin/ticket-settings') },
+      { href: '/admin/bot', label: 'Manage KJS Bot', icon: 'chat', perm: page('/admin/bot') },
       { href: '/admin/screen', label: 'Manage dashboard', icon: 'chart', perm: page('/admin/screen') }, // the office TV
     ],
   },
