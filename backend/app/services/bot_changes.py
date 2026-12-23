@@ -1,4 +1,4 @@
-"""The changes KJS Bot can prepare: raise a ticket, comment on one, ask for leave, and those of bot_work.py. Each is saved by the same service as
+"""The changes KJS Bot can prepare: raise a ticket, comment on one, ask for leave, and those of bot_work.py and bot_decide.py. Each is saved by the same service as
 its page, so the same checks and the same bells apply. prepare() saves nothing."""
 
 from datetime import date
@@ -14,6 +14,7 @@ from app.models.ticket import Ticket
 from app.models.user import User
 from app.services import leave_service, ticket_comment_service, ticket_service, ticket_settings_service
 from app.services.bot_action import Action, Ask, Card
+from app.services.bot_decide import DECIDE
 from app.services.bot_parts import LISTS, Change, _key, _person, _ticket_words
 from app.services.bot_work import WORK
 from app.services.calendar_service import CalendarService, holiday_set
@@ -212,6 +213,7 @@ CHANGES: dict[str, Action] = {
         words=_leave_words,
     ),
     **WORK,
+    **DECIDE,
 }
 
 

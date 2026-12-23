@@ -127,3 +127,12 @@ Not folded: these are steps to do, not facts yet.
 3. If the ticket or lead was changed after the card was made, Confirm says so and saves nothing.
 4. Meetings are not in: starting one needs the person's place, so it stays on its page.
 5. A question costs about 2,200 tokens now: about 3 a minute for everyone on the free Groq plan.
+
+## KJS Bot does the work, PR 9: manager work (23 Dec 2026, branch feat/bot-manager-actions)
+
+1. New `services/bot_decide.py`: "approve Asha's leave", "reject the punch correction of the 20th, wrong day". One request
+   per card, then Confirm. Covers leave (manager and HR step), a wish to cancel approved leave, punch corrections, long
+   meetings. Only what waits for this person is found.
+2. Giving tasks and handing over leads were done in PR 5 and PR 8 (assignee on a ticket, hand over on a lead).
+3. On their page only: file deletes (gone for good), and leave the balance does not cover (HR says how the days count).
+4. The reason an employee gave for leave is never shown in the bot chat or sent to the AI.

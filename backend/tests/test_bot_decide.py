@@ -1,0 +1,195 @@
+"""KJS Bot approves and rejects what waits for a person (bot_decide.py): a card, then Confirm. The AI is faked."""
+
+from datetime import datetime, timedelta, timezone
+
+import pytest
+from sqlalchemy import select, update
+
+from app.core.database import AsyncSessionLocal
+from app.models.attendance import Regularization
+from app.models.leave import LeaveApproval, LeaveRequest
+from app.models.meetings import Meeting
+from app.models.user import User
+from tests.conftest import make_user
+from tests.helpers.leave import MON, both_yes, send, team, uid
+from tests.helpers.leave import ask as ask_leave
+from tests.test_bot_ai import _open, _say, ai, tool  # noqa: F401
+from tests.test_bot_cards import _decide
+
+
+async def _do(client, ai, cid, **values):  # noqa: F811
+    ai.say = tool("decide_request", **values)
+    return await _say(client, cid, "please")
+
+
+def _state(r) -> str:
+    return r.json()["meta"]["card"]["state"]
+
+
+async def _leave(leave: int) -> LeaveRequest:
+    async with AsyncSessionLocal() as db:
+        return await db.get(LeaveRequest, leave)
+
+
+async def test_leave_goes_through_both_steps(client, ai):  # noqa: F811
+    await team()
+    leave = await ask_leave(client, MON, reason="Private illness")
+    cid = await _open(client, "mia")
+    m = await _do(client, ai, cid, approve=True, person="Amy")
+    assert "From: amy" in m["body"] and "HR decides next" in m["body"]
+    assert "illness" not in m["body"]  # the reason is not for this chat
+    assert (await _leave(leave)).stage == "manager"  # nothing before Confirm
+    r = await _decide(client, m["id"])
+    assert _state(r) == "done" and r.json()["meta"]["link"] == "/employee/leave-approvals"
+    assert ((await _leave(leave)).status, (await _leave(leave)).stage) == ("pending", "hr")
+    assert "Nothing like that" in (await _do(client, ai, cid, approve=True))["body"]  # HR's now, not mia's
+    cid = await _open(client, "hr")
+    m = await _do(client, ai, cid, approve=True, person="amy", what="leave", day=MON.isoformat())
+    assert _state(await _decide(client, m["id"])) == "done" and (await _leave(leave)).status == "approved"
+
+
+async def test_rejecting_leave_needs_a_reason(client, ai):  # noqa: F811
+    await team()
+    leave = await ask_leave(client, MON)
+    cid = await _open(client, "mia")
+    m = await _do(client, ai, cid, approve=False, person="amy")
+    assert "Why?" in m["body"] and "card" not in m["meta"]
+    m = await _do(client, ai, cid, approve=False, person="amy", reason="y" * 256)
+    assert "under 255" in m["body"]
+    m = await _do(client, ai, cid, approve=False, person="amy", reason="Stock count that day")
+    assert "Reject" in m["body"] and _state(await _decide(client, m["id"])) == "done"
+    assert (await _leave(leave)).rejection_reason == "Stock count that day"
+
+
+async def test_nobody_decides_what_is_not_theirs(client, ai):  # noqa: F811
+    await team()
+    leave = await ask_leave(client, MON)
+    for who in ("amy", "zed", "hr"):  # own, a stranger's, still at the manager
+        m = await _do(client, ai, await _open(client, who), approve=True, person="amy")
+        assert "Nothing like that" in m["body"] and "card" not in m["meta"], who
+    cid = await _open(client, "mia")
+    m = await _do(client, ai, cid, approve=True)
+    async with AsyncSessionLocal() as db:  # amy got another manager before Confirm
+        await db.execute(
+            update(User).where(User.name == "amy").values(reporting_to=await uid("zed@kjsindia.com"))
+        )
+        await db.execute(update(LeaveRequest).values(manager_id=await uid("zed@kjsindia.com")))
+        await db.commit()
+    assert _state(await _decide(client, m["id"])) == "failed" and (await _leave(leave)).stage == "manager"
+
+
+async def test_decided_meanwhile_on_the_page(client, ai):  # noqa: F811
+    await team()
+    leave = await ask_leave(client, MON)
+    cid = await _open(client, "mia")
+    m = await _do(client, ai, cid, approve=False, reason="Too busy")
+    await send(client, "mia", f"/approvals/{leave}", {"approve": True, "step": "manager"})
+    assert _state(await _decide(client, m["id"])) == "failed" and (await _leave(leave)).status == "pending"
+
+
+async def test_several_requests_ask_which(client, ai):  # noqa: F811
+    await team()
+    await ask_leave(client, MON)
+    later = MON + timedelta(days=7)
+    second = await ask_leave(client, later)
+    cid = await _open(client, "mia")
+    m = await _do(client, ai, cid, approve=True, person="amy")
+    assert "Which one?" in m["body"] and m["body"].count("amy:") == 2 and "card" not in m["meta"]
+    assert "No such request" in (await _do(client, ai, cid, approve=True, person="zorro"))["body"]
+    m = await _do(client, ai, cid, approve=True, day=later.isoformat())
+    assert _state(await _decide(client, m["id"])) == "done" and (await _leave(second)).stage == "hr"
+    await _say(client, cid, "thanks")
+    assert "Casual" not in str(ai.sent[-1]["messages"])  # what waits is told to the person, not to the AI
+
+
+@pytest.mark.parametrize("yes", [True, False])
+async def test_hr_answers_a_wish_to_cancel(client, ai, yes):  # noqa: F811
+    await team()
+    leave = await ask_leave(client, MON)
+    await both_yes(client, leave)
+    async with AsyncSessionLocal() as db:
+        await db.execute(update(LeaveRequest).values(cancel_asked_at=datetime.now(timezone.utc)))
+        await db.commit()
+    cid = await _open(client, "hr")
+    assert "Why?" in (await _do(client, ai, cid, approve=yes, person="amy"))["body"]
+    m = await _do(client, ai, cid, approve=yes, person="amy", reason="As asked")
+    assert ("is cancelled" if yes else "stays") in m["body"]
+    assert _state(await _decide(client, m["id"])) == "done"
+    assert (await _leave(leave)).status == ("cancelled" if yes else "approved")
+
+
+async def test_a_wish_to_cancel_answered_meanwhile_cancels_nothing(client, ai):  # noqa: F811
+    await team()
+    leave = await ask_leave(client, MON)
+    await both_yes(client, leave)
+    async with AsyncSessionLocal() as db:
+        await db.execute(update(LeaveRequest).values(cancel_asked_at=datetime.now(timezone.utc)))
+        await db.commit()
+    cid = await _open(client, "hr")
+    m = await _do(client, ai, cid, approve=True, reason="As asked")
+    async with AsyncSessionLocal() as db:
+        await db.execute(update(LeaveRequest).values(cancel_asked_at=None))
+        await db.commit()
+    assert _state(await _decide(client, m["id"])) == "failed" and (await _leave(leave)).status == "approved"
+
+
+async def test_a_punch_correction(client, ai):  # noqa: F811
+    await team()
+    await make_user("boss@kjsindia.com", permissions=["attendance.manage"])
+    at = datetime(2026, 10, 20, 4, 0, tzinfo=timezone.utc)
+    async with AsyncSessionLocal() as db:
+        amy = await uid("amy@kjsindia.com")
+        db.add(Regularization(user_id=amy, day=at.date(), check_in_at=at, check_out_at=None, reason="Forgot"))
+        await db.commit()
+    m = await _do(client, ai, await _open(client, "mia"), approve=True, what="punch")
+    assert "Nothing like that" in m["body"]  # needs the permission, not only the team
+    cid = await _open(client, "boss")
+    m = await _do(client, ai, cid, approve=True, what="punch", person="amy", reason="fine")
+    assert "in 09:30" in m["body"] and "Reason" not in m["body"]  # its page keeps none
+    async with AsyncSessionLocal() as db:
+        await db.execute(update(User).where(User.name == "boss").values(permissions=["leads.view"]))
+        await db.commit()
+    assert _state(await _decide(client, m["id"])) == "failed"
+    async with AsyncSessionLocal() as db:
+        await db.execute(update(User).where(User.name == "boss").values(permissions=["attendance.manage"]))
+        await db.commit()
+    m = await _do(client, ai, cid, approve=True, what="punch")
+    assert _state(await _decide(client, m["id"])) == "done"
+    async with AsyncSessionLocal() as db:
+        assert await db.scalar(select(Regularization.status)) == "approved"
+
+
+async def test_meetings_of_ones_own_team_only(client, ai):  # noqa: F811
+    await team()
+    at = datetime(2026, 10, 20, 5, 0, tzinfo=timezone.utc)
+    async with AsyncSessionLocal() as db:
+        for who in ("amy", "zed"):
+            db.add(
+                Meeting(
+                    user_id=await uid(f"{who}@kjsindia.com"),
+                    kind="online",
+                    title=f"Dealer {who}",
+                    started_at=at,
+                    ended_at=at + timedelta(hours=3),
+                    end_source="button",
+                    approval="pending",
+                )  # fmt: skip
+            )
+        await db.commit()
+    cid = await _open(client, "mia")
+    m = await _do(client, ai, cid, approve=False, what="meeting", reason="Too long")
+    assert "Dealer amy" in m["body"] and "Dealer zed" not in m["body"] and "Only the time" in m["body"]
+    assert _state(await _decide(client, m["id"])) == "done"
+    async with AsyncSessionLocal() as db:
+        rows = dict((await db.execute(select(Meeting.title, Meeting.approval))).all())
+    assert rows == {"Dealer amy": "rejected", "Dealer zed": "pending"}
+
+
+async def test_every_decision_is_in_the_leave_history(client, ai):  # noqa: F811
+    await team()
+    await ask_leave(client, MON)
+    m = await _do(client, ai, await _open(client, "mia"), approve=True)
+    await _decide(client, m["id"])
+    async with AsyncSessionLocal() as db:
+        a = await db.scalar(select(LeaveApproval).where(LeaveApproval.step == "manager"))
+        assert (a.decision, a.by_id) == ("approved", await uid("mia@kjsindia.com"))
