@@ -6,6 +6,8 @@ import { useState } from 'react';
 import { api } from '@/shared/lib/api';
 import { errorText } from '@/shared/ui/LoadError';
 import { approvalsChanged } from '@/shared/lib/portal-session';
+import PermissionList from '@/features/roles/PermissionList';
+import { personTick, toggle } from '@/features/roles/roles';
 import { useToast } from '@/shared/ui/Toast';
 import { buttonClass, fmtIST } from '@/shared/ui/ui';
 
@@ -51,20 +53,7 @@ export default function ApproveCard({ user, perms, onDone }: { user: StaffUser; 
       </div>
       <div>
         <p className="mb-1 text-xs font-semibold uppercase text-slate-500">What can {user.name.split(' ')[0]} do?</p>
-        <div className="grid gap-1 sm:grid-cols-2">
-          {perms.map((p) => (
-            <label key={p.key} className="flex items-center gap-2 text-sm">
-              <input
-                type="checkbox"
-                checked={chosen.includes(p.key)}
-                disabled={p.key === 'leads.view' || p.can_give === false}
-                title={p.can_give === false ? 'Only the super admin or a trusted admin can change this one' : undefined}
-                onChange={(e) => setChosen((c) => (e.target.checked ? [...c, p.key] : c.filter((k) => k !== p.key)))}
-              />
-              {p.label}
-            </label>
-          ))}
-        </div>
+        <PermissionList perms={perms} busy={busy} tick={(p) => personTick(p, chosen)} onToggle={(key) => setChosen((c) => toggle(c, key))} />
       </div>
       {rejecting && (
         <div>

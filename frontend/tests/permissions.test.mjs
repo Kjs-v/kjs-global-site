@@ -3,7 +3,7 @@
 // Run with the others: npm test (from frontend/). The harness (compile, load) is in _load.mjs.
 
 import assert from 'node:assert/strict';
-import { readdirSync } from 'node:fs';
+import { readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { test } from 'node:test';
 import { SRC, load } from './_load.mjs';
@@ -359,6 +359,40 @@ test('roles: permissions grouped by area in a fixed order, junk skipped; ticks c
   assert.deepEqual(toggle(t, 'b'), ['a', 'b']);
   assert.deepEqual(toggle(t, 'a'), []);
   assert.deepEqual(t, ['a'], 'the original list is never changed');
+});
+
+test('permissionAreas: every permission the backend has shows once, with a short name; an unknown one goes to Other', async () => {
+  const { permissionAreas } = await load('roles');
+  // The real list, read from the backend's code: a permission added there without a short name fails here
+  const py = readFileSync(join(SRC, '../../backend/app/core/permissions.py'), 'utf8');
+  const keys = [...py.split('PERMISSIONS: dict[str, str] = {')[1].split('\n}')[0].matchAll(/^    "([a-z_.]+)":/gm)].map((m) => m[1]);
+  assert.ok(keys.length >= 34, `read ${keys.length} permissions`);
+  const rows = keys.map((key) => ({ key, label: `L ${key}`, can_give: true }));
+  const areas = permissionAreas(rows);
+  const shown = areas.flatMap((a) => a.rows);
+  assert.deepEqual(shown.map((r) => r.key).sort(), [...keys].sort(), 'each exactly once');
+  assert.equal(areas.length, 8);
+  assert.equal(areas.some((a) => a.area === 'Other'), false, 'give the new permission a short name in roles.ts (PERMISSION_AREAS)');
+  assert.ok(shown.every((r) => r.name && r.detail && r.can_give === true), 'the server fields are kept');
+  const extra = permissionAreas([{ key: 'shipping.new', label: 'New thing' }, { key: 'leads.view', label: 'x' }, null, { key: '' }]);
+  assert.deepEqual(extra.map((a) => [a.area, a.rows.map((r) => r.name)]), [['Leads', ['Own leads']], ['Other', ['New thing']]]);
+  for (const junk of [null, undefined, 'x']) assert.deepEqual(permissionAreas(junk), []);
+});
+
+test('personTick: greyed from the role, by the server, or role-only; an extra stays removable', async () => {
+  const { personTick } = await load('roles');
+  const t = (key, chosen = [], role = [], can_give = true) => { const { on, locked } = personTick({ key, can_give }, chosen, role); return [on, locked]; };
+  assert.deepEqual(t('catalog.edit'), [false, false]);
+  assert.deepEqual(t('catalog.edit', ['catalog.edit']), [true, false]);
+  assert.deepEqual(t('catalog.edit', [], ['catalog.edit']), [true, true], 'the role gives it');
+  assert.deepEqual(t('catalog.edit', ['catalog.edit'], ['catalog.edit']), [true, false], 'both: the extra can go');
+  assert.deepEqual(t('jobs.manage', ['jobs.manage'], [], false), [true, true], 'the server says no');
+  assert.deepEqual(t('leads.view', ['leads.view']), [true, true]);
+  assert.deepEqual(t('leads.view'), [false, true]);
+  for (const key of ['roles.manage', 'tickets.manage', 'screen.manage']) {
+    assert.deepEqual(t(key), [false, true], `${key}: only through a role`);
+    assert.deepEqual(t(key, [key]), [true, false], `${key} held from before: removable`);
+  }
 });
 
 test('givableRoles: only roles the server would let this person give', async () => {

@@ -25,6 +25,97 @@ export function groupPermissions(rows: PermissionRow[] | null | undefined): { ar
   }).map(([area, list]) => ({ area, rows: list }));
 }
 
+// The 8 areas a person's permissions are shown in (PermissionList), each permission with a short name and one line of
+// detail. Names only: what a permission does is decided by the server (backend permissions.py). A key missing here
+// still shows, under "Other", with the server's own words.
+const PERMISSION_AREAS: [area: string, items: Record<string, [name: string, detail: string]>][] = [
+  ['Leads', {
+    'leads.view': ['Own leads', 'See and work on website and Koko leads'],
+    'leads.view_all': ["Everyone's leads", 'See leads assigned to anyone, not only their own'],
+    'leads.assign': ['Assign leads', 'Give leads and records to people; raises a ticket for each'],
+    'leads.download': ['Download leads', 'Lead data as Excel'],
+  }],
+  ['Lead harvesting', {
+    'harvest.view': ['See harvested leads', "Also search tasks, block list, reports and the agent's status"],
+    'harvest.work': ['Work harvested leads', 'Notes, calls, status, follow-ups, send to the portal'],
+    'harvest.manage': ['Manage the agent', 'Search tasks, block list, review queue, fair contacts, all leads'],
+    'records.lead_agent': ['Lead agent records', "Which buyer records came from the lead agent, and the agent's status"],
+  }],
+  ['Products and website', {
+    'catalog.edit': ['Products', 'Add and edit products'],
+    'content.edit': ['Website text', 'Edit website text, offers and Koko knowledge'],
+    'website.layout': ['Website builder', 'The sections of each page and the client packs shown'],
+    'insights.view': ['Website insights', 'What visitors view, search and click'],
+  }],
+  ['Tasks and orders', {
+    'tasks.assign': ['Give tasks', "Give tasks to other staff and see everyone's tasks"],
+    'boards.manage': ['Order boards', 'Create and run order boards'],
+    'assign.manage': ['Auto-assign', 'Set up and run auto-assign'],
+  }],
+  ['Attendance and leave', {
+    'attendance.manage': ['Team attendance', 'See it and approve regularizations'],
+    'attendance.download': ['Download attendance', 'Team attendance and leave as Excel, only what they may see on screen'],
+    'calendar.edit': ['Holiday calendar', 'Manage the holiday calendar'],
+    'leave.approve_hr': ['HR leave approval', 'The second approval, after the manager'],
+    'leave.adjust': ['Adjust leave balance', "Add or take days by hand on someone's balance"],
+    'leave.manage': ['Leave rules', 'Types, policies and the go-live date'],
+  }],
+  ['People and monitoring', {
+    'staff.approve': ['Approve new staff', 'Also set their permissions'],
+    'people.view': ['Employees window', 'On the attendance page: lists, trees, absent today, birthdays'],
+    'people.manage': ['Build the hierarchy', 'Place people, set department and manager, remove'],
+    'monitoring.view': ['Employee Monitoring', 'Live status, alerts and reports of the people who report to them'],
+    'monitoring.approve': ['Laptop unlock requests', 'Approve or reject those of the people who report to them'],
+  }],
+  ['Files and activity log', {
+    'files.approve': ['File deletion', 'Approve requests to delete files'],
+    'audit.view': ['Activity log', 'See the audit log'],
+  }],
+  ['Admin controls', {
+    'roles.give_equal': ['Give an equal role', 'May give a role equal to their own, not only roles below it'],
+    'jobs.manage': ['Background jobs', 'Switch each one on or off, run it now, see how it last ran'],
+    'permissions.give_protected': ['Give protected permissions', 'Give and remove them (a trusted admin; the super admin gives it)'],
+    'tickets.manage': ['Ticket settings', 'Words, lists, SLA, auto-assign, P1, and deleting tickets'],
+    'screen.manage': ['Office TV screen', 'Its pages, pop-ups, sales targets, people shown and connected TVs'],
+    'roles.manage': ['Manage roles', 'Add, edit and delete roles'],
+  }],
+];
+
+export type NamedPermission<P extends PermissionRow = PermissionRow> = P & { name: string; detail: string };
+
+/** The permissions the server sent, in the 8 areas with their short names; unknown ones last, under "Other". Every row
+ *  comes out exactly once; an area with none is left out. */
+export function permissionAreas<P extends PermissionRow>(rows: P[] | null | undefined): { area: string; rows: NamedPermission<P>[] }[] {
+  const left = new Map((Array.isArray(rows) ? rows : []).filter((r) => typeof r?.key === 'string' && r.key).map((r) => [r.key, r]));
+  const out = PERMISSION_AREAS.map(([area, items]) => ({
+    area,
+    rows: Object.entries(items).flatMap(([key, [name, detail]]) => {
+      const r = left.get(key);
+      left.delete(key);
+      return r ? [{ ...r, name, detail }] : [];
+    }),
+  }));
+  out.push({ area: 'Other', rows: [...left.values()].map((r) => ({ ...r, name: r.label, detail: '' })) });
+  return out.filter((a) => a.rows.length > 0);
+}
+
+// Only a role gives these: the server refuses them as one person's extra tick (role_service.check_can_give)
+const ROLE_ONLY = ['roles.manage', 'tickets.manage', 'screen.manage'];
+
+/** One permission's tick for a person: `chosen` = their own extras, `fromRole` = what their role gives. `note` says why
+ *  it is greyed (or that the role gives it too). */
+export function personTick(p: { key: string; can_give?: boolean }, chosen: string[], fromRole: string[] = []): { on: boolean; locked: boolean; note?: string } {
+  const extra = chosen.includes(p.key), role = fromRole.includes(p.key);
+  // Greyed only when the role alone gives it: an extra the role also gives stays removable (else it would sit hidden
+  // and outlive the role dropping it)
+  if (role && !extra) return { on: true, locked: true, note: 'from their role' };
+  if (p.key === 'leads.view') return { on: extra, locked: true, note: extra ? undefined : 'only through a role' };
+  if (p.can_give === false) return { on: extra, locked: true, note: ROLE_ONLY.includes(p.key) ? 'only through a role' : 'you may not change this one' };
+  // Held as an extra from before: still removable, or nothing else could be saved for this person
+  if (ROLE_ONLY.includes(p.key) && !extra) return { on: false, locked: true, note: 'only through a role' };
+  return { on: extra, locked: false, note: role ? 'also from their role' : undefined };
+}
+
 // What every account starts with (leads.view): not counted when comparing access (backend role_service.BASELINE)
 const BASELINE = ['leads.view'];
 // Given person by person: never makes you "senior" (backend permissions.UNRANKED)
