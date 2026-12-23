@@ -13,6 +13,12 @@ One subheading per task. Moved into the shared docs after the PR merges (see `do
 4. Not covered: the server, database or mail server down (needs the outside uptime check, R82), and crashes in a
    visitor's browser. Raises R45 / R81.
 
+## Error alerts: two gaps closed (23 Dec 2026, branch fix/error-alert-gaps)
+
+1. An alert names every error. It named the 10 most frequent and marked the rest as told, so a rare one could be lost.
+2. A broken config file at startup is now alerted: the counter listens before the first config load
+   (`setup_logging(watch)` in `main.py`).
+
 ## Still open after the folds of 15, 22 and 23 Dec
 
 Not folded: these are steps to do, not facts yet.

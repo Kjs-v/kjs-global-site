@@ -1,12 +1,19 @@
 """Counting errors for the alerts (core/error_watch.py): grouped, no personal data, never breaks the caller."""
 
 import logging
+import os
+import shutil
+import subprocess
+import sys
+from pathlib import Path
 
 import pytest
 
 from app.core import error_watch
 from app.core.error_watch import ErrorWatch
 from app.services.error_alert_service import alert_text
+
+BACKEND = Path(__file__).parent.parent
 
 
 @pytest.fixture
@@ -92,7 +99,21 @@ def test_its_own_failure_is_not_counted_and_a_flood_stays_small(w):
     for i in range(error_watch.MAX_GROUPS + 50):
         log.error(f"flood.n{i}")
     assert len(w.waiting) == error_watch.MAX_GROUPS
-    assert "and 190 more" in alert_text(w.take(60))[1]
+    body = alert_text(w.take(60))[1]
+    missing = [i for i in range(error_watch.MAX_GROUPS) if f" flood.n{i}: 1 time" not in body]
+    assert missing == []  # all are marked as told, so all must be named
+
+
+def test_a_broken_config_file_at_startup_is_counted(tmp_path):
+    """The first config load happens while logging starts: the counter must already listen (a new process)."""
+    config = tmp_path / "config"
+    shutil.copytree(BACKEND.parent / "config", config)
+    (config / "leave.ini").write_text("[leave]\nmax_request_days = many\n", encoding="utf-8")
+    code = "import app.main; from app.core.error_watch import watch; print([g.event for g in watch.waiting.values()])"
+    env = {**os.environ, "APP_ENV": "test", "CONFIG_DIR": str(config)}
+    r = subprocess.run([sys.executable, "-c", code], cwd=BACKEND, env=env, capture_output=True, text=True)
+    assert r.returncode == 0, r.stderr
+    assert "config.invalid" in r.stdout.splitlines()[-1], r.stdout
 
 
 def test_a_problem_in_the_counter_never_reaches_the_caller(w, monkeypatch):
