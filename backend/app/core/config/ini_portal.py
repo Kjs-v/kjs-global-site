@@ -38,6 +38,9 @@ class NotificationsIni(BaseModel):
     popup_max: int = Field(3, ge=0, le=5)  # pop-ups for new notifications on screen at once (0 = no pop-ups)
     popup_seconds: int = Field(8, ge=3, le=60)  # an ordinary pop-up goes away after this
     stuck_retry_minutes: int = Field(15, ge=5, le=1440)  # an email left "sending" by a crash is retried after
+    error_repeat_minutes: int = Field(
+        60, ge=5, le=1440
+    )  # the same server error is told again only after this
 
     # Mentions (chat, ticket comments) get attention: a hidden tab still checks, a chime, a shaking bell
     hidden_check_seconds: int = Field(

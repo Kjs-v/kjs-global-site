@@ -13,6 +13,7 @@ EXPECTED_JOBS = {
     "break_limit",
     "break_reminders",
     "daily_summary",
+    "error_alerts",
     "leads_take_back",
     "leave_credits",
     "meeting_approval",

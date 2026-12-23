@@ -81,8 +81,9 @@ export function sharedFor(accountId: number): Shared {
   };
 }
 
-/** A daily summary (summary.morning / summary.evening) is several lines: show all of them, each on its own line.
+/** A daily summary (summary.morning / summary.evening) and an error alert (system.errors) are several
+ *  lines: show all of them, each on its own line.
  *  Any other notification: at most two lines (the bell and the pop-ups stay short). */
 export const bodyClass = (n: Pick<Notice, 'kind'>) =>
-  n.kind.startsWith('summary.') ? 'whitespace-pre-line' : 'line-clamp-2';
+  n.kind.startsWith('summary.') || n.kind === 'system.errors' ? 'whitespace-pre-line' : 'line-clamp-2';
 
