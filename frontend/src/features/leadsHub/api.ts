@@ -3,7 +3,7 @@
 export type HubRow = {
   key: string; // "person:12" (a buyer: all their enquiries) or "record:7"
   enquiries: number; // how many enquiries this buyer sent (1 for a record)
-  source: string; // the newest enquiry's source ('' for a record)
+  source: string; // the newest enquiry's source; for a record '' (imported) or 'lead_agent' (sent by the lead platform)
   kind: 'lead' | 'record';
   id: number;
   name: string;
@@ -30,8 +30,11 @@ export type HubFilters = {
 export const NO_FILTERS: HubFilters = {
   source: '', kind: '', state: '', result: '*', category: '', country: '', person: '', q: '', date_from: '', date_to: '', order: 'new',
 };
-/** The source chips: '' = all (and imported records), the rest only enquiries from there. */
-export const SOURCES: [string, string][] = [['', 'All'], ['website', 'Website'], ['koko', 'Koko'], ['internal', 'Internal']];
+/** The source chips: '' = all (and imported records), the next three only enquiries from there, lead_agent only the
+ *  records the KJS lead platform sent (shown to people who see records and the lead_agent area). */
+export const SOURCES: [string, string][] = [
+  ['', 'All'], ['website', 'Website'], ['koko', 'Koko'], ['internal', 'Internal'], ['lead_agent', 'Lead agent'],
+];
 /** The filters kept behind "More filters" (search, source and state are always on screen). */
 export const MORE: (keyof HubFilters)[] = ['category', 'country', 'person', 'result', 'date_from', 'date_to', 'kind', 'order'];
 

@@ -29,6 +29,14 @@ const LEAVE_PERMS = ['leave.approve_hr', 'leave.manage', 'leave.adjust'];
 const MONITORING_PERMS = ['monitoring.view', 'monitoring.approve'];
 /** Who reads the Leads page: works leads, sees them all, or gives them out (leads.assign may come alone). */
 const LEAD_PERMS = ['leads.view', 'leads.view_all', 'leads.assign'];
+/** Lead harvesting (the lead platform inside the portal): reading is enough to open it. */
+const HARVEST_PERMS = ['harvest.view'];
+/** The Lead finder pages (features/leadHarvest/views.ts): [address part, tab name, icon]. One menu link opens them,
+ *  as tabs at the top (HARVEST_TABS). Prospects holds the lead lists and the review queue, Search tasks the block list
+ *  and fair contacts. */
+const HARVEST_VIEWS: [string, string, IconName][] = [
+  ['prospects', 'Prospects', 'contact'], ['tasks', 'Search tasks', 'search'], ['reports', 'Reports', 'chart'], ['agent', 'Agent', 'settings'],
+];
 
 /** Who may open each admin page: the start of its path and the permission it needs. A page's sub-pages
  *  (/admin/users/12) follow it; the longest match wins (/admin/settings/roles, not /admin/settings).
@@ -45,6 +53,8 @@ export const PAGES: { path: string; perm: Perm }[] = [
   // Old lead lists (13 Dec): they only send people to /employee/leads, so anyone who works leads may open them
   { path: '/admin/leads', perm: LEAD_PERMS },
   { path: '/admin/leads-hub', perm: LEAD_PERMS },
+  { path: '/admin/lead-harvest', perm: HARVEST_PERMS }, // opens Prospects
+  ...HARVEST_VIEWS.map(([v]) => ({ path: `/admin/lead-harvest/${v}`, perm: HARVEST_PERMS })),
   { path: '/admin/order-boards', perm: 'boards.manage' },
   { path: '/admin/auto-assign', perm: 'assign.manage' },
   { path: '/admin/products', perm: 'catalog.edit' },
@@ -85,6 +95,13 @@ export const EMPLOYEE_TABS: Tab[] = [
   { href: '/admin/monitoring', label: 'Monitoring', perm: page('/admin/monitoring'), badge: 'monitoring', alone: 'Employee Monitoring', icon: 'history' },
 ];
 
+// Lead finder (Kunal, 23 Dec): one page with four tabs, Prospects · Search tasks · Reports · Agent. Inside them, more
+// tabs (features/leadHarvest/views.ts): the four lead lists under Prospects; block list and fair contacts under Search tasks.
+export const HARVEST_TABS: Tab[] = HARVEST_VIEWS.map(([v, label, icon]) => {
+  const href = `/admin/lead-harvest/${v}`;
+  return { href, label, perm: page(href), icon, alone: 'Lead finder' };
+});
+
 /** A link with tabs needs what any one of its tabs needs (null if a tab is open to everyone). */
 function anyOf(tabs: Tab[]): Perm {
   if (tabs.some((t) => t.perm === null)) return null;
@@ -115,6 +132,12 @@ export const NAV: NavGroup[] = [
       { href: '/employee/leads', label: 'Leads', icon: 'contact', perm: LEAD_PERMS, badge: 'leads' },
       { href: '/employee/tasks', label: 'Tasks & Track', icon: 'tasks', perm: null },
     ],
+  },
+  {
+    // The lead platform inside the portal (23 Dec): one link, its four pages as tabs at the top (HARVEST_TABS). Its own
+    // group, so Lead & Task stays Leads + Tasks & Track
+    group: 'Lead finder',
+    items: [{ href: '/admin/lead-harvest/prospects', label: 'Lead finder', icon: 'search', perm: anyOf(HARVEST_TABS), tabs: HARVEST_TABS }],
   },
   {
     group: 'Dashboard',
@@ -182,7 +205,7 @@ export function mayOpen(path: string, mine: readonly string[]): boolean {
 }
 
 /** Groups that were renamed: a browser's saved order and open / closed state keep their place under the new name. */
-export const RENAMED_GROUPS: Record<string, string> = { 'Lead Management': 'Lead & Task' };
+export const RENAMED_GROUPS: Record<string, string> = { 'Lead Management': 'Lead & Task', 'Lead harvesting': 'Lead finder' };
 
 /** A saved group order with old names put under their new ones (a name saved twice is kept once, first place wins). */
 export function renamedOrder(saved: string[]): string[] {

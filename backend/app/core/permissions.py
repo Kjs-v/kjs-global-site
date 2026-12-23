@@ -44,6 +44,14 @@ PERMISSIONS: dict[str, str] = {
     "leads.assign": "Assign leads and records to people from the leads page (raises a ticket for each)",
     "leads.download": "Download lead data as Excel (a PIN is coming later)",
     "permissions.give_protected": "Give and remove protected permissions (a trusted admin; the super admin gives it)",
+    # Backlog R146: records sent by the KJS lead platform (the sending itself is a machine call with its own secret)
+    # Lead harvesting (the lead platform inside the portal). view: read everything; work: notes, status, follow-ups,
+    # sending to the portal; manage: search tasks, block list, review queue, fair contacts, giving leads to anyone.
+    # Without manage, a person sees the leads given to them and the ones not given to anyone.
+    "harvest.view": "Lead harvesting: see the leads, search tasks, block list, reports and the agent's status",
+    "harvest.work": "Lead harvesting: work leads (notes, calls, status, follow-ups, send to the portal)",
+    "harvest.manage": "Lead harvesting: manage the agent (search tasks, block list, review queue, fair contacts, all leads)",
+    "records.lead_agent": "See which buyer records came from the lead agent, and the lead agent's status",
 }
 
 EMPLOYEE_DEFAULTS: list[str] = ["leads.view"]

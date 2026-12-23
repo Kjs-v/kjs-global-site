@@ -7,7 +7,7 @@ import DataTable, { type Column } from '@/shared/ui/DataTable';
 import LoadError from '@/shared/ui/LoadError';
 import { useToast } from '@/shared/ui/Toast';
 import { Button, fmtDay, Pill, Segmented, todayIST } from '@/shared/ui/ui';
-import { saveFile } from '../saveFile';
+import { saveFile } from '@/shared/lib/saveFile';
 import { managersOf, typesOf, type People, type ReportBalance, type ReportRow } from './api';
 import { useLoad } from './useLoad';
 

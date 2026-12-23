@@ -1,0 +1,23 @@
+# KJS lead platform link (backlog R146): puts this CRM backend on the private network it shares with the lead
+# platform's backend (leads.kjsindia.com, its own Docker containers on this server). Only the two API containers join
+# it (no database, no nginx), so nothing else is reachable either way.
+#
+# Not part of docker-compose.prod.yml on purpose: the network must exist first, or every deploy would fail.
+# Once, on the VPS:      docker network create kjs_leads
+# Then deploy as usual:  ./deploy.sh   (it adds this file by itself when that network exists)
+# A plain `docker compose ... up` needs this file too: -f docker-compose.prod.yml -f docker-compose.leads.yml
+#
+# On this network:
+#   kjs-backend:8000  this CRM API. The lead platform sends buyer records to
+#                     http://kjs-backend:8000/api/v1/integrations/lead-agent/records (LEADS_PORTAL_URL there =
+#                     http://kjs-backend:8000). Nginx refuses that path from outside; this network is the only way in.
+services:
+  backend:
+    networks:
+      default: {}
+      kjs_leads:
+        aliases: [kjs-backend]
+
+networks:
+  kjs_leads:
+    external: true

@@ -259,6 +259,64 @@ class PeopleIni(BaseModel):
         return self
 
 
+class LeadAgentIni(BaseModel):
+    """Buyer records sent by the KJS lead platform (lead_agent.ini; services/lead_agent_service.py, backlog R146).
+    The shared secret is LEAD_AGENT_SECRET in .env, never here; the body size cap and the signature's time window
+    are security limits in core/service_key.py."""
+
+    max_leads_per_call: int = Field(50, ge=1, le=200)  # more in one call = the whole call refused
+    # A lead whose product maps to no category gets this one (a category slug, e.g. coffee)
+    default_category: str = Field("coffee", min_length=1, max_length=60)
+    # "agent product:category slug" pairs, e.g. instant coffee:coffee. The first matching product of a lead wins.
+    category_map: list[str] = Field(
+        default_factory=lambda: [
+            "instant coffee:coffee",
+            "agglomerated instant coffee:coffee",
+            "spray-dried instant coffee:coffee",
+            "coffee:coffee",
+            "stick packs:coffee",
+            "malt drinks:health-drinks",
+            "beverages:instant-drinks",
+            "wafers:wafers",
+            "biscuits:biscuits",
+            "chocolate:chocolate-bars",
+            "confectionery:chocolate-bars",
+            "marshmallow:marshmallow-cakes",
+            "cakes:marshmallow-cakes",
+        ]
+    )
+    notes_max_chars: int = Field(4000, ge=200, le=10000)  # a record's notes (score, products, other contacts)
+    # Lead harvesting pages: how long the portal waits for the lead platform (seconds); the CSV export may take longer
+    call_timeout_seconds: int = Field(20, ge=2, le=120)
+    export_timeout_seconds: int = Field(60, ge=5, le=300)
+    status_days: int = Field(
+        7, ge=1, le=90
+    )  # the records page's line: "N records from the lead agent in N days"
+
+    @field_validator("category_map")
+    @classmethod
+    def pairs(cls, v: list[str]) -> list[str]:
+        out, seen = [], set()
+        for item in v:
+            product, sep, slug = item.partition(":")
+            product, slug = " ".join(product.split()).lower(), slug.strip().lower()
+            if not sep or not product or not slug:
+                raise ValueError(f"category_map: '{item}' must be 'product:category'")
+            if product in seen:
+                raise ValueError(f"category_map: '{product}' is written twice")
+            seen.add(product)
+            out.append(f"{product}:{slug}")
+        return out
+
+    def category_of(self, products: list[str]) -> str:
+        """The category slug of the first product with a line in category_map, else default_category."""
+        mapping = dict(p.split(":", 1) for p in self.category_map)
+        for p in products:
+            if (slug := mapping.get(" ".join(str(p).split()).lower())) is not None:
+                return slug
+        return self.default_category
+
+
 class MonitoringLinkIni(BaseModel):
     """The link to the laptop-monitoring server (services/monitoring_link_service.py)."""
 
@@ -521,6 +579,7 @@ class Config(BaseModel):
     portal: PortalIni = PortalIni()
     audit: AuditIni = AuditIni()
     screen: ScreenIni = ScreenIni()
+    lead_agent: LeadAgentIni = LeadAgentIni()
 
     # The values the rules below read, per file (_validate puts these back to their last good values when a
     # rule fails because one of these files is bad; a rule is never waived)

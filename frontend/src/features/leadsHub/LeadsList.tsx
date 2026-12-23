@@ -18,8 +18,10 @@ const SOURCE: Record<string, [string, string]> = {
   koko: ['Koko', 'text-purple-700'],
   internal: ['Internal', 'text-amber-800'],
   record: ['Record', 'text-slate-600'],
+  lead_agent: ['Lead agent', 'text-emerald-800'], // a record the KJS lead platform sent
 };
-const sourceOf = (r: HubRow): [string, string] => (r.kind === 'record' ? SOURCE.record : SOURCE[r.source] ?? ['Website', 'text-sky-800']);
+const sourceOf = (r: HubRow): [string, string] =>
+  r.kind === 'record' ? (r.source === 'lead_agent' ? SOURCE.lead_agent : SOURCE.record) : SOURCE[r.source] ?? ['Website', 'text-sky-800'];
 
 export default function LeadsList({ rows, picked, onTick, canTick, label, canOpen }: {
   rows: HubRow[]; picked: Set<string>; onTick: (keys: string[], on: boolean) => void; canTick: boolean;

@@ -22,20 +22,32 @@ from sqlalchemy.orm import aliased
 
 from app.core.clock import to_utc
 from app.core.errors import AppError
-from app.core.modules import visible
+from app.core.modules import require_visible, visible
 from app.core.permissions import effective_permissions
 from app.models.batch import Batch, BuyerRecord
 from app.models.catalog import Category
 from app.models.lead import Lead
 from app.models.user import User
 from app.services.assign._common import _giveable
-from app.services.leads_hub._common import KINDS, PERSON, SOURCES, STATES
+from app.services.leads_hub._common import AGENT, AGENT_SEE, KINDS, PERSON, SOURCES, STATES
 
 
 # ---------- The one list ----------
 def sees_all(user: User) -> bool:
     perms = effective_permissions(user)
     return "leads.assign" in perms or "leads.view_all" in perms
+
+
+def sees_agent(user: User) -> bool:
+    """May this person know which records the lead agent sent (records.lead_agent, and its area is shown to them)?"""
+    return visible(user, AGENT) and AGENT_SEE in effective_permissions(user)
+
+
+def _require_agent(user: User) -> None:
+    """The "Lead agent" filter: 404 while its area is hidden from this person, 403 without the permission."""
+    require_visible(user, AGENT)
+    if not sees_agent(user):
+        raise AppError(403, "forbidden", "You don't have permission to do this.", {"needs": AGENT_SEE})
 
 
 def _mine(user: User):
@@ -238,6 +250,8 @@ def _records_q(f: dict):
         q = q.where(or_(*(c.ilike(like, escape="\\") for c in cols)))
     if f.get("ids") is not None:
         q = q.where(BuyerRecord.id.in_(f["ids"]))
+    if f.get("source") == AGENT:
+        q = q.where(BuyerRecord.source == AGENT)
     return _dates(q, BuyerRecord.created_at, f)
 
 
@@ -261,9 +275,15 @@ def _check(f: dict) -> None:
 def _union(user: User, f: dict):
     """Both kinds as one query (records only for someone who may see Auto-assign: its module can be off)."""
     parts = []
-    if f.get("kind") in (None, "", "lead"):
+    if f.get("source") == AGENT:
+        _require_agent(user)
+    if f.get("kind") in (None, "", "lead") and f.get("source") != AGENT:
         parts.append(_leads_q(f))
-    if f.get("kind") in (None, "", "record") and visible(user, "batches") and not f.get("source"):
+    if (
+        f.get("kind") in (None, "", "record")
+        and visible(user, "batches")
+        and f.get("source") in (None, "", AGENT)
+    ):
         parts.append(_records_q(f))
     if not parts:
         return None
@@ -273,12 +293,14 @@ def _union(user: User, f: dict):
 def _people_union(user: User, f: dict):
     """The page's list: one row per buyer, then the imported records (one row each), as one query."""
     parts = []
-    if f.get("kind") in (None, "", "lead"):
+    if f.get("source") == AGENT:
+        _require_agent(user)
+    if f.get("kind") in (None, "", "lead") and f.get("source") != AGENT:
         parts.append(_people_q(f, user))
     if (
         f.get("kind") in (None, "", "record")
         and visible(user, "batches")
-        and not f.get("source")
+        and f.get("source") in (None, "", AGENT)
         and sees_all(user)
     ):
         parts.append(
@@ -287,7 +309,13 @@ def _people_union(user: User, f: dict):
             .add_columns(  # the download keeps every record
                 cast(null(), Integer).label("pid"),
                 literal(1, Integer).label("n"),
-                literal("", String).label("source"),
+                # "" for an imported record, "lead_agent" for one the lead platform sent (the page tags it;
+                # only for people who may know: sees_agent)
+                (
+                    case((BuyerRecord.source == AGENT, AGENT), else_="")
+                    if sees_agent(user)
+                    else literal("", String)
+                ).label("source"),
             )
         )
     if not parts:

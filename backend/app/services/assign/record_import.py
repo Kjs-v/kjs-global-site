@@ -134,15 +134,67 @@ def _buyer_keys(
 async def import_records(
     db: AsyncSession, user: User, filename: str, data: bytes, default_category: str
 ) -> dict:
+    rows = await asyncio.to_thread(read_rows, filename, data)  # parsing is slow: keep the server responsive
+    saved = await save_rows(
+        db, rows, list_name=filename, uploaded_by=user.id, default_category=default_category
+    )
+    skipped = [
+        {"row": n, "reason": r["reason"]}
+        for n, r in enumerate(saved["results"], start=2)  # row 1 = headers
+        if r["status"] == "skipped"
+    ]
+    added = saved["added"]
+    audit_service.record(
+        db,
+        actor=user,
+        action="records.imported",
+        entity_type="record_list",
+        entity_id=saved["list_id"],
+        after={"file": filename, "added": added, "skipped": len(skipped)},
+    )
+    await db.commit()
+    return {
+        "list_id": saved["list_id"],
+        "added": added,
+        "skipped": skipped[:50],
+        "skipped_count": len(skipped),
+    }
+
+
+async def save_rows(
+    db: AsyncSession,
+    rows: list[dict],
+    *,
+    list_name: str,
+    uploaded_by: int | None,
+    default_category: str,
+    source: str = "import",
+    keep_empty_list: bool = True,
+) -> dict:
+    """Save buyer rows ({field: text}, the fields of COLUMNS, plus "external_key" from the lead agent) as one new
+    record list, skipping buyers already imported or already leads. Shared by the Excel / CSV import and the lead
+    agent (services/lead_agent_service.py), so both use the same duplicate rules. Adds to the session only: the
+    caller writes its audit row and commits. Returns {"list_id", "added", "results"}: one result per row, in order,
+    {"status": "added", "id": ...} or {"status": "skipped", "reason": ...}. keep_empty_list=False: a list that
+    ends up with no rows is removed again (list_id None)."""
     cats = {c.slug: c.slug for c in (await db.scalars(select(Category))).all()}
     cats |= {c.name.lower(): c.slug for c in (await db.scalars(select(Category))).all()}
-    rows = await asyncio.to_thread(read_rows, filename, data)  # parsing is slow: keep the server responsive
     # One import at a time from here (after the slow parse): two uploads of the same file at once would both
     # see "nothing imported yet" (CR17.ii). Held until this transaction ends.
     await db.execute(text("SELECT pg_advisory_xact_lock(hashtext('buyer_import'))"))
-    lst = RecordList(name=filename[:200], rows=0, uploaded_by=user.id)
+    lst = RecordList(name=list_name[:200], rows=0, uploaded_by=uploaded_by)
     db.add(lst)
     await db.flush()
+    # The lead agent's ids already saved: the same lead sent again is skipped before any other rule
+    file_keys = sorted({k for r in rows if (k := (r.get("external_key") or "").strip())})
+    sent_keys: set[str] = set()
+    for i in range(0, len(file_keys), 1000):
+        chunk = file_keys[i : i + 1000]
+        sent_keys |= set(
+            (
+                await db.scalars(select(BuyerRecord.external_key).where(BuyerRecord.external_key.in_(chunk)))
+            ).all()
+        )
     # Same company + email already imported (now or in an earlier file) = the same buyer: skip it,
     # so re-uploading a list never makes two people call the same company.
     companies = {r["company"].strip().lower() for r in rows if r["company"]}
@@ -189,14 +241,20 @@ async def import_records(
                 lead_keys.add("e:" + e.strip().lower())
             if k := _phone(p)[0]:
                 lead_phones.setdefault(k[-10:], []).append((p, (e or "").strip().lower()))
-    added, skipped = 0, []
-    for n, r in enumerate(rows, start=2):  # row 1 = headers
+    added, results, records = 0, [], []
+    for r in rows:
+        ext = (r.get("external_key") or "").strip() or None
+        if ext and ext in sent_keys:
+            results.append({"status": "skipped", "reason": "already sent"})
+            continue
         cat = cats.get((r["category"] or default_category).strip().lower())
         if not r["company"]:
-            skipped.append({"row": n, "reason": "no company"})
+            results.append({"status": "skipped", "reason": "no company"})
             continue
         if not cat:
-            skipped.append({"row": n, "reason": f"unknown category '{r['category'] or default_category}'"})
+            results.append(
+                {"status": "skipped", "reason": f"unknown category '{r['category'] or default_category}'"}
+            )
             continue
         row_phone = _phone(r["phone"])[0]
         row_email = (r["email"] or "").strip().lower()
@@ -209,7 +267,7 @@ async def import_records(
             "e:" + (r["email"] or "").strip().lower() in lead_keys and (r["email"] or "").strip()
         ) or same_phone:
             # Said like this on purpose: the importer may not see other people's leads
-            skipped.append({"row": n, "reason": "already in the system"})
+            results.append({"status": "skipped", "reason": "already in the system"})
             continue
         key, by_phone = _buyer_keys(r["company"], r["email"], r["phone"])
         # Also already imported: the same company and phone saved earlier with no email (this file adds one)
@@ -219,37 +277,40 @@ async def import_records(
             or (by_phone is not None and by_phone in seen)
             or (no_email and key in phones_of_email_buyers)
         ):
-            skipped.append({"row": n, "reason": "already imported"})
+            results.append({"status": "skipped", "reason": "already imported"})
             continue
         seen.add(key)
         if not no_email and by_phone is not None:
             phones_of_email_buyers.add(
                 by_phone
             )  # a later row of this file without an email is this buyer too
-        db.add(
-            BuyerRecord(
-                list_id=lst.id,
-                category=cat,
-                company=r["company"],
-                contact_name=r["contact_name"],
-                email=r["email"],
-                phone=r["phone"],
-                country=r["country"],
-                website=r["website"],
-                notes=r["notes"],
-                status="new",
-                outcome="",
-            )
+        if ext:
+            sent_keys.add(ext)  # the same lead twice in one call: saved once
+        rec = BuyerRecord(
+            list_id=lst.id,
+            category=cat,
+            company=r["company"],
+            contact_name=r["contact_name"],
+            email=r["email"],
+            phone=r["phone"],
+            country=r["country"],
+            website=r["website"],
+            notes=r["notes"],
+            status="new",
+            outcome="",
+            source=source,
+            external_key=ext,
         )
+        db.add(rec)
+        records.append((len(results), rec))
+        results.append({"status": "added", "id": None})
         added += 1
     lst.rows = added
-    audit_service.record(
-        db,
-        actor=user,
-        action="records.imported",
-        entity_type="record_list",
-        entity_id=lst.id,
-        after={"file": filename, "added": added, "skipped": len(skipped)},
-    )
-    await db.commit()
-    return {"list_id": lst.id, "added": added, "skipped": skipped[:50], "skipped_count": len(skipped)}
+    if added == 0 and not keep_empty_list:
+        await db.delete(lst)
+        await db.flush()
+        return {"list_id": None, "added": 0, "results": results}
+    await db.flush()  # gives the new records their ids
+    for i, rec in records:
+        results[i]["id"] = rec.id
+    return {"list_id": lst.id, "added": added, "results": results}

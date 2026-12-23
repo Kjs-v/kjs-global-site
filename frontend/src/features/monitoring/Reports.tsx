@@ -7,8 +7,9 @@ import { useToast } from '@/shared/ui/Toast';
 import { addDays, fmtDay, todayIST } from '@/shared/ui/ui';
 import Loading from '@/shared/ui/Loading';
 import LoadError from '@/shared/ui/LoadError';
-import { ApiFailure, SAVE_TIMEOUT_MS } from '@/shared/lib/api';
+import { ApiFailure } from '@/shared/lib/api';
 import { useMe } from '@/shared/lib/me';
+import { saveFile } from '@/shared/lib/saveFile';
 import { minutes } from './monitoring';
 import { dayBars, departments, inDepartment, perDay, type ReportPerson, type TeamReport } from './monitoring-report';
 import { NUM, PRINT, Productive, TH, useLive } from './shared';
@@ -35,16 +36,9 @@ export default function Reports() {
     setBusy(true);
     try {
       const q = new URLSearchParams({ from: range.from, to: range.to, ...(department ? { department } : {}) });
-      const res = await fetch(`/api/v1/monitoring/reports/team.xlsx?${q}`, { headers: { 'x-requested-with': 'kjs' }, signal: AbortSignal.timeout(SAVE_TIMEOUT_MS) });
-      if (!res.ok) throw new Error((await res.json().catch(() => null))?.message ?? 'Could not make the file. Try again.');
-      const url = URL.createObjectURL(await res.blob());
-      const a = Object.assign(document.createElement('a'), { href: url, download: `KJS_Monitoring_${range.from}_${range.to}.xlsx` });
-      document.body.appendChild(a);
-      a.click();
-      a.remove();
-      setTimeout(() => URL.revokeObjectURL(url), 10_000);
+      await saveFile(`/monitoring/reports/team.xlsx?${q}`, `KJS_Monitoring_${range.from}_${range.to}.xlsx`);
     } catch (e) {
-      toast(e instanceof Error && e.name === 'Error' ? e.message : 'Could not make the file. Try again.', 'error');
+      toast((e as Error).message, 'error'); // saveFile's errors can be shown
     } finally {
       setBusy(false);
     }

@@ -68,6 +68,13 @@ class Settings(BaseSettings):
     MONITORING_BASE_URL: str = ""
     MONITORING_API_KEY: str = ""
 
+    # KJS lead platform (backlog R146): the secret it signs its calls with (HMAC-SHA256, 32+ characters; empty =
+    # the endpoint is closed). The same value is LEADS_PORTAL_SECRET in the lead platform's .env.
+    LEAD_AGENT_SECRET: str = ""
+    # The lead platform's own API, for the Lead harvesting pages (services/lead_harvest_service.py), e.g.
+    # http://leads-backend:8000 on the kjs_leads network. Empty = those pages say "not connected".
+    LEAD_PLATFORM_URL: str = ""
+
     @property
     def is_production(self) -> bool:
         return self.APP_ENV == "production"

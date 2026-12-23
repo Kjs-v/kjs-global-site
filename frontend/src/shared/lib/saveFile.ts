@@ -1,6 +1,6 @@
 'use client';
-// Saves a file the API makes (an Excel) through the browser. Throws an Error whose message can be shown.
-import { SAVE_TIMEOUT_MS } from '@/shared/lib/api';
+// Saves a file the API makes (an Excel, a CSV) through the browser. Throws an Error whose message can be shown.
+import { SAVE_TIMEOUT_MS } from './api';
 
 const FAILED = 'Could not make the file. Try again.';
 
