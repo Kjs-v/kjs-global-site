@@ -1,7 +1,7 @@
 """KJS Bot's Confirm card: a bot message whose meta["card"] holds what would be saved. Nothing is saved before Confirm.
 
 States: pending -> saving -> done | failed | unsure; or pending -> cancelled | replaced | expired | shown (Show me: the
-person finishes it in the real form, so the card can't save it as well). "saving" is committed
+person finishes it in the real form; saving that form uses up the card in the same transaction: use_shown). "saving" is committed
 BEFORE the change runs, so two clicks, two tabs or a retry can never save it twice. If the server stops in between, the
 card stays on "saving" and says to look at the page first."""
 
@@ -25,7 +25,7 @@ from app.services.chat_service import _push
 log = logging.getLogger(__name__)
 CARD = "bot.card"
 SAVED = "You already confirmed that one. Open it with the link under the card to change it. Or ask me for a new one."
-SHOWN = "That one was opened in the form. If you saved it, change it on its page. If not, tell me again as a new one."
+SHOWN = "That one is open in the form: change it there (Open the form, under the card). Or tell me again as a new one."
 NOTES = {
     "saving": "Saving. If this stays, look at the page before asking again.",
     "cancelled": "Cancelled. Nothing was saved.",
@@ -41,7 +41,7 @@ FOR_AI = {
     "failed": "The person pressed Confirm, but the portal refused it: nothing saved.",
     "unsure": "Saving went wrong: unknown if it was saved.",
     "saving": "The person pressed Confirm: being saved.",
-    "shown": "The person opened it in the real form instead: unknown if they saved it there.",
+    "shown": "The person opened it in the real form instead. Not saved there yet.",
 }
 
 
@@ -87,7 +87,7 @@ async def already_used(db: AsyncSession, channel_id: int, action: str) -> Ask | 
     if state == "shown":
         return Ask(
             SHOWN,
-            "That one was opened in the form. If it was not saved there, they can ask for it as a new one.",
+            "That one is open in the form, to be changed there. A new, separate one can be asked.",
         )
     if state in ("saving", "done", "unsure"):
         return Ask(
@@ -139,6 +139,26 @@ async def _mine(db: AsyncSession, user_id: int, message_id: int) -> ChatMessage:
     return m
 
 
+async def use_shown(db: AsyncSession, user_id: int, message_id: int) -> None:
+    """The form opened by Show me is being saved: its card is used up in the caller's transaction, so two tabs, or a
+    second press after a lost answer, never save it twice."""
+    m = await _mine(db, user_id, message_id)
+    card = m.meta["card"]
+    if card["state"] != "shown":
+        raise AppError(
+            409, "card_used", f"This was already finished from KJS Bot. {card.get('note', '')}".strip()
+        )
+    _set(m, "done", "Saved from the form.")
+
+
+async def tell_saved(user_id: int, message_id: int, note: str, link: str) -> None:
+    """After that commit: what was saved, on the card. It is saved already, so this never fails the request."""
+    try:
+        await _finish(user_id, message_id, "done", note, link)
+    except Exception:
+        log.exception("bot_cards.tell_failed", extra={"message_id": message_id})
+
+
 async def _finish(user_id: int, message_id: int, state: str, note: str = "", link: str = "") -> dict:
     async with AsyncSessionLocal() as db:
         m = await _mine(db, user_id, message_id)
@@ -155,7 +175,7 @@ async def _told(db: AsyncSession, m: ChatMessage) -> dict:
     return out
 
 
-async def decide(user_id: int, message_id: int, yes: bool, now: datetime, show: str = "") -> dict:
+async def decide(user_id: int, message_id: int, yes: bool, now: datetime, show: bool = False) -> dict:
     """Confirm, Cancel, or Show me (saves nothing). A card already decided (a second click) comes back as it is. Own sessions: the claim is
     committed before the change starts its own transaction."""
     async with AsyncSessionLocal() as db:
@@ -173,7 +193,6 @@ async def decide(user_id: int, message_id: int, yes: bool, now: datetime, show: 
                 _set(m, "failed", f"Not saved: {NOT_FOR_YOU}")
             else:
                 _set(m, "shown")
-                m.meta = m.meta | {"card": m.meta["card"] | {"shown_to": show}}
         else:
             _set(m, "saving" if yes else "cancelled")
         claimed = m.meta["card"]["state"] == "saving"

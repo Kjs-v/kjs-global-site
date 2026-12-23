@@ -1,11 +1,6 @@
 // "Show me": KJS Bot hands a filled-in request to a page's own form, which then fills itself in step by step.
 // Kept in memory only: a reload forgets it, and nothing is ever sent from here.
-export type Guide = { form: string; id: number; values: Record<string, unknown>; again?: boolean };
-// again: opened before and not finished: its draft holds what was typed, so nothing is filled in a second time
-
-/** The end of the draft's name of a form opened by Show me (its own: never mixed with something half typed). */
-export const shownDraft = (id: number) => `shown-${id}`;
-
+export type Guide = { form: string; id: number; values: Record<string, unknown> };
 type Listener = (g: Guide) => void;
 
 const WAIT_MS = 60_000; // a page opened much later must not start filling a form nobody remembers asking for

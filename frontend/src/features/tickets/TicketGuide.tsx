@@ -1,22 +1,23 @@
 'use client';
 // "Show me" on the New ticket form: fills the fields one by one, then stops. It never presses Raise ticket, and never
-// writes over something the person typed (the form's `fill` says no to those).
+// writes over something the person changed: those fields (isDone) are passed by.
 import { useEffect, useRef, useState } from 'react';
 import type { GuideField, GuideStep } from './guideSteps';
 
+const SKIP_MS = 60; // after the form's draft is back (it is read after the first draw)
 const LOOK_MS = 700; // the field is marked first, then filled
 const STEP_MS = 2600; // long enough to read the note
 
-export default function TicketGuide({ steps, word, fill, onAt }: {
+export default function TicketGuide({ steps, word, fill, isDone, onAt }: {
   steps: GuideStep[]; word: (x: string) => string;
-  fill: (step: GuideStep) => boolean; // false: left alone
+  fill: (step: GuideStep) => void; isDone: (field: GuideField) => boolean;
   onAt: (field: GuideField | null) => void; // the field being shown now; null: finished or stopped
 }) {
   const [at, setAt] = useState(0);
   const [stopped, setStopped] = useState(false);
   const [left, setLeft] = useState<string[]>([]); // fields it could not fill
-  const calls = useRef({ fill, onAt });
-  useEffect(() => { calls.current = { fill, onAt }; });
+  const calls = useRef({ fill, isDone, onAt });
+  useEffect(() => { calls.current = { fill, isDone, onAt }; });
   const step = stopped ? undefined : steps[at];
 
   useEffect(() => {
@@ -24,12 +25,15 @@ export default function TicketGuide({ steps, word, fill, onAt }: {
     if (!step) return;
     const calm = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
     document.getElementById(`nt-${step.field}`)?.scrollIntoView({ block: 'center', behavior: calm ? 'auto' : 'smooth' });
+    const mine = () => calls.current.isDone(step.field); // filled in before, or changed by the person
+    const skip = setTimeout(() => { if (mine()) setAt((n) => n + 1); }, SKIP_MS);
     const put = setTimeout(() => {
+      if (mine()) return;
       if (step.value === null) setLeft((l) => (l.includes(step.label) ? l : [...l, step.label]));
       else calls.current.fill(step);
     }, LOOK_MS);
     const next = setTimeout(() => setAt((n) => n + 1), STEP_MS);
-    return () => { clearTimeout(put); clearTimeout(next); };
+    return () => { clearTimeout(skip); clearTimeout(put); clearTimeout(next); };
   }, [step]);
 
   return (

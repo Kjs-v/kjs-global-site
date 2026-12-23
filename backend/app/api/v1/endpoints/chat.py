@@ -151,9 +151,7 @@ async def open_bot(user: User = Depends(current_user), db: AsyncSession = Depend
 
 class CardIn(BaseModel):
     confirm: StrictBool  # false = Cancel
-    # "Show me": the page fills in the real form; nothing is saved here. Any text the page makes up for its click: it
-    # comes back in the card, so only the tab whose click counted opens the form (a retry sends the same one)
-    show: str = Field("", max_length=40, pattern=r"^[\w.-]*$")
+    show: StrictBool = False  # "Show me": the page fills in the real form; nothing is saved here
 
 
 @router.post("/bot/cards/{message_id}", dependencies=area("bot"))

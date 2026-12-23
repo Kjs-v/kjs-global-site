@@ -105,5 +105,5 @@ Not folded: these are steps to do, not facts yet.
    field at a time with a short note. It never presses Raise ticket, and never changes a field the person changed.
 2. Handed over in memory only (`shared/lib/guide.ts`); steps in `features/tickets/guideSteps.ts`. Another form = its own steps,
    `guided=True` on its entry in `bot_changes.py`, and one line in `GUIDES` (`BotCard.tsx`).
-3. A card opened with Show me can't be confirmed as well, so there is never a second ticket.
-   Left before sending (a reload, another page): the card shows "Open the form again" while its draft is in the browser.
+3. Exactly one ticket per card: the form sends the card's number (`bot_card`), and the card is used up in the same
+   transaction as the ticket. So "Open the form" stays on the card until then, and goes on where it stopped.

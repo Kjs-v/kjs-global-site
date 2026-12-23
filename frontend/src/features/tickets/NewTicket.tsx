@@ -4,7 +4,7 @@
 // Files picked here upload once the ticket exists (they hang on its id); a failed file doesn't undo the ticket.
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { api, type Colleague } from '@/shared/lib/api';
-import { shownDraft, type Guide } from '@/shared/lib/guide';
+import type { Guide } from '@/shared/lib/guide';
 import { useMe } from '@/shared/lib/me';
 import { Button } from '@/shared/ui/ui';
 import { uploadFiles } from '@/shared/ui/FileList';
@@ -39,29 +39,31 @@ export default function NewTicket({ settings, people, parentId, start, guide, on
   const [busy, setBusy] = useState(false);
   // What was typed is kept for draft_hours: one draft for a ticket, one for each parent's sub-ticket, one for each
   // lead's task (start), one for each Show me (so it never mixes with something half typed). Sent or cancelled: gone.
-  const typedNow = useMemo(() => ({ ...f, who, assignee }), [f, who, assignee]);
+  // done: Show me's fields that are filled in, or changed by the person. Kept too: opened again, it goes on from there
+  const [done, setDone] = useState<string[]>([]);
+  const typedNow = useMemo(() => ({ ...f, who, assignee, ...(guide ? { done } : {}) }), [f, who, assignee, guide, done]);
   // A draft from before one assignee has no "assignee": nobody is picked, its people stay as members
-  const draft = useDraft(`new-ticket${parentId ? `-under-${parentId}` : ''}${start ? `-for-${start.title}` : ''}${guide ? `-${shownDraft(guide.id)}` : ''}`, typedNow,
-    ({ who: w2, assignee: a2, ...rest }) => { setF(rest); setWho(Array.isArray(w2) ? w2 : []); setAssignee(typeof a2 === 'number' ? a2 : null); });
+  const draft = useDraft(`new-ticket${parentId ? `-under-${parentId}` : ''}${start ? `-for-${start.title}` : ''}${guide ? `-shown-${guide.id}` : ''}`, typedNow,
+    ({ who: w2, assignee: a2, done: d2, ...rest }) => { setF(rest); setDone(Array.isArray(d2) ? d2 : []); setWho(Array.isArray(w2) ? w2 : []); setAssignee(typeof a2 === 'number' ? a2 : null); });
   const close = () => { draft.clear(); onClose(); };
   const first = useRef<HTMLInputElement>(null);
   // Not while raising or uploading (a failed file must be shown); once raised, closing still shows the new ticket
   const quit = () => { if (busy) return; if (saved) onDone(saved); else close(); };
   useEffect(() => first.current?.focus(), []);
   const subs = settings.projects.find((p) => p.key === f.project)?.subs ?? [];
-  const [steps] = useState(() => (guide && !guide.again ? ticketSteps(guide.values, settings, people) : []));
+  const [steps] = useState(() => (guide ? ticketSteps(guide.values, settings, people) : []));
   const [showing, setShowing] = useState<GuideField | null>(steps[0]?.field ?? null); // Show me is at this field
-  const touched = useRef(new Set<string>()); // what the person changed: Show me leaves it alone
-  function fill(s: GuideStep): boolean {
-    // A sub project the person picked belongs to the project shown now: that one stays too
-    if (touched.current.has(s.field) || (s.field === 'project' && touched.current.has('sub_project'))) return false;
+  const mark = (k: string) => { if (guide) setDone((d) => (d.includes(k) ? d : [...d, k])); };
+  // A sub project the person picked belongs to the project shown now: that one is theirs too
+  const isDone = (k: string) => done.includes(k) || (k === 'project' && done.includes('sub_project'));
+  function fill(s: GuideStep) {
     if (s.field === 'assignee') setAssignee(Number(s.value));
     else setF((old) => ({ ...old, [s.field]: String(s.value), ...(s.field === 'project' ? { sub_project: '' } : {}) }));
-    return true;
+    mark(s.field);
   }
   const ring = (k: string) => (showing === k ? ' rounded-lg ring-2 ring-gold ring-offset-4' : '');
   const set = (k: keyof typeof f) => (e: React.ChangeEvent<HTMLInputElement | HTMLTextAreaElement | HTMLSelectElement>) => {
-    touched.current.add(k);
+    mark(k);
     setF({ ...f, [k]: e.target.value, ...(k === 'project' ? { sub_project: '' } : {}) });
   };
 
@@ -74,7 +76,7 @@ export default function NewTicket({ settings, people, parentId, start, guide, on
     setBusy(true);
     setErr('');
     try {
-      const t = await api<Ticket>('/tickets', { method: 'POST', body: { ...f, sub_project: f.sub_project || null, assignee_id: assignee, member_ids: who.filter((x) => x !== assignee), parent_id: parentId ?? null } });
+      const t = await api<Ticket>('/tickets', { method: 'POST', body: { ...f, sub_project: f.sub_project || null, assignee_id: assignee, member_ids: who.filter((x) => x !== assignee), parent_id: parentId ?? null, bot_card: guide?.id ?? null } });
       draft.clear(); // the ticket exists now: its draft goes, even if a file fails below
       const failed = filesOn && files.length ? await uploadFiles('ticket', String(t.id), files) : [];
       if (failed.length) {
@@ -107,7 +109,7 @@ export default function NewTicket({ settings, people, parentId, start, guide, on
           <h2 id="nt-title-h" className="text-base font-semibold">{w(parentId ? 'New sub-ticket' : 'New ticket')}</h2>
           <button type="button" onClick={quit} disabled={busy} aria-label="Close" className="rounded px-2 text-lg hover:bg-white/10 disabled:cursor-not-allowed disabled:opacity-50">✕</button>
         </div>
-        {steps.length > 0 && <TicketGuide steps={steps} word={w} fill={fill} onAt={setShowing} />}
+        {steps.length > 0 && <TicketGuide steps={steps} word={w} fill={fill} isDone={isDone} onAt={setShowing} />}
         <DraftNote draft={draft} className="mx-5" />
         <div className="grid grid-cols-1 gap-3 px-5 md:grid-cols-2">
           <div className={`md:col-span-2${ring('title')}`}>
@@ -128,12 +130,12 @@ export default function NewTicket({ settings, people, parentId, start, guide, on
               {assignee == null ? <span className="text-xs text-slate-500">None yet: it waits in the queue.</span> : (
                 <span className="inline-flex items-center gap-1 rounded-full bg-amber-50 px-2 py-0.5 text-xs font-medium text-amber-800">
                   {people.find((p) => p.id === assignee)?.name ?? `#${assignee}`}
-                  <button type="button" aria-label="Remove the assignee" onClick={() => setAssignee(null)} className="text-slate-500 hover:text-red-700">✕</button>
+                  <button type="button" aria-label="Remove the assignee" onClick={() => { mark('assignee'); setAssignee(null); }} className="text-slate-500 hover:text-red-700">✕</button>
                 </span>
               )}
             </div>
             <PersonPicker id="nt-assignee" people={people.filter((p) => p.id !== assignee)} value="" emptyLabel={assignee == null ? 'Pick a person…' : 'Pick someone else…'}
-              onChange={(id) => { touched.current.add('assignee'); if (id) { setAssignee(Number(id)); setWho(who.filter((x) => x !== Number(id))); } }} />
+              onChange={(id) => { mark('assignee'); if (id) { setAssignee(Number(id)); setWho(who.filter((x) => x !== Number(id))); } }} />
           </div>
           <div className="md:col-span-2">
             <label className="label" htmlFor="nt-who">{w('Members')} <span className="font-normal text-slate-500">(optional)</span></label>
