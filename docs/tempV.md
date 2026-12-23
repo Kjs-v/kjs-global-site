@@ -136,3 +136,5 @@ Not folded: these are steps to do, not facts yet.
 2. Giving tasks and handing over leads were done in PR 5 and PR 8 (assignee on a ticket, hand over on a lead).
 3. On their page only: file deletes (gone for good), and leave the balance does not cover (HR says how the days count).
 4. The reason an employee gave for leave is never shown in the bot chat or sent to the AI.
+5. What an employee wrote (punch reason, meeting title, ticket title) goes on one line of a card: with line breaks it
+   could pass for a line of the card itself.

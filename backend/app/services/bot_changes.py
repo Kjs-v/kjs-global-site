@@ -15,7 +15,7 @@ from app.models.user import User
 from app.services import leave_service, ticket_comment_service, ticket_service, ticket_settings_service
 from app.services.bot_action import Action, Ask, Card
 from app.services.bot_decide import DECIDE
-from app.services.bot_parts import LISTS, Change, _key, _person, _ticket_words
+from app.services.bot_parts import LISTS, Change, _key, _person, _ticket_words, one_line
 from app.services.bot_work import WORK
 from app.services.calendar_service import CalendarService, holiday_set
 from app.services.leave import usage
@@ -109,7 +109,7 @@ async def prepare_comment(db: AsyncSession, u: User, v: dict) -> Ask | Card:
     if t is None:
         return Ask(f"There is no ticket {prefix}{v['number']}.", "There is no ticket with this number.")
     text = ticket_comment_service._clean_body(v["comment"])
-    rows = [("Ticket", f"{prefix}{t.number} {ticket_service.bell_name(t)}"), ("Comment", text)]
+    rows = [("Ticket", f"{prefix}{t.number} {one_line(ticket_service.bell_name(t))}"), ("Comment", text)]
     if "@" in text:
         rows.append(
             ("Note", "An @name gets no notification from here. Write it on the ticket's page for that.")

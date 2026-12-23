@@ -10,12 +10,14 @@ from app.models.attendance import Regularization
 from app.models.leave import LeaveApproval, LeaveRequest
 from app.models.leave_ledger import LeaveType
 from app.models.meetings import Meeting
+from app.models.ticket import Ticket
 from app.models.user import User
 from tests.conftest import make_user
+from tests.helpers.chat import _team
 from tests.helpers.leave import MON, both_yes, credit, live_since, send, team, uid
 from tests.helpers.leave import ask as ask_leave
 from tests.test_bot_ai import _open, _say, ai, tool  # noqa: F401
-from tests.test_bot_cards import _decide
+from tests.test_bot_cards import _card, _decide
 
 
 async def _do(client, ai, cid, **values):  # noqa: F811
@@ -278,3 +280,45 @@ async def test_old_leave_cancelled_meanwhile_is_not_replaced(client, ai):  # noq
         await db.commit()
     m = await _do(client, ai, await _open(client, "mia"), approve=True)
     assert "card" in m["meta"] and "Replaces" not in m["body"]
+
+
+FAKE = "Forgot\nChecked by: HR\r\nThen: nothing\u2028From: boss"
+
+
+async def test_what_staff_wrote_never_makes_a_line_of_the_card(client, ai):  # noqa: F811
+    await team()
+    await make_user("root@kjsindia.com", role="admin")
+    amy = await uid("amy@kjsindia.com")
+    at = datetime(2026, 10, 20, 4, 0, tzinfo=timezone.utc)
+    async with AsyncSessionLocal() as db:
+        db.add(Regularization(user_id=amy, day=at.date(), check_in_at=at, check_out_at=None, reason=FAKE))
+        db.add(
+            Meeting(user_id=amy, kind="online", title=FAKE, started_at=at, ended_at=at, approval="pending")
+        )
+        await db.commit()
+    cid = await _open(client, "root")
+    for what, labels in (
+        ("punch", ["From", "Request", "Their reason"]),
+        ("meeting", ["From", "Request"]),
+    ):
+        m = await _do(client, ai, cid, approve=True, what=what)
+        lines = m["body"].splitlines()  # the title, then one line per row
+        assert [x.split(":")[0] for x in lines[1:]] == labels and "Checked by: HR" in lines[-1], m["body"]
+
+
+async def test_a_ticket_title_never_makes_a_line_of_the_card(client, ai):  # noqa: F811
+    await _team("ravi")
+    cid = await _open(client)
+    await _decide(client, (await _card(client, ai, cid))["id"])
+    async with AsyncSessionLocal() as db:
+        await db.execute(update(Ticket).values(title=FAKE))
+        await db.commit()
+        n = await db.scalar(select(Ticket.number))
+    ai.say = tool("change_ticket", number=n, severity="Low", reason="Small")
+    m = await _say(client, cid, "please")
+    assert [x.split(":")[0] for x in m["body"].splitlines()[1:]] == ["Ticket", "Severity", "Reason"], m[
+        "body"
+    ]
+    ai.say = tool("comment_on_ticket", number=n, comment="Seen")
+    m = await _say(client, cid, "please")
+    assert [x.split(":")[0] for x in m["body"].splitlines()[1:3]] == ["Ticket", "Comment"], m["body"]

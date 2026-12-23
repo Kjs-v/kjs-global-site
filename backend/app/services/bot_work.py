@@ -17,7 +17,7 @@ from app.models.ticket import Ticket
 from app.models.user import User
 from app.services import ticket_change_service, ticket_service, ticket_settings_service
 from app.services.bot_action import Action, Ask, Card
-from app.services.bot_parts import NAMES_MAX, Change, _key, _person
+from app.services.bot_parts import NAMES_MAX, Change, _key, _person, one_line
 from app.services.leads import work
 from app.services.leads._common import _visible
 from app.services.leave import changes as leave_changes
@@ -59,7 +59,7 @@ async def prepare_ticket_change(db: AsyncSession, u: User, v: dict) -> Ask | Car
     def shown(key: str) -> str:
         return s["terms"].get(key, key)
 
-    rows, new = [("Ticket", f"{s['prefix']}{t.number} {ticket_service.bell_name(t)}")], {}
+    rows, new = [("Ticket", f"{s['prefix']}{t.number} {one_line(ticket_service.bell_name(t))}")], {}
     for k, name in LISTS.items():
         if not v[k].strip():
             continue
