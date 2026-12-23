@@ -9,7 +9,7 @@ import LoadError from '@/shared/ui/LoadError';
 import { useToast } from '@/shared/ui/Toast';
 import { EmptyState, fmtDay, PageTitle, Pill, Segmented, todayIST } from '@/shared/ui/ui';
 import { type TeamReport } from './api';
-import { saveFile } from './saveFile';
+import { saveFile } from '@/shared/lib/saveFile';
 
 const STATUS = [['', 'All statuses'], ['present', 'Present only'], ['leave', 'Full-day leaves only'], ['half_day', 'Half days only'], ['absent', 'Absents only']];
 const TH = 'whitespace-nowrap p-3';

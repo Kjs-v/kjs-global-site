@@ -5,10 +5,11 @@ export type Access = {
   me: string; // "kjs:<user id>", the id the lead platform knows this person by
   work: boolean; // notes, calls, status, follow-ups, send to the portal
   manage: boolean; // search tasks, block list, review queue, fair contacts, giving leads to anyone
+  download: boolean; // Export to Excel (leads.download, as on the Leads page)
   names: Record<string, string>; // "kjs:<id>" -> name, for "Given to" and the activity list
 };
 
-let current: Access = { me: "", work: false, manage: false, names: {} };
+let current: Access = { me: "", work: false, manage: false, download: false, names: {} };
 
 export function setAccess(a: Access) {
   current = a;

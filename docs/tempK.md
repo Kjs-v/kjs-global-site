@@ -153,3 +153,12 @@ portal: page designs". The lead platform itself is the separate `lead/` project 
 - Guesses: modules.ini lead_agent / lead_harvest = admin to start; category map in lead_agent.ini; who gets harvest.*
   first (assign.manage holders); a view-only person sees leads like "sales"; delete is a harvest.work action.
 - New terms for kb.md: agent lead, external_key ("la:<id>"), HMAC signature, gateway.
+
+### Review of PR #208 (23 Dec): fixed
+- The lead CSV export needs `leads.download` and writes an audit row (`lead_harvest.exported`, with the filters).
+- `records.lead_agent` is checked for the "Lead agent" filter, tag and chip, and in the Excel.
+- Search task form (`taskAnswers.ts`): a saved task keeps its sources and buyer types unless "who" changes; typed product
+  words never drop a picked product. Follow-up (`followUp.ts`): only "Clear it" removes one. A fresh page per lead.
+- A NUL in a lead no longer fails the call; in `external_key` that lead is refused. Fair CSVs are read with `decodeCsv`.
+- Shared code used: `api()`, `Tabs`, `countryByCode`, and `saveFile`, now in `shared/lib/` (also Leads and Monitoring).
+- Later: the Auto-assign page still shows the agent's list names to assign.manage holders without records.lead_agent.

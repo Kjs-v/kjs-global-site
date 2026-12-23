@@ -270,14 +270,6 @@
   .ld-pipe-when { align-items: flex-start; }
 }
 
-/* ---------- Tabs inside a page (Prospects: the lead lists; Search tasks: block list, fair contacts) ---------- */
-.ld-subtabs { display: flex; flex-wrap: wrap; gap: 4px; padding: 4px; background: var(--ld-card); border: 1px solid var(--ld-line); border-radius: 12px; align-self: flex-start; box-shadow: var(--ld-shadow); }
-.ld-subtabs button { display: inline-flex; align-items: center; gap: 6px; height: 40px; padding: 0 16px; border: 0; border-radius: 9px; background: none; cursor: pointer;
-  font-weight: 600; font-size: 14px; font-family: inherit; color: var(--ld-text); }
-.ld-subtabs button:hover:not(.on) { background: var(--ld-head); }
-.ld-subtabs button.on { background: var(--ld-navy); color: #fff; }
-.ld-subtabs button.on .ld-count { background: var(--ld-gold); color: #0b1220; }
-
 /* ---------- What the four lists mean ---------- */
 .ld-guide { flex-direction: column; gap: 12px; }
 .ld-guide-top { display: flex; flex-wrap: wrap; gap: 12px; justify-content: space-between; align-items: center; width: 100%; }

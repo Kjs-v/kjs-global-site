@@ -3,14 +3,15 @@
 // designs"). The portal page picks it (/admin/lead-harvest/<view>); the tab inside it is ?tab=..., and a lead opens on
 // the same page as ?lead=<id>, so the browser's Back button returns to the same list.
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
+import { Tabs } from "@/shared/ui/ui";
 import { access } from "./access";
 import { HOT_SCORE, useHotLeadAlerts } from "./alerts";
 import { api } from "./api";
 import { AgentStatus } from "./AgentStatus";
 import { BlockList } from "./BlockList";
 import { FairContacts } from "./FairContacts";
-import { AgentPill, Head, SubTabs, type Agent } from "./head";
+import { AgentPill, Head, type Agent } from "./head";
 import { LeadDetail } from "./LeadDetail";
 import { LeadTable } from "./LeadTable";
 import { Reports } from "./Reports";
@@ -107,16 +108,28 @@ export function LeadsApp({ view }: { view: View }) {
   const taskTabs = (Object.keys(TASK_TABS) as TaskTab[]).filter((t) => !TASK_TABS[t].manage || access().manage);
   const task: TaskTab = isTab(TASK_TABS, raw) && taskTabs.includes(raw) ? raw : "tasks";
 
+  // Each tab draws its own screen with a new tab row in it, so the tab just picked gets the focus back: without this
+  // the arrow keys would work once
+  const app = useRef<HTMLDivElement>(null);
+  const picked = useRef<string | null>(null);
+  const pick = (t: ListTab | TaskTab) => { picked.current = t; go(t); };
+  useEffect(() => {
+    if (picked.current !== list && picked.current !== task) return;
+    picked.current = null;
+    app.current?.querySelector<HTMLElement>('[role="tab"][aria-selected="true"]')?.focus({ preventScroll: true });
+  }, [list, task]);
+
   if (openId) {
     const from = view === "prospects" ? LISTS[list].label : v.title;
-    return <div className="ld-app"><LeadDetail id={openId} backTo={from} onBack={back} onChanged={bump} /></div>;
+    // key: each lead gets a fresh page, so a note typed for one is never saved on another (an alert can open the next)
+    return <div className="ld-app"><LeadDetail key={openId} id={openId} backTo={from} onBack={back} onChanged={bump} /></div>;
   }
 
-  const listBar = <SubTabs label="Lead lists" tabs={(Object.keys(LISTS) as ListTab[]).map((t) => [t, LISTS[t].label])} on={list} pick={(t) => go(t)} counts={counts} />;
-  const taskBar = taskTabs.length > 1 ? <SubTabs label="Search task sections" tabs={taskTabs.map((t) => [t, TASK_TABS[t].label])} on={task} pick={(t) => go(t)} /> : null;
+  const listBar = <Tabs label="Lead lists" items={(Object.keys(LISTS) as ListTab[]).map((t) => ({ key: t, label: LISTS[t].label, count: counts[t] }))} value={list} onChange={pick} />;
+  const taskBar = taskTabs.length > 1 ? <Tabs label="Search task sections" items={taskTabs.map((t) => ({ key: t, label: TASK_TABS[t].label }))} value={task} onChange={pick} /> : null;
 
   return (
-    <div className="ld-app">
+    <div className="ld-app" ref={app}>
       {view === "prospects" && list !== "review" && (
         <LeadTable key={list} base={LISTS[list].list} onOpen={openLead} refreshKey={refresh} title={v.title} hint={LISTS[list].sub} top={top} tabs={listBar}
           help={<ListGuide on={list} />} />

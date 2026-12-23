@@ -2,44 +2,21 @@
 // Every call goes to the portal (/api/v1/lead-harvest/api/...), which checks harvest.view / harvest.work and passes it
 // on to the lead platform as the logged-in person (backend/app/services/lead_harvest_service.py). The screens were
 // brought over from the lead platform (lead/frontend/src/leads); only this connection part is the portal's own.
+import { ApiFailure, api as portal } from "@/shared/lib/api";
+import { saveFile } from "@/shared/lib/saveFile";
 import type { BlockEntry, Company, CompanyDetail, Run, Task, PortalState } from "./types";
 
-const base = "/api/v1/lead-harvest";
 const LEADS = "/api/leads"; // the lead platform's paths, as the screens were written; the portal serves them under /api
-const CSRF = { "x-requested-with": "kjs" }; // the portal refuses a change without it
-const READ_MS = 20_000;
-const SAVE_MS = 90_000;
 
-/** "/api/leads/tasks" -> "/api/v1/lead-harvest/api/tasks"; other paths (e.g. /people) are the portal's own. */
-const url = (path: string) => base + (path.startsWith(LEADS) ? "/api" + path.slice(LEADS.length) : path);
+/** "/api/leads/tasks" -> "/lead-harvest/api/tasks"; other paths (e.g. /people) are the portal's own. */
+const url = (path: string) => "/lead-harvest" + (path.startsWith(LEADS) ? "/api" + path.slice(LEADS.length) : path);
 
-export class ApiError extends Error {
-  constructor(public status: number, message: string) {
-    super(message);
-  }
-}
-
-async function call<T>(method: string, path: string, body?: unknown): Promise<T> {
-  let r: Response;
-  try {
-    r = await fetch(url(path), {
-      method,
-      credentials: "same-origin",
-      headers: { ...CSRF, ...(body !== undefined ? { "Content-Type": "application/json" } : {}) },
-      body: body !== undefined ? JSON.stringify(body) : undefined,
-      signal: AbortSignal.timeout(method === "GET" ? READ_MS : SAVE_MS),
-    });
-  } catch {
-    throw new ApiError(0, method === "GET" ? "The server took too long to answer." : "No clear answer: refresh to check before trying again.");
-  }
-  if (r.status === 204) return undefined as T;
-  const data = (await r.json().catch(() => null)) ?? {};
-  if (!r.ok) {
-    if (r.status === 401) throw new ApiError(401, "Your session has ended. Please log in again.");
-    throw new ApiError(r.status, data.message || `Request failed (${r.status})`); // the portal's {code, message}
-  }
-  return data as T;
-}
+/** The portal's own api(): its time limits, "Not available yet" screen, start-up message and error codes. The screens show
+ * an error's message as it is, so a lost connection gets words of our own, not the browser's "Failed to fetch". */
+const call = <T>(method: string, path: string, body?: unknown) =>
+  portal<T>(url(path), { method, body }).catch((e): never => {
+    throw e instanceof ApiFailure ? e : new Error("Could not reach the server. Check your connection and try again.");
+  });
 
 /** Portal people who can work leads ("kjs:<id>"), for "Given to". */
 export type Person = { id: string; name: string; manager: boolean };
@@ -79,7 +56,6 @@ export const api = {
   review: (id: number, approve: boolean) => call<{ approved: boolean }>("POST", `/api/leads/${id}/review?approve=${approve}`),
   merge: (id: number, into: number) => call<CompanyDetail>("POST", `/api/leads/${id}/merge-into/${into}`),
   deleteLead: (id: number, optOut: boolean) => call<void>("DELETE", `/api/leads/${id}?opt_out=${optOut}`),
-  exportUrl: (f: LeadFilters) => url(`/api/leads/export.csv?${query(f)}`),
   tasks: () => call<Task[]>("GET", "/api/leads/tasks"),
   createTask: (t: Task) => call<Task>("POST", "/api/leads/tasks", t),
   updateTask: (id: number, t: Task) => call<Task>("PUT", `/api/leads/tasks/${id}`, t),
@@ -105,16 +81,6 @@ export function safeHref(url: string | null | undefined): string | undefined {
   return url && /^https?:\/\//i.test(url) ? url : undefined;
 }
 
-export async function downloadCsv(f: LeadFilters) {
-  const r = await fetch(api.exportUrl(f), { credentials: "same-origin", signal: AbortSignal.timeout(90_000) });
-  if (!r.ok) throw new ApiError(r.status, ((await r.json().catch(() => null)) ?? {}).message || "Export failed");
-  const file = URL.createObjectURL(await r.blob());
-  const a = document.createElement("a");
-  a.href = file;
-  a.download = `kjs-leads-${new Date().toISOString().slice(0, 10)}.csv`;
-  a.style.display = "none";
-  document.body.appendChild(a); // some browsers only download from a link that is on the page
-  a.click();
-  a.remove();
-  setTimeout(() => URL.revokeObjectURL(file), 60_000);
-}
+/** The list with these filters as a CSV (needs leads.download). */
+export const downloadCsv = (f: LeadFilters) =>
+  saveFile(url(`/api/leads/export.csv?${query(f)}`), `kjs-leads-${new Date().toISOString().slice(0, 10)}.csv`);

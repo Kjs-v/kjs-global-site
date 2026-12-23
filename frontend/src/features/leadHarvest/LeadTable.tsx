@@ -129,7 +129,7 @@ export function LeadTable({ base, onOpen, refreshKey, title, hint, top, help, ta
     <section className="ld-stack">
       <Head title={title} sub={hint}>
         {top}
-        <button type="button" onClick={exportCsv} className="ld-btn ld-btn-gold" title="Download the leads you see (same filters) as a file Excel can open">Export to Excel</button>
+        {access().download && <button type="button" onClick={exportCsv} className="ld-btn ld-btn-gold" title="Download the leads you see (same filters) as a file Excel can open">Export to Excel</button>}
       </Head>
       {tabs}
       {help}

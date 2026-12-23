@@ -11,6 +11,7 @@ POST /api/v1/integrations/lead-agent/records (signed: core/service_key.py) and e
   its column size. A website that isn't http(s) is dropped.
 """
 
+import re
 from datetime import datetime, timedelta, timezone
 
 from sqlalchemy import func, select
@@ -24,11 +25,14 @@ from app.services.assign.record_import import LIMITS, save_rows
 
 SOURCE = "lead_agent"
 KEY_MAX = 60  # buyer_records.external_key holds 60
+# Control characters, except the ones split() reads as a space (removing those would glue two words together).
+# Postgres refuses a NUL, and one would fail the whole call
+CONTROL = re.compile(r"[\x00-\x08\x0e-\x1b\x7f]")
 DUPLICATE = {"already sent", "already imported", "already in the system"}
 
 
 def _text(v, limit: int) -> str:
-    return " ".join(str(v or "").split())[:limit]
+    return " ".join(CONTROL.sub("", str(v or "")).split())[:limit]
 
 
 def _website(v) -> str:
@@ -39,7 +43,7 @@ def _website(v) -> str:
 def _row(lead: dict) -> dict:
     """One lead from the lead platform -> a row for save_rows (the import's fields)."""
     c = cfg().lead_agent
-    products = [str(p) for p in (lead.get("products") or []) if str(p).strip()][:20]
+    products = [CONTROL.sub("", str(p)) for p in (lead.get("products") or []) if str(p).strip()][:20]
     return {
         # Never cut: two keys equal in their first 60 characters would become one lead (refused below instead)
         "external_key": " ".join(str(lead.get("external_key") or "").split()),
@@ -51,7 +55,7 @@ def _row(lead: dict) -> dict:
         "website": _website(lead.get("website")),
         "category": c.category_of(products),
         # Notes keep their line breaks (score, products, other contacts, where it was found)
-        "notes": str(lead.get("notes") or "").strip()[: c.notes_max_chars],
+        "notes": CONTROL.sub("", str(lead.get("notes") or "")).strip()[: c.notes_max_chars],
     }
 
 
@@ -71,6 +75,13 @@ async def receive(db: AsyncSession, list_name: str, leads: list[dict]) -> dict:
     for i, r in enumerate(rows):
         if not r["external_key"]:
             out[i] = {"external_key": "", "status": "refused", "reason": "no external_key", "record_id": None}
+        elif CONTROL.search(r["external_key"]):  # never cleaned: two keys could become one lead
+            out[i] = {
+                "external_key": r["external_key"],
+                "status": "refused",
+                "reason": "external_key has a character that can't be saved",
+                "record_id": None,
+            }
         elif len(r["external_key"]) > KEY_MAX:
             out[i] = {
                 "external_key": r["external_key"],
@@ -123,7 +134,7 @@ async def receive(db: AsyncSession, list_name: str, leads: list[dict]) -> dict:
         action="records.received_from_agent",
         entity_type="record_list",
         entity_id=saved["list_id"],
-        after={"list": list_name[:200], **counts},
+        after={"list": _text(list_name, 200), **counts},
     )
     await db.commit()
     return {"list_id": saved["list_id"], **counts, "results": out}

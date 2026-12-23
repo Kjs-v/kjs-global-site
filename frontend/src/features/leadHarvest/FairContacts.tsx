@@ -1,5 +1,6 @@
 'use client';
 import { useState } from "react";
+import { decodeCsv } from "@/shared/lib/preview"; // Excel on Windows saves CSVs in its own encoding
 import { api } from "./api";
 import { ErrorBox, errMsg } from "./ui";
 
@@ -27,7 +28,7 @@ export function FairContacts({ onImported }: { onImported: () => void }) {
     setError(null);
     setResult(null);
     try {
-      const r = await api.fairContacts({ fair: fair.trim(), method, csv: await file.text() });
+      const r = await api.fairContacts({ fair: fair.trim(), method, csv: decodeCsv(await file.arrayBuffer()) });
       setResult(r);
       onImported();
     } catch (err) {

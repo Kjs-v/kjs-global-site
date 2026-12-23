@@ -5,6 +5,7 @@
 import { useEffect, useState } from "react";
 import { access, givable, nameOf } from "./access";
 import { api, safeHref } from "./api";
+import { pickedFollowUp } from "./followUp";
 import { Ico, RemoveCard, STAGE_DOT, TABS, TALK, TYPE_WORDS, since, strength, waLink } from "./leadParts";
 import type { IconKey, Tab } from "./leadParts";
 import { LINKEDIN_ROLES, linkedInCompanyUrl, linkedInPeopleUrl } from "./linkedin";
@@ -320,8 +321,11 @@ export function LeadDetail({ id, backTo, onBack, onChanged }: { id: number; back
               <div className="ld-tab-body">
                 <label className="ld-field">Next follow-up
                   <input type="datetime-local" disabled={!work} key={lead.follow_up_at || "none"} defaultValue={toLocalInput(lead.follow_up_at)}
-                    onBlur={(e) => e.target.value !== toLocalInput(lead.follow_up_at) &&
-                      act(() => api.updateLead(lead.id, { follow_up_at: e.target.value ? new Date(e.target.value).toISOString() : null }))} />
+                    onBlur={(e) => {
+                      const saved = toLocalInput(lead.follow_up_at), at = pickedFollowUp(e.target.value);
+                      if (!at) e.target.value = saved; // half typed or emptied: only "Clear it" removes a follow-up
+                      else if (e.target.value !== saved) act(() => api.updateLead(lead.id, { follow_up_at: at }));
+                    }} />
                 </label>
                 {lead.follow_up_at && (
                   <p className={parseServerDate(lead.follow_up_at).getTime() <= now ? "ld-due" : "ld-muted"}>

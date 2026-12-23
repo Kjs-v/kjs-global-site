@@ -7,80 +7,15 @@ import { access } from "./access";
 import { api } from "./api";
 import { FAIR_MARKETS, fromFair } from "./fairMarkets";
 import { Head } from "./head";
+import {
+  ALL_FAIRS, ALL_PRODUCTS, EMPTY, GROUPS, OFTEN, REGIONS, SIZES, TEMPLATES, WHO, buyersOf, countryName, list, lower, nice, ownWords,
+  pickProducts, short, sourcesOf, toForm, typeOwn, type Form, type Who,
+} from "./taskAnswers";
 import type { Run, Task } from "./types";
 import { Empty, ErrorBox, errMsg, fmtDate, fromList, toList } from "./ui";
 
-// ---------- The 4 questions ----------
+// ---------- The form ----------
 
-/** What KJS sells, by factory unit: picking a product picks its unit. Stored lower case, as the agent matches it. */
-const GROUPS = [
-  { unit: "unit2" as const, label: "Biscuits and sweets · Unit 2", items: ["Wafers", "Biscuits", "Chocolate", "Cakes", "Marshmallow", "Confectionery", "Snacks"] },
-  { unit: "unit1" as const, label: "Coffee and drinks · Unit 1", items: ["Coffee", "Instant coffee", "Coffee premix", "Stick packs"] },
-];
-const COUNTRY: Record<string, string> = {
-  AE: "UAE", SA: "Saudi Arabia", OM: "Oman", QA: "Qatar", KW: "Kuwait", BH: "Bahrain", NG: "Nigeria", GH: "Ghana",
-  CI: "Ivory Coast", KE: "Kenya", TZ: "Tanzania", UG: "Uganda", DE: "Germany", GB: "UK", NL: "Netherlands", FR: "France",
-  ZA: "South Africa", US: "USA",
-};
-const REGIONS = [
-  { label: "Gulf (6)", cs: ["AE", "SA", "OM", "QA", "KW", "BH"] },
-  { label: "West Africa", cs: ["NG", "GH", "CI"] },
-  { label: "East Africa", cs: ["KE", "TZ", "UG"] },
-  { label: "Europe", cs: ["DE", "GB", "NL", "FR"] },
-];
-const WHO = {
-  bulk: { label: "Importers and distributors", hint: "Companies that buy in bulk and sell on.", tag: "Recommended", buyers: ["importer", "distributor", "wholesaler"] },
-  shops: { label: "Shops and supermarkets", hint: "Retail chains and stores that may want private label.", tag: "", buyers: ["retail_chain", "retailer"] },
-  now: { label: "Buyers asking right now", hint: "Buy requests and tenders posted online.", tag: "Fewer, but hot", buyers: ["importer", "distributor", "wholesaler", "retail_chain"] },
-};
-type Who = keyof typeof WHO;
-const OFTEN = [{ m: 1440, label: "Every day" }, { m: 4320, label: "Every 3 days" }, { m: 10080, label: "Every week" }];
-const SIZES = [{ n: 10, label: "A few (10)" }, { n: 30, label: "Normal (30)" }, { n: 60, label: "Many (60)" }];
-const ALL_FAIRS = ["anuga", "ism", "sial"];
-
-const lower = (xs: string[]) => xs.map((x) => x.toLowerCase());
-const ALL_PRODUCTS = GROUPS.flatMap((g) => lower(g.items));
-const countryName = (c: string) => COUNTRY[c] ?? c;
-const nice = (p: string) => GROUPS.flatMap((g) => g.items).find((x) => x.toLowerCase() === p) ?? p;
-const list = (xs: string[]) => (xs.length < 2 ? xs[0] || "" : `${xs.slice(0, -1).join(", ")} and ${xs[xs.length - 1]}`);
-const short = (xs: string[]) => (xs.length > 4 ? `${xs.slice(0, 3).join(", ")} and ${xs.length - 3} more` : list(xs));
-
-/** The answers, and the rest of the task kept as it was (so editing a task changes only what the form shows). */
-type Form = { task: Task; who: Who; fairs: boolean; name: string | null };
-
-const EMPTY: Task = {
-  name: "", products: ["wafers", "biscuits"], units: ["unit2"], locations: [], countries: ["AE", "SA"], buyer_types: WHO.bulk.buyers,
-  languages: ["en"], keywords: [], exclude_keywords: ["job", "vacancy", "recipe"], sources: [], directory_urls: [], feed_urls: [], fairs: [],
-  schedule_minutes: 1440, keep_rule: "all", keep_min_score: 70, min_score: 40, max_companies_per_run: 30, enabled: true,
-};
-
-const TEMPLATES: { label: string; hint: string; set: Partial<Task>; who: Who; fairs: boolean }[] = [
-  { label: "Gulf wafer importers", hint: "Wafers, biscuits · 6 Gulf countries · daily", who: "bulk", fairs: true,
-    set: { products: ["wafers", "biscuits"], countries: REGIONS[0].cs, schedule_minutes: 1440, languages: ["en", "ar"] } },
-  { label: "Coffee distributors, Africa", hint: "Instant coffee, premix · West + East Africa · every 3 days", who: "bulk", fairs: false,
-    set: { products: ["instant coffee", "coffee premix"], countries: [...REGIONS[1].cs, ...REGIONS[2].cs], schedule_minutes: 4320, languages: ["en", "fr"] } },
-  { label: "Private label, Europe", hint: "Biscuits, chocolate · supermarkets · weekly", who: "shops", fairs: true,
-    set: { products: ["biscuits", "chocolate"], countries: REGIONS[3].cs, schedule_minutes: 10080, languages: ["en", "de", "fr"] } },
-  { label: "Tenders and buy requests", hint: "All products · Gulf + Africa · daily", who: "now", fairs: false,
-    set: { products: ["wafers", "biscuits", "instant coffee"], countries: [...REGIONS[0].cs, ...REGIONS[1].cs], schedule_minutes: 1440 } },
-];
-
-/** An existing task read back into the answers. */
-function toForm(t: Task): Form {
-  const shops = t.buyer_types.includes("retail_chain") && !t.buyer_types.includes("importer");
-  const now = t.sources.includes("news_feeds") && !t.sources.includes("osm");
-  return { task: { ...t, fairs: t.fairs || [] }, who: now ? "now" : shops ? "shops" : "bulk", fairs: t.sources.includes("trade_fairs"), name: t.id ? t.name : null };
-}
-
-/** Where the agent looks, from the answers. Maps and company lists for importers and shops; web search always; the
- * buy-request feeds, list pages and trade fairs when the task has them. */
-function sourcesOf(f: Form): string[] {
-  const s = f.who === "now" ? ["web_search"] : ["osm", "wikidata", "web_search"];
-  if (f.task.feed_urls.length) s.push("news_feeds");
-  if (f.task.directory_urls.length) s.push("directory_pages");
-  if (f.fairs) s.push("trade_fairs");
-  return s;
-}
 const SOURCE_WORDS: Record<string, string> = {
   osm: "Business maps (cities under More options)", wikidata: "Company lists (Wikidata)", web_search: "Web search",
   news_feeds: "Tender and buy-request feeds", directory_pages: "Your list pages", trade_fairs: "Trade fair exhibitor lists",
@@ -108,12 +43,18 @@ function TaskForm({ initial, onDone }: { initial: Task; onDone: () => void }) {
   const t = f.task;
   const editing = !!t.id;
   const set = (p: Partial<Task>) => setF((x) => ({ ...x, task: { ...x.task, ...p } }));
-  const flip = (key: "products" | "countries", v: string) => set({ [key]: t[key].includes(v) ? t[key].filter((x) => x !== v) : [...t[key], v] });
+  /** Products or countries changed with buttons. A typed product word switched off: the box is drawn again without it. */
+  const choose = (key: "products" | "countries", vs: string[]) => {
+    if (key === "countries") return set({ countries: vs });
+    setF((x) => pickProducts(x, vs));
+    if (f.own.some((w) => !vs.includes(w))) setFilled((n) => n + 1);
+  };
+  const flip = (key: "products" | "countries", v: string) => choose(key, t[key].includes(v) ? t[key].filter((x) => x !== v) : [...t[key], v]);
   const addAll = (key: "products" | "countries", vs: string[]) => {
     const all = vs.every((v) => t[key].includes(v));
-    set({ [key]: all ? t[key].filter((x) => !vs.includes(x)) : [...t[key], ...vs.filter((v) => !t[key].includes(v))] });
+    choose(key, all ? t[key].filter((x) => !vs.includes(x)) : [...t[key], ...vs.filter((v) => !t[key].includes(v))]);
   };
-  const fill = (p: Partial<Task>, who: Who, fairs: boolean) => { setF((x) => ({ ...x, who, fairs, name: null, task: { ...x.task, ...p } })); setFilled((n) => n + 1); };
+  const fill = (p: Partial<Task>, who: Who, fairs: boolean) => { setF((x) => ({ ...x, who, fairs, name: null, own: p.products ? ownWords(p.products) : x.own, task: { ...x.task, ...p } })); setFilled((n) => n + 1); };
 
   // The units of the products picked; only your own product words: the units the task had
   const units = GROUPS.filter((g) => g.items.some((p) => t.products.includes(p.toLowerCase()))).map((g) => g.unit);
@@ -135,7 +76,7 @@ function TaskForm({ initial, onDone }: { initial: Task; onDone: () => void }) {
     setError(null);
     try {
       const body: Task = {
-        ...t, name: name.trim() || auto, units: units.length ? units : t.units, buyer_types: who.buyers, sources: src,
+        ...t, name: name.trim() || auto, units: units.length ? units : t.units, buyer_types: buyersOf(f), sources: src,
         fairs: f.fairs ? (t.fairs?.length ? t.fairs : ALL_FAIRS) : [], countries: t.countries.map((c) => c.toUpperCase()),
         languages: t.languages.map((l) => l.toLowerCase()), enabled: paused ? false : editing ? t.enabled : true,
       };
@@ -259,7 +200,7 @@ function TaskForm({ initial, onDone }: { initial: Task; onDone: () => void }) {
                 {t.keep_rule === "min_score" && <label>Keep if score at least<input type="number" min={0} max={100} value={t.keep_min_score} onChange={(e) => set({ keep_min_score: Number(e.target.value) })} /></label>}
                 <label>Extra list pages, one link per line (embassy lists, exhibitor PDFs)<ListInput multiline rows={2} value={t.directory_urls} onChange={(v) => set({ directory_urls: v })} placeholder="https://…" /></label>
                 <label>Tender or buy-request feeds, one RSS link per line<ListInput multiline rows={2} value={t.feed_urls} onChange={(v) => set({ feed_urls: v })} placeholder="https://…/rss" /></label>
-                <label>Your own product words (comma separated)<ListInput key={`p${filled}`} value={t.products} onChange={(v) => set({ products: lower(v) })} /></label>
+                <label>Your own product words (comma separated)<ListInput key={`p${filled}`} value={f.own} onChange={(v) => setF((x) => typeOwn(x, v))} /></label>
                 {editing && <label className="ld-check"><input type="checkbox" checked={t.enabled} onChange={(e) => set({ enabled: e.target.checked })} /> Running (untick to pause it)</label>}
               </div>
             )}

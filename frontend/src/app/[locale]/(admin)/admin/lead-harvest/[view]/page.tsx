@@ -29,7 +29,7 @@ export default function LeadFinderPage() {
     let live = true;
     const done = (names: Record<string, string>) => {
       if (!live) return;
-      setAccess({ me: `kjs:${me.id}`, work: may('harvest.work'), manage: may('harvest.manage'), names });
+      setAccess({ me: `kjs:${me.id}`, work: may('harvest.work'), manage: may('harvest.manage'), download: may('leads.download'), names });
       setReady(true);
     };
     // Without the names the screens still work: ids show instead ("kjs:12")

@@ -13,6 +13,7 @@ KEYS = (
 # (R146; the others are enquiries only)
 SOURCES = ("website", "koko", "internal", "lead_agent")
 AGENT = "lead_agent"
+AGENT_SEE = "records.lead_agent"  # the permission to see which records it sent
 PERSON = lead_person_service.PERSON
 
 

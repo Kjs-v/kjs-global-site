@@ -301,3 +301,44 @@ test('a typed-in lead: only its nine fields count, and only when really filled',
   assert.equal(filledCount({ email: 'a@test.com', message: 'Coffee' }), 2);
   assert.equal(filledCount({ name: 'Ravi', files: 'card.pdf', extra: 'x' }), 1); // not lead fields
 });
+
+// ---------- Lead finder (features/leadHarvest) ----------
+const answers = () => load('features/leadHarvest/taskAnswers', "const countryByCode = (c) => ({ EG: { name: 'Egypt' }, GB: { name: 'United Kingdom' } })[c];");
+
+test('lead finder: opening and saving a search task keeps its sources and buyers', async () => {
+  const { EMPTY, WHO, buyersOf, sourcesOf, toForm } = await answers();
+  const now = toForm({ ...EMPTY, id: 1, buyer_types: WHO.now.buyers, sources: ['web_search'] });
+  assert.equal(now.who, 'now'); // saved with no feed: still "Buyers asking right now", not "Importers"
+  assert.deepEqual([sourcesOf(now), buyersOf(now)], [['web_search'], WHO.now.buyers]);
+  // Made on the lead platform's own form with a mix this form can't show: kept as it is
+  const mixed = toForm({ ...EMPTY, id: 2, buyer_types: ['importer', 'hotel'], sources: ['wikidata'] });
+  assert.deepEqual([sourcesOf(mixed), buyersOf(mixed)], [['wikidata'], ['importer', 'hotel']]);
+  // Another "who" picked: that one's usual places and buyers
+  const shops = { ...now, who: 'shops' };
+  assert.deepEqual([sourcesOf(shops), buyersOf(shops)], [['osm', 'wikidata', 'web_search'], WHO.shops.buyers]);
+  assert.equal(toForm(EMPTY).who, 'bulk');
+  assert.deepEqual(sourcesOf(toForm(EMPTY)), ['osm', 'wikidata', 'web_search']);
+});
+
+test('lead finder: typing own product words never drops a picked product', async () => {
+  const { EMPTY, pickProducts, toForm, typeOwn } = await answers();
+  let f = pickProducts(toForm({ ...EMPTY, products: ['wafers'] }), ['wafers', 'coffee']); // Coffee picked with its button
+  for (const text of ['coffee', 'coffee j', 'coffee jelly']) f = typeOwn(f, [text]);
+  assert.deepEqual(f.task.products, ['wafers', 'coffee', 'coffee jelly']);
+  f = typeOwn(f, []);
+  assert.deepEqual(f.task.products, ['wafers', 'coffee']);
+  // A typed word switched off with its button is not brought back by typing on
+  f = pickProducts(typeOwn(f, ['Halva', 'toffee']), ['wafers', 'coffee', 'toffee']);
+  assert.deepEqual([f.own, typeOwn(f, ['toffee', 'nougat']).task.products], [['toffee'], ['wafers', 'coffee', 'toffee', 'nougat']]);
+});
+
+test('lead finder: country names, short ones ours, the rest from the shared list', async () => {
+  const { countryName } = await answers();
+  assert.deepEqual(['AE', 'GB', 'EG', 'XX'].map(countryName), ['UAE', 'UK', 'Egypt', 'XX']);
+});
+
+test('lead finder: a half-typed follow-up date is never saved', async () => {
+  const { pickedFollowUp } = await load('features/leadHarvest/followUp');
+  for (const v of ['', 'x', '0002-01-05T10:00', '0202-01-05T10:00']) assert.equal(pickedFollowUp(v), null);
+  assert.equal(pickedFollowUp('2027-01-05T10:00'), new Date('2027-01-05T10:00').toISOString());
+});

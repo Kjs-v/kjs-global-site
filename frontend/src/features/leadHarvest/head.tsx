@@ -27,18 +27,3 @@ export function AgentPill({ agent }: { agent: Agent }) {
     </span>
   );
 }
-
-/** The tabs inside a page (Prospects: the lead lists; Search tasks: block list, fair contacts), with counts. */
-export function SubTabs<T extends string>({ tabs, on, pick, counts, label }: {
-  tabs: [T, string][]; on: T; pick: (t: T) => void; counts?: Partial<Record<T, number>>; label: string;
-}) {
-  return (
-    <div className="ld-subtabs" role="tablist" aria-label={label}>
-      {tabs.map(([t, name]) => (
-        <button key={t} type="button" role="tab" aria-selected={on === t} className={on === t ? "on" : ""} onClick={() => pick(t)}>
-          {name}{counts?.[t] !== undefined && <span className="ld-count">{counts[t]}</span>}
-        </button>
-      ))}
-    </div>
-  );
-}

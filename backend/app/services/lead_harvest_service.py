@@ -9,6 +9,8 @@ The lead platform keeps its own database and agent. Every action on the Lead har
   queue and fair contacts.
 - Here, before that: reading needs harvest.view, anything else harvest.work. Each change that the lead platform accepts
   gets an audit row (who, what, which path), committed here.
+- The CSV export takes buyer contacts out of the portal: it needs leads.download too, and gets an audit row, like the
+  Leads page's Excel.
 Only paths under /api/leads are reachable: never the agent's /internal routes.
 """
 
@@ -17,6 +19,7 @@ import hmac
 import logging
 import re
 import time
+from urllib.parse import parse_qsl
 
 import httpx
 from sqlalchemy import select
@@ -32,11 +35,13 @@ from app.services import audit_service
 log = logging.getLogger(__name__)
 
 VIEW, WORK, MANAGE = "harvest.view", "harvest.work", "harvest.manage"
+DOWNLOAD = "leads.download"  # contacts leave the portal: as for the Leads page's Excel
 BASE = "/api/leads"
 READ = ("GET", "HEAD")
 METHODS = ("GET", "POST", "PUT", "PATCH", "DELETE")
-# What may follow /api/leads/: letters, digits and . _ - /; no "..", no "//". The query is passed as it came.
-PATH_OK = re.compile(r"^(?!.*\.\.)(?!.*//)[A-Za-z0-9._\-/]{0,200}$")
+# What may follow /api/leads/: letters, digits and . _ - /; no "..", no "//", and no "." part (httpx
+# would drop it: "./export.csv" must not reach the export unseen). The query is passed as it came.
+PATH_OK = re.compile(r"^(?!.*\.\.)(?!.*//)(?!(?:.*/)?\.(?:/|$))[A-Za-z0-9._\-/]{0,200}$")
 MAX_BODY = (
     3 * 1024 * 1024
 )  # security limit: the biggest body is a fair-contacts CSV (the lead platform caps it at 2 MB)
@@ -69,12 +74,17 @@ def _target(path: str, query: str) -> str:
     return BASE + (f"/{path}" if path else "") + (f"?{query}" if query else "")
 
 
-def _check(user: User, method: str) -> None:
+def _check(user: User, method: str, export: bool) -> None:
     perms = effective_permissions(user)
-    needs = VIEW if method in READ else WORK
-    if needs not in perms:
-        log.warning("auth.permission_denied", extra={"needs": needs})
-        raise AppError(403, "forbidden", "You don't have permission to do this.", {"needs": needs})
+    for needs in (VIEW if method in READ else WORK, *((DOWNLOAD,) if export else ())):
+        if needs not in perms:
+            log.warning("auth.permission_denied", extra={"needs": needs})
+            raise AppError(403, "forbidden", "You don't have permission to do this.", {"needs": needs})
+
+
+def _filters_used(query: str) -> dict:
+    """The export's filters for its audit row (a NUL can't be stored in the database)."""
+    return {k[:50].replace("\x00", ""): v[:200].replace("\x00", "") for k, v in parse_qsl(query)[:30]}
 
 
 async def forward(
@@ -90,7 +100,8 @@ async def forward(
     method = method.upper()
     if method not in METHODS:
         raise AppError(405, "method_not_allowed", "This action is not allowed.")
-    _check(user, method)
+    export = path.strip("/") == EXPORT
+    _check(user, method, export)
     target = _target(path, query)
     if len(body) > MAX_BODY:
         raise AppError(413, "too_large", "This is too big to send.")
@@ -108,7 +119,7 @@ async def forward(
     if body:
         headers["Content-Type"] = content_type or "application/json"
     li = cfg().lead_agent
-    timeout = li.export_timeout_seconds if path.strip("/") == EXPORT else li.call_timeout_seconds
+    timeout = li.export_timeout_seconds if export else li.call_timeout_seconds
     try:
         async with _client() as c:
             r = await c.request(method, target, content=body or None, headers=headers, timeout=timeout)
@@ -131,6 +142,15 @@ async def forward(
             entity_type="lead_harvest",
             entity_id=(target.split("?")[0][len(BASE) :] or "/")[:50],  # audit_log.entity_id holds 50
             after={"status": r.status_code, "role": role},
+        )
+        await db.commit()
+    elif export:
+        audit_service.record(
+            db,
+            actor=user,
+            action="lead_harvest.exported",
+            entity_type="lead_harvest",
+            after={"role": role, "filters": _filters_used(query)},
         )
         await db.commit()
     return r.status_code, r.headers.get("content-type", "application/json"), r.content

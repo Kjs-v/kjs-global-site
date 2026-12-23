@@ -196,7 +196,8 @@ async def test_leads_page_lists_only_agent_records_with_their_tag(client, monkey
         await db.flush()
         db.add(BuyerRecord(list_id=lst.id, category="coffee", company="Imported Co", email="i@imp.example"))
         await db.commit()
-    await signed_in(client, "boss@kjsindia.com", permissions=["leads.view", "leads.view_all"])
+    perms = ["leads.view", "leads.view_all", "records.lead_agent"]
+    await signed_in(client, "boss@kjsindia.com", permissions=perms)
     everything = (await client.get("/api/v1/admin/leads-hub")).json()["rows"]
     assert sorted((r["company"], r["source"]) for r in everything) == [
         ("Gulf Foods Trading LLC", "lead_agent"),
@@ -245,3 +246,32 @@ async def test_a_signed_body_that_is_not_json_is_a_clear_422(client):
         },
     )
     assert r.status_code == 422 and r.json()["code"] == "bad_request"
+
+
+async def test_without_the_permission_nobody_learns_which_records_the_agent_sent(client):
+    await _send(client, [_lead()])
+    perms = ["leads.view", "leads.view_all", "leads.assign", "leads.download"]
+    await signed_in(client, "boss@kjsindia.com", permissions=perms)
+    rows = (await client.get("/api/v1/admin/leads-hub")).json()["rows"]
+    assert [(r["company"], r["source"]) for r in rows] == [
+        ("Gulf Foods Trading LLC", "")
+    ]  # listed, not tagged
+    for path in ("", "/export"):  # the page and its Excel
+        r = await client.get(f"/api/v1/admin/leads-hub{path}?source=lead_agent")
+        assert r.status_code == 403 and r.json()["details"]["needs"] == "records.lead_agent"
+
+
+async def test_a_nul_character_never_blocks_the_other_leads(client):
+    leads = [
+        _lead(
+            "la:1", company="Gulf\x00 Foods", notes="Score\x00 78\nline 2", products=["instant\x00 coffee"]
+        ),
+        _lead("la:\x002", company="Bad Key Co", email="k@key.example"),
+        _lead("la:3", company="Third\x0bCo", email="t@third.example"),
+    ]
+    r = await _send(client, leads, list_name="UAE\x00 list")
+    assert r.status_code == 200, r.text
+    assert [x["status"] for x in r.json()["results"]] == ["added", "refused", "added"]
+    first, third = await _records()
+    assert (first.company, first.notes, first.category) == ("Gulf Foods", "Score 78\nline 2", "coffee")
+    assert (third.external_key, third.company) == ("la:3", "Third Co")  # a vertical tab is a space

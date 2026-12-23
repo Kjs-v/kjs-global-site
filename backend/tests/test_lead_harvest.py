@@ -104,12 +104,27 @@ async def test_the_csv_export_comes_through_as_a_file(client, platform):
     platform.answer = lambda req: httpx.Response(
         200, content=b"name,country\nGulf Foods,AE\n", headers={"content-type": "text/csv"}
     )
-    await signed_in(client, "asha@kjs.example", permissions=["harvest.view"])
-    r = await client.get(f"{URL}/api/export.csv?country=AE")
+    me = await signed_in(client, "asha@kjs.example", permissions=["harvest.view", "leads.download"])
+    r = await client.get(f"{URL}/api/export.csv?country=AE&q=a%00b")
     assert r.status_code == 200 and r.text.startswith("name,country")
     assert (
         r.headers["content-type"].startswith("text/csv") and "leads.csv" in r.headers["content-disposition"]
     )
+    (row,) = await _audit()  # contacts left the portal: who, and with which filters
+    assert (row.actor_id, row.action) == (me.id, "lead_harvest.exported")
+    assert row.after["filters"] == {"country": "AE", "q": "ab"}
+
+
+@pytest.mark.parametrize(
+    "path", ["export.csv", "export.csv/", "/export.csv", "./export.csv", "%2e/export.csv"]
+)
+async def test_the_csv_export_needs_leads_download(client, platform, path):
+    await signed_in(client, "boss@kjs.example", permissions=ALL)  # even a harvest manager
+    r = await client.get(f"{URL}/api/{path}")
+    assert r.status_code in (403, 404)
+    if path == "export.csv":
+        assert r.status_code == 403 and r.json()["details"]["needs"] == "leads.download"
+    assert platform.calls == [] and await _audit() == []
 
 
 # ---------- Allowed and forbidden ----------
@@ -159,7 +174,17 @@ async def test_503_until_it_is_set_up(client, platform, monkeypatch):
 def test_only_lead_paths_can_be_reached():
     assert svc._target("", "") == "/api/leads"
     assert svc._target("tasks/3/runs", "") == "/api/leads/tasks/3/runs"
-    for bad in ("../internal/agent/tasks", "a/../../x", "a//b", "x?y", "a b", "%2e%2e"):
+    for bad in (
+        "../internal/agent/tasks",
+        "a/../../x",
+        "a//b",
+        "x?y",
+        "a b",
+        "%2e%2e",
+        "./export.csv",
+        "x/./y",
+        "x/.",
+    ):
         with pytest.raises(Exception) as e:
             svc._target(bad, "")
         assert e.value.status_code == 404
