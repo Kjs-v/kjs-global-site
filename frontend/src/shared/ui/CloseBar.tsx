@@ -33,15 +33,16 @@ export default function CloseBar({ title, backLabel, sub, children, backTo, onCl
     router.replace(back && (!canOpen || canOpen(back.split(/[?#]/)[0])) ? back : (backTo as string));
   };
   return (
-    <div data-closebar className="flex items-start gap-3 print:hidden">
+    <div data-closebar className="flex items-start gap-3">
       <div className="min-w-0 flex-1">
-        <h1 className="text-xl font-bold text-slate-900 newlook:text-portal-ink">{title}</h1>
-        {sub && <div className="text-xs text-slate-500">{sub}</div>}
+        {/* The same heading as PageTitle (shared/ui/ui.tsx), so a page looks the same with or without its × */}
+        <h1 className="text-2xl font-bold newlook:font-display newlook:text-[28px] newlook:font-extrabold newlook:tracking-tight newlook:text-portal-ink">{title}</h1>
+        {sub && <div className="text-sm text-slate-500 newlook:mt-1 newlook:text-[15px] newlook:text-portal-muted">{sub}</div>}
         {/* Under the title, so × keeps the top right on a phone too */}
         {children && <div className="mt-2 flex flex-wrap items-end gap-2">{children}</div>}
       </div>
       <button type="button" onClick={close} aria-label={`Close and go back to ${backLabel}`} title={`Close (back to ${backLabel})`}
-        className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-white text-xl text-slate-600 ring-1 ring-slate-200 hover:bg-stone-100 hover:text-slate-900">
+        className="flex h-11 w-11 shrink-0 print:hidden items-center justify-center rounded-full bg-white text-xl text-slate-600 ring-1 ring-slate-200 hover:bg-stone-100 hover:text-slate-900">
         <span aria-hidden>×</span>
       </button>
     </div>

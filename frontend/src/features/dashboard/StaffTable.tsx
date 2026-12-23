@@ -4,6 +4,7 @@ import { type Perm, type StaffUser as User } from '@/features/approvals/ApproveC
 import type { useMe } from '@/shared/lib/me';
 import { Chip } from '@/shared/ui/ui';
 import { fullAccess } from '@/shared/lib/can';
+import { withFrom } from '@/shared/lib/safe-url';
 
 type RoleInfo = Map<number, { name: string; permissions: string[] }>;
 
@@ -44,7 +45,7 @@ export default function StaffTable({ rows, me, roleById, perms, personHref, from
               <td className="px-4 py-3 text-right">
                 {/* Staff are managed in one place: Manage employees (edit, permissions, disable / enable) */}
                 {fullAccess(me) && u.id !== me.id && (
-                  <Link href={`/admin/users/${u.id}`} className="text-xs font-semibold text-portal-gold-text hover:underline">Edit<span className="sr-only"> {u.name}</span></Link>
+                  <Link href={withFrom(`/admin/users/${u.id}`, from)} className="text-xs font-semibold text-portal-gold-text hover:underline">Edit<span className="sr-only"> {u.name}</span></Link>
                 )}
               </td>
             </tr>

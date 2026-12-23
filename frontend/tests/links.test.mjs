@@ -255,3 +255,41 @@ test('one × per page: the portal × is marked, and a page with its own × bar h
   // Meetings: × to Attendance only when that area is on for the person
   assert.match(read('features/meetings/MeetingsPage.tsx'), /canSee\(useMe\(\), 'attendance'\)/);
 });
+
+test('× bar on pages opened from options: each goes back to the page it was opened from', async () => {
+  const { readFileSync } = await import('node:fs');
+  const read = (p) => readFileSync(new URL(`../src/app/[locale]/${p}`, import.meta.url), 'utf8');
+  const cases = [
+    ['(admin)/admin/users/new/page.tsx', '/admin/users'],
+    ['(admin)/admin/users/[id]/page.tsx', '/admin/users'],
+  ];
+  // Settings pages: Manage settings, or the start page for someone who may not open it (jobs.manage alone)
+  for (const file of ['roles', 'jobs', 'protected']) {
+    const src = read(`(admin)/admin/settings/${file}/page.tsx`);
+    assert.match(src, /<CloseBar[^>]*backTo=\{backTarget\('\/admin\/settings', me\.permissions\)\}/, file);
+    assert.doesNotMatch(src, />Config files<|>Roles<\/Link>/, file);
+    assert.match(src, /canOpen=\{\(p\) => mayOpen\(p, me\.permissions\)\}/, file);
+  }
+  for (const [file, back] of cases) {
+    const src = read(file);
+    assert.match(src, new RegExp(`<CloseBar[^>]*backTo="${back.replace(/\//g, '\\/')}"`), file);
+    // Forbidden: the old ways back stay gone, so a page never has two (a breadcrumb or a "Config files" button)
+    assert.doesNotMatch(src, /aria-label="Breadcrumb"|>Config files</, file);
+    assert.match(src, /canOpen=\{\(p\) => mayOpen\(p, me\.permissions\)\}/, `${file}: a ?from= page they may not open is skipped`);
+  }
+});
+
+test('the portal × shows on every screen size now (no computer-only class), with a 44px target', async () => {
+  const { readFileSync } = await import('node:fs');
+  const src = readFileSync(new URL('../src/shells/portal/CloseFrom.tsx', import.meta.url), 'utf8');
+  assert.doesNotMatch(src, /hidden justify-end lg:flex/);
+  assert.match(src, /h-11 w-11/);
+});
+
+test('Edit user links carry ?from=, so its × comes back to All approvals or the dashboard, not the Users list', async () => {
+  const { readFileSync } = await import('node:fs');
+  const read = (p) => readFileSync(new URL(`../src/${p}`, import.meta.url), 'utf8');
+  assert.match(read('features/dashboard/StaffTable.tsx'), /withFrom\(`\/admin\/users\/\$\{u\.id\}`, from\)/);
+  assert.match(read('features/approvals/ApprovalsInbox.tsx'), /withFrom\(`\/admin\/users\/\$\{u\.id\}`, from\)/);
+  assert.match(read('app/[locale]/(admin)/admin/approvals/page.tsx'), /<ApprovalsInbox from="\/admin\/approvals" \/>/);
+});

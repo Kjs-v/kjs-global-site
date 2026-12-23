@@ -1,7 +1,7 @@
 'use client';
 // Users > edit one person (same form as creating; the email can't change), and below it what they may do
 // (their role: the role picker; their own extra permissions: admin only, for an approved employee who isn't you).
-import Link from 'next/link';
+// × at the top right goes back to Users, asking "Leave anyway?" first while the form is half filled (22 Dec).
 import { useParams } from 'next/navigation';
 import { useCallback, useEffect, useState } from 'react';
 import PermissionsBox from '@/features/users/PermissionsBox';
@@ -10,6 +10,8 @@ import { can, fullAccess } from '@/shared/lib/can';
 import { useMe } from '@/shared/lib/me';
 import UserForm from '@/features/users/UserForm';
 import { EmptyState } from '@/shared/ui/ui';
+import CloseBar from '@/shared/ui/CloseBar';
+import { mayOpen } from '@/shells/portal/nav';
 import Loading from '@/shared/ui/Loading';
 import LoadError from '@/shared/ui/LoadError';
 import { api } from '@/shared/lib/api';
@@ -30,9 +32,7 @@ export default function EditUserPage() {
   }, [load]);
   return (
     <div className="space-y-5">
-      <nav aria-label="Breadcrumb" className="text-lg font-semibold">
-        <Link href="/admin/users" className="hover:underline">Users</Link> <span className="text-slate-400">›</span> {user?.name ?? 'Edit user'}
-      </nav>
+      <CloseBar title={user?.name ?? 'Edit user'} backLabel="Users" backTo="/admin/users" canOpen={(p) => mayOpen(p, me.permissions)} />
       {loadErr ? <LoadError error={loadErr} onRetry={load} /> : user === undefined ? <Loading /> : user === null ? <EmptyState title="User not found" /> : (
         <>
           {/* key: another user's page always gets a fresh form, never the last user's fields */}

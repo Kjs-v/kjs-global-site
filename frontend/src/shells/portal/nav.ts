@@ -193,6 +193,13 @@ export const OFF_MENU = ['/admin/approvals', '/employee/monitoring', '/employee/
 
 const under = (path: string, start: string) => path === start || path.startsWith(start + '/');
 
+/** Where a × that means `path` really goes: there when this person may open it, else their start page (never a
+ *  "not available" page; e.g. jobs.manage without staff.approve can't open Manage settings). */
+export function backTarget(path: string, mine: readonly string[]): string {
+  if (mayOpen(path, mine)) return path;
+  return mayOpen('/admin/dashboard', mine) ? '/admin/dashboard' : '/employee/dashboard';
+}
+
 /** May this person open this page? /employee and other non-admin pages: yes (the API still checks every request).
  *  An admin page: its PAGES rule (the longest one the path starts with); no rule = no. */
 export function mayOpen(path: string, mine: readonly string[]): boolean {
