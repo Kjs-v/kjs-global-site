@@ -44,6 +44,7 @@ AREA_PAGES = {
     "roles": ("/admin/settings/roles",),
     "people": ("/admin/people",),  # Employees › Team (also opened from the attendance page's bottom bar)
     "tickets": ("/employee/tasks", "/admin/ticket-settings"),  # Tasks & Track is the ticket list
+    "bot_ai": (),  # no page of its own: KJS Bot answers plain sentences, in its chat
     "screen": ("/screen", "/admin/screen"),  # the office TV and Super admin > Manage dashboard
     "lead_harvest": ("/admin/lead-harvest",),
     "lead_agent": (),  # no page of its own: a filter and a status line on the records pages

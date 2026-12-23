@@ -10,6 +10,8 @@ import Details from './ChatDetails';
 import { fmtDay, todayIST, addDays } from '@/shared/ui/ui';
 import { ChatIcon } from './Avatar';
 import { Icon } from '@/shared/ui/icons';
+import { canSee } from '@/shared/lib/modules';
+import { botLine } from './bot';
 import { PRESENCE_LABEL, typingText, type Presence } from './people';
 
 const OLDER_RETRY_MS = 3000;
@@ -81,6 +83,7 @@ export default function MessagePane({ me, chat, people, messages, hasMore, prese
     }
   }
 
+  const botAi = chat.kind === 'bot' && canSee(me, 'bot_ai');
   const dmState = chat.dm_user ? presence[chat.dm_user.id] : undefined;
   const subtitle = chat.kind === 'dm' ? (dmState ? PRESENCE_LABEL[dmState] : 'Direct message')
     : chat.kind === 'bot' ? 'Your notifications, kept here after the bell is cleared'
@@ -141,14 +144,14 @@ export default function MessagePane({ me, chat, people, messages, hasMore, prese
         })}
       </div>
 
-      <p aria-live="polite" className="h-5 px-4 text-xs italic text-slate-500">
-        {typingText(people.filter((p) => typing.includes(p.id)).map((p) => p.name))}
+      <p aria-live="polite" className="h-5 truncate px-4 text-xs italic text-slate-500">
+        {botAi ? botLine(messages[messages.length - 1], me.id) : typingText(people.filter((p) => typing.includes(p.id)).map((p) => p.name))}
       </p>
       {chat.archived ? (
         <p className="border-t bg-stone-50 px-3 py-3 text-center text-sm text-slate-500">This chat is archived. You can read it, but not send.</p>
       ) : (
         <Composer key={chat.id} me={me} chatId={chat.id} people={chat.kind === 'bot' ? [] : people} onSend={onSend} onTyping={onTyping}
-          hint={chat.kind === 'bot' ? 'Ask KJS Bot. /help for the list' : undefined} />
+          hint={botAi ? 'Ask in your own words, or /help' : chat.kind === 'bot' ? 'Ask KJS Bot. /help for the list' : undefined} />
       )}
     </div>
   );

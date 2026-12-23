@@ -69,6 +69,7 @@ def test_all_on_by_default(config_dir):
         "people",
         "tickets",
         "bot",
+        "bot_ai",
         "screen",
         "leave",
         "lead_agent",  # a missing line must never open the lead platform's endpoint

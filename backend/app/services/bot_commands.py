@@ -1,5 +1,6 @@
 """KJS Bot commands (mine.md, B5): typed in your own bot chat, answered by KJS Bot. No AI: a fixed list, each answer
-from the same data (and the same who-may-see rules) as its page. Anything else gets "Try /help".
+from the same data (and the same who-may-see rules) as its page. Anything else goes to the AI (bot_ai.py) when it is on
+for this person, else it gets "Try /help".
 
 /help     the list
 /today    your shift, punch-in time, hours so far, tickets due by tonight, new leads
@@ -203,6 +204,7 @@ async def answer(db: AsyncSession, u: User, text: str, now: datetime | None = No
 
 async def ask(db: AsyncSession, user: User, ch: ChatChannel, me: ChatMember, body: str) -> dict:
     """Your message in your bot chat, and KJS Bot's answer straight after it."""
+    from app.services import bot_ai  # here: bot_ai imports this file
     from app.services.bot_service import message_out
     from app.services.chat_messages import _clean_body, _msg_out
 
@@ -217,18 +219,26 @@ async def ask(db: AsyncSession, user: User, ch: ChatChannel, me: ChatMember, bod
     mine = ChatMessage(channel_id=ch.id, sender_id=user.id, body=body, created_at=now)
     db.add(mine)
     await db.flush()
-    reply = ChatMessage(
-        channel_id=ch.id,
-        sender_id=None,
-        body=await answer(db, user, body, now),
-        created_at=now + timedelta(milliseconds=1),
-        meta={"kind": "bot.answer"},
-    )
+    out = _msg_out(mine, user.name)
+    with_ai = not body.startswith("/") and bot_ai.ready(user)
+    if with_ai:
+        # The AI takes seconds: the question is saved and shown first, and no database connection waits for it
+        me.last_read_message_id = mine.id
+        await db.commit()
+        await _push(db, ch.id, {"type": "message.new", "message": out})
+        await db.commit()  # _push reads the members: that connection goes back too
+        text, kind = await bot_ai.reply(user.id, ch.id, mine.id, body, now)
+        at = datetime.now(timezone.utc)
+    else:
+        text, kind, at = await answer(db, user, body, now), "bot.answer", now + timedelta(milliseconds=1)
+        if text == HELP and bot_ai.ready(user):
+            text += "\nOr just ask in your own words."
+    reply = ChatMessage(channel_id=ch.id, sender_id=None, body=text, created_at=at, meta={"kind": kind})
     db.add(reply)
     await db.flush()
     me.last_read_message_id = reply.id  # an answer to you is never unread
     await db.commit()
-    out = _msg_out(mine, user.name)
-    await _push(db, ch.id, {"type": "message.new", "message": out})
+    if not with_ai:
+        await _push(db, ch.id, {"type": "message.new", "message": out})
     await _push(db, ch.id, {"type": "message.new", "message": message_out(reply)})
     return out

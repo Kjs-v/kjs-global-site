@@ -11,7 +11,7 @@ again after the bell is cleared. Switch: modules.ini `bot` (does nothing while c
   chat.mention), ones older than max_age_hours, people who are inactive or can't see chat or bot.
 - People can't add members, rename or leave it (chat_service._not_dm). What they type there is a command, answered by
   the bot (bot_commands.py, B5).
-- bot_purge deletes bot messages older than keep_days.
+- bot_purge deletes everything in the bot chats older than keep_days, what the person typed too.
 """
 
 import logging
@@ -176,12 +176,15 @@ def message_out(m: ChatMessage, reader: User | None = None) -> dict:
 
 @job("bot_purge", any_time=True, module="bot")
 async def bot_purge(db: AsyncSession, now: datetime | None = None) -> dict:
-    """Deletes KJS Bot messages older than bot.ini keep_days."""
+    """Deletes everything in the KJS Bot chats older than bot.ini keep_days: the bot's messages and the person's own."""
     now = now or datetime.now(timezone.utc)
     old = now - timedelta(days=cfg().bot.keep_days)
     gone = (
         await db.execute(
-            delete(ChatMessage).where(ChatMessage.sender_id.is_(None), ChatMessage.created_at < old)
+            delete(ChatMessage).where(
+                ChatMessage.channel_id.in_(select(ChatChannel.id).where(ChatChannel.kind == "bot")),
+                ChatMessage.created_at < old,
+            )
         )
     ).rowcount
     await db.commit()

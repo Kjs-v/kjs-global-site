@@ -138,12 +138,20 @@ async def test_old_bot_messages_are_deleted_people_messages_stay(client):
     await login(client, "ravi@kjsindia.com")
     dm = (await client.post(f"{C}/dm/{ids['meena']}", headers=HDR)).json()["id"]
     await client.post(f"{C}/channels/{dm}/messages", json={"body": "hello"}, headers=HDR)
+    bot = (await _bot_chat(client))["id"]
+    await client.post(f"{C}/channels/{bot}/messages", json={"body": "/help"}, headers=HDR)
     async with AsyncSessionLocal() as db:
         await db.execute(
-            update(ChatMessage).values(created_at=datetime.now(timezone.utc) - timedelta(days=91))
+            update(ChatMessage).values(created_at=datetime.now(timezone.utc) - timedelta(days=29))
         )
         await db.commit()
-        assert (await bot_service.bot_purge(db))["deleted"] == 1
+        assert (await bot_service.bot_purge(db))["deleted"] == 0  # 30 days are kept
+        await db.execute(
+            update(ChatMessage).values(created_at=datetime.now(timezone.utc) - timedelta(days=31))
+        )
+        await db.commit()
+        # The notification's copy, my /help and its answer; the DM is not the bot's
+        assert (await bot_service.bot_purge(db))["deleted"] == 3
         assert [m.body for m in (await db.scalars(select(ChatMessage))).all()] == ["hello"]
 
 

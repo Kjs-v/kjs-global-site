@@ -51,6 +51,8 @@ class ModulesIni(BaseModel):
     people: ModuleLevel = "off"  # the Employees window on the attendance page. Off when the line is missing.
     tickets: ModuleLevel = "off"  # Tasks & Track (tickets) and Ticket settings. Off when the line is missing.
     bot: ModuleLevel = "off"  # KJS Bot: a chat of your own with your notifications; nothing while chat is hidden. Off if missing.
+    # KJS Bot understands plain sentences (AI, services/bot_ai.py). Off: its /commands work as before. Needs STAFF_BOT_KEY.
+    bot_ai: ModuleLevel = "off"
     screen: ModuleLevel = "off"  # the office TV (/screen) and Manage dashboard. Off when the line is missing.
     # Leave balances (types, policies, ledger). Off: asking for and approving leave work as before, no balances shown
     leave: ModuleLevel = "off"

@@ -20,6 +20,7 @@ os.environ.update(
         # a super admin). The test database still has the last run's rows when it migrates: allowed here only.
         "KJS_ROLES_ALLOW_NO_SUPER_ADMIN": "1",
         "LLM_PROVIDER": "none",  # no real AI calls in tests
+        "STAFF_BOT_KEY": "",  # nor from KJS Bot
         "FIREBASE_SERVICE_ACCOUNT": "",  # never the real Firebase from tests (conftest fakes it)
         # never the real monitoring server from tests (a push cut off when its test ends can leave a lock behind)
         "MONITORING_BASE_URL": "",

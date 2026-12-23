@@ -22,3 +22,11 @@ export function confirmText(a: BotAction, approve: boolean): string | null {
   return approve && a.type === 'file' ? 'Delete this file for good?' : null;
 }
 
+const ANSWER_WAIT_MS = 60_000; // the server answers or gives up well before (bot.ini ai_timeout_seconds)
+
+/** The small line above the message box while KJS Bot has its AI: "typing" while my question waits for its answer,
+ *  else the notice that what is typed goes to an outside AI company. */
+export function botLine(last: { sender_id: number | null; created_at: string } | undefined, meId: number, now = Date.now()): string {
+  if (last?.sender_id === meId && now - new Date(last.created_at).getTime() < ANSWER_WAIT_MS) return 'KJS Bot is typing…';
+  return 'Uses AI (Groq). Don\u2019t type passwords or customer details.';
+}
