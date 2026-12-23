@@ -72,8 +72,8 @@ Not folded: these are steps to do, not facts yet.
 
 ## KJS Bot does the work, PR 3: more questions (23 Dec 2026, branch feat/bot-questions)
 
-1. New lookups (`services/bot_lookups.py`): own tasks, next holidays, leave left, leave waiting for my yes, who is away
-   (needs people.view), one ticket by its number. Each uses its page's service, so the same people may see it.
+1. New lookups (`services/bot_lookups.py`): next holidays, leave left, leave waiting for my yes, who is away
+   (needs people.view), tickets by number. Each uses its page's service, so the same people may see it.
 2. Two things in one sentence are both answered: all lookups without values are one function, `show`, with a list.
 3. An action the AI invents gets "I didn't get that", not "try again in a minute".
 4. The reason of a leave request is never shown in the bot chat.

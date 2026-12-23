@@ -9,7 +9,8 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.core.clock import local_day, tz
 from app.models.ticket import Ticket
 from app.models.user import User
-from app.services import people_service, task_service, ticket_service, ticket_settings_service
+from app.services import people_service, ticket_service, ticket_settings_service
+from app.services.attendance import half_days
 from app.services.bot_commands import LIST_MAX
 from app.services.calendar_service import list_holidays
 from app.services.leave import ledger, lists, policies
@@ -23,17 +24,6 @@ def _more(n: int, page: str) -> list[str]:
 
 def _at(at: datetime) -> str:
     return f"{at.astimezone(tz()):%d %b %H:%M}"
-
-
-async def tasks(db: AsyncSession, u: User, now: datetime) -> str:
-    rows = [t for t in await task_service.list_tasks(db, u) if t["status"] != "done"]
-    if not rows:
-        return "No open tasks on you."
-    lines = [f"Open tasks on you: {len(rows)}"]
-    for t in rows[:LIST_MAX]:
-        when = "" if t["due_at"] is None else " (late)" if t["overdue"] else f" (due {_at(t['due_at'])})"
-        lines.append(t["title"] + when)
-    return "\n".join(lines + _more(len(rows), "Tasks"))
 
 
 async def holidays(db: AsyncSession, u: User, now: datetime) -> str:
@@ -77,31 +67,42 @@ async def leave_to_decide(db: AsyncSession, u: User, now: datetime) -> str:
 
 async def who_is_away(db: AsyncSession, u: User, now: datetime) -> str:
     people = (await people_service.overview(db, u, now))["people"]
+    # Someone on a half day who punched in reads "present" there: the leave itself says it
+    half = {user_id for user_id, _ in await half_days.approved(db, local_day(now), local_day(now))}
     lines = []
     for state, words in (("leave", "On leave"), ("half_day", "Half day"), ("absent", "Not in")):
-        names = [p["name"] for p in people if p["state"] == state]
+        names = [p["name"] for p in people if ("half_day" if p["id"] in half else p["state"]) == state]
         if names:
             shown = ", ".join(names[:LIST_MAX])
             lines.append(f"{words} ({len(names)}): {shown}" + (", ..." if len(names) > LIST_MAX else ""))
     return "\n".join(lines) or "Nobody is marked away today."
 
 
-async def ticket(db: AsyncSession, u: User, now: datetime, number: int) -> str:
-    prefix = (await ticket_settings_service.get_settings(db))["prefix"]
-    ticket_id = await db.scalar(select(Ticket.id).where(Ticket.number == number, Ticket.deleted_at.is_(None)))
-    if ticket_id is None:
-        return f"There is no ticket {prefix}{number}."
-    t = await ticket_service.one(db, ticket_id)
+async def tickets(db: AsyncSession, u: User, now: datetime, numbers: list[int]) -> str:
+    return "\n\n".join([await _ticket(db, now, n) for n in dict.fromkeys(numbers)])
+
+
+async def _ticket(db: AsyncSession, now: datetime, number: int) -> str:
+    settings = await ticket_settings_service.get_settings(db)
+    row = await db.scalar(select(Ticket).where(Ticket.number == number, Ticket.deleted_at.is_(None)))
+    if row is None:
+        return f"There is no ticket {settings['prefix']}{number}."
+    t = await ticket_service.one(db, row.id)
+
+    def word(key: str) -> str:
+        return settings["terms"].get(key, key)  # renamed in the ticket settings
+
+    # bell_name, bell_text: a "Report a problem" may hold a customer's details, which this chat must not keep
     lines = [
-        f"{t['label']} {t['title']}",
-        f"Status: {t['status']}, {t['severity']}",
+        f"{t['label']} {ticket_service.bell_name(row)}",
+        f"Status: {word(t['status'])}, {word(t['severity'])}",
         f"Assigned to: {t['assignee']['name'] if t['assignee'] else 'nobody yet'}",
     ]
     if t["created_by"]:
         lines.append(f"Raised by: {t['created_by']['name']}, {_at(t['created_at'])}")
-    if t["resolution_due"] and not t["done_at"]:
+    if t["resolution_due"] and not t["done_at"] and row.sla_paused_at is None:  # paused: no real deadline
         lines.append(f"{'Was due' if t['resolution_due'] < now else 'Due'}: {_at(t['resolution_due'])}")
-    about = " ".join((t["description"] or "").split())
+    about = " ".join((ticket_service.bell_text(row) or "").split())
     if about:
         lines.append(about[:ABOUT_MAX] + ("..." if len(about) > ABOUT_MAX else ""))
     return "\n".join(lines)

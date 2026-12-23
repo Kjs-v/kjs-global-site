@@ -13,6 +13,7 @@ import logging
 from collections.abc import Awaitable, Callable
 from dataclasses import dataclass
 from datetime import datetime, timedelta
+from typing import Annotated
 
 from pydantic import BaseModel, Field, ValidationError
 from sqlalchemy import func, select, update
@@ -38,8 +39,11 @@ DOWN = "I can't answer that right now. Try again in a minute, or type /help for 
 NOT_SURE = "I didn't get that. Try other words, or type /help for the commands."
 
 
-class TicketNumber(BaseModel):
-    number: int = Field(ge=1, le=2_000_000_000, description="The ticket's number, without its letters")
+Number = Annotated[int, Field(ge=1, le=2_000_000_000)]
+
+
+class TicketNumbers(BaseModel):
+    numbers: list[Number] = Field(min_length=1, max_length=5, description="Ticket numbers, without letters")
 
 
 @dataclass(frozen=True)
@@ -66,11 +70,10 @@ ACTIONS: dict[str, Action] = {
         bot_commands._today,
     ),
     "my_tickets": Action(
-        "the open tickets assigned to the person, with deadlines, late ones marked",
+        "the open tickets (their tasks and to-dos) assigned to the person, with deadlines, late ones marked",
         bot_commands._tickets,
         area="tickets",
     ),
-    "my_tasks": Action("the person's own open to-do tasks (not tickets), with due dates", bot_lookups.tasks),
     "my_new_leads": Action(
         "the new sales leads assigned to the person", bot_commands._leads, permission="leads.view"
     ),
@@ -98,16 +101,16 @@ ACTIONS: dict[str, Action] = {
         may=people_service.can_open,
     ),
     "ticket_details": Action(
-        "One ticket by its number: status, severity, who has it, when it is due",
-        bot_lookups.ticket,
+        "Tickets by their numbers: status, severity, who has it, when it is due",
+        bot_lookups.tickets,
         area="tickets",
-        takes=TicketNumber,
+        takes=TicketNumbers,
     ),
 }
 SHOW = (
     "show"  # one function for all lookups without values: "my tickets and my leave" is then one call, not two
 )
-AT_ONCE = 4  # answers in one reply
+AT_ONCE = 10  # answers in one reply: all lookups there are, but no endless list of an AI gone wrong
 
 
 def ready(u: User) -> bool:

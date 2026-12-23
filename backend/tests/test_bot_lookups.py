@@ -8,6 +8,7 @@ from app.core.clock import today_local
 from app.core.config import ini
 from app.core.database import AsyncSessionLocal
 from app.models.calendar import Holiday
+from app.models.user import User
 from app.services import bot_ai, bot_commands, llm
 from tests.conftest import HDR, make_user
 from tests.helpers.chat import _team
@@ -31,36 +32,25 @@ async def _ticket(client, **over) -> dict:
 async def test_two_things_in_one_sentence_are_both_answered(client, ai):  # noqa: F811
     await _team("ravi")
     cid = await _open(client)
-    ai.say = tool("show", what=["my_tickets", "my_tasks", "my_tickets"])
+    ai.say = tool("show", what=["my_tickets", "leave_to_approve", "my_tickets"])
     assert (await _say(client, cid, "my tickets and tasks"))[
         "body"
-    ] == "No open tickets on you.\n\nNo open tasks on you."
+    ] == "No open tickets on you.\n\nNo leave request is waiting for you."
     # Two calls do the same, and one bad name among them doesn't lose the rest
-    ai.say = llm.Picked("", [("show", {"what": ["my_tasks", "salaries", 7, None]}), ("delete_all", {})], 5)
-    assert (await _say(client, cid, "again"))["body"] == "No open tasks on you."
+    ai.say = llm.Picked(
+        "", [("show", {"what": ["leave_to_approve", "salaries", 7, None]}), ("delete_all", {})], 5
+    )
+    assert (await _say(client, cid, "again"))["body"] == "No leave request is waiting for you."
 
 
 @pytest.mark.parametrize(
-    "args", [{}, {"what": []}, {"what": "my_tasks"}, {"what": None}, {"what": [["my_tasks"]]}]
+    "args", [{}, {"what": []}, {"what": "leave_to_approve"}, {"what": None}, {"what": [["leave_to_approve"]]}]
 )
 async def test_a_show_call_that_makes_no_sense_is_not_understood(client, ai, args):  # noqa: F811
     await _team("ravi")
     cid = await _open(client)
     ai.say = tool("show", **args)
     assert (await _say(client, cid, "show"))["body"] == bot_ai.NOT_SURE
-
-
-async def test_my_tasks_shows_only_mine_and_open_ones(client, ai):  # noqa: F811
-    await _team("ravi", "meena")
-    cid = await _open(client, "meena")
-    await client.post("/api/v1/tasks", json={"title": "Secret of Meena"}, headers=HDR)
-    cid = await _open(client)
-    late = {"title": "Call the vendor", "due_at": "2026-01-01T10:00:00Z"}
-    await client.post("/api/v1/tasks", json=late, headers=HDR)
-    done = (await client.post("/api/v1/tasks", json={"title": "Old one"}, headers=HDR)).json()["id"]
-    await client.patch(f"/api/v1/tasks/{done}", json={"status": "done"}, headers=HDR)
-    ai.say = tool("show", what=["my_tasks"])
-    assert (await _say(client, cid, "my tasks"))["body"] == "Open tasks on you: 1\nCall the vendor (late)"
 
 
 async def test_holidays_from_today_on(client, ai):  # noqa: F811
@@ -115,18 +105,79 @@ async def test_ticket_details_and_its_odd_numbers(client, ai):  # noqa: F811
     await _team("ravi")
     cid = await _open(client)
     t = await _ticket(client)
-    ai.say = tool("ticket_details", number=t["number"])
+    ai.say = tool("ticket_details", numbers=[t["number"]])
     text = (await _say(client, cid, f"status of {t['label']}"))["body"]
     assert (
         text.startswith(f"{t['label']} Printer is broken\nStatus: ")
         and "High" in text
         and "floor two" in text
     )
-    ai.say = tool("ticket_details", number=999_999)
+    ai.say = tool("ticket_details", numbers=[999_999])
     assert "no ticket" in (await _say(client, cid, "ticket 999999"))["body"]
-    for bad in ({}, {"number": 0}, {"number": -1}, {"number": 10**12}, {"number": "abc"}, {"number": None}):
+    ai.say = tool("ticket_details", numbers=[t["number"], 999_999, t["number"]])
+    both = (await _say(client, cid, "both"))["body"]
+    assert both.count("Printer is broken") == 1 and "no ticket" in both
+    for bad in (
+        {},
+        {"numbers": []},
+        {"numbers": [0]},
+        {"numbers": [10**12]},
+        {"numbers": ["abc"]},
+        {"numbers": None},
+    ):
         ai.say = tool("ticket_details", **bad)
         assert (await _say(client, cid, "ticket ?"))["body"] == bot_ai.NOT_SURE
+
+
+async def test_a_reported_problem_a_paused_and_a_renamed_ticket(client, ai):  # noqa: F811
+    from datetime import datetime, timezone
+
+    from app.models.ticket_settings import TicketSettings
+    from sqlalchemy import update
+
+    from app.models.ticket import Ticket
+    from app.services import ticket_settings_service
+
+    await _team("ravi")
+    cid = await _open(client)
+    t = await _ticket(client, title="Customer Mehta 98450", description="Call Mehta on 98450 12345 about it")
+    ai.say = tool("ticket_details", numbers=[t["number"]])
+    assert "Due: " in (await _say(client, cid, "that one"))["body"]
+    async with AsyncSessionLocal() as db:
+        await db.execute(update(Ticket).values(source="report", sla_paused_at=datetime.now(timezone.utc)))
+        settings = await ticket_settings_service.get_settings(db)
+        await db.execute(update(TicketSettings).values(data=settings | {"terms": {"High": "Urgent"}}))
+        await db.commit()
+    text = (await _say(client, cid, "that one"))["body"]
+    assert "Report a problem" in text and "Mehta" not in text and "98450" not in text
+    assert "due" not in text.lower() and "Urgent" in text and "High" not in text
+
+
+async def test_a_half_day_counts_as_away_even_after_punching_in(client, ai):  # noqa: F811
+    from datetime import datetime, time, timezone
+
+    from app.models.attendance import Attendance
+    from app.models.leave import LeaveRequest
+
+    await make_user("lead@kjsindia.com", permissions=["leads.view", "people.view"])
+    await make_user("amy@kjsindia.com")
+    today, amy = today_local(), await uid("amy@kjsindia.com")
+    async with AsyncSessionLocal() as db:
+        u = await db.get(User, amy)
+        u.branch, u.reporting_to = "Sales", await uid("lead@kjsindia.com")
+        db.add(Attendance(user_id=amy, day=today, check_in_at=datetime.combine(today, time(4), timezone.utc)))
+        db.add(
+            LeaveRequest(
+                user_id=amy, leave_type="casual", start_date=today, end_date=today, status="approved",
+                is_half_day=True, half_day_session="second_half", reason="x",
+            )
+        )  # fmt: skip
+        await db.commit()
+    cid = await _open(client, "lead")
+    placed = {p["name"] for p in (await client.get("/api/v1/people")).json()["people"]}
+    ai.say = tool("show", what=["who_is_away"])
+    text = (await _say(client, cid, "who is on a half day?"))["body"]
+    assert "amy" in placed and "Half day (1): amy" in text
 
 
 async def test_a_deleted_ticket_is_gone_for_the_bot_too(client, ai):  # noqa: F811
@@ -142,7 +193,7 @@ async def test_a_deleted_ticket_is_gone_for_the_bot_too(client, ai):  # noqa: F8
     async with AsyncSessionLocal() as db:
         await db.execute(update(Ticket).values(deleted_at=datetime.now(timezone.utc)))
         await db.commit()
-    ai.say = tool("ticket_details", number=t["number"])
+    ai.say = tool("ticket_details", numbers=[t["number"]])
     assert "no ticket" in (await _say(client, cid, "that ticket"))["body"]
 
 
@@ -153,8 +204,8 @@ async def test_a_lookup_that_breaks_still_gives_an_answer(client, ai, monkeypatc
     async def boom(db, u, now):
         raise RuntimeError("odd")
 
-    monkeypatch.setitem(bot_ai.ACTIONS, "my_tasks", bot_ai.Action("tasks", boom))
-    ai.say = tool("show", what=["my_tasks"])
+    monkeypatch.setitem(bot_ai.ACTIONS, "leave_to_approve", bot_ai.Action("x", boom))
+    ai.say = tool("show", what=["leave_to_approve"])
     assert (await _say(client, cid, "my tasks"))["body"] == bot_ai.DOWN
 
 
