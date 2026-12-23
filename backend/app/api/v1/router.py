@@ -15,6 +15,8 @@ from app.api.v1.endpoints import (
     hero,
     jobs,
     koko,
+    lead_agent,
+    lead_harvest,
     leads_hub,
     leave,
     leave_overview,
@@ -113,6 +115,13 @@ api_router.include_router(chat.ws_router, prefix="/chat", tags=["Chat"])
 # Server to server (X-Api-Key, no login): the laptop-monitoring server polls it. The router checks the key and
 # the `monitoring` area itself. Nginx refuses /api/v1/integrations/ from outside.
 api_router.include_router(monitoring_link.router, prefix="/integrations/monitoring", tags=["Monitoring feed"])
+# The KJS lead platform (R146): signed calls, no login; the router checks the signature and the `lead_agent` area
+api_router.include_router(lead_agent.router, prefix="/integrations/lead-agent", tags=["Lead agent"])
+api_router.include_router(lead_agent.staff_router, prefix="/lead-agent", tags=["Lead agent"])
+# Lead harvesting: the lead platform worked from the portal (each call passed on as the person; area + permissions)
+api_router.include_router(
+    lead_harvest.router, prefix="/lead-harvest", tags=["Lead harvesting"], dependencies=area("lead_harvest")
+)
 api_router.include_router(
     monitoring.router, prefix="/monitoring", tags=["Laptop monitoring"], dependencies=area("monitoring")
 )

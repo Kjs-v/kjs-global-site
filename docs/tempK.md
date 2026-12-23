@@ -79,3 +79,77 @@ files (owner "user"), the same one UserCard and the chat profile panel already s
 - A new photo shows in the top bar after the next `/auth/me` (next page change), and in chat after a reload.
 - Other round icons still show initials only: Employees pages (`features/people/parts.tsx`), boards (`BoardDetail.tsx`).
 - `npm test` on this laptop: 1 old failure (CSV Windows-encoded test), same on `main`.
+
+## Lead agent in the portal: records, Lead finder pages, design look (22-23 Dec)
+
+Branch `feat/lead-agent-records` (on `main` 1de22f33). Backlog R146 + R147.
+Plan: the "Lead platform integration into kjs-global-site" doc (option A) and the design board "Lead agent in the
+portal: page designs". The lead platform itself is the separate `lead/` project (its version 0.6 goes with this).
+
+### What was built
+- **1. Lead agent records (R146)**: "Send to portal" on the lead platform makes a buyer record that auto-assign gives
+  out like an imported one.
+  - Migration `0079_buyer_record_source.py` (after 0078): `buyer_records.source` ("import" / "lead_agent", indexed)
+    and `external_key` (String(60), unique, "la:<id>"). Applied to Neon 22 Dec.
+  - `record_import.save_rows`: the Excel / CSV import's save step, shared, so both use the same duplicate rules.
+  - `POST /api/v1/integrations/lead-agent/records`: no login, signed with `LEAD_AGENT_SECRET` (HMAC-SHA256 of
+    timestamp, method, path, body hash; 5-minute window). One answer per lead: added / duplicate / refused + reason.
+    An external_key over 60 characters is refused, never cut; the 1 MB cap is checked while the body is read.
+  - `config/lead_agent.ini`, module `lead_agent` (default off; modules.ini = admin), permission `records.lead_agent`,
+    `GET /api/v1/lead-agent/status`. Leads page: "Lead agent" source chip, tag and status line.
+  - `deploy/docker-compose.leads.yml` + `deploy.sh`: backend joins the `kjs_leads` network when it exists.
+- **2. Lead harvesting from the portal (R147)**: the whole lead agent worked from the portal, read and write. The lead
+  platform keeps its own database and agent; its own website stays for admins as a fallback.
+  - Gateway `/api/v1/lead-harvest/api/...` -> the lead platform's `/api/leads/...` as the person, signed
+    ("portal-user" HMAC naming kjs:<user id> and the role) in `services/lead_harvest_service.py`. Reading needs
+    `harvest.view`, any change `harvest.work`; `harvest.manage` = "manager" there (tasks, block list, review, fair
+    contacts, all leads). Audit row per accepted change; only /api/leads paths; 3 MB body cap.
+    `/api/v1/lead-harvest/people` names the people. Errors in the portal shape; lead platform down = 503.
+  - `.env`: `LEAD_PLATFORM_URL` (new). lead_agent.ini: `call_timeout_seconds`, `export_timeout_seconds`.
+    modules.ini: `lead_harvest = admin`.
+  - Migration `0080_lead_harvest_permissions.py`: harvest.* and records.lead_agent to everyone with assign.manage
+    (roles, role copies, extras); listed in test_roles.py. Applied to Neon 23 Dec: Admin, Super admin and Manager,
+    11 people.
+  - Lead platform side: `lead/backend/app/leads/auth.py` accepts the signed calls; its admin token still works.
+- **3. Lead finder pages in the design's look (23 Dec, later)**: "go with the ui which we have finalize in the artifact".
+  - Menu group **Lead finder** (RENAMED_GROUPS keeps a saved "Lead harvesting" place), one link and one page per
+    screen: `/admin/lead-harvest/<view>` (`[view]/page.tsx`) for Active demand, Prospects, Needs contact, Review queue,
+    Search tasks, Fair contacts (harvest.manage only), Block list, Reports, Agent. `/admin/lead-harvest` redirects to
+    Active demand. nav.ts `HARVEST_VIEWS` gives one PAGES rule each; `tests/permissions.test.mjs` BEFORE lists them.
+  - `features/leadHarvest`: screens brought over from the lead platform, restyled. A lead opens on the same page as
+    `?lead=<id>` (full page): header card (WhatsApp / Call / Email / Send to portal), sales pipeline (click a stage),
+    tabs Info, Contacts, Why this lead, Notes, Call log, Follow-ups, Timeline; Products, Quick actions, Engagement
+    summary on the right. Review queue as cards; Search tasks as cards with the run log; New task is the simple
+    4-question form ("Find new buyers") with a summary, the rest under More options; new Agent screen from the
+    agent's heartbeat. `leads.css` uses the portal tokens (`--portal-*`), so dark mode follows the portal.
+- **4. Menu cut to four links (23 Dec, later)**: "i only need prospects search task report and agent". Lead finder now
+  has Prospects, Search tasks, Reports, Agent (nav.ts `HARVEST_VIEWS`, 4 PAGES rules, BEFORE map updated). The rest are
+  tabs inside (`?tab=`, views.ts `LISTS` / `TASK_TABS`): Prospects = Active demand, Prospects, Needs contact, Review
+  queue (with counts; opens on Prospects); Search tasks = Search tasks, Block list, Fair contacts (managers only).
+  `/admin/lead-harvest` now opens Prospects. An open lead keeps its tab, so Back returns to the same list.
+- **5. One page, and the four lists explained (23 Dec, later)**: one menu link "Lead finder" with the portal's own
+  PageTabs on top (nav.ts `HARVEST_TABS`: Prospects · Search tasks · Reports · Agent, like Employees). A lead is in
+  exactly one list (lead platform: in review first, else buy request/tender -> Active demand, else contact ->
+  Prospects, else Needs contact; list queries leave out leads in review). The confusion came from the score reasons
+  ("+10 prospect", "review: ...") on the lead page: now worded "+10 fits as a buyer (no buy request yet)" and "why it
+  is in review: ...". Prospects page: yellow guide card "What the four lists mean" (views.ts `LIST_MEANING`); lead page
+  header: the list it is in, what that means, and for review the reason and where it goes when approved.
+
+### Tests and checks (this laptop: Python 3.12, portable Postgres 16 on port 5440 instead of Docker)
+- `test_lead_agent.py` 14/14, `test_lead_harvest.py` 19/19, test_modules, test_roles, permission tests pass. Lead
+  platform `test_v06_portal_users.py` 14/14 (backend 65 pass).
+- Full backend suite reached 43% (1000 passed) before the laptop ran out of memory: let CI run the rest. Two attendance
+  tests (test_shift_creation_and_assignment, test_excel_export_endpoint) fail in the full run and pass alone: flaky.
+- ruff check + format pass. Frontend: tsc 0, eslint 0 errors (4 warnings in the brought-over code), npm test 347/348
+  (the old CSV Windows-encoded test, same on main). Lead finder pages compile on the dev server (200).
+- Checked against the real lead platform with read-only calls (manager list, tasks, agent, view-only POST refused 403).
+
+### Not checked yet / for later
+- Lead finder screens not seen logged in yet (only compiled); no lead has been sent to Neon yet (Send creates real
+  buyer records).
+- Not shown because the lead platform has no data for them: per-model AI answers today, "Write first message", menu counts.
+- After merging: `alembic upgrade head` (Neon already at 0080); copy lead_agent.ini and the modules.ini lines; set
+  `LEAD_AGENT_SECRET` and `LEAD_PLATFORM_URL` in .env; `docker network create kjs_leads`.
+- Guesses: modules.ini lead_agent / lead_harvest = admin to start; category map in lead_agent.ini; who gets harvest.*
+  first (assign.manage holders); a view-only person sees leads like "sales"; delete is a harvest.work action.
+- New terms for kb.md: agent lead, external_key ("la:<id>"), HMAC signature, gateway.

@@ -7,6 +7,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { usePathname, useRouter, useSearchParams } from 'next/navigation';
 import { api } from '@/shared/lib/api';
 import { useMe } from '@/shared/lib/me';
+import { canSee } from '@/shared/lib/modules';
 import { useOnUpdate, useUpdates } from '@/shared/lib/updates';
 import { Msg } from '@/shared/ui/ui';
 import Drawer from '@/shared/ui/Drawer';
@@ -16,6 +17,7 @@ import { useOutcomes } from '@/features/leads/outcomes';
 import AddLead from '@/features/leads/AddLead';
 import ImportLeads from '@/features/leads/ImportLeads';
 import type { Category } from '@/features/catalogue/api';
+import AgentStatus from '@/features/leadAgent/AgentStatus';
 import FilterBar from './FilterBar';
 import LeadsList from './LeadsList';
 import GiveDrawer from './GiveDrawer';
@@ -33,6 +35,9 @@ export default function LeadsPage() {
   const staff = !canGive && !perms.includes('leads.view_all');
   const works = perms.includes('leads.view'); // adds leads and opens them (the lead endpoints need leads.view)
   const seesAll = perms.includes('leads.view_all');
+  // "Lead agent" chip: records sent by the lead platform. Only for people who see records in this list (not staff)
+  const agent = !staff && canSee(me, 'batches') && canSee(me, 'lead_agent');
+  const sources = SOURCES.filter(([k]) => k !== 'lead_agent' || agent);
   const outcomes = useOutcomes();
   const updates = useUpdates(me.id);
   const router = useRouter();
@@ -100,6 +105,7 @@ export default function LeadsPage() {
   const newOf = (s: string) => {
     const l = updates?.leads;
     if (!l) return 0;
+    if (s === 'lead_agent') return 0; // records, not enquiries: the new-enquiry counts don't cover them
     return s === '' ? l.all : s === 'koko' ? l.koko : s === 'internal' ? l.internal : Math.max(0, l.all - l.koko - l.internal);
   };
 
@@ -122,7 +128,7 @@ export default function LeadsPage() {
       </div>
 
       <div className="flex gap-2 overflow-x-auto [scrollbar-width:none]" role="group" aria-label="Source">
-        {SOURCES.map(([k, l]) => {
+        {sources.map(([k, l]) => {
           const on = f.source === k;
           const n = newOf(k);
           return (
@@ -134,6 +140,8 @@ export default function LeadsPage() {
           );
         })}
       </div>
+
+      {f.source === 'lead_agent' && perms.includes('records.lead_agent') && <AgentStatus />}
 
       <Msg msg={msg} keep />
 

@@ -378,6 +378,7 @@ async def test_the_migration_stops_without_the_super_admin_account_and_is_safe_t
     await run_step(people_migration(), "give_admin_role_keys")
     await run_step(_load("0073_attendance_download"), "upgrade")
     await run_step(_load("0074_leave_ledger"), "give_permissions")
+    await run_step(_load("0080_lead_harvest_permissions"), "upgrade")  # harvest.* and records.lead_agent
     async with AsyncSessionLocal() as db:
         boss = await db.scalar(select(User).where(User.email == "boss@kjsindia.com"))
     assert effective_permissions(boss) == effective_permissions("admin", []), (

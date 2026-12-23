@@ -45,6 +45,8 @@ AREA_PAGES = {
     "people": ("/admin/people",),  # Employees › Team (also opened from the attendance page's bottom bar)
     "tickets": ("/employee/tasks", "/admin/ticket-settings"),  # Tasks & Track is the ticket list
     "screen": ("/screen", "/admin/screen"),  # the office TV and Super admin > Manage dashboard
+    "lead_harvest": ("/admin/lead-harvest",),
+    "lead_agent": (),  # no page of its own: a filter and a status line on the records pages
 }
 # Who owns a stored file -> its area (user photos have no area: always on)
 AREA_OF_FILE_OWNER = {

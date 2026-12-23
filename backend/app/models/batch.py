@@ -56,6 +56,10 @@ class BuyerRecord(Base, TimestampMixin):
     )  # or the last note after it (the clock's start)
     call_back_warned_on: Mapped[date | None] = mapped_column(Date)  # last "taken back tomorrow" bell
     lead_id: Mapped[int | None] = mapped_column(ForeignKey("leads.id", ondelete="SET NULL"))  # "Make a lead"
+    # Where it came from (migration 0075): "import" (Excel / CSV) or "lead_agent" (the KJS lead platform, R146)
+    source: Mapped[str] = mapped_column(String(20), default="import", server_default="import", index=True)
+    # The lead platform's id for the company ("la:1842"); unique, so a lead sent twice is saved once
+    external_key: Mapped[str | None] = mapped_column(String(60), unique=True)
 
 
 class Batch(Base, TimestampMixin):

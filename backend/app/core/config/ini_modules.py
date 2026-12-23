@@ -54,6 +54,12 @@ class ModulesIni(BaseModel):
     screen: ModuleLevel = "off"  # the office TV (/screen) and Manage dashboard. Off when the line is missing.
     # Leave balances (types, policies, ledger). Off: asking for and approving leave work as before, no balances shown
     leave: ModuleLevel = "off"
+    # Buyer records from the KJS lead platform (R146): its endpoint and the records page's source filter.
+    # Off when the line is missing.
+    lead_agent: ModuleLevel = "off"
+    # Lead harvesting: the whole lead platform (leads, search tasks, block list, reports, agent) inside the portal.
+    # Off when the line is missing.
+    lead_harvest: ModuleLevel = "off"
 
     @field_validator("*", mode="before")
     @classmethod

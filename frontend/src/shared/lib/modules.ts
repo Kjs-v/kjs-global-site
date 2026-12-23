@@ -6,7 +6,7 @@ import type { Me } from './api';
 
 export type Area =
   | 'batches' | 'order_boards' | 'attendance' | 'website_admin' | 'analytics' | 'alerts' | 'audit' | 'chat' | 'site_insights' | 'monitoring' | 'breaks' | 'meetings'
-  | 'website_builder' | 'roles' | 'people' | 'tickets' | 'bot' | 'screen' | 'leave';
+  | 'website_builder' | 'roles' | 'people' | 'tickets' | 'bot' | 'screen' | 'leave' | 'lead_agent' | 'lead_harvest';
 
 // Portal pages of each area (the start of the path). Keep in step with AREA_PAGES in app/core/modules.py.
 const AREA_PAGES: Record<Area, string[]> = {
@@ -29,11 +29,14 @@ const AREA_PAGES: Record<Area, string[]> = {
   bot: [], // no page of its own: the KJS Bot chat inside Chat
   screen: ['/screen', '/admin/screen'], // the office TV and Super admin › Manage dashboard
   leave: [], // leave balances; asking for leave stays with attendance
+  lead_harvest: ['/admin/lead-harvest'], // the lead platform inside the portal (features/leadHarvest)
+  lead_agent: [], // no page of its own: the "Lead agent" source on the Leads page (records from the KJS lead platform)
 };
 
-/** Can this person use the area? Not in the answer (an older server) = yes, except people and leave (their API may not be there). */
+/** Can this person use the area? Not in the answer (an older server) = yes, except people, leave and lead_agent (their
+ *  API may not be there). */
 export function canSee(me: Pick<Me, 'modules'>, area: Area | null | undefined): boolean {
-  return !area || (me.modules?.[area] ?? !['people', 'leave'].includes(area)) !== false;
+  return !area || (me.modules?.[area] ?? !['people', 'leave', 'lead_agent', 'lead_harvest'].includes(area)) !== false;
 }
 
 /** The area a portal path belongs to ("/en/employee/order-boards/X" -> "order_boards"), or null. */

@@ -53,6 +53,9 @@ const BEFORE = {
   '/admin/ticket-settings': ['tickets.manage'], // new 11 Dec: Settings › Ticket settings (super admin)
   '/admin/leads-hub': ['leads.view', 'leads.view_all', 'leads.assign'], // 12 Dec; 13 Dec: only redirects
   '/admin/leave': ['leave.approve_hr', 'leave.manage', 'leave.adjust'], // new 22 Dec: balances, types, policies, runs
+  '/admin/lead-harvest': ['harvest.view'], // new 23 Dec: the lead platform inside the portal
+  // 23 Dec: its pages, one each (Lead finder menu group); later the same day: four, the other screens are tabs inside them
+  ...Object.fromEntries(['prospects', 'tasks', 'reports', 'agent'].map((v) => [`/admin/lead-harvest/${v}`, ['harvest.view']])),
   '/admin/screen': ['screen.manage'], // new 15 Dec: Manage dashboard, the office TV (super admin)
 };
 const EVERY_PERM = [...new Set(Object.values(BEFORE).flat())];

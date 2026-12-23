@@ -12,6 +12,8 @@ if [ -z "${COMPOSE:-}" ]; then
   # Laptop monitoring is set up on this server (its network exists): keep the backend on that network, or this
   # deploy would cut the attendance feed and push without any error.
   if docker network inspect kjs_mon >/dev/null 2>&1; then COMPOSE="$COMPOSE -f docker-compose.monitoring.yml"; fi
+  # The same for the KJS lead platform (it sends buyer records over its own network, kjs_leads)
+  if docker network inspect kjs_leads >/dev/null 2>&1; then COMPOSE="$COMPOSE -f docker-compose.leads.yml"; fi
 fi
 
 # The superuser address for migrations, read from .env (the running API never has it: CR11).
