@@ -5,14 +5,14 @@ Not here: file deletes (the file is gone for good) and days a leave balance does
 page). The reason someone gave for leave is never shown: this chat is no place to keep it."""
 
 from dataclasses import dataclass
-from datetime import date
+from datetime import date, datetime, timezone
 from typing import Literal
 
 from pydantic import Field
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.core.clock import local_day
+from app.core.clock import hm, local_day
 from app.core.errors import AppError
 from app.core.modules import visible
 from app.core.permissions import effective_permissions
@@ -32,7 +32,9 @@ PUNCH_PAGE = "/admin/approvals"
 
 
 class Decide(Change):
-    approve: bool = Field(description="true = approve, false = reject")
+    approve: bool = Field(
+        description="true = approve (a wish to cancel leave: it is cancelled), false = reject"
+    )
     person: str = Field("", max_length=200, description="Whose request; empty if not said")
     what: Literal["", "leave", "punch", "meeting"] = Field("", description="Empty if not said")
     day: date | None = Field(None, description="A day the request is about; leave out if not said")
@@ -49,6 +51,7 @@ class Waiting:
     label: str
     step: str = ""  # leave: manager | hr | cancel
     short: float = 0  # leave: days the balance does not cover
+    notes: tuple = ()  # what its page also shows: rows of the card
 
 
 async def _leaves(db: AsyncSession, u: User) -> list[Waiting]:
@@ -59,6 +62,13 @@ async def _leaves(db: AsyncSession, u: User) -> list[Waiting]:
             continue
         req = await db.get(LeaveRequest, r["id"])
         step = "cancel" if cancel else r["stage"]
+        notes = []
+        if not cancel and (old := await db.get(LeaveRequest, r["replaces_id"]) if r["replaces_id"] else None):
+            notes.append(("Replaces", f"the approved leave of {dates(old)}"))
+        if not cancel and r["documents"]:
+            notes.append(("Documents", f"{r['documents']}, to read on the Leave approvals page"))
+        elif not cancel and r["needs_document"]:
+            notes.append(("Documents", "none added, but this type needs one"))
         out.append(
             Waiting(
                 "leave",
@@ -69,6 +79,7 @@ async def _leaves(db: AsyncSession, u: User) -> list[Waiting]:
                 f"{'cancel ' if cancel else ''}{r['type_name']}, {dates(req)}",
                 step,
                 (r.get("split") or {}).get("short", 0) if step == "hr" else 0,
+                tuple(notes),
             )
         )
     return out
@@ -86,6 +97,7 @@ async def _punches(db: AsyncSession, u: User) -> list[Waiting]:
             r["day"],
             r["day"],
             f"punch correction, {r['day']:%d %b %Y}: in {r['check_in']}, out {r['check_out'] or 'as it is'}",
+            notes=(("Their reason", r["reason"][:300]),),
         )
         for r in rows
         if r["user_id"] != u.id or u.role == "admin"
@@ -103,10 +115,13 @@ async def _meetings(db: AsyncSession, u: User) -> list[Waiting]:
     )
     if u.role != "admin":
         q = q.where(User.reporting_to == u.id)
-    out = []
+    out, now = [], datetime.now(timezone.utc)
     for m, name in (await db.execute(q.limit(300))).all():
         day = local_day(m.started_at)
-        out.append(Waiting("meeting", m.id, name, day, day, f"meeting, {day:%d %b %Y}: {m.title[:80]}"))
+        mins = int((meeting_service.counted_end(m, now) - m.started_at).total_seconds() // 60)
+        took = f"{mins // 60} h {mins % 60} min" + ("" if m.ended_at else " so far, still running")
+        label = f"meeting, {day:%d %b %Y} from {hm(m.started_at)}, {took}: {m.title[:80]}"
+        out.append(Waiting("meeting", m.id, name, day, day, label))
     return out
 
 
@@ -133,7 +148,10 @@ async def prepare_decide(db: AsyncSession, u: User, v: dict) -> Ask | Card:
     if not rows:
         return Ask("No such request is waiting for you. Whose is it, and for which day?", "No such request.")
     if len(rows) > 1:
-        if said and v["what"] and v["day"] and len({w.name for w in rows}) == 1:
+        kinds = list(dict.fromkeys(w.what for w in rows))
+        if said and v["day"] and len({w.name for w in rows}) == 1:
+            if len(kinds) > 1:
+                return Ask(f"Which one: {', '.join(kinds)}?", "Asked which kind of request.")
             return Ask(
                 f"There are {len(rows)} of these. Open the page to pick the right one.",
                 "Several are alike: must be done on the page.",
@@ -156,6 +174,7 @@ async def prepare_decide(db: AsyncSession, u: User, v: dict) -> Ask | Card:
     if w.what == "leave" and (w.step == "cancel" or not yes) and len(reason) < 3:
         return Ask("Why? The person can read the reason.", "Asked for the reason.")
     card = [("From", w.name), ("Request", w.label)]
+    card += w.notes
     if w.step == "manager" and yes:
         card.append(("Then", "HR decides next."))
     if w.step == "cancel":
@@ -164,8 +183,10 @@ async def prepare_decide(db: AsyncSession, u: User, v: dict) -> Ask | Card:
         card.append(("Then", "Only the time up to the approval mark counts as a meeting."))
     # Where the page has no place for a reason, the card does not promise one
     keeps = w.what == "meeting" or (w.what == "leave" and (w.step == "cancel" or not yes))
-    if reason and keeps:
-        card.append(("Reason", reason))
+    if reason:
+        card.append(
+            ("Reason", reason if keeps else "Not saved and not sent: there is no place for one here.")
+        )
     values = {"what": w.what, "id": w.id, "step": w.step, "approve": yes, "reason": reason if keeps else ""}
     return Card("Approve this request?" if yes else "Reject this request?", card, values)
 
@@ -196,8 +217,8 @@ async def save_decide(db: AsyncSession, u: User, v: dict) -> tuple[str, str]:
 
 DECIDE: dict[str, Action] = {
     "decide_request": Action(
-        "Prepares approving or rejecting one request of someone else that waits for this person: leave, a punch "
-        "correction or a long meeting",
+        "Prepares approving or rejecting one request of someone else that waits for this person: leave, a wish to "
+        "cancel leave, a punch correction or a long meeting",
         area="attendance",
         takes=Decide,
         prepare=prepare_decide,

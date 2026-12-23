@@ -267,7 +267,7 @@ async def prepare_cancel(db: AsyncSession, u: User, v: dict) -> Ask | Card:
         if req.status == "approved"
         else "At once: it still waits."
     )
-    return Card("Cancel this leave?", [("Leave", dates(req)), ("Note", what)], {"leave_id": req.id})
+    return Card("Cancel your own leave?", [("Leave", dates(req)), ("Note", what)], {"leave_id": req.id})
 
 
 async def save_cancel(db: AsyncSession, u: User, v: dict) -> tuple[str, str]:

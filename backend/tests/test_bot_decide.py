@@ -8,6 +8,7 @@ from sqlalchemy import select, update
 from app.core.database import AsyncSessionLocal
 from app.models.attendance import Regularization
 from app.models.leave import LeaveApproval, LeaveRequest
+from app.models.leave_ledger import LeaveType
 from app.models.meetings import Meeting
 from app.models.user import User
 from tests.conftest import make_user
@@ -145,7 +146,8 @@ async def test_a_punch_correction(client, ai):  # noqa: F811
     assert "Nothing like that" in m["body"]  # needs the permission, not only the team
     cid = await _open(client, "boss")
     m = await _do(client, ai, cid, approve=True, what="punch", person="amy", reason="fine")
-    assert "in 09:30" in m["body"] and "Reason" not in m["body"]  # its page keeps none
+    assert "in 09:30" in m["body"] and "Their reason: Forgot" in m["body"]
+    assert "Reason: Not saved" in m["body"] and "fine" not in m["body"]  # its page keeps none
     async with AsyncSessionLocal() as db:
         await db.execute(update(User).where(User.name == "boss").values(permissions=["leads.view"]))
         await db.commit()
@@ -178,6 +180,7 @@ async def test_meetings_of_ones_own_team_only(client, ai):  # noqa: F811
         await db.commit()
     cid = await _open(client, "mia")
     m = await _do(client, ai, cid, approve=False, what="meeting", reason="Too long")
+    assert "from 10:30, 3 h 0 min" in m["body"]
     assert "Dealer amy" in m["body"] and "Dealer zed" not in m["body"] and "Only the time" in m["body"]
     assert _state(await _decide(client, m["id"])) == "done"
     async with AsyncSessionLocal() as db:
@@ -193,3 +196,50 @@ async def test_every_decision_is_in_the_leave_history(client, ai):  # noqa: F811
     async with AsyncSessionLocal() as db:
         a = await db.scalar(select(LeaveApproval).where(LeaveApproval.step == "manager"))
         assert (a.decision, a.by_id) == ("approved", await uid("mia@kjsindia.com"))
+
+
+async def test_the_card_tells_what_the_page_tells(client, ai):  # noqa: F811
+    await team()
+    old = await ask_leave(client, MON)
+    await both_yes(client, old)
+    async with AsyncSessionLocal() as db:  # new dates asked for, and a type that needs a document
+        x = await db.get(LeaveRequest, old)
+        later = MON + timedelta(days=7)
+        db.add(
+            LeaveRequest(
+                user_id=x.user_id,
+                leave_type=x.leave_type,
+                start_date=later,
+                end_date=later,
+                reason="New dates",
+                status="pending",
+                replaces_id=old,
+            )  # fmt: skip
+        )
+        await db.execute(update(LeaveType).values(needs_document=True))
+        await db.commit()
+    m = await _do(client, ai, await _open(client, "mia"), approve=True, person="amy")
+    assert f"Replaces: the approved leave of {MON:%d %b %Y}" in m["body"] and "none added" in m["body"]
+
+
+async def test_two_alike_end_on_the_page_and_two_kinds_ask_the_kind(client, ai):  # noqa: F811
+    await team()
+    amy = await uid("amy@kjsindia.com")
+    at = datetime(2026, 10, 20, 5, 0, tzinfo=timezone.utc)
+    async with AsyncSessionLocal() as db:
+        for h in (0, 4):
+            t = at + timedelta(hours=h)
+            db.add(
+                Meeting(user_id=amy, kind="online", title="A", started_at=t, ended_at=t, approval="pending")
+            )
+        await db.commit()
+    cid = await _open(client, "mia")
+    m = await _do(client, ai, cid, approve=True, person="amy", day="2026-10-20")
+    assert "Open the page" in m["body"]
+    async with AsyncSessionLocal() as db:
+        db.add(LeaveRequest(
+            user_id=amy, leave_type="casual", start_date=at.date(), end_date=at.date(), reason="x", status="pending"
+        ))  # fmt: skip
+        await db.commit()
+    m = await _do(client, ai, cid, approve=True, person="amy", day="2026-10-20")
+    assert "Which one: leave, meeting?" in m["body"]
