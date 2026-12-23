@@ -244,3 +244,15 @@ One subheading per task. Moved into the shared docs after the PR merges (see `do
 - Second review fixes (22 Dec): attendance remembers the address it pushed (`opened`) and steps back only from
   there; Meetings' × goes to Today when attendance is off; CloseBar `canOpen` (nav.ts mayOpen) skips a ?from= page
   the person may not open (Settings and Users pages pass it).
+## Simple permissions list, part 1 (23 Dec 2026, branch feat/simple-permissions)
+- The 34 ticks now show in 8 areas with short names; one area opens at a time, a closed one says what is on.
+  Used on a person's page (PermissionsBox) and when approving a sign-up (ApproveCard: approvals inbox, Admin overview).
+- New: features/roles/PermissionList.tsx (shows ticks only; the page keeps them), and in roles.ts PERMISSION_AREAS,
+  permissionAreas, personTick. No backend change.
+- A new permission needs a short name in PERMISSION_AREAS: a test reads permissions.py and fails without one (on
+  screen it would still show, under "Other").
+- Fixed: Ticket settings, Office TV and Manage roles could be ticked for one person, then the server refused the save.
+  Now greyed, "only through a role".
+- Checked in Chrome with fake data (temporary page, deleted): clicks, Save, Undo, Approve, Light, Dark, phone width.
+- Not run: with a real backend and login (none on this machine).
+- Part 2 (next PR): the same areas in Settings > Roles and Protected permissions.

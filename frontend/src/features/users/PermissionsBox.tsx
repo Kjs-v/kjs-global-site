@@ -8,6 +8,8 @@ import { api } from '@/shared/lib/api';
 import { errorText } from '@/shared/ui/LoadError';
 import { type StaffUser } from './api';
 import type { Perm } from '@/features/approvals/ApproveCard';
+import PermissionList from '@/features/roles/PermissionList';
+import { personTick, toggle } from '@/features/roles/roles';
 import { useToast } from '@/shared/ui/Toast';
 import Spinner from '@/shared/ui/Spinner';
 
@@ -28,7 +30,7 @@ export default function PermissionsBox({ user, onSaved }: { user: StaffUser; onS
   }, [perms]);
 
   // Their role's permissions (none without a role): access = these + the extras (permissions.effective_permissions)
-  const fromRole = new Set(user.role_id != null ? user.role_permissions ?? [] : []);
+  const fromRole = user.role_id != null ? user.role_permissions ?? [] : [];
   const changed = [...chosen].sort().join() !== [...user.permissions].sort().join();
 
   async function save() {
@@ -50,34 +52,12 @@ export default function PermissionsBox({ user, onSaved }: { user: StaffUser; onS
     <section id="permissions" ref={box} className="card max-w-3xl scroll-mt-16 space-y-3 p-6">
       <div>
         <h2 className="text-xl font-semibold">Permissions</h2>
-        <p className="text-sm text-slate-500">What {user.name.split(' ')[0]} may do in the portal. Changes apply on their next click.</p>
-        {fromRole.size > 0 && <p className="text-sm text-slate-500">Greyed ticks come from their role: to remove one, change the role (Settings &gt; Roles).</p>}
+        <p className="text-sm text-slate-500">What {user.name.split(' ')[0]} may do in the portal. Open an area to change it. Changes apply on their next click.</p>
+        {fromRole.length > 0 && <p className="text-sm text-slate-500">Greyed ticks come from their role: to remove one, change the role (Settings &gt; Roles).</p>}
       </div>
       {perms === null && !err && <p className="text-sm text-slate-400">Loading…</p>}
       {perms && (
-        <div className="grid gap-1 sm:grid-cols-2">
-          {perms.map((p) => {
-            // Greyed only when the role alone gives it: an extra the role also gives stays removable (else it
-            // would sit hidden and outlive the role dropping it)
-            const extra = chosen.includes(p.key);
-            const role = fromRole.has(p.key) && !extra;
-            return (
-              <label key={p.key} className="flex items-center gap-2 text-sm">
-                <input
-                  type="checkbox"
-                  checked={role || chosen.includes(p.key)}
-                  disabled={role || p.key === 'leads.view' || busy || p.can_give === false}
-                  title={role ? 'From their role' : p.can_give === false ? 'Only the super admin or a trusted admin can change this one' : undefined}
-                  onChange={(e) => setChosen((c) => (e.target.checked ? [...c, p.key] : c.filter((k) => k !== p.key)))}
-                />
-                {p.label}
-                {role && <span className="text-xs text-slate-400">from their role</span>}
-                {extra && fromRole.has(p.key) && <span className="text-xs text-slate-400">also from their role</span>}
-                {!role && p.can_give === false && <span aria-hidden className="text-xs text-slate-400">🔒</span>}
-              </label>
-            );
-          })}
-        </div>
+        <PermissionList perms={perms} busy={busy} tick={(p) => personTick(p, chosen, fromRole)} onToggle={(key) => setChosen((c) => toggle(c, key))} />
       )}
       {err && <p className="text-sm text-red-700">{err}</p>}
       <div className="flex gap-2">

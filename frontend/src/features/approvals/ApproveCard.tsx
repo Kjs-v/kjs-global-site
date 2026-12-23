@@ -6,12 +6,15 @@ import { useState } from 'react';
 import { api } from '@/shared/lib/api';
 import { errorText } from '@/shared/ui/LoadError';
 import { approvalsChanged } from '@/shared/lib/portal-session';
+import PermissionList from '@/features/roles/PermissionList';
+import { personTick, toggle } from '@/features/roles/roles';
 import { useToast } from '@/shared/ui/Toast';
 import { buttonClass, fmtIST } from '@/shared/ui/ui';
 
 export type StaffUser = {
   id: number; name: string; email: string; phone: string | null; role: string; role_id?: number | null; status: string; permissions: string[];
   created_at: string; employee_code?: string; branch?: string; job_title?: string; reporting_to?: number | null;
+  role_permissions?: string[]; // what their role gives (shown ticked and greyed; never sent as extras)
   approved_by?: number | null; approved_at?: string | null; rejection_reason?: string | null; decided_by_name?: string;
 };
 // can_give: may the person looking tick or untick it (protected permissions, plan F; the server checks it too)
@@ -24,6 +27,8 @@ export default function ApproveCard({ user, perms, onDone }: { user: StaffUser; 
   const [reason, setReason] = useState('');
   const toast = useToast();
   const rejected = user.status === 'rejected';
+  // A sign-up can already have a role: what it gives counts as soon as they are approved (same rule as PermissionsBox)
+  const fromRole = user.role_id != null ? user.role_permissions ?? [] : [];
 
   async function decide(path: string, body: unknown, done: string) {
     setBusy(true);
@@ -51,20 +56,7 @@ export default function ApproveCard({ user, perms, onDone }: { user: StaffUser; 
       </div>
       <div>
         <p className="mb-1 text-xs font-semibold uppercase text-slate-500">What can {user.name.split(' ')[0]} do?</p>
-        <div className="grid gap-1 sm:grid-cols-2">
-          {perms.map((p) => (
-            <label key={p.key} className="flex items-center gap-2 text-sm">
-              <input
-                type="checkbox"
-                checked={chosen.includes(p.key)}
-                disabled={p.key === 'leads.view' || p.can_give === false}
-                title={p.can_give === false ? 'Only the super admin or a trusted admin can change this one' : undefined}
-                onChange={(e) => setChosen((c) => (e.target.checked ? [...c, p.key] : c.filter((k) => k !== p.key)))}
-              />
-              {p.label}
-            </label>
-          ))}
-        </div>
+        <PermissionList perms={perms} busy={busy} tick={(p) => personTick(p, chosen, fromRole)} onToggle={(key) => setChosen((c) => toggle(c, key))} />
       </div>
       {rejecting && (
         <div>

@@ -3,6 +3,7 @@
 // public file (frontend/CLAUDE.md item 6). Browser files ('use client') only expose their component, types and
 // the names used outside the feature.
 export { default as RolePicker } from './RolePicker';
+export { default as PermissionList } from './PermissionList';
 export { default as RolesAdmin } from './RolesAdmin';
 export { default as ProtectedAdmin } from './ProtectedAdmin';
 export * from './api';
