@@ -15,6 +15,7 @@ import logging
 from fastapi import Depends
 from sqlalchemy import select
 
+from app.core.config import settings
 from app.core.config.ini import cfg
 from app.core.config.ini_modules import ModulesIni
 from app.core.database import AsyncSessionLocal
@@ -91,7 +92,10 @@ async def visible_by_id(user_id: int, area: str) -> bool:
 
 
 def visible_to(user: User) -> dict[str, bool]:
-    return {a: visible(user, a) for a in AREAS}
+    # bot_ai also needs its key: without it the page must not say "ask in your own words"
+    return {a: visible(user, a) for a in AREAS} | {
+        "bot_ai": visible(user, "bot_ai") and bool(settings.STAFF_BOT_KEY)
+    }
 
 
 def running(area: str) -> bool:

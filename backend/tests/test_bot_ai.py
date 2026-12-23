@@ -2,7 +2,7 @@
 
 import asyncio
 import json
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 
 import httpx
 import pytest
@@ -198,6 +198,34 @@ async def test_history_never_holds_our_data_only_what_was_typed_and_the_ais_word
         {"role": "user", "content": "and now?"},
     ]
     assert "Mehta" not in json.dumps(ai.sent) and ids["ravi"]
+
+
+async def test_an_old_line_typed_before_the_ai_was_on_is_never_sent(client, ai):
+    await _team("ravi")
+    cid = await _open(client)
+    await _say(client, cid, "call Mehta on 98450 12345")
+    async with AsyncSessionLocal() as db:
+        old = datetime.now(timezone.utc) - timedelta(minutes=61)
+        await db.execute(update(ChatMessage).values(created_at=old))
+        await db.commit()
+    await _say(client, cid, "hello")
+    assert ai.sent[-1]["messages"] == [{"role": "user", "content": "hello"}]
+
+
+async def test_the_page_is_told_about_the_ai_only_when_it_works(client, ai, monkeypatch):
+    await _team("ravi")
+    await login(client, "ravi@kjsindia.com")
+
+    async def told() -> bool:
+        return (await client.get("/api/v1/auth/me", headers=HDR)).json()["modules"]["bot_ai"]
+
+    assert await told() is True
+    monkeypatch.setattr(settings, "STAFF_BOT_KEY", "")
+    assert await told() is False
+    monkeypatch.setattr(settings, "STAFF_BOT_KEY", "test-key")
+    monkeypatch.setenv("KJS__MODULES__BOT_AI", "admin")
+    ini.reload_now()
+    assert await told() is False  # ravi is an employee
 
 
 async def test_daily_limit_per_person_at_and_over(client, ai, monkeypatch):

@@ -82,6 +82,7 @@ class BotIni(BaseModel):
     ai_daily_total: int = Field(2000, ge=1, le=100_000)  # questions of everyone together per day
     ai_question_max: int = Field(1000, ge=100, le=4000)  # characters
     ai_history: int = Field(6, ge=0, le=20)  # earlier lines sent with a question
+    ai_history_minutes: int = Field(60, ge=1, le=1440)  # and no older than this
     ai_max_tokens: int = Field(800, ge=100, le=4000)
     ai_timeout_seconds: int = Field(20, ge=5, le=50)  # nginx gives up after 60 s
 

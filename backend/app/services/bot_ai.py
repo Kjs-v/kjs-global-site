@@ -11,7 +11,7 @@
 import logging
 from collections.abc import Awaitable, Callable
 from dataclasses import dataclass
-from datetime import datetime
+from datetime import datetime, timedelta
 
 from sqlalchemy import func, select, update
 from sqlalchemy.dialects.postgresql import insert as pg_insert
@@ -138,8 +138,9 @@ async def _note(user_id: int, now: datetime, **add: int) -> None:
         log.exception("bot_ai.usage_failed")
 
 
-async def _history(chat_id: int, user_id: int, before_id: int) -> list[dict]:
-    """Earlier lines for the AI, oldest first: what the person typed (not /commands) and the AI's own replies."""
+async def _history(chat_id: int, user_id: int, before_id: int, now: datetime) -> list[dict]:
+    """Earlier lines for the AI, oldest first: what the person typed (not /commands) and the AI's own replies. Recent
+    ones only: an old line was perhaps typed before the AI was on, when nothing left our server."""
     c = cfg().bot
     if not c.ai_history:
         return []
@@ -151,6 +152,7 @@ async def _history(chat_id: int, user_id: int, before_id: int) -> list[dict]:
                 .where(
                     ChatMessage.channel_id == chat_id,
                     ChatMessage.id < before_id,
+                    ChatMessage.created_at > now - timedelta(minutes=c.ai_history_minutes),
                     ChatMessage.deleted_at.is_(None),
                     ((ChatMessage.sender_id == user_id) & ~ChatMessage.body.startswith("/"))
                     | (ChatMessage.sender_id.is_(None) & (kind == AI_TEXT)),
@@ -188,7 +190,7 @@ async def _reply(user_id: int, chat_id: int, message_id: int, text: str, now: da
         offered = actions_for(await db.get(User, user_id))
     picked = await llm.pick(
         system_prompt(now),
-        [*await _history(chat_id, user_id, message_id), {"role": "user", "content": text}],
+        [*await _history(chat_id, user_id, message_id, now), {"role": "user", "content": text}],
         [
             {"name": n, "description": a.description, "parameters": {"type": "object", "properties": {}}}
             for n, a in offered.items()
