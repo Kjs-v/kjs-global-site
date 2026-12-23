@@ -13,7 +13,7 @@ from app.core.database import AsyncSessionLocal
 from app.models.bot_usage import BotUsage
 from app.models.chat import ChatMessage
 from app.models.user import User
-from app.services import bot_ai, bot_commands, llm
+from app.services import bot_action, bot_ai, bot_commands, llm
 from tests.conftest import HDR, login
 from tests.helpers.chat import C, _team
 
@@ -110,9 +110,9 @@ async def test_the_ai_is_told_only_what_this_person_may_use(client, ai, monkeypa
     cid = await _open(client)
     monkeypatch.setenv("KJS__MODULES__TICKETS", "off")
     ini.reload_now()
-    monkeypatch.setattr(bot_ai, "effective_permissions", lambda u: set())
+    monkeypatch.setattr(bot_action, "effective_permissions", lambda u: set())
     await _say(client, cid, "hello")
-    assert ai.sent[0]["tools"] == ["show"]  # no ticket_details
+    assert ai.sent[0]["tools"] == ["show", "ask_leave"]  # nothing of tickets
     offered = ai.sent[0]["show"]
     assert "my_day" in offered and "my_leave" in offered
     assert not {"my_tickets", "my_new_leads", "who_is_away"} & set(offered)
@@ -136,7 +136,7 @@ async def test_rights_taken_away_while_the_ai_thinks_are_respected(client, ai, m
     monkeypatch.setitem(
         bot_ai.ACTIONS, "my_new_leads", bot_ai.Action("leads", leads, permission="leads.view")
     )
-    real = bot_ai.effective_permissions
+    real = bot_action.effective_permissions
     gone = False
 
     async def take_away():
@@ -148,7 +148,7 @@ async def test_rights_taken_away_while_the_ai_thinks_are_respected(client, ai, m
 
     # Employees have leads.view from their base: taken away at the source for the second case
     monkeypatch.setattr(
-        bot_ai, "effective_permissions", lambda u: set() if gone and "status" not in change else real(u)
+        bot_action, "effective_permissions", lambda u: set() if gone and "status" not in change else real(u)
     )
     ai.before, ai.say = take_away, tool("my_new_leads")
     r = await client.post(f"{C}/channels/{cid}/messages", json={"body": "my leads"}, headers=HDR)

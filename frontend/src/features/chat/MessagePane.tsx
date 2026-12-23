@@ -151,7 +151,7 @@ export default function MessagePane({ me, chat, people, messages, hasMore, prese
         <p className="border-t bg-stone-50 px-3 py-3 text-center text-sm text-slate-500">This chat is archived. You can read it, but not send.</p>
       ) : (
         <Composer key={chat.id} me={me} chatId={chat.id} people={chat.kind === 'bot' ? [] : people} onSend={onSend} onTyping={onTyping}
-          hint={botAi ? 'Ask in your own words, or /help' : chat.kind === 'bot' ? 'Ask KJS Bot. /help for the list' : undefined} />
+          hint={botAi ? 'Ask me, or type /help' : chat.kind === 'bot' ? 'Ask KJS Bot. /help for the list' : undefined} />
       )}
     </div>
   );

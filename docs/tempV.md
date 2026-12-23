@@ -87,3 +87,14 @@ Not folded: these are steps to do, not facts yet.
 3. Who gets the AI (admins or all) stays in `modules.ini` (`bot_ai`).
 4. Settings are read from memory: a save counts at once here, within 10 seconds in other API processes.
 5. One lookup that breaks no longer costs the other answers of the same reply.
+
+## KJS Bot does the work, PR 5: the Confirm card (23 Dec 2026, branch feat/bot-actions)
+
+1. The bot prepares a ticket, a ticket comment or a leave request as a card; only **Confirm** saves it, through the same
+   service as the page. "Make it High" gives a new card and the old one can't be confirmed any more.
+2. A new change = one entry in `services/bot_changes.py` (`prepare` saves nothing, `save` calls the page's service).
+3. Never twice: the card is marked "saving" and committed before the save runs (`services/bot_cards.py`). If the save
+   breaks in an unknown way, the card says to look at the page and can't be pressed again.
+4. A card works `card_minutes` (30). Names of staff the AI did not get from the person are not sent to it.
+5. Sent to the AI now also: the lists of severities, ticket types, projects and leave types. A question costs about 1,400
+   tokens, so the free Groq plan (8,000 a minute) gives about 5 questions a minute for everyone together.

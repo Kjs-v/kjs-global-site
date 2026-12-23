@@ -88,8 +88,8 @@ export default function ManageBot() {
           />
           <p className="mt-1 text-xs text-portal-muted">{f.instructions.length} of {s.instructions_max} characters</p>
           <p className="mt-3 text-sm text-portal-muted">
-            Always so, whatever is written here: the bot shows people only what they may see, cannot change anything by
-            itself, and lead, ticket and staff records are not sent to the AI.
+            Always so, whatever is written here: the bot shows people only what they may see, saves a change only
+            when the person presses Confirm, and lead, ticket and staff records are not sent to the AI.
           </p>
         </Card>
 

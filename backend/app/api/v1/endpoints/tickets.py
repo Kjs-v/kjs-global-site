@@ -22,7 +22,7 @@ from app.services import (
     ticket_settings_service,
 )
 from app.services.ticket_list_service import SORTS
-from app.services.ticket_service import words
+from app.services.ticket_service import description_ok, title_ok
 
 router = APIRouter()
 INT4 = 2**31 - 1  # ids are database "integer": a bigger number is a 422, never a 500
@@ -155,22 +155,6 @@ async def list_tickets(
     )
     await db.commit()
     return out
-
-
-def title_ok(v: str) -> str:
-    need = cfg().tickets.min_title_words
-    if words(v) < need:
-        raise ValueError(f"Write at least {need} words in the title.")
-    return v
-
-
-def description_ok(v: str) -> str:
-    need = cfg().tickets.min_description_words
-    if words(v) < need:
-        raise ValueError(f"Write at least {need} words in the description.")
-    if len(v) > cfg().tickets.body_max:
-        raise ValueError(f"Keep the description under {cfg().tickets.body_max} characters.")
-    return v
 
 
 class TicketIn(BaseModel):

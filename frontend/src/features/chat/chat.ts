@@ -18,13 +18,16 @@ export type ChatChannel = {
   members?: ChatPerson[]; // in GET /chat/channels/{id} only
 };
 export type ChatLast = { text: string; at: string; sender_id: number | null; sender_name: string; deleted: boolean; files?: number };
+/** A KJS Bot card: what happened to it, and the words for that (none while it waits). */
+export type BotCardInfo = { state: 'pending' | 'saving' | 'done' | 'failed' | 'unsure' | 'cancelled' | 'replaced' | 'expired'; note?: string };
+
 export type ChatMessage = {
   id: number; channel_id: number; sender_id: number | null; sender_name: string; body: string; mentions: number[]; // sender_id null = KJS Bot
   deleted: boolean; edited_at: string | null; created_at: string;
   reactions?: ChatReaction[]; // from GET messages and live events; a message just sent has none yet
   files?: ChatFile[]; // sent with it (pictures and documents), in order
   // KJS Bot messages: where it points; action = Approve/Reject buttons (B2); done = "Approved by Asha"
-  meta?: { link?: string; kind?: string; notification_id?: number; action?: { type: 'leave' | 'punch' | 'file'; id: number } | null; done?: string } | null;
+  meta?: { link?: string; kind?: string; notification_id?: number; action?: { type: 'leave' | 'punch' | 'file'; id: number } | null; done?: string; card?: BotCardInfo } | null;
 };
 export type ChatReaction = { emoji: string; user_ids: number[] }; // oldest emoji first
 export type ChatPage = { messages: ChatMessage[]; has_more: boolean };
