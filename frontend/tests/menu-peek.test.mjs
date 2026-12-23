@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { load } from './_load.mjs';
 
-const { follow, shouldOpen, isOutside, readPinned, savePinned } = await load('menu-peek');
+const { follow, shouldOpen, isOutside, staysOut, readPinned, savePinned } = await load('menu-peek');
 /** Moves the mouse through these [x, y, ms] points: does the menu open at the end? */
 const opens = (...points) => shouldOpen(points.reduce((trail, [x, y, t]) => follow(trail, { x, y, t }), []));
 
@@ -24,6 +24,11 @@ test('a fast move to the left opens it before the edge; a slow one, one far away
 
 test('on the menu, and a little next to it, counts as on it', () => {
   assert.deepEqual([0, 239, 250, 300].map(isOutside), [false, false, false, true]);
+});
+
+test('unpinned: only a mouse keeps the menu out, as only a mouse rests on it', () => {
+  assert.equal(staysOut('mouse'), true);
+  assert.deepEqual(['touch', 'pen', '', undefined].map(staysOut), [false, false, false, false], "'' = keyboard, undefined = older browser");
 });
 
 test('the pin is remembered; blocked storage means not pinned, never an error', () => {

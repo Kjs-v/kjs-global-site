@@ -3,7 +3,7 @@
 // Phone: it slides over the page like a dialog and is never remembered. Computer: `open` = pinned, remembered in this
 // browser; not pinned, `peek` = slid out over the page by the mouse until the mouse leaves it (rules: menu-peek.ts).
 import { useEffect, useRef, useState } from 'react';
-import { HIDE_AFTER_MS, follow, isOutside, readPinned, savePinned, shouldOpen, type Point } from './menu-peek';
+import { HIDE_AFTER_MS, follow, isOutside, readPinned, savePinned, shouldOpen, staysOut, type Point } from './menu-peek';
 
 // Phone = below Tailwind's `md` (768 px). One constant for every check in code (the classes use `md:`).
 const PHONE = '(max-width: 767px)';
@@ -43,9 +43,10 @@ export function useMenu(busy: boolean) {
   }
 
   /** The pin in the menu. Unpinned with the mouse: the mouse is on the menu, so it stays until the mouse leaves. */
-  function togglePin(byMouse: boolean) {
-    setMenu(!open, { focusButton: !byMouse });
-    if (open && byMouse) setPeek(true);
+  function togglePin(pointerType?: string) {
+    const stays = staysOut(pointerType);
+    setMenu(!open, { focusButton: !stays });
+    if (open && stays) setPeek(true);
   }
 
   // Closed from inside the menu (a link, the ✕, the backdrop, Escape): the keyboard focus would fall to the top of the

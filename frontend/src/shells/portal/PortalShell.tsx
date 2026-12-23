@@ -218,8 +218,8 @@ export default function PortalShell({ children, requirePerm }: { children: React
             >
               <span aria-hidden>✕</span>
             </button>
-            {/* Computer: keep it open, or let it hide and slide out at the left edge. detail 0 = pressed with the keyboard */}
-            <button type="button" onClick={(e) => togglePin(e.detail > 0)} aria-pressed={menuOpen} aria-label="Keep the menu open"
+            {/* Computer: keep it open, or let it hide and slide out at the left edge */}
+            <button type="button" onClick={(e) => togglePin((e.nativeEvent as PointerEvent).pointerType)} aria-pressed={menuOpen} aria-label="Keep the menu open"
               title={menuOpen ? 'Menu stays open. Click to let it hide' : 'Click to keep the menu open'}
               className={`absolute right-2 top-2 hidden h-9 w-9 items-center justify-center rounded hover:bg-white/10 md:flex ${menuOpen ? 'text-gold' : 'text-stone-300'}`}>
               <Icon name="pin" className="h-4 w-4" />

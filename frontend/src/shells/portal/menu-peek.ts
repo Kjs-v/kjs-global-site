@@ -34,6 +34,11 @@ export function shouldOpen(trail: Point[]): boolean {
 
 export const isOutside = (x: number) => x > MENU_WIDTH + LEAVE_MARGIN;
 
+/** Unpinned by this pointer (the click's pointerType): does the menu stay out until the pointer leaves it? Only a mouse
+ * rests on it: after a finger or a pen it would cover the page until the next tap. '' = keyboard. Older browsers don't
+ * say: it closes. */
+export const staysOut = (pointerType?: string) => pointerType === 'mouse';
+
 // Remembered in this browser. Storage can be blocked (private mode): then the menu starts hidden, as for a new person.
 const KEY = 'kjs_menu_pinned';
 type Store = Pick<Storage, 'getItem' | 'setItem'>;

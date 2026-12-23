@@ -32,6 +32,6 @@ Not folded: these are steps to do, not facts yet.
    the old per-tab `kjs_menu_open` is gone: `kb.md` still names it). Not pinned (the start for everyone): hidden, and it
    slides out over the page when the mouse reaches the left edge or moves there fast; it hides when the mouse leaves.
 2. Not while a mouse button is held or a dialog is open, and a fast move to the top bar (the ☰ button) doesn't count.
-   Phones and touch: as before, ☰ only.
+   Phones and touch: as before, ☰ only. Unpinning with a finger closes the menu at once (it stayed until the next tap).
 3. Rules in `shells/portal/menu-peek.ts` (tested), opening and closing in `useMenu.ts` (moved out of PortalShell.tsx).
 4. Reset order is a real button; after it, Undo shows for 8 seconds and brings back the exact order.
