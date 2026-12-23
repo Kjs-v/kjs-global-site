@@ -60,11 +60,11 @@ async def test_holidays_from_today_on(client, ai):  # noqa: F811
     async with AsyncSessionLocal() as db:
         db.add_all(
             Holiday(day=today + timedelta(days=d), name=n)
-            for d, n in ((-1, "Gone"), (0, "Today"), (9, "Next"))
+            for d, n in ((-1, "Gone"), (0, "Today"), (9, "Later"))
         )
         await db.commit()
     text = (await _say(client, cid, "next holiday?"))["body"]
-    assert "Gone" not in text and text.index("Today") < text.index("Next")
+    assert "Gone" not in text and text.index("Today") < text.index("Later")
 
 
 async def test_leave_balance_before_and_after_it_starts(client, ai, monkeypatch):  # noqa: F811
