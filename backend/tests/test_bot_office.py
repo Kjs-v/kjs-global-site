@@ -17,8 +17,8 @@ from tests.test_bot_cards import _count, _decide
 DAY = (today_local() - timedelta(days=1)).isoformat()
 
 
-async def _do(client, ai, cid, name, **values):  # noqa: F811
-    ai.say = tool(name, **values)
+async def _do(client, ai, cid, action, /, **values):  # noqa: F811
+    ai.say = tool(action, **values)
     return await _say(client, cid, "please")
 
 

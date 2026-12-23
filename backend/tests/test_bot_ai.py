@@ -46,8 +46,8 @@ def ai(monkeypatch):
     return fake
 
 
-def tool(name: str, **args) -> llm.Picked:
-    return llm.Picked("", [(name, args)], 10)
+def tool(action: str, /, **args) -> llm.Picked:
+    return llm.Picked("", [(action, args)], 10)
 
 
 async def _open(client, name="ravi") -> int:
