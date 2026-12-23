@@ -2,7 +2,9 @@
 as its page, so who may see what is decided in one place. Text for the person; none of it goes to the AI."""
 
 from datetime import datetime
+from typing import Annotated
 
+from pydantic import BaseModel, Field
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -16,6 +18,13 @@ from app.services.calendar_service import list_holidays
 from app.services.leave import ledger, lists, policies
 
 ABOUT_MAX = 300  # characters of a ticket's description
+
+
+Number = Annotated[int, Field(ge=1, le=2_000_000_000)]
+
+
+class TicketNumbers(BaseModel):
+    numbers: list[Number] = Field(min_length=1, max_length=5, description="Ticket numbers, without letters")
 
 
 def _more(n: int, page: str) -> list[str]:

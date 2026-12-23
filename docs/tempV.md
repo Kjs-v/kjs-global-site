@@ -154,4 +154,6 @@ Not folded: these are steps to do, not facts yet.
 1. PINs, passwords, OTPs, PAN, Aadhaar and card numbers are hidden from what goes to the AI again (old questions, what the
    bot filled into a card, the AI's own replies), with or without "is". The same are refused as notes.
 2. The first time, the AI does get what was typed: it has to read it. Tell staff not to type passwords to the bot.
-3. `<` and `>` in the instructions and notes go to the AI as look-alikes, so nobody can close the block and add "rules".
+3. When a card is corrected, the person's own text goes back where the AI copied "(hidden)" (`services/bot_secrets.py`);
+   if it can't be found, the bot asks to type it again. "(hidden)" is never saved.
+4. `<` and `>` in the instructions and notes go to the AI as look-alikes, so nobody can close the block and add "rules".

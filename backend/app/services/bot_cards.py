@@ -27,6 +27,7 @@ log = logging.getLogger(__name__)
 CARD = "bot.card"
 WHICH = "Shall I do it (Confirm), or show you how in the real form (Show me)? I'll remember what you pick."
 SAVED = "You already confirmed that one. Open it with the link under the card to change it. Or ask me for a new one."
+TYPE_AGAIN = "Part of this looked like a password or a private number, so I hid it. Please type the whole request again."
 SHOWN = "That one is open in the form: change it there (Open the form, under the card). Or tell me again as a new one."
 NOTES = {
     "saving": "Saving. If this stays, look at the page before asking again.",
