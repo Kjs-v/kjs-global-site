@@ -19,7 +19,7 @@ from app.core.config.ini import cfg
 from app.models.bot_person import BotPerson
 from app.models.user import User
 from app.services.bot_action import Action
-from app.services.bot_secrets import secrets_in
+from app.services.bot_secrets import LABEL, secrets_in
 
 NOTE_MAX = 200  # characters
 MODES = {
@@ -38,7 +38,9 @@ PHONE = re.compile(r"(?:\d[\s().+-]*){10,}")
 
 
 def private(note: str) -> bool:
-    return bool(PRIVATE.search(note) or PHONE.search(DATES.sub("x", note)) or secrets_in(note))
+    return bool(
+        PRIVATE.search(note) or PHONE.search(DATES.sub("x", note)) or secrets_in(note) or LABEL.search(note)
+    )
 
 
 async def get(db: AsyncSession, user_id: int) -> tuple[str | None, list[tuple[int, str]]]:

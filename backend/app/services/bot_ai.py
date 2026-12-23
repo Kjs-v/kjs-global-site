@@ -314,7 +314,9 @@ async def _reply(user_id: int, chat_id: int, text: str, now: datetime) -> tuple[
     )
     await _note(user_id, now, tokens=picked.tokens)
     if not picked.calls:
-        return picked.text.replace("\x00", "")[:TEXT_MAX] or NOT_SURE, {"kind": AI_TEXT}
+        return bot_secrets.for_person(picked.text.replace("\x00", ""))[:TEXT_MAX] or NOT_SURE, {
+            "kind": AI_TEXT
+        }
     wanted = _wanted(picked.calls, offered)
     if not wanted:
         return NOT_SURE, {"kind": AI_TEXT}
@@ -377,8 +379,8 @@ async def _prepare(user_id: int, chat_id: int, name: str, values: dict, more: bo
         u = await db.get(User, user_id)
         if u is None or u.status != "active" or not ACTIONS[name].allowed(u):
             return bot_commands.NOT_FOR_YOU, {"kind": AI_TEXT}
-        # A corrected card: the AI saw "(hidden)" where the person typed a password
-        if (own := await bot_secrets.unhide(db, chat_id, name, values)) is None:
+        # The AI saw a label where the person typed a password: back to their own text
+        if (own := await bot_secrets.unhide(db, chat_id, values)) is None:
             return bot_cards.TYPE_AGAIN, {
                 "kind": ANSWER,
                 "calls": [[name, values, "Asked to type it again."]],

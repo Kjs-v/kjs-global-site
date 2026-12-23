@@ -1,57 +1,62 @@
 """What must not go to the AI a second time: passwords, PINs, OTPs, card, PAN and Aadhaar numbers a person typed.
 
-The first time the AI does read them (it has to read the question). After that they are "(hidden)" in the old questions,
-in the values of old cards and in the AI's own replies. The saved messages, cards and tickets stay as typed, so when
-the AI copies "(hidden)" into a corrected card, unhide() puts the person's own text back."""
+The first time the AI does read them (it has to read the question). After that each is a label, [hidden-3fa9c1], in
+the old questions, the values of old cards and the AI's own replies. The same secret always gets the same label, so when the AI
+copies one into a card, unhide() puts exactly that text back. The saved messages, cards and tickets stay as typed.
 
+A filter can't know every way to write a secret. A wrong guess costs little: the label comes back as the real text."""
+
+import hashlib
+import hmac
 import re
 
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.core.config import settings
 from app.models.chat import ChatMessage
 
-HIDDEN = "(hidden)"
-LOOK_BACK = 20  # answers of the bot searched for the text behind "(hidden)"
+LABEL = re.compile(r"\[hidden-[0-9a-f]{6}\]")
+LOOK_BACK = 60  # messages searched for the text behind a label
 
-_PASS = r"\b(?:passwords?|passcodes?|pwd)\b"
-_NO = r"(?:(?:no|number|is)\b\W{0,3}){0,3}"
-# What follows "password is" in ordinary talk: then it is no password
+_PASS = r"\b(?:passwords?|passcodes?|passwd|pwd|pw|pass(?=\s*(?:[:=]|is\b|hai\b)))\b"
+_PIN = r"\b(?:pins?(?!\s*code)|otps?)\b"
+_NEAR = r"(?:[^\n.;,]|\.(?=\S)|(?<=\bno)\.){0,40}?"  # the same part of the sentence; the dot of kjs.in does not end it
+# Has a digit or a sign, but is no ticket number, date or time
+_ODD = (
+    r"(?<![^\s:=(\"'])(?![A-Za-z]{2,10}-\d{1,6}\b(?![^\s.,;)]))(?!\d{1,4}[-/.:]\d{1,2}(?:[-/.:]\d{1,4})?(?![^\s.,;)]))"
+    r"(?!#?\d{1,3}(?![^\s.,;)]))(?=[^\s,;]*[\d@#$%&*_])[^\s,;]{3,}"
+)
+_DIGITS = r"(?<![\d/-])\d{4,8}\b(?![-/]\d)"
+_IS = r"(?:\b(?:is|are|was|hai)\b|[:=])\s*"
+_FILL = r"(?:(?:now|still|also|only|changed|reset|set|same|the|to|as)\s+){0,3}"
+# After "password is": ordinary talk about it, not the password
 _STATE = (
-    r"(?!\s*(?:not|no|still|now|very|too|expired|wrong|incorrect|invalid|missing|required|needed|locked|blocked|reset|"
-    r"changed|forgotten|lost|same|the|being|working|asked|saved|also|only)\b)"
+    r"(?:not|no|now|still|very|too|also|only|a|an|the|to|as|by|on|in|for|same|changed|reset|set|expired|expiring|wrong|incorrect|"
+    r"correct|invalid|missing|required|needed|locked|blocked|forgotten|lost|being|working|asked|saved|shown|visible|"
+    r"hidden|delayed|coming|sent|accepted|rejected|weak|strong|empty|ok|okay|fine|old|new|different|stored|shared)\b"
 )
 
 
-_SMALL = r"(?:(?:now|still|not|the|same|changed|reset|to)\s+){0,3}"  # "is now changed to Kjs@123"
-
-
-def _listed(value: str) -> str:
+def _many(value: str) -> str:
     """The value, and more of them after a comma, "and" or "or"."""
     return rf"(?P<s>{value}(?:(?:\s*,\s*|\s+(?:and|or)\s+){value})*)"
-
-
-def _after(key: str, value: str) -> list[str]:
-    """The value straight after its word, or later in the sentence after "is", "to" or a colon."""
-    v = _listed(value)
-    return [
-        rf"{key}\W{{0,3}}{_NO}{v}",
-        rf"{key}[^\n.;]{{0,40}}?(?:\b(?:is|are|was|to|as)\b|[:=])\s*{_SMALL}{v}",
-    ]
 
 
 _WORDS = [
     re.compile(p, re.IGNORECASE)
     for p in (
-        # "password is tiger": whatever follows, up to the end of the sentence
-        rf"(?:{_PASS}|\b(?:otps?|pin)\b)\s*(?:(?:is|are|was)\b|[:=]){_STATE}\s*(?P<s>(?=\S)(?:[^\n.;,]|[.;,](?=\S))+)",
-        # "password Kjs@123", not "password reset": it has a digit or a sign
-        *_after(_PASS, r"(?=[^\s,]*[\d@#$%&*_])[^\s,]{3,}"),
-        *_after(r"\b(?:pins?(?!\s*code)|otps?(?:\s+code)?)\b", r"\d{4,8}\b"),
-        *_after(r"\bpin\s*code\b", r"\d{4}\b"),  # six digits after "PIN code" are an area
-        *_after(r"\bcvv\b", r"\d{3,4}\b"),
+        # "password is tiger": up to three words, or the first word of a longer sentence
+        rf"{_PASS}\s*{_IS}{_FILL}(?!{_STATE})(?P<s>[^\s.;,]+(?:[ \t]+[^\s.;,]+){{0,2}}(?=\s*(?:$|[\n;,]|\.(?:\s|$))))",
+        rf"{_PASS}\s*{_IS}{_FILL}(?!{_STATE})(?P<s>(?:[^\s.;,]|[.;,](?=\S))+)",
+        rf"{_PASS}{_NEAR}{_many(_ODD)}",  # "password for wifi Kjs@123", not "password reset"
+        rf"{_PIN}(?!\s+(?:the\s+)?tickets?\b){_NEAR}{_many(_DIGITS)}",
+        rf"\bpin\s*code\b{_NEAR}{_many(_DIGITS.replace('{4,8}', '{4}'))}",  # six digits there are an area
+        rf"\bcvv\b{_NEAR}(?P<s>\d{{3,4}})\b",
+        # "4321 is my PIN"
+        rf"(?P<s>{_ODD}|{_DIGITS})\s+(?:is|was|hai)\s+(?:(?:my|the|our|his|her)\s+)?(?:\w+\s+){{0,2}}?(?:{_PASS}|{_PIN})",
         r"\b(?P<s>[a-z]{5}\d{4}[a-z])\b",  # a PAN; inside a GST number it is the company's, and stays
-        rf"\b(?:aadhaar|aadhar|adhaar|cards?)\b\W{{0,3}}{_NO}(?P<s>\d(?:[\s-]?\d){{11,18}})\b",
+        rf"\b(?:aadhaar|aadhar|adhaar|cards?)\b{_NEAR}(?P<s>\d(?:[\s-]?\d){{11,18}})\b",
         r"(?<![\d+])(?P<s>\d{4}([ -])\d{4}\2\d{4}\2\d{4})(?!\d)",  # a card, in groups of four
     )
 ]
@@ -87,7 +92,7 @@ def _spans(text: str) -> list[tuple[int, int]]:
         if (_card if len(n) == 16 else _aadhaar)(n):
             found.append(m.span())
     out: list[tuple[int, int]] = []
-    for a, b in sorted(found):
+    for a, b in sorted(x for x in found if not LABEL.search(text[slice(*x)])):  # a label is hidden already
         if out and a <= out[-1][1]:
             out[-1] = (out[-1][0], max(b, out[-1][1]))
         else:
@@ -99,50 +104,44 @@ def secrets_in(text: str) -> list[str]:
     return [text[a:b] for a, b in _spans(text)]
 
 
+def _label(secret: str) -> str:
+    """Made with the server's key: a PIN can't be found by trying all of them."""
+    key = settings.SECRET_KEY.encode()
+    return f"[hidden-{hmac.new(key, b'bot-secret:' + secret.encode(), hashlib.sha256).hexdigest()[:6]}]"
+
+
 def without_secrets(text: str) -> str:
-    """Text of an earlier question as it goes to the AI again: "my PIN 4321" without the 4321."""
+    """Text of an earlier question as it goes to the AI again: "my PIN 4321" with a label for the 4321."""
     for a, b in reversed(_spans(text)):
-        text = text[:a] + HIDDEN + text[b:]
+        text = text[:a] + _label(text[a:b]) + text[b:]
     return text
+
+
+def for_person(text: str) -> str:
+    """The AI's own words, without labels: they mean nothing to the person."""
+    return LABEL.sub("(hidden)", text)
 
 
 def hide(values: dict) -> dict:
     return {k: without_secrets(v) if isinstance(v, str) else v for k, v in values.items()}
 
 
-def filled(new: str, old: str) -> str | None:
-    """`new`, a copy the AI made of `old` with its secrets hidden, with them back in; None if it is not a copy."""
-    secrets = secrets_in(old)
-    if not secrets or new.count(HIDDEN) != len(secrets):
-        return None
-    for s in secrets:
-        new = new.replace(HIDDEN, s, 1)
-    return new
-
-
-async def unhide(db: AsyncSession, chat_id: int, name: str, values: dict) -> dict | None:
-    """The values of a change with the person's own text where the AI copied "(hidden)". None: it can't be found."""
-    left = [k for k, v in values.items() if isinstance(v, str) and HIDDEN in v]
-    if not left:
+async def unhide(db: AsyncSession, chat_id: int, values: dict) -> dict | None:
+    """The values of a change with the person's own text for each label. None: one can't be found."""
+    if not any(LABEL.search(v) for v in values.values() if isinstance(v, str)):
         return values
-    metas = await db.scalars(
-        select(ChatMessage.meta)
-        .where(
-            ChatMessage.channel_id == chat_id,
-            ChatMessage.sender_id.is_(None),
-            ChatMessage.meta["calls"].astext.is_not(None),
-        )
+    rows = await db.execute(
+        select(ChatMessage.body, ChatMessage.meta)
+        .where(ChatMessage.channel_id == chat_id, ChatMessage.deleted_at.is_(None))
         .order_by(ChatMessage.id.desc())
         .limit(LOOK_BACK)
     )
-    olds = [args for meta in metas for n, args, *_ in meta["calls"] if n == name]
-    out = dict(values)
-    for k in left:
-        texts = [o[k] for o in olds if isinstance(o.get(k), str) and HIDDEN not in o[k]]
-        # The same text in any earlier card, else the newest card's, changed around the secret
-        same = next((t for t in texts if without_secrets(t) == out[k]), None)
-        text = same or (filled(out[k], texts[0]) if texts else None)
-        if text is None:
-            return None
-        out[k] = text
-    return out
+    own: dict[str, str] = {}
+    for body, meta in rows:
+        calls = (meta or {}).get("calls", [])
+        for text in (body, *(v for _, args, *_ in calls for v in args.values() if isinstance(v, str))):
+            own |= {_label(s): s for s in secrets_in(text)}
+    out = {
+        k: LABEL.sub(lambda m: own.get(m[0], m[0]), v) if isinstance(v, str) else v for k, v in values.items()
+    }
+    return None if any(LABEL.search(v) for v in out.values() if isinstance(v, str)) else out

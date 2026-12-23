@@ -97,7 +97,7 @@ async def test_a_secret_is_not_sent_again_but_the_talk_goes_on(client, ai):  # n
     assert "Which one?" in (await _say(client, cid, "forget that note"))["body"]
     await _say(client, cid, "2")
     sent = str(ai.sent[-1])
-    assert "tiger" not in sent and "my password is (hidden)" in sent
+    assert "tiger" not in sent and "my password is [hidden-" in sent
     assert "forget that note" in sent and "asked which one" in sent
 
 
@@ -194,12 +194,16 @@ def test_the_rules_come_after_the_notes():
         ("ATM PIN code 4321", "4321"), ("PIN for SBI is 4321", "4321"), ("password changed to Kjs@123", "Kjs@123"),
         ("wifi password for office is Kjs@123", "Kjs@123"), ("password to login: Kjs@123", "Kjs@123"),
         ("password is now Kjs@123", "Kjs@123"), ("OTPs are 1234, 5678", "5678"), ("PIN 4321, 8765", "8765"),
+        ("password is now tiger", "tiger"), ("password for wifi Kjs@123", "Kjs@123"), ("PIN for SBI 4321", "4321"),
+        ("password hai Kjs@123", "Kjs@123"), ("password for erp.kjs.in is Kjs@123", "Kjs@123"),
+        ("OTP received 998877", "998877"), ("4321 is my PIN", "4321"), ("pass: Kjs@123", "Kjs@123"),
+        ("password is tiger for the wifi", "tiger"),
         ("passwords: a@1, b@2 and c@3", "c@3"), ("4111111111111111 was charged twice", "4111"),
     ],
 )  # fmt: skip
 def test_a_secret_is_hidden_and_never_a_note(text, hidden):
     out = bot_secrets.without_secrets(f"please {text}")
-    assert hidden not in out and out.startswith("please ") and "(hidden)" in out
+    assert hidden not in out and out.startswith("please ") and bot_secrets.LABEL.search(out)
     assert bot_memory.private(text)
 
 
@@ -209,6 +213,9 @@ def test_a_secret_is_hidden_and_never_a_note(text, hidden):
         "Pin urgent tickets first", "I work on PAN India orders", "PIN code 400001 is our area", "pin 3 tickets",
         "KJS-1234 is my main ticket", "password reset not working", "forgot password, 3 times now",
         "GST 27ABCDE1234F1Z5", "call 98765 43210 for Omar", "leave 2026-12-28 to 2026-12-30", "the ID card is missing",
+        "password reset ticket is KJS-1234", "password reset pending, leave from 2026-12-28 to 2026-12-30",
+        "OTP is delayed by ten minutes for all staff", "password is shown in plain text", "pin tickets 1201 1202",
+        "the Reports (hidden) menu is empty",
         "show tickets 1201 1202 1203", "order 1234567890123456 late", "call 919876543210", "pin code is 400001",
         "The password is expired for Omar and he needs access today", "password is not working since 10:30",
     ],
@@ -233,33 +240,56 @@ async def test_a_secret_in_a_card_or_an_ai_reply_is_not_sent_again(client, ai): 
     await _say(client, cid, "thanks")
     sent = str(ai.sent[-1]["messages"])
     assert "Kjs@123" not in sent and "4321" not in sent
-    assert "does not work any more" in sent and "(hidden) is noted" in sent  # the talk goes on
+    assert "does not work any more" in sent and "Your PIN [hidden-" in sent  # the talk goes on
 
 
-async def test_correcting_a_card_never_saves_the_word_hidden(client, ai):  # noqa: F811
+async def test_a_card_gets_the_persons_own_text_never_a_label(client, ai):  # noqa: F811
+    from app.services import llm
     from tests.test_bot_cards import TICKET, _project
 
     await _team("ravi")
     cid = await _open(client)
-    said = "The wifi password Kjs@123 does not work any more"
-    ticket = TICKET | {"project": await _project(client), "description": said}
-    ai.say = tool("raise_ticket", **ticket)
-    await _say(client, cid, "raise a ticket, wifi password Kjs@123 does not work")
-    seen = bot_secrets.without_secrets(said)
-    # The AI can only copy what it saw: the same text, then the text with more around it
-    for copy in (seen, f"Urgent: {seen} on floor two"):
-        ai.say = tool(
-            "raise_ticket", **(ticket | {"severity": "Low", "description": copy, "correction": True})
-        )
-        m = await _say(client, cid, "make it low")
-        assert "(hidden)" not in m["body"] and copy.replace("(hidden)", "Kjs@123") in m["body"]
-        assert "(hidden)" not in str(m["meta"]["card"]["values"])
-    ai.say = tool(
-        "raise_ticket",
-        **(ticket | {"description": "Use (hidden) or (hidden) for the wifi", "correction": True}),
-    )
-    m = await _say(client, cid, "change it")
+    ticket = TICKET | {"project": await _project(client)}
+    hide = bot_secrets.without_secrets
+
+    async def card(text, **over):
+        ai.say = tool("raise_ticket", **(ticket | {"description": text} | over))
+        return await _say(client, cid, "Office")
+
+    old = "The wifi password Kjs@123 and my PIN 4321 do not work"
+    await card(old)
+    # The AI swaps them: each label is one secret, so none lands in the other's place
+    one, two = (hide(x).split()[-1] for x in ("password Kjs@123", "PIN 4321"))
+    m = await card(f"PIN {two} and wifi password {one} do not work", correction=True)
+    assert "PIN 4321 and wifi password Kjs@123 do not work" in m["body"]
+    # Asked in plain words first: the secret is only in the question, and the old card's never gets in
+    ai.say = llm.Picked("Which project?", [], 5)
+    said = "raise a ticket, VPN password Abc@999 does not work"
+    await _say(client, cid, said)
+    m = await card(hide(said))
+    assert "Abc@999" in m["body"] and "Kjs@123" not in m["body"]
+    assert "[hidden-" not in str(m["meta"]["card"])
+    # A label nobody typed: ask again. The person's own word "(hidden)" is just a word
+    m = await card("The password [hidden-000000] does not work")
     assert m["body"] == bot_cards.TYPE_AGAIN and "card" not in m["meta"]
+    assert "Reports (hidden) menu" in (await card("The Reports (hidden) menu is empty"))["body"]
+
+
+async def test_a_label_is_never_shown_nor_kept_as_a_note(client, ai):  # noqa: F811
+    from app.services import llm
+
+    ids = await _team("ravi")
+    cid = await _open(client)
+    ai.say = llm.Picked("You wrote [hidden-3fa9c1].", [], 5)
+    assert (await _say(client, cid, "what did I say"))["body"] == "You wrote (hidden)."
+    ai.say = tool("remember", note="likes [hidden-3fa9c1]")
+    await _say(client, cid, "remember it")
+    assert await _kept(ids["ravi"]) == (None, [])
+
+
+def test_a_label_is_not_hidden_twice():
+    once = bot_secrets.without_secrets("password Kjs@123, PIN 4321, password is tiger")
+    assert bot_secrets.without_secrets(once) == once and len(bot_secrets.LABEL.findall(once)) == 3
 
 
 def test_nobody_can_close_a_block_and_write_rules(monkeypatch):
