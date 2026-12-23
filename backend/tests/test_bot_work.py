@@ -310,3 +310,44 @@ def test_a_value_that_may_be_empty_may_be_sent_empty():
     assert tools["change_lead"]["kind"]["enum"] == ["note"] and tools["raise_ticket"]["severity"]["enum"] == [
         "High"
     ]
+
+
+async def test_a_note_corrected_after_confirm_is_not_added_twice(client, ai):  # noqa: F811
+    ids = await _sales("ravi")
+    lead = await _lead(to=ids["ravi"])
+    cid = await _open(client)
+    m = await _do(client, ai, cid, "change_lead", lead=str(lead), note="Wants 50")
+    await _decide(client, m["id"])
+    m = await _do(client, ai, cid, "change_lead", lead=str(lead), note="Wants 500", correction=True)
+    assert "card" not in m["meta"] and await _count(LeadNote) == 1
+
+
+async def test_correcting_the_first_after_cancelling_the_second(client, ai):  # noqa: F811
+    await _team("ravi")
+    cid = await _open(client)
+    first = await _card(client, ai, cid)
+    second = await _card(client, ai, cid, title="Lights on floor three broken")
+    await _decide(client, second["id"], False)
+    await _card(client, ai, cid, severity="Low", correction=True)
+    assert _state(await _decide(client, first["id"])) == "replaced"
+
+
+async def test_a_lead_that_changed_hands_before_confirm(client, ai):  # noqa: F811
+    ids = await _sales("ravi", "meena")
+    lead = await _lead()
+    cid = await _open(client)
+    call = await _do(client, ai, cid, "change_lead", lead=str(lead), note="Called", kind="call")
+    plain = await _do(client, ai, cid, "change_lead", lead=str(lead), note="Nice buyer")
+    close = await _do(client, ai, cid, "change_lead", lead=str(lead), status="closed", outcome="Spam")
+    assert "other free enquiries" in call["body"] and "other free enquiries" not in close["body"]
+    async with AsyncSessionLocal() as db:
+        await db.execute(update(Lead).values(assigned_to=ids["meena"]))
+        await db.commit()
+    assert [_state(await _decide(client, m["id"])) for m in (call, close, plain)] == [
+        "failed",
+        "failed",
+        "done",
+    ]
+    async with AsyncSessionLocal() as db:
+        x = await db.get(Lead, lead)
+        assert (x.status, x.assigned_to) == ("new", ids["meena"])

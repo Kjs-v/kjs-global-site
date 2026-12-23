@@ -175,7 +175,7 @@ async def prepare_lead(db: AsyncSession, u: User, v: dict) -> Ask | Card:
             "One thing per card for a lead. Which first: the note, the status or the hand-over?",
             "Asked which to do first: note, status and hand-over are separate cards.",
         )
-    rows, values = [("Lead", _name(lead))], {"lead_id": lead.id}
+    rows, values, was = [("Lead", _name(lead))], {"lead_id": lead.id}, [lead.status, lead.assigned_to]
     if note:
         kind = v["kind"].strip().casefold()
         kind = kind if kind in KINDS else "note"
@@ -186,7 +186,7 @@ async def prepare_lead(db: AsyncSession, u: User, v: dict) -> Ask | Card:
             rows.append(("Status", "new -> contacted"))
             if lead.assigned_to is None:
                 rows.append(YOURS)
-        return Card("Add this to the lead?", rows, values | {"note": note, "kind": kind})
+        return Card("Add this to the lead?", rows, values | {"note": note, "kind": kind, "was": was})
     if hand_to:
         who = await _person(db, u, hand_to)
         if isinstance(who, Ask):
@@ -213,25 +213,23 @@ async def prepare_lead(db: AsyncSession, u: User, v: dict) -> Ask | Card:
     if status == "closed":
         rows.append(("Outcome", next(label for label, k in OUTCOME.items() if k == outcome)))
     if lead.assigned_to is None:
-        rows.append(YOURS)
-    new = {"status": status, "outcome": outcome if status == "closed" else "", "was": lead.status}
+        rows.append(("Note", "Nobody has this lead yet: it becomes yours.") if status == "closed" else YOURS)
+    new = {"status": status, "outcome": outcome if status == "closed" else "", "was": was}
     return Card("Change this lead?", rows, values | new)
 
 
 async def save_lead(db: AsyncSession, u: User, v: dict) -> tuple[str, str]:
     lead_id, link = v["lead_id"], f"/employee/contacts/{v['lead_id']}"
+    if "to" in v:
+        await work.assign(db, u, lead_id, v["to"], held_by=v["was"])
+        return "Handed over.", ""  # it may not be theirs to open any more
+    lead = await work._lead_for(db, u, lead_id, lock=True)
+    # The card told the status and whose lead it is. A plain note changes neither
+    if v.get("kind") != "note" and [lead.status, lead.assigned_to] != v["was"]:
+        raise AppError(409, "changed_meanwhile", CHANGED)
     if "note" in v:
         await work.add_note(db, u, lead_id, v["kind"], v["note"])
         return "Added to the lead.", link
-    if "to" in v:
-        # Not locked: work.assign locks the colleague first, then the leads
-        if (await work._lead_for(db, u, lead_id)).assigned_to != v["was"]:
-            raise AppError(409, "changed_meanwhile", CHANGED)
-        await work.assign(db, u, lead_id, v["to"])
-        return "Handed over.", ""  # it may not be theirs to open any more
-    lead = await work._lead_for(db, u, lead_id, lock=True)
-    if lead.status != v["was"]:
-        raise AppError(409, "changed_meanwhile", CHANGED)
     await work.set_status(db, u, lead_id, v["status"], v["outcome"])
     return "Changed.", link
 
@@ -287,7 +285,7 @@ WORK: dict[str, Action] = {
         prepare=prepare_ticket_change,
         save=save_ticket_change,
         words=_ticket_words,
-        again=True,
+        again=lambda v: True,
     ),
     "change_lead": Action(
         "Prepares one thing on a sales lead: a note, a new status, or handing it to a colleague",
@@ -296,7 +294,7 @@ WORK: dict[str, Action] = {
         prepare=prepare_lead,
         save=save_lead,
         words=_lead_words,
-        again=True,
+        again=lambda v: not v["note"].strip(),
     ),
     "cancel_leave": Action(
         "Prepares cancelling the person's own leave",
@@ -304,6 +302,6 @@ WORK: dict[str, Action] = {
         takes=CancelLeave,
         prepare=prepare_cancel,
         save=save_cancel,
-        again=True,
+        again=lambda v: True,
     ),
 }

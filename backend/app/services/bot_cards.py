@@ -72,12 +72,14 @@ def _set(m: ChatMessage, state: str, note: str = "", link: str = "") -> None:
 
 
 def _cards(channel_id: int, action: str):
+    """The newest card of this kind that was not dropped: what "make it High" is about."""
     return (
         select(ChatMessage)
         .where(
             ChatMessage.channel_id == channel_id,
             ChatMessage.sender_id.is_(None),
             ChatMessage.meta["card"]["action"].astext == action,
+            ChatMessage.meta["card"]["state"].astext.not_in(("cancelled", "expired", "replaced")),
         )
         .order_by(ChatMessage.id.desc())
         .limit(1)
