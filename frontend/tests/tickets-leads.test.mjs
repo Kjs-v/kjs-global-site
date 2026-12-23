@@ -322,14 +322,49 @@ test('lead finder: opening and saving a search task keeps its sources and buyers
 
 test('lead finder: typing own product words never drops a picked product', async () => {
   const { EMPTY, pickProducts, toForm, typeOwn } = await answers();
-  let f = pickProducts(toForm({ ...EMPTY, products: ['wafers'] }), ['wafers', 'coffee']); // Coffee picked with its button
+  let f = pickProducts(toForm({ ...EMPTY, products: ['wafers'] }), ['wafers', 'coffee'], ['coffee']); // Coffee picked with its button
   for (const text of ['coffee', 'coffee j', 'coffee jelly']) f = typeOwn(f, [text]);
   assert.deepEqual(f.task.products, ['wafers', 'coffee', 'coffee jelly']);
   f = typeOwn(f, []);
   assert.deepEqual(f.task.products, ['wafers', 'coffee']);
   // A typed word switched off with its button is not brought back by typing on
-  f = pickProducts(typeOwn(f, ['Halva', 'toffee']), ['wafers', 'coffee', 'toffee']);
+  f = pickProducts(typeOwn(f, ['Halva', 'toffee']), ['wafers', 'coffee', 'toffee'], ['halva']);
   assert.deepEqual([f.own, typeOwn(f, ['toffee', 'nougat']).task.products], [['toffee'], ['wafers', 'coffee', 'toffee', 'nougat']]);
+});
+
+test('lead finder: renaming a task changes nothing else, also places switched off with their links saved', async () => {
+  const { EMPTY, WHO, buyersOf, fairsOf, sourcesOf, toForm, unitsOf } = await answers();
+  const saves = (f) => ({ sources: sourcesOf(f), buyer_types: buyersOf(f), fairs: fairsOf(f), units: unitsOf(f) });
+  const base = { ...EMPTY, id: 1, feed_urls: ['https://a.example/rss'], directory_urls: ['https://b.example/list'], fairs: ['ism'] };
+  for (const over of [
+    { sources: ['osm'] }, { sources: ['web_search'], buyer_types: WHO.now.buyers }, { sources: ['trade_fairs'] },
+    { sources: ['news_feeds'], feed_urls: [] }, { sources: ['wikidata', 'directory_pages'], buyer_types: ['retail_chain'] },
+    { sources: ['osm'], units: ['unit1', 'unit2'] }, // units set by hand on the lead platform
+  ]) {
+    const t = { ...base, ...over };
+    assert.deepEqual(saves({ ...toForm(t), name: 'New name' }), { sources: t.sources, buyer_types: t.buyer_types, fairs: t.fairs, units: t.units });
+  }
+  // What the person does change still counts
+  const f = toForm({ ...base, sources: ['osm'] });
+  assert.deepEqual(sourcesOf({ ...f, task: { ...f.task, feed_urls: ['https://new.example/rss'] } }), ['osm', 'news_feeds']);
+  assert.deepEqual(sourcesOf({ ...f, fairs: true }), ['osm', 'trade_fairs']);
+  assert.deepEqual(sourcesOf({ ...f, who: 'now' }), ['web_search', 'news_feeds']);
+  const on = toForm({ ...base, sources: ['osm', 'news_feeds', 'trade_fairs'] });
+  assert.deepEqual(sourcesOf({ ...on, fairs: false, task: { ...on.task, feed_urls: [] } }), ['osm']);
+  assert.deepEqual(unitsOf({ ...f, task: { ...f.task, products: ['coffee'] } }), ['unit1']);
+  // A new task: links and fairs added on the form are used
+  const fresh = toForm(EMPTY);
+  assert.deepEqual(sourcesOf({ ...fresh, fairs: true, task: { ...fresh.task, directory_urls: ['https://c.example'] } }),
+    ['osm', 'wikidata', 'web_search', 'directory_pages', 'trade_fairs']);
+});
+
+test('lead finder: a product typed first and then picked with "Pick all" stays when the box is changed', async () => {
+  const { EMPTY, pickProducts, toForm, typeOwn } = await answers();
+  const drinks = ['coffee', 'instant coffee'];
+  let f = typeOwn(toForm({ ...EMPTY, products: ['wafers'] }), ['coffee', 'halva']);
+  f = pickProducts(f, [...f.task.products, 'instant coffee'], drinks);
+  assert.deepEqual(f.own, ['halva']);
+  assert.deepEqual(typeOwn(f, []).task.products, ['wafers', ...drinks]);
 });
 
 test('lead finder: country names, short ones ours, the rest from the shared list', async () => {

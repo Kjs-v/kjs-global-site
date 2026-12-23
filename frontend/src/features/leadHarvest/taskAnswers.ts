@@ -34,8 +34,8 @@ export const list = (xs: string[]) => (xs.length < 2 ? xs[0] || "" : `${xs.slice
 export const short = (xs: string[]) => (xs.length > 4 ? `${xs.slice(0, 3).join(", ")} and ${xs.length - 3} more` : list(xs));
 
 /** The answers, and the rest of the task kept as it was (so editing a task changes only what the form shows).
- * was: the "who" the task was opened with. own: the product words typed in "Your own product words". */
-export type Form = { task: Task; who: Who; was: Who; own: string[]; fairs: boolean; name: string | null };
+ * saved / was: the task and the "who" the form was opened with. own: the product words typed in "Your own product words". */
+export type Form = { task: Task; saved: Task; who: Who; was: Who; own: string[]; fairs: boolean; name: string | null };
 
 export const EMPTY: Task = {
   name: "", products: ["wafers", "biscuits"], units: ["unit2"], locations: [], countries: ["AE", "SA"], buyer_types: WHO.bulk.buyers,
@@ -61,21 +61,40 @@ export function toForm(t: Task): Form {
   const shops = buys("retail_chain") && !buys("importer");
   const now = (has("news_feeds") && !has("osm")) || (has("web_search") && !has("osm") && !has("wikidata") && buys("importer") && buys("retail_chain"));
   const who: Who = now ? "now" : shops ? "shops" : "bulk";
-  return { task: { ...t, fairs: t.fairs || [] }, who, was: who, own: ownWords(t.products), fairs: has("trade_fairs"), name: t.id ? t.name : null };
+  return { task: { ...t, fairs: t.fairs || [] }, saved: t, who, was: who, own: ownWords(t.products), fairs: has("trade_fairs"), name: t.id ? t.name : null };
 }
 
-/** A saved task whose "who" was not changed keeps its own sources and buyer types, also ones this form can't show. */
+/** A saved task whose "who" was not changed. */
 const asSaved = (f: Form) => !!f.task.id && f.who === f.was;
+const same = (a: string[], b: string[]) => a.length === b.length && a.every((x) => b.includes(x));
 
-/** Where the agent looks, from the answers. Maps and company lists for importers and shops; web search always; the
- * buy-request feeds, list pages and trade fairs when the task has them. */
+/** Where the agent looks. A saved task keeps its own places, also ones switched off on the lead platform while their links
+ * stay saved: only an answer the person changed (who, a list of links, the fairs tick) changes them. Otherwise maps and
+ * company lists for importers and shops, web search always, and the feeds, list pages and fairs that were added. */
 export function sourcesOf(f: Form): string[] {
   const usual = f.who === "now" ? ["web_search"] : ["osm", "wikidata", "web_search"];
-  const s = asSaved(f) ? f.task.sources.filter((x) => ["osm", "wikidata", "web_search"].includes(x)) : [...usual];
-  if (f.task.feed_urls.length) s.push("news_feeds");
-  if (f.task.directory_urls.length) s.push("directory_pages");
-  if (f.fairs) s.push("trade_fairs");
-  return s.length ? s : usual;
+  const was = f.saved.sources, kept = asSaved(f);
+  const s = new Set(kept ? was : [...usual, ...was.filter((x) => ["news_feeds", "directory_pages", "trade_fairs"].includes(x))]);
+  const put = (source: string, on: boolean, changed: boolean) => { if (changed) { if (on) s.add(source); else s.delete(source); } };
+  const { feed_urls: feeds, directory_urls: pages } = f.task;
+  put("news_feeds", feeds.length > 0, !same(feeds, f.saved.feed_urls) || (!kept && f.who === "now"));
+  put("directory_pages", pages.length > 0, !same(pages, f.saved.directory_urls));
+  put("trade_fairs", f.fairs, f.fairs !== was.includes("trade_fairs"));
+  return s.size ? [...s] : usual;
+}
+
+/** The fairs to read: a saved choice stays, also while the fairs are switched off; all three when just ticked. */
+export function fairsOf(f: Form): string[] {
+  const saved = f.task.fairs ?? [];
+  if (f.fairs) return saved.length ? saved : ALL_FAIRS;
+  return f.saved.sources.includes("trade_fairs") ? [] : saved;
+}
+
+/** The factory units of the products picked. The same products as saved, or only words of their own: the task's units. */
+export function unitsOf(f: Form): Task["units"] {
+  if (f.task.id && same(f.task.products, f.saved.products)) return f.saved.units;
+  const units = GROUPS.filter((g) => lower(g.items).some((p) => f.task.products.includes(p))).map((g) => g.unit);
+  return units.length ? units : f.task.units;
 }
 export const buyersOf = (f: Form) => (asSaved(f) && f.task.buyer_types.length ? f.task.buyer_types : WHO[f.who].buyers);
 
@@ -89,6 +108,7 @@ export function typeOwn(f: Form, words: string[]): Form {
   return { ...f, own, task: { ...f.task, products: [...picked, ...own] } };
 }
 
-/** A product button changed the list: a typed word that was switched off leaves the box too. */
-export const pickProducts = (f: Form, products: string[]): Form =>
-  ({ ...f, own: f.own.filter((w) => products.includes(w)), task: { ...f.task, products } });
+/** A product button changed the list; `pressed` = the products it stands for ("Pick all": the whole group). Those are now
+ * picked (or switched off) with a button, so they stop being typed words: changing the box can't drop them. */
+export const pickProducts = (f: Form, products: string[], pressed: string[]): Form =>
+  ({ ...f, own: f.own.filter((w) => products.includes(w) && !pressed.includes(w)), task: { ...f.task, products } });

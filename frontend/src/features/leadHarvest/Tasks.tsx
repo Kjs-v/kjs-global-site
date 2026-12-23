@@ -8,8 +8,8 @@ import { api } from "./api";
 import { FAIR_MARKETS, fromFair } from "./fairMarkets";
 import { Head } from "./head";
 import {
-  ALL_FAIRS, ALL_PRODUCTS, EMPTY, GROUPS, OFTEN, REGIONS, SIZES, TEMPLATES, WHO, buyersOf, countryName, list, lower, nice, ownWords,
-  pickProducts, short, sourcesOf, toForm, typeOwn, type Form, type Who,
+  ALL_PRODUCTS, EMPTY, GROUPS, OFTEN, REGIONS, SIZES, TEMPLATES, WHO, buyersOf, countryName, fairsOf, list, lower, nice, ownWords,
+  pickProducts, short, sourcesOf, toForm, typeOwn, unitsOf, type Form, type Who,
 } from "./taskAnswers";
 import type { Run, Task } from "./types";
 import { Empty, ErrorBox, errMsg, fmtDate, fromList, toList } from "./ui";
@@ -43,21 +43,20 @@ function TaskForm({ initial, onDone }: { initial: Task; onDone: () => void }) {
   const t = f.task;
   const editing = !!t.id;
   const set = (p: Partial<Task>) => setF((x) => ({ ...x, task: { ...x.task, ...p } }));
-  /** Products or countries changed with buttons. A typed product word switched off: the box is drawn again without it. */
-  const choose = (key: "products" | "countries", vs: string[]) => {
+  /** Products or countries changed with buttons. `pressed`: what the button stands for. A typed product word
+   * that a button took over or switched off: the box is drawn again without it. */
+  const choose = (key: "products" | "countries", vs: string[], pressed: string[]) => {
     if (key === "countries") return set({ countries: vs });
-    setF((x) => pickProducts(x, vs));
-    if (f.own.some((w) => !vs.includes(w))) setFilled((n) => n + 1);
+    setF((x) => pickProducts(x, vs, pressed));
+    if (f.own.some((w) => !vs.includes(w) || pressed.includes(w))) setFilled((n) => n + 1);
   };
-  const flip = (key: "products" | "countries", v: string) => choose(key, t[key].includes(v) ? t[key].filter((x) => x !== v) : [...t[key], v]);
+  const flip = (key: "products" | "countries", v: string) => choose(key, t[key].includes(v) ? t[key].filter((x) => x !== v) : [...t[key], v], [v]);
   const addAll = (key: "products" | "countries", vs: string[]) => {
     const all = vs.every((v) => t[key].includes(v));
-    choose(key, all ? t[key].filter((x) => !vs.includes(x)) : [...t[key], ...vs.filter((v) => !t[key].includes(v))]);
+    choose(key, all ? t[key].filter((x) => !vs.includes(x)) : [...t[key], ...vs.filter((v) => !t[key].includes(v))], vs);
   };
   const fill = (p: Partial<Task>, who: Who, fairs: boolean) => { setF((x) => ({ ...x, who, fairs, name: null, own: p.products ? ownWords(p.products) : x.own, task: { ...x.task, ...p } })); setFilled((n) => n + 1); };
 
-  // The units of the products picked; only your own product words: the units the task had
-  const units = GROUPS.filter((g) => g.items.some((p) => t.products.includes(p.toLowerCase()))).map((g) => g.unit);
   const ready = t.products.length > 0 && t.countries.length > 0;
   const who = WHO[f.who];
   const src = sourcesOf(f);
@@ -76,8 +75,8 @@ function TaskForm({ initial, onDone }: { initial: Task; onDone: () => void }) {
     setError(null);
     try {
       const body: Task = {
-        ...t, name: name.trim() || auto, units: units.length ? units : t.units, buyer_types: buyersOf(f), sources: src,
-        fairs: f.fairs ? (t.fairs?.length ? t.fairs : ALL_FAIRS) : [], countries: t.countries.map((c) => c.toUpperCase()),
+        ...t, name: name.trim() || auto, units: unitsOf(f), buyer_types: buyersOf(f), sources: src,
+        fairs: fairsOf(f), countries: t.countries.map((c) => c.toUpperCase()),
         languages: t.languages.map((l) => l.toLowerCase()), enabled: paused ? false : editing ? t.enabled : true,
       };
       const saved = editing ? await api.updateTask(t.id!, body) : await api.createTask(body);
