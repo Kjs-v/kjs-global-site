@@ -8,7 +8,7 @@ The simple version for KJS is `trackEXP.md`. Keep both in step.
 
 ---------------------------------------------------------------------------------------------------
 
-## 1. Status today (22 Dec 2026)
+## 1. Status today (23 Dec 2026)
 
 1. Phase 1 (all features): DONE
 
@@ -301,6 +301,13 @@ The simple version for KJS is `trackEXP.md`. Keep both in step.
    ii.   New config: `screen.ini`, `modules.ini screen = admin`, `leads.ini min_fields`.
    iii.  Follow-ups: `backlog.md` section 44 (R183-R187).
 
+4zl. HR fixes, Leave Management System, breaks on My activity (Vineet): merged 22-23 Dec
+
+   i.    #185-#188 and #204 half days, menu by permission, the team report and holidays; #189-#195, #199, #200, #205 leave;
+         #196 Dependabot; #206 breaks. Decisions 101-104. Migrations 0073-0078.
+   ii.   New config: `leave.ini`, `modules.ini leave = on`, `attendance.ini report_page_size`.
+   iii.  Leave balances start on the go-live date HR picks. Follow-ups: `backlog.md` section 45 (R188-R192).
+
 
 5. Waiting on
 
@@ -436,7 +443,7 @@ The simple version for KJS is `trackEXP.md`. Keep both in step.
     11-13 Dec: jobs back on, outcomes, batch tickets, leads page (4zf). 13 Dec: one Leads page, one row per
     buyer, no lead timers (4zg). 14 Dec: Activity log in pages, chat upgrade (4zh), code clean-up P1-P33 (4zi). 15 Dec: mention alert,
     reminders, daily summary, KJS Bot (4zj). 15-22 Dec: office TV screen, ticket list and one assignee, add a lead,
-    Permissions box (4zk).
+    Permissions box (4zk). 22-23 Dec: HR fixes, Leave Management System, breaks on My activity (4zl).
 
 15. 18 Nov: coffee-only switch: photo upload when adding a product (#93), Show/Hide per category (#97,
     migration 0030, Neon migrated), the site follows the switches (#99). Coffee-only = hide Confectionery,

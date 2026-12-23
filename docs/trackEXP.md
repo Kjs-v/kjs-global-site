@@ -292,3 +292,10 @@ Add changes here, newest at the bottom, like this:
    A TV in the office can now show today's numbers, sales, support and who is working on what, with pop-ups for urgent
    things. Each ticket has one person responsible; others can follow it. The ticket list is simpler and works on a
    phone. Adding a lead needs only any two details. The Permissions box now also shows what a person's role gives them.
+
+21. 23 Dec
+
+   Leave now has two approvals: your manager, then HR. You can ask for a half day, add a document, cancel, or change
+   the dates. HR has a new Leave page for leave types, rules, balances, a calendar and a report. Leave balances start
+   on a date HR picks. The team attendance report can be seen on screen before downloading. "My activity" now shows
+   your breaks.

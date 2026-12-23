@@ -802,7 +802,7 @@ Don't know a word in here? Search for it in `kb.md` (Ctrl + F).
     iii.  Links are checked for the reader (as the bell does), for the list and for live messages alike.
     iv.   Approve / Reject under leave, missed-punch and file-delete requests: the same APIs as the Approvals page.
           A decision anywhere marks every bot copy "Approved by X". Approving a file delete asks first.
-    v.    Commands (no AI): /help, /today, /leaves (taken this year; there is no leave balance data), /tickets,
+    v.    Commands (no AI): /help, /today, /leaves (taken this year, not the balance), /tickets,
           /leads, /hours. Same data and permissions as the pages.
 
 97. 15 Dec. Office TV screen (Vineet, #156-#163; migrations 0066-0069). A TV on the wall opens `/screen`.
@@ -839,6 +839,49 @@ Don't know a word in here? Search for it in `kb.md` (Ctrl + F).
     i.    Employees › edit › Permissions: the role's permissions are ticked and greyed ("from their role"); to remove
           one, change the role. Saving still sends the person's extras only. An extra the role also gives stays removable.
 
+101. 22 Dec. Half days, menu by permission, team report on screen (Vineet, #185-#188, #204; migration 0073).
+    i.    Half-day leave: the person picks first or second half. It counts 0.5 leave + 0.5 present, or 0.5 absent if they
+          never came. One rule for all pages and the Excel: `services/attendance/half_days.py`.
+    ii.   My batches needs `leads.view`, and auto-assign skips anyone without it. My order boards shows to people on a
+          board, owners of one, and `boards.manage`. By permission, never by role name.
+    iii.  Team attendance › View report: on screen first (`attendance.manage`). The Excel needs the new
+          `attendance.download` (0073 gave it to everyone who had `attendance.manage`); it covers the leave Excel too, and
+          the monitoring Excel leaves attendance out without it.
+    iv.   A holiday that is removed puts approved leave (or the half day) of that day back; a punched day is never
+          touched. Working on a holiday is a normal worked day, also with an approved half day.
+
+102. 22 Dec. Leave Management System (Vineet, #189-#195, #199, #200, #205; migrations 0074-0078).
+    i.    Two approvals: the manager (`users.reporting_to`, no permission needed), then HR (`leave.approve_hr`). No active
+          manager = straight to HR. One person who is both decides once. Whoever HR gave the manager step to can't do the
+          HR step too (the real manager and admins may). Admins may decide their own leave for now. A rejection needs a
+          reason.
+    ii.   Tables: `leave_types`, `leave_policies` (versions with a start date), `leave_ledger` (rows are only ever added;
+          the balance is their sum), `leave_balance_locks`, `leave_settings`, `leave_approvals`, `leave_days`.
+    iii.  Asking reserves the days, HR's yes takes them, a no or a cancel gives them back. Too few days never stop a
+          request: HR splits the rest into unpaid and advance. An advance takes the balance below 0; the next credits
+          fill it, and days about to end pay it first.
+    iv.   Permissions: `leave.approve_hr`, `leave.manage` (types, policies, go-live, runs), `leave.adjust` (days by hand).
+    v.    Switch `leave` in modules.ini (needs `attendance`): `off` = no balances, asking and approving still work;
+          `admin` = HR's page works, staff see no balance; `on` = all (now). Staff see balances only from the go-live
+          date HR picks. Limits: `config/leave.ini`; the number of days is never in config, HR sets it in the policies.
+    vi.   Job `leave_credits` gives, carries and ends days. Each credit has its own key, so running twice gives nothing
+          twice. Switched off, or moved out of a department that has the type: the days earned until then stay, none for
+          the time away. Moving in gives nothing for the months before.
+    vii.  Policies: by period, or X days for every N calendar days (not days worked). At the year's end: carry, encash,
+          end, or a mix, each with a limit. A credit keeps the rule it was given under. Encashment is a record only.
+    viii. Leave cancelled after its year closed meets the carry limit then. Leave asked for before go-live never touches a
+          balance. Leave asked for in a new leave year before its days are given counts as short. No probation.
+    ix.   Documents and reasons may be medical: only the employee, who decides, and HR see them. Never in bells, the bot,
+          the activity log or reports.
+
+103. 22 Dec. My activity shows my breaks (Vineet, #206). No migration.
+    i.    An "On break" figure and the day's breaks, from `GET /attendance/breaks`: always my own, and the same total as
+          the Attendance page. Days with breaks still show them when `breaks` is switched off.
+    ii.   A night shift's break after midnight is listed under the check-in day; the page says so.
+
+104. 22 Dec. Dependabot skips version updates of httpx and fastapi (Vineet, #196); security ones still come. fastapi 0.168
+    hides the routes from the route tests (they now fail if they find too few); httpx 0.29 clashes with firebase-admin.
+
 
 ---------------------------------------------------------------------------------------------------
 
@@ -853,7 +896,7 @@ Don't know a word in here? Search for it in `kb.md` (Ctrl + F).
    v.    `api/v1/endpoints/`: thin routes. Read the request, call a service, return the result.
    vi.   `jobs/`: the background loop.
    vii.  `knowledge/kjs_facts.md`: Koko's facts (now also editable in Admin > Koko).
-   viii. `alembic/versions/`: migrations 0001 to 0072 on `main` (22 Dec; 0048a follows 0048, 0049 follows 0048a). Check open PRs before taking a number.
+   viii. `alembic/versions/`: migrations 0001 to 0078 on `main` (23 Dec; 0048a follows 0048, 0049 follows 0048a). Check open PRs before taking a number.
    ix.   `backend/CLAUDE.md` and `frontend/CLAUDE.md`: how to run, test and typecheck each part.
 
 
@@ -936,6 +979,14 @@ Don't know a word in here? Search for it in `kb.md` (Ctrl + F).
 ---------------------------------------------------------------------------------------------------
 
 ## 9. Session log (newest first)
+
+1. 22-23 Dec 2026 (HR fixes by permission, Leave Management System, breaks on My activity; Vineet)
+
+   i.    PRs #185-#196, #199, #200, #204-#206. Decisions 101-104; backlog section 45.
+   ii.   After pulling: `alembic upgrade head` (0073 to 0078).
+   iii.  Server: also copy `config/leave.ini`, the `leave` line of `modules.ini` and the `report_page_size` line of
+         `config/attendance.ini`.
+   iv.   The backend tests ran in CI. None of these pages was clicked through in a browser yet (backlog R189).
 
 1. 15-22 Dec 2026 (office TV screen, Tasks & Track list and one assignee, add a lead, Permissions box; Vineet)
 
