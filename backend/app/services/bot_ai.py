@@ -266,12 +266,13 @@ async def _history(chat_id: int, user_id: int, now: datetime) -> list[dict]:
             {"role": "user", "content": bot_memory.without_secrets(asked[meta["to"]])[: c.ai_question_max]}
         )
         if meta["kind"] == AI_TEXT:
-            out.append({"role": "assistant", "content": body})
+            out.append({"role": "assistant", "content": bot_memory.without_secrets(body)})
             continue
         # The actions and their values come from the person's own words; what came back is only described
         for i, (name, args, *said) in enumerate(meta["calls"]):
             call_id = f"call_{meta['to']}_{i}"
-            fn = {"name": name, "arguments": json.dumps(args)}
+            safe = {k: bot_memory.without_secrets(v) if isinstance(v, str) else v for k, v in args.items()}
+            fn = {"name": name, "arguments": json.dumps(safe)}
             result = said[0] if said else bot_cards.for_ai(meta) if "card" in meta else "Shown to the person."
             out.append(
                 {

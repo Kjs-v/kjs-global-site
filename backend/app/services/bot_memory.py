@@ -34,18 +34,35 @@ PRIVATE = re.compile(
 )
 DATES = re.compile(r"(?<!\d)(?:\d{4}-\d\d-\d\d|\d{1,2}[-/.]\d{1,2}[-/.]\d{2,4}|\d{1,2}[.:]\d\d)(?!\d)")
 PHONE = re.compile(r"(?:\d[\s().+-]*){10,}")
-SECRET = re.compile(
-    r"(\b(?:passwords?|passcodes?|pwd|otps?|pin)\s*(?:is|are|was|:|=))\s*[^\n.;,]+", re.IGNORECASE
-)
+# Secrets, written with or without "is". The part in the first group stays, the rest is hidden
+_IS = r"(?:(?:no|number|is)\b\W{0,3}){0,3}"
+SECRETS = [
+    re.compile(p, re.IGNORECASE)
+    for p in (
+        # "password is tiger": whatever follows, up to the end of the sentence
+        r"(\b(?:passwords?|passcodes?|pwd|otps?|pin)\s*(?:is\b|are\b|was\b|:|=))\s*(?:[^\n.;,]|[.;,](?=\S))+",
+        # "password Kjs@123", not "password reset": it has a digit or a sign
+        r"(\b(?:passwords?|passcodes?|pwd)\b\W{0,3})(?=\S*[\d@#$%&*_])\S{4,}",
+        rf"(\b(?:pin|otps?(?:\s+code)?)\b\W{{0,3}}{_IS})\d{{4,8}}\b",  # not "PIN code 400001", an area
+        r"(\bcvv\b\W{0,3})\d{3,4}\b",
+        r"()\b[a-z]{5}\d{4}[a-z]\b",  # a PAN; inside a GST number it is the company's, and stays
+        rf"(\b(?:aadhaar|aadhar|adhaar|cards?)\b\W{{0,3}}{_IS})\d(?:[\s-]?\d){{11,18}}\b",
+        r"()(?<![\d+])\d{4}([ -])\d{4}\2\d{4}(?:\2\d{4})?(?!\d)",  # Aadhaar or card, in groups of four
+    )
+]
 
 
 def private(note: str) -> bool:
-    return bool(PRIVATE.search(note) or PHONE.search(DATES.sub("x", note)))
+    return bool(
+        PRIVATE.search(note) or PHONE.search(DATES.sub("x", note)) or any(p.search(note) for p in SECRETS)
+    )
 
 
 def without_secrets(text: str) -> str:
-    """An earlier question as it goes to the AI again: "my password is tiger" without the tiger."""
-    return SECRET.sub(r"\1 (hidden)", text)
+    """Text of an earlier question as it goes to the AI again: "my PIN 4321" without the 4321."""
+    for p in SECRETS:
+        text = p.sub(lambda m: f"{m[1].rstrip()} (hidden)".lstrip(), text)
+    return text
 
 
 async def get(db: AsyncSession, user_id: int) -> tuple[str | None, list[tuple[int, str]]]:
@@ -86,7 +103,7 @@ async def remember(db: AsyncSession, u: User, now: datetime, note: str) -> str:
     if len(note) > NOTE_MAX:
         return f"Keep it under {NOTE_MAX} characters and I'll remember it."
     if private(note):
-        return "I don't keep passwords, phone numbers, emails, pay or anything about health."
+        return "I don't keep passwords, PINs, PAN or card numbers, phone numbers, emails, pay or anything about health."
     row = await _locked(db, u.id)
     if note.casefold() in (text.casefold() for _, text in row.notes):
         return f"I already remember that: {note}"
