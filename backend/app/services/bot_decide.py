@@ -22,7 +22,7 @@ from app.models.user import User
 from app.services import meeting_service
 from app.services.attendance import regularization
 from app.services.bot_action import Action, Ask, Card
-from app.services.bot_parts import NAMES_MAX, Change
+from app.services.bot_parts import NAMES_MAX, Change, one_line
 from app.services.leave import approval, changes, lists
 from app.services.leave.common import dates
 
@@ -103,7 +103,7 @@ async def _punches(db: AsyncSession, u: User) -> list[Waiting]:
             r["day"],
             r["day"],
             f"punch correction, {r['day']:%d %b %Y}: in {r['check_in']}, out {r['check_out'] or 'as it is'}",
-            notes=(("Their reason", r["reason"][:300]),),
+            notes=(("Their reason", one_line(r["reason"])[:300]),),
         )
         for r in rows
         if r["user_id"] != u.id or u.role == "admin"
@@ -126,7 +126,7 @@ async def _meetings(db: AsyncSession, u: User) -> list[Waiting]:
         day = local_day(m.started_at)
         mins = int((meeting_service.counted_end(m, now) - m.started_at).total_seconds() // 60)
         took = f"{mins // 60} h {mins % 60} min" + ("" if m.ended_at else " so far, still running")
-        label = f"meeting, {day:%d %b %Y} from {hm(m.started_at)}, {took}: {m.title[:80]}"
+        label = f"meeting, {day:%d %b %Y} from {hm(m.started_at)}, {took}: {one_line(m.title)[:80]}"
         out.append(Waiting("meeting", m.id, name, day, day, label))
     return out
 
