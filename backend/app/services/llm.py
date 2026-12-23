@@ -93,12 +93,11 @@ async def _anthropic(system: str, messages: list[dict], max_tokens: int) -> str:
 
 
 class Picked(NamedTuple):
-    """What the AI answered: an action of the list it was given (`tool`, with `args`), or plain `text`. The caller
-    checks both: a model can invent an action or leave out a value."""
+    """What the AI answered: actions of the list it was given ([(name, values)]), or plain `text`. The caller checks
+    both: a model can invent an action or leave out a value. Neither: it wrote an action Groq could not read."""
 
     text: str
-    tool: str | None
-    args: dict
+    calls: list[tuple[str, dict]]
     tokens: int
 
 
@@ -112,7 +111,7 @@ async def pick(
     max_tokens: int,
     timeout_seconds: float,
 ) -> Picked:
-    """One question to Groq with a list of actions ({name, description, parameters}). At most one action comes back.
+    """One question to Groq with a list of actions ({name, description, parameters}).
     Its own key and limits, never Koko's. Raises LLMUnavailable when there is no usable answer."""
     if not key:
         raise LLMUnavailable("missing API key")
@@ -139,16 +138,18 @@ async def pick(
                 ),
                 timeout_seconds,
             )
+        if r.status_code == 400 and "failed_generation" in (r.json().get("error") or {}):
+            log.warning("llm.pick_unreadable")  # an invented action or a broken value: the AI itself is up
+            return Picked("", [], 0)
         r.raise_for_status()
         data = r.json()
         message = data["choices"][0]["message"]
-        calls = message.get("tool_calls") or []
         tokens = int((data.get("usage") or {}).get("total_tokens") or 0)
-        if not calls:
-            return Picked((message.get("content") or "").strip(), None, {}, tokens)
-        fn = calls[0]["function"]
-        args = json.loads(fn.get("arguments") or "{}")
-        return Picked("", str(fn["name"]), args if isinstance(args, dict) else {}, tokens)
+        calls = []
+        for call in message.get("tool_calls") or []:
+            args = json.loads(call["function"].get("arguments") or "{}")
+            calls.append((str(call["function"]["name"]), args if isinstance(args, dict) else {}))
+        return Picked("" if calls else (message.get("content") or "").strip(), calls, tokens)
     except (
         asyncio.TimeoutError,
         httpx.HTTPError,

@@ -69,3 +69,11 @@ Not folded: these are steps to do, not facts yet.
 4. Migration 0081: `bot_usage`, questions, failures and tokens per person per day. Never what was asked.
 5. Bot chats keep 30 days (was 90), and what the person typed goes too (it stayed forever: backlog R175).
 6. No extra permission: the bot gives no new access, each action checks the person's own.
+
+## KJS Bot does the work, PR 3: more questions (23 Dec 2026, branch feat/bot-questions)
+
+1. New lookups (`services/bot_lookups.py`): own tasks, next holidays, leave left, leave waiting for my yes, who is away
+   (needs people.view), one ticket by its number. Each uses its page's service, so the same people may see it.
+2. Two things in one sentence are both answered: all lookups without values are one function, `show`, with a list.
+3. An action the AI invents gets "I didn't get that", not "try again in a minute".
+4. The reason of a leave request is never shown in the bot chat.

@@ -22,12 +22,15 @@ class FakeAI:
     """Answers with `say` (an llm.Picked, or an exception to raise) and records what it was sent."""
 
     def __init__(self):
-        self.say = llm.Picked("Hello!", None, {}, 10)
+        self.say = llm.Picked("Hello!", [], 10)
         self.sent: list[dict] = []
         self.before = None  # an async step to run while "the AI is thinking"
 
     async def __call__(self, system, messages, tools, **kw):
-        self.sent.append({"system": system, "messages": messages, "tools": [t["name"] for t in tools], **kw})
+        entry = {"system": system, "messages": messages, "tools": [t["name"] for t in tools], **kw}
+        show = next((t for t in tools if t["name"] == "show"), None)
+        entry["show"] = show["parameters"]["properties"]["what"]["items"]["enum"] if show else []
+        self.sent.append(entry)
         if self.before:
             await self.before()
         if isinstance(self.say, Exception):
@@ -44,7 +47,7 @@ def ai(monkeypatch):
 
 
 def tool(name: str, **args) -> llm.Picked:
-    return llm.Picked("", name, args, 10)
+    return llm.Picked("", [(name, args)], 10)
 
 
 async def _open(client, name="ravi") -> int:
@@ -109,7 +112,10 @@ async def test_the_ai_is_told_only_what_this_person_may_use(client, ai, monkeypa
     ini.reload_now()
     monkeypatch.setattr(bot_ai, "effective_permissions", lambda u: set())
     await _say(client, cid, "hello")
-    assert ai.sent[0]["tools"] == ["my_day", "my_leave", "my_hours_this_week"]
+    assert ai.sent[0]["tools"] == ["show"]  # no ticket_details
+    offered = ai.sent[0]["show"]
+    assert "my_day" in offered and "my_leave" in offered
+    assert not {"my_tickets", "my_new_leads", "who_is_away"} & set(offered)
     # It names one anyway (invented, or from a trick in the text): refused
     ai.say = tool("my_tickets")
     assert (await _say(client, cid, "tickets please"))["body"] == bot_ai.NOT_SURE
@@ -166,9 +172,9 @@ async def test_the_ai_down_or_broken_still_answers_and_keeps_the_question(client
 async def test_an_empty_answer_is_never_shown_empty_and_a_long_one_is_cut(client, ai):
     await _team("ravi")
     cid = await _open(client)
-    ai.say = llm.Picked("", None, {}, 5)
+    ai.say = llm.Picked("", [], 5)
     assert (await _say(client, cid, "🙂"))["body"] == bot_ai.NOT_SURE
-    ai.say = llm.Picked("x" * 9000, None, {}, 5)
+    ai.say = llm.Picked("x" * 9000, [], 5)
     assert len((await _say(client, cid, "hi"))["body"]) == bot_ai.TEXT_MAX
 
 
@@ -200,7 +206,11 @@ async def test_history_never_holds_our_data_only_what_was_typed_and_the_ais_word
             "role": "assistant",
             "content": "",
             "tool_calls": [
-                {"id": call, "type": "function", "function": {"name": "my_tickets", "arguments": "{}"}}
+                {
+                    "id": call,
+                    "type": "function",
+                    "function": {"name": "show", "arguments": '{"what": ["my_tickets"]}'},
+                }
             ],
         },
         {"role": "tool", "tool_call_id": call, "content": "Shown to the person."},
@@ -330,16 +340,16 @@ async def test_pick_reads_an_action_and_plain_text(monkeypatch):
     seen = _groq(
         monkeypatch, 200, {"choices": [{"message": {"tool_calls": [call]}}], "usage": {"total_tokens": 7}}
     )
-    assert await _pick() == llm.Picked("", "a", {"x": 1}, 7)
+    assert await _pick() == llm.Picked("", [("a", {"x": 1})], 7)
     assert seen[0].headers["authorization"] == "Bearer k"
     _groq(monkeypatch, 200, {"choices": [{"message": {"content": " hi "}}]})
-    assert await _pick() == llm.Picked("hi", None, {}, 0)
+    assert await _pick() == llm.Picked("hi", [], 0)
 
 
 @pytest.mark.parametrize(
     "status, body",
     [
-        (400, {"error": {"message": "x", "failed_generation": "my phone is 98450"}}),
+        (400, {"error": {"message": "my phone is 98450"}}),
         (429, {}),
         (500, "oops"),
         (200, "not json"),
@@ -354,6 +364,12 @@ async def test_pick_turns_every_odd_answer_into_unavailable_and_logs_no_text(
     _groq(monkeypatch, status, body)
     with pytest.raises(llm.LLMUnavailable):
         await _pick()
+    assert "98450" not in caplog.text and "98450" not in str([r.__dict__ for r in caplog.records])
+
+
+async def test_pick_an_action_groq_cannot_read_is_not_an_outage(monkeypatch, caplog):
+    _groq(monkeypatch, 400, {"error": {"code": "tool_use_failed", "failed_generation": "98450"}})
+    assert await _pick() == llm.Picked("", [], 0)
     assert "98450" not in caplog.text and "98450" not in str([r.__dict__ for r in caplog.records])
 
 
