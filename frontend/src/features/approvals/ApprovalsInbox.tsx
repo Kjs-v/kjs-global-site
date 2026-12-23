@@ -12,7 +12,8 @@ import { approvalsChanged } from '@/shared/lib/portal-session';
 import { Button, buttonClass, EmptyState, fmtDay, fmtIST, PageTitle, Segmented } from '@/shared/ui/ui';
 import { api, type StoredFile } from '@/shared/lib/api';
 import { type Regularization } from '@/features/attendance/api';
-import { useOnUpdate } from '@/shared/lib/updates';
+import LeaveApprovals from '@/features/attendance/LeaveApprovals';
+import { useOnUpdate, useUpdates } from '@/shared/lib/updates';
 import Loading from '@/shared/ui/Loading';
 import LoadError, { errorText } from '@/shared/ui/LoadError';
 import { fullAccess } from '@/shared/lib/can';
@@ -35,6 +36,7 @@ export default function ApprovalsInbox({ from }: { from?: string } = {}) {
   const [tab, setTab] = useState<SignupTab>('waiting');
   const toast = useToast();
   const me = useMe();
+  const leave = useUpdates(me.id)?.leave_waiting ?? 0;
 
   const latest = useRef(0); // only the newest answer counts: an older one can't bring back a decided sign-up
   const load = useCallback(() => {
@@ -68,7 +70,7 @@ export default function ApprovalsInbox({ from }: { from?: string } = {}) {
 
   if (loadErr) return <LoadError error={loadErr} onRetry={load} />;
   if (!inbox) return <Loading />;
-  const count = (inbox.signups?.length ?? 0) + (inbox.regularizations?.length ?? 0) + (inbox.file_deletes?.length ?? 0);
+  const count = (inbox.signups?.length ?? 0) + (inbox.regularizations?.length ?? 0) + (inbox.file_deletes?.length ?? 0) + leave;
 
   return (
     <div className="space-y-8">
@@ -111,6 +113,8 @@ export default function ApprovalsInbox({ from }: { from?: string } = {}) {
           )}
         </section>
       )}
+
+      <LeaveApprovals hideEmpty />
 
       {inbox.regularizations !== null && (
         <section className="space-y-3">

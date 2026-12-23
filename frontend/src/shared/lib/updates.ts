@@ -17,7 +17,9 @@ export type Updates = {
   notifications: number;
   notifications_team?: number | null; // an admin's copies (Team activity); null = not an admin
   notification_last?: number | null; // the newest unread one (pop-ups)
+  leave_waiting?: number; // leave requests waiting for my yes or no (as a manager, or HR); part of approvals too
   approvals: number | null; // null = nothing for you to approve
+  has_boards?: boolean | null; // on, owns or manages an order board (the menu link); null = the area is off for you
   chat: number | null; // null = Chat switched off for you
   chat_last: number | null; // the newest message in my chats (muted too): the chat page catches up when it moves
   // New leads you can see (badges), and `changed`: when any lead last changed or got a note (lists reload on

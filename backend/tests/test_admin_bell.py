@@ -33,7 +33,9 @@ async def team(client):
     return {
         "a": await make_user("a@kjsindia.com", role="admin"),
         "b": await make_user("b@kjsindia.com", role="admin"),
-        "boss": await make_user("manager@kjsindia.com", permissions=["leads.view", "attendance.manage"]),
+        "boss": await make_user(
+            "manager@kjsindia.com", permissions=["leads.view", "attendance.manage", "leave.approve_hr"]
+        ),
         "me": await make_user("me@kjsindia.com", permissions=["leads.view"]),
     }
 
@@ -68,7 +70,7 @@ async def test_a_leave_request_reaches_everyone_who_may_decide(team):
     await _do(leave_service.request_leave, team["me"], "sick", MONDAY, MONDAY, "a private illness")
     rows = await _rows("leave.request")
     assert sorted(n.user_id for n in rows) == _in(team["a"], team["b"], team["boss"])
-    assert all(not n.team_copy and n.link.startswith("/admin/team-attendance") for n in rows)
+    assert all(not n.team_copy and n.link.startswith("/employee/leave-approvals") for n in rows)
     assert "private illness" not in str([(n.title, n.body) for n in await _rows()])
 
 
@@ -94,11 +96,11 @@ async def test_a_decided_leave_clears_every_bell_and_tells_the_employee(team, ap
         )
     left = await _rows("leave.request", unread=True)
     assert len(left) == 3 and all(
-        n.link.endswith(f"={other['id']}") for n in left
+        f"leave={other['id']}&" in n.link for n in left
     )  # the other request still waits
     mine = [n for n in await _rows("leave.decided", copies=False)]
     assert [n.user_id for n in mine] == [team["me"].id] and word in mine[0].title
-    assert ("no cover" in mine[0].body) is (not approve)
+    assert "no cover" not in mine[0].body  # the reason stays on the page (it may be about health)
     assert [n.user_id for n in await _rows("leave.decided", copies=True)] == [
         team["b"].id
     ]  # not the one who decided
@@ -145,6 +147,7 @@ async def test_attendance_hidden_from_staff_rings_only_admins(team, monkeypatch)
         "MONITORING",
         "BATCHES",
         "PEOPLE",
+        "LEAVE",
     ):  # the others need the first
         monkeypatch.setenv(f"KJS__MODULES__{area}", "admin")
     ini.reload_now()

@@ -918,6 +918,18 @@ Sections:
    Where  `tickets.assignee_id`, table `ticket_assignees` (memory decision 98).
 
 
+### Leave ledger
+
+   What   The list of every leave day given, taken or ended. Rows are only added, never changed; the balance is their sum.
+   Where  table `leave_ledger`, `backend/app/services/leave/` (memory decision 102).
+
+
+### Advance leave
+
+   What   Leave taken before the days are earned. The balance goes below 0 and the next days given fill it.
+   Where  HR allows it when deciding a request, if the policy does (memory decision 102).
+
+
 ### Office TV screen
 
    What   The page a TV on the wall shows: today's numbers, sales, support, who works on what, and pop-ups. The TV has

@@ -1,11 +1,9 @@
-"""Attendance, availability, shifts, leaves, and reports. Own data: any logged-in staff member.
+"""Attendance, availability and shifts (leave: leave_requests.py). Own data: any logged-in staff member.
 Team views and approvals: the `attendance.manage` permission."""
 
-import urllib.parse
 from datetime import date, time
 
 from fastapi import APIRouter, Depends, Path, Query
-from fastapi.responses import StreamingResponse
 from pydantic import BaseModel, Field
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -18,11 +16,9 @@ from app.services import (
     break_service,
     calendar_service,
     chat_sidebar,
-    leave_service,
     meeting_service,
     shift_service,
 )
-from app.services.attendance import export as attendance_export
 from app.services.attendance import regularization
 
 router = APIRouter()
@@ -67,6 +63,12 @@ async def break_end(user: User = Depends(current_user), db: AsyncSession = Depen
     await break_service.end(db, user)
     await chat_sidebar.announce(user.id)
     return await svc.today(db, user)
+
+
+# Always my own. No `breaks` area: breaks taken before it was switched off can still be seen
+@router.get("/breaks")
+async def my_breaks(day: date, user: User = Depends(current_user), db: AsyncSession = Depends(get_db)):
+    return await break_service.my_day(db, user.id, day)
 
 
 class MeetingStartIn(BaseModel):
@@ -197,37 +199,6 @@ async def my_regularizations(user: User = Depends(current_user), db: AsyncSessio
     return await regularization.list_regularizations(db, user_id=user.id)
 
 
-# ---------- Leave Management ----------
-class LeaveRequestIn(BaseModel):
-    leave_type: str = Field(min_length=2, max_length=30)
-    start_date: date
-    end_date: date
-    reason: str = Field(min_length=3, max_length=500)
-    is_half_day: bool = False
-    half_day_session: str | None = None
-
-
-@router.post("/leaves", status_code=201)
-async def create_leave(
-    data: LeaveRequestIn, user: User = Depends(current_user), db: AsyncSession = Depends(get_db)
-):
-    return await leave_service.request_leave(
-        db,
-        user,
-        data.leave_type,
-        data.start_date,
-        data.end_date,
-        data.reason,
-        data.is_half_day,
-        data.half_day_session,
-    )
-
-
-@router.get("/leaves")
-async def my_leaves(user: User = Depends(current_user), db: AsyncSession = Depends(get_db)):
-    return await leave_service.list_leaves(db, user_id=user.id)
-
-
 # ---------- Shift Management ----------
 @router.get("/shifts")
 async def list_shifts(_: User = Depends(current_user), db: AsyncSession = Depends(get_db)):
@@ -343,53 +314,3 @@ async def decide(
     db: AsyncSession = Depends(get_db),
 ):
     return await regularization.decide(db, user, reg_id, data.approve)
-
-
-@router.get("/leaves/approvals")
-async def pending_leaves(
-    status: str = "pending",
-    _: User = Depends(require_permission("attendance.manage")),
-    db: AsyncSession = Depends(get_db),
-):
-    return await leave_service.list_leaves(db, status=status)
-
-
-class DecideLeaveIn(BaseModel):
-    approve: bool
-    rejection_reason: str | None = None
-
-
-@router.post("/leaves/approvals/{leave_id}")
-async def decide_leave(
-    leave_id: int,
-    data: DecideLeaveIn,
-    user: User = Depends(require_permission("attendance.manage")),
-    db: AsyncSession = Depends(get_db),
-):
-    return await leave_service.decide_leave(db, user, leave_id, data.approve, data.rejection_reason)
-
-
-# ---------- Excel Export ----------
-@router.get("/export")
-async def export_attendance(
-    start_date: date = Query(...),
-    end_date: date = Query(...),
-    user_id: int | None = Query(None),
-    status: str | None = Query(None),
-    _: User = Depends(require_permission("attendance.manage")),
-    db: AsyncSession = Depends(get_db),
-):
-    stream = await attendance_export.export_excel(
-        db, start_date, end_date, user_id=user_id, status_filter=status
-    )
-    filename = f"KJS_Attendance_{start_date}_{end_date}.xlsx"
-    encoded_filename = urllib.parse.quote(filename)
-    headers = {
-        "Content-Disposition": f"attachment; filename=\"{filename}\"; filename*=UTF-8''{encoded_filename}",
-        "Cache-Control": "no-cache",
-    }
-    return StreamingResponse(
-        stream,
-        media_type="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
-        headers=headers,
-    )

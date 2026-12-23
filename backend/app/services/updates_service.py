@@ -16,7 +16,10 @@ from app.models.lead import Lead, LeadNote
 from app.models.notification import Notification
 from app.models.user import User
 from app.services import chat_service, file_service
+from app.services.board.view import has_boards
+from app.services.leave import lists
 
+APPROVERS = {"staff.approve", "attendance.manage", "files.approve", "leave.approve_hr"}
 LEAD_SOURCES = {"koko": "koko", "internal": "internal"}  # badge -> lead source
 
 
@@ -55,15 +58,21 @@ async def counters(db: AsyncSession, user: User) -> dict:
         )
     )
 
-    # Approvals: the same three sections as the All approvals page (and the sidebar badge)
-    approvals = 0
+    # Leave waiting for my yes or no: my people's (as their manager, no permission needed) and HR's step
+    out["leave_waiting"] = await lists.waiting_count(db, user) if visible(user, "attendance") else 0
+
+    # Approvals: the same sections as the All approvals page (and the sidebar badge)
+    approvals = out["leave_waiting"]
     if "staff.approve" in perms:
         approvals += await count(select(User.id).where(User.status == "pending"))
     if "attendance.manage" in perms and visible(user, "attendance"):
         approvals += await count(select(Regularization.id).where(Regularization.status == "pending"))
     if "files.approve" in perms:
         approvals += len(await file_service.delete_requests(db, user))  # keeps its own hidden-area rule
-    out["approvals"] = approvals if perms & {"staff.approve", "attendance.manage", "files.approve"} else None
+    out["approvals"] = approvals if perms & APPROVERS else None
+
+    # The menu shows My order boards only to people who have one
+    out["has_boards"] = await has_boards(db, user) if visible(user, "order_boards") else None
 
     out["chat"] = await chat_service.unread_total(db, user) if visible(user, "chat") else None
     # The newest message in any of my chats (muted ones too). The chat page catches up when it changes: the

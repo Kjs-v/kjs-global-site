@@ -17,6 +17,7 @@ from app.models.user import User
 from app.schemas.auth import UserUpdateIn
 from app.services import audit_service, job_title_service, protected_service, role_service
 from app.services.auth_service import check_can_manage
+from app.services.leave import approval
 
 log = logging.getLogger("app.services.auth_service")  # the name it had before the split
 
@@ -154,7 +155,7 @@ async def create_user(db: AsyncSession, admin: User, data) -> tuple[User, str]:
 async def update_user(db: AsyncSession, admin: User, user_id: int, changes: dict) -> User:
     """Only the fields in `changes` change; the account as a whole is then checked (UserUpdateIn)."""
     await role_service.lock(db)  # the roles lock, then the protected list as saved now (plan F)
-    user = await get_or_404(db, User, user_id, "User not found.", with_for_update=True)
+    user = await get_or_404(db, User, user_id, "User not found.", with_for_update={"key_share": True})
     check_can_manage(admin, user)
     if admin.role != "admin":  # same rule as approve(): existing accounts are the admin's to change
         raise AppError(403, "forbidden", "Only an admin can change an existing account.")
@@ -164,7 +165,7 @@ async def update_user(db: AsyncSession, admin: User, user_id: int, changes: dict
         bad = sorted({str(err["loc"][0]) for err in e.errors() if err.get("loc")})
         raise AppError(422, "validation_error", f"Please check: {', '.join(bad)}.", {"fields": bad}) from e
     await _check_staff_details(db, admin, user.id, data)
-    before = _staff_view(user)
+    before, manager_before = _staff_view(user), user.reporting_to
     role_changed = data.role != user.role
     if role_changed and user.role_id is not None:
         # Someone with a role: the form's admin / employee word would replace their real role (HR, Manager, a custom
@@ -195,5 +196,7 @@ async def update_user(db: AsyncSession, admin: User, user_id: int, changes: dict
         before=before | {"role_id": role_before},
         after=_staff_view(user) | {"role_id": user.role_id},
     )
+    if user.reporting_to != manager_before:
+        await approval.manager_changed(db, admin, [user.id])  # their waiting leave goes to the new manager
     await db.commit()
     return user

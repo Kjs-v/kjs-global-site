@@ -16,6 +16,10 @@ PERMISSIONS: dict[str, str] = {
     "audit.view": "See the audit log",
     "calendar.edit": "Manage the holiday calendar",
     "attendance.manage": "See team attendance and approve regularizations",
+    "attendance.download": "Download team attendance and leave as Excel (only what they may see on screen)",
+    "leave.approve_hr": "Leave: the HR step (the second approval, after the manager)",
+    "leave.manage": "Leave: types, policies and the go-live date",
+    "leave.adjust": "Leave: add or take days by hand on someone's balance",
     "boards.manage": "Create and run order boards",
     "assign.manage": "Set up and run auto-assign",
     "content.edit": "Edit website text, offers and Koko knowledge",
@@ -43,6 +47,18 @@ PERMISSIONS: dict[str, str] = {
 }
 
 EMPLOYEE_DEFAULTS: list[str] = ["leads.view"]
+# What the HR role starts with (a new install and the tests; on a live server the role is edited in Settings > Roles)
+HR_DEFAULTS: list[str] = [
+    "attendance.download",
+    "attendance.manage",
+    "audit.view",
+    "calendar.edit",
+    "leave.adjust",
+    "leave.approve_hr",
+    "leave.manage",
+    "staff.approve",
+    "tasks.assign",
+]
 
 # What an admin had before roles (and what the Admin role starts with): everything except the super admin's own
 # keys (managing roles, the ticket settings). jobs.manage is left out on purpose too: it is given person by person

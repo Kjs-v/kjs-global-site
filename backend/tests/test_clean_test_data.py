@@ -69,6 +69,7 @@ async def _setup(client) -> None:
         db.add(Notification(user_id=admin.id, kind="x", title="t"))
         for owner_type, owner_id in (
             ("lead", str(lead.id)),
+            ("leave", "1"),  # a medical note
             ("user", str(quiet.id)),
             ("user", str(admin.id)),
             ("product", "p"),
@@ -104,7 +105,7 @@ async def test_check_only_changes_nothing(client, fake_firebase):
     await _setup(client)
     r = await clean.run(**QUIET)
     assert r["counts"]["employees"] == 3 and r["counts"]["tables"]["leads"] == 1 and not r["done"]
-    assert r["counts"]["files"] == 2  # the lead's and the employee's; never the admin's or the product's
+    assert r["counts"]["files"] == 3  # the lead's, the leave's, the employee's; not the admin's or product's
     await _nothing_changed(fake_firebase)
 
 
@@ -180,6 +181,7 @@ async def test_apply_removes_records_and_employees_and_keeps_the_rest(client, fa
     assert all(u.email.endswith("@invalid") and u.phone is None and u.firebase_uid is None for u in left)
     assert (
         ("lead", True) in files
+        and ("leave", True) in files
         and ("product", False) in files
         and ("user", False) in files
         and ("user", True) in files
@@ -286,6 +288,8 @@ async def test_every_table_that_names_a_person_is_decided():
         "screen_devices",  # connected office TVs: kept (names only who connected or switched one off, SET NULL)
         "screen_people",  # who shows on the office TV: kept (a person's row goes with them, CASCADE)
         "screen_events",  # the office TV's pop-ups: kept a week, then deleted (names a person, SET NULL)
+        "leave_policies",  # HR's leave rules: kept; names only who made one (SET NULL)
+        "leave_settings",  # the day balances start: kept; names only who set it (SET NULL)
         "job_settings",  # Background jobs on/off: kept; names only who last switched it (SET NULL)
     }  # the roles (Part 3) stay: they only name who made or last changed them (SET NULL)
     async with AsyncSessionLocal() as db:
@@ -301,3 +305,18 @@ async def test_every_table_that_names_a_person_is_decided():
         )
     assert refs - kept - set(clean.EMPTIED) == set()
     assert settings.PUBLIC_BASE_URL
+
+
+async def test_the_test_go_live_date_goes_so_hr_can_pick_the_real_one(client, fake_firebase):
+    from datetime import date
+
+    from app.models.leave_ledger import LeaveSettings
+
+    await _setup(client)
+    async with AsyncSessionLocal() as db:
+        await db.merge(LeaveSettings(id=1, go_live=date(2026, 1, 1), last_run={"day": "2026-01-02"}))
+        await db.commit()
+    assert (await _apply())["done"]
+    async with AsyncSessionLocal() as db:
+        row = await db.get(LeaveSettings, 1)
+        assert row.go_live is None and row.last_run is None

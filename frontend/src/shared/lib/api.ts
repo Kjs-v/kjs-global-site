@@ -13,6 +13,7 @@ export type PortalLimits = {
   ticket_panel_width?: number; ticket_panel_width_min?: number; ticket_panel_width_max?: number; // the ticket panel (parts of 100)
   popup_max?: number; popup_seconds?: number; confirm_seconds?: number; // pop-ups for new notifications (config/notifications.ini)
   // A mention gets attention (config/notifications.ini): hidden-tab check (0 = off), chime (1 = on), bell shake (0 = off)
+  leave_setup?: number; // 1 = HR's leave page works (modules.ini leave is not off)
   hidden_check_seconds?: number; mention_sound?: number; bell_shake_seconds?: number;
 };
 export type Me = { id: number; name: string; email: string; role: 'admin' | 'employee'; role_name?: string | null; permissions: string[]; modules?: Record<string, boolean>; limits?: PortalLimits; new_look?: boolean;

@@ -7,7 +7,17 @@ from tests.conftest import HDR, login
 from tests.helpers.roles import HR, STAFF, SUPER, person
 from tests.test_roles import role_id
 
-HR_PERMS = {"staff.approve", "attendance.manage", "calendar.edit", "tasks.assign", "audit.view"}
+HR_PERMS = {
+    "staff.approve",
+    "attendance.manage",
+    "attendance.download",
+    "leave.approve_hr",
+    "leave.manage",
+    "leave.adjust",
+    "calendar.edit",
+    "tasks.assign",
+    "audit.view",
+}
 
 
 async def _row(client, uid: int) -> dict:

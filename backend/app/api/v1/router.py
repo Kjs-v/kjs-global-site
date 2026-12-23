@@ -4,6 +4,7 @@ from app.api.v1.endpoints import (
     admin,
     assign,
     attendance,
+    attendance_report,
     auth,
     boards,
     chat,
@@ -15,6 +16,10 @@ from app.api.v1.endpoints import (
     jobs,
     koko,
     leads_hub,
+    leave,
+    leave_overview,
+    leave_requests,
+    leave_runs,
     monitoring,
     monitoring_link,
     people,
@@ -52,6 +57,15 @@ api_router.include_router(admin.router, prefix="/admin", tags=["Admin"])  # area
 api_router.include_router(
     attendance.router, prefix="/attendance", tags=["Attendance"], dependencies=area("attendance")
 )
+api_router.include_router(
+    attendance_report.router, prefix="/attendance", tags=["Attendance"], dependencies=area("attendance")
+)
+api_router.include_router(
+    leave_requests.router, prefix="/attendance", tags=["Attendance"], dependencies=area("attendance")
+)
+api_router.include_router(leave.router, prefix="/leave", tags=["Leave"])  # area set per route
+api_router.include_router(leave_runs.router, prefix="/leave", tags=["Leave"])
+api_router.include_router(leave_overview.router, prefix="/leave", tags=["Leave"])
 api_router.include_router(tasks.router, prefix="/tasks", tags=["Tasks"])
 api_router.include_router(tickets.router, prefix="/tickets", tags=["Tickets"], dependencies=area("tickets"))
 api_router.include_router(

@@ -7,6 +7,12 @@ export function canStartBreak(me: Pick<Me, 'modules'>): boolean {
   return me.modules?.breaks === true;
 }
 
+/** My breaks on one day (GET /attendance/breaks). ended_at null = on it now. */
+export type BreakDay = {
+  breaks: { started_at: string; ended_at: string | null; minutes: number }[];
+  total_minutes: number;
+};
+
 /** "5:07" since the break started, "1:05:07" over an hour. A computer clock behind the server's gives "0:00". */
 export function breakClock(since: string, nowMs: number): string {
   const sec = Math.max(0, Math.floor((nowMs - new Date(since).getTime()) / 1000));

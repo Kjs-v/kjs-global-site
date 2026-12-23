@@ -16,7 +16,7 @@ from fastapi import Depends
 from sqlalchemy import select
 
 from app.core.config.ini import cfg
-from app.core.config.ini_models import ModulesIni
+from app.core.config.ini_modules import ModulesIni
 from app.core.database import AsyncSessionLocal
 from app.core.deps import current_user
 from app.core.errors import AppError
@@ -30,7 +30,7 @@ AREA_PAGES = {
     "batches": ("/employee/batches", "/admin/auto-assign"),
     "order_boards": ("/employee/order-boards", "/admin/order-boards"),
     # Holidays are not here: ticket reminders and board deadlines need them, attendance on or off (always on)
-    "attendance": ("/employee/attendance", "/admin/team-attendance"),
+    "attendance": ("/employee/attendance", "/employee/leave-approvals", "/admin/team-attendance"),
     "website_admin": ("/admin/products", "/admin/website", "/admin/koko"),
     "analytics": ("/admin/analytics",),
     "alerts": ("/admin/alerts",),
@@ -53,6 +53,7 @@ AREA_OF_FILE_OWNER = {
     "website": "website_admin",
     "ticket": "tickets",
     "chat": "chat",
+    "leave": "attendance",  # a leave request's documents
     "chat_draft": "chat",  # a chat file not sent yet (chat_files.py)
 }
 # A folder of an owner that belongs to another area: client pack photos follow the Website builder's switch

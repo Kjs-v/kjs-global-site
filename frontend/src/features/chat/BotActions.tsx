@@ -6,7 +6,7 @@ import { useState } from 'react';
 import { api, ApiFailure } from '@/shared/lib/api';
 import { errorText } from '@/shared/ui/LoadError';
 import type { ChatMessage } from './chat';
-import { confirmText, decisionCall } from './bot';
+import { confirmText, decisionBody, decisionCall, reasonQuestion } from './bot';
 
 export default function BotActions({ m, onChanged }: { m: ChatMessage; onChanged: (m: ChatMessage) => void }) {
   const [busy, setBusy] = useState(false);
@@ -21,14 +21,18 @@ export default function BotActions({ m, onChanged }: { m: ChatMessage; onChanged
     if (!action) return;
     const ask = confirmText(action, approve);
     if (ask && !window.confirm(ask)) return; // one tap must never delete a file
+    const why = reasonQuestion(action, approve);
+    const reason = why ? window.prompt(why)?.trim() : '';
+    if (reason === undefined) return; // Cancel: nothing is decided
+    if (why && reason.length < 3) return setErr('Say why you are rejecting it.');
     setBusy(true);
     setErr('');
     const done = (text: string) => onChanged({ ...m, meta: { ...meta, done: text } });
     try {
-      await api(decisionCall(action), { method: 'POST', body: { approve } });
+      await api(decisionCall(action), { method: 'POST', body: decisionBody(action, approve, reason) });
       done(`${approve ? 'Approved' : 'Rejected'} by you`);
     } catch (e) {
-      if (e instanceof ApiFailure && e.status === 409) done('Already decided');
+      if (e instanceof ApiFailure && e.status === 409 && e.body.code !== 'old_page') done('Already decided');
       else setErr(errorText(e, 'Could not save the decision.'));
     }
     setBusy(false);

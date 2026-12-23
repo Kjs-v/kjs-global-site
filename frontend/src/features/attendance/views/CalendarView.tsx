@@ -65,6 +65,8 @@ export default function CalendarView({ monthData }: { monthData: MonthView }) {
                     </>
                   ) : d.state === 'leave' ? (
                     <span className="text-sky-700 font-medium">Leave</span>
+                  ) : d.state === 'half_day' ? (
+                    <span className="text-sky-700 font-medium">Half day leave</span>
                   ) : null}
                 </div>
               </div>

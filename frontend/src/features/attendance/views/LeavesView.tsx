@@ -1,11 +1,28 @@
 'use client';
 // Leave Applications: my leave requests with their status (moved from the page as is).
-import { Pill } from '@/shared/ui/ui';
+import { useState } from 'react';
+import { api } from '@/shared/lib/api';
+import { useMe } from '@/shared/lib/me';
+import { canSee } from '@/shared/lib/modules';
+import { errorText } from '@/shared/ui/LoadError';
+import { useToast } from '@/shared/ui/Toast';
+import { Button, Pill } from '@/shared/ui/ui';
 import type { LeaveRequest } from '../api';
+import LeaveBalances from '../LeaveBalances';
+import LeaveDocuments from '../LeaveDocuments';
+import LeaveSteps from '../LeaveSteps';
+import { halfLabel, leaveStatus, splitText } from '../leave';
 
-export default function LeavesView({ leaves, onApplyLeave }: { leaves: LeaveRequest[]; onApplyLeave: () => void }) {
+export default function LeavesView({ leaves, onApplyLeave, onChange, onSaved }: {
+  leaves: LeaveRequest[];
+  onApplyLeave: () => void;
+  onChange: (l: LeaveRequest) => void; // Change dates: the page opens the form
+  onSaved: () => void;
+}) {
+  const me = useMe();
   return (
     <div className="space-y-4">
+      {canSee(me, 'leave') && <LeaveBalances refresh={leaves} />}
       <div className="flex items-center justify-between">
         <div>
           <h3 className="text-base font-bold text-slate-900">My Leave Applications</h3>
@@ -44,10 +61,10 @@ export default function LeavesView({ leaves, onApplyLeave }: { leaves: LeaveRequ
             <div className="flex flex-wrap items-center justify-between gap-2">
               <div className="space-y-0.5">
                 <div className="flex items-center gap-2">
-                  <span className="font-semibold text-slate-900 capitalize">{l.leave_type} Leave</span>
+                  <span className="font-semibold text-slate-900">{l.type_name}</span>
                   <span className="text-xs text-slate-500">
                     ({l.working_days} working {l.working_days === 1 ? 'day' : 'days'})
-                    {l.is_half_day && ` · Half Day (${l.half_day_session || 'first'})`}
+                    {l.is_half_day && ` · ${halfLabel(l.half_day_session)}`}
                   </span>
                 </div>
                 <p className="text-xs font-mono text-slate-600">
@@ -56,7 +73,7 @@ export default function LeavesView({ leaves, onApplyLeave }: { leaves: LeaveRequ
               </div>
 
               <div className="flex items-center gap-3">
-                <Pill value={l.status} />
+                <Pill value={l.status} label={leaveStatus(l)} />
               </div>
             </div>
 
@@ -67,19 +84,60 @@ export default function LeavesView({ leaves, onApplyLeave }: { leaves: LeaveRequ
 
             {l.status === 'rejected' && l.rejection_reason && (
               <div className="mt-2 rounded bg-rose-50 border border-rose-200 p-2 text-xs text-rose-700">
-                <span className="font-semibold">Admin Rejection Note: </span>
+                <span className="font-semibold">Reason: </span>
                 <span>{l.rejection_reason}</span>
               </div>
             )}
 
-            {l.status === 'approved' && (
-              <div className="mt-1 text-[11px] text-emerald-700 font-medium">
-                ✓ Approved by Admin
-              </div>
-            )}
+            {l.replaces_id != null && l.status === 'pending' && <p className="mt-1 text-xs text-slate-500">New dates for leave you already have.</p>}
+            {splitText(l.split) && <p className="mt-1 text-xs text-amber-700">{splitText(l.split)}</p>}
+            <LeaveSteps steps={l.steps} />
+            <div className="mt-2 space-y-2">
+              <LeaveDocuments leave={l} mine onChanged={onSaved} />
+              {l.can_cancel && <Actions l={l} onChange={onChange} onSaved={onSaved} />}
+            </div>
           </div>
         ))}
       </div>
+    </div>
+  );
+}
+
+/** Cancel (at once while it waits, else HR decides) and Change dates. */
+function Actions({ l, onChange, onSaved }: { l: LeaveRequest; onChange: (l: LeaveRequest) => void; onSaved: () => void }) {
+  const toast = useToast();
+  const [asking, setAsking] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [err, setErr] = useState('');
+  const approved = l.status === 'approved';
+  async function cancel() {
+    setBusy(true);
+    setErr('');
+    try {
+      await api(`/attendance/leaves/${l.id}/cancel`, { method: 'POST' });
+      toast(approved ? 'HR was asked to cancel it' : 'Request cancelled');
+      onSaved();
+    } catch (e) {
+      setErr(errorText(e, 'Could not cancel it.'));
+    }
+    setBusy(false);
+    setAsking(false);
+  }
+  return (
+    <div className="flex flex-wrap items-center gap-2 text-xs">
+      {asking ? (
+        <>
+          <span>{approved ? 'Ask HR to cancel this leave?' : 'Cancel this request?'}</span>
+          <Button size="sm" variant="destroy" disabled={busy} onClick={cancel}>{approved ? 'Ask HR' : 'Cancel the request'}</Button>
+          <Button size="sm" disabled={busy} onClick={() => setAsking(false)}>Keep it</Button>
+        </>
+      ) : (
+        <>
+          <Button size="sm" onClick={() => onChange(l)}>Change dates</Button>
+          <Button size="sm" variant="danger" onClick={() => setAsking(true)}>{approved ? 'Ask to cancel' : 'Cancel'}</Button>
+        </>
+      )}
+      {err && <span role="alert" className="text-red-700">{err}</span>}
     </div>
   );
 }

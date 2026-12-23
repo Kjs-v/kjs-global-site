@@ -17,13 +17,15 @@ export type Tab = { href: string; label: string; perm: Perm; badge?: Badge; alon
 // `alone` / `icon`: the menu link's name and icon when this is the only tab open to the person (default: the tab's
 // label, the link's icon)
 /** `tabs`: one menu link for several pages. It opens the first tab this person may open, and stays lit on all of them. */
-export type NavItem = { href: string; label: string; icon: IconName; perm: Perm; badge?: Badge; tabs?: Tab[] };
+export type NavItem = { href: string; label: string; icon: IconName; perm: Perm; badge?: Badge; tabs?: Tab[]; needsBoard?: boolean };
+// `needsBoard`: shown only to someone with an order board (useNoBoards.ts); the page itself still opens for everyone
 export type NavGroup = { group: string; items: NavItem[] };
 
 export const allowed = (perm: Perm, mine: readonly string[]) =>
   perm === null || (Array.isArray(perm) ? perm.some((p) => mine.includes(p)) : mine.includes(perm));
 
-const APPROVE_PERMS = ['staff.approve', 'attendance.manage', 'files.approve'];
+const APPROVE_PERMS = ['staff.approve', 'attendance.manage', 'files.approve', 'leave.approve_hr'];
+const LEAVE_PERMS = ['leave.approve_hr', 'leave.manage', 'leave.adjust'];
 const MONITORING_PERMS = ['monitoring.view', 'monitoring.approve'];
 /** Who reads the Leads page: works leads, sees them all, or gives them out (leads.assign may come alone). */
 const LEAD_PERMS = ['leads.view', 'leads.view_all', 'leads.assign'];
@@ -39,6 +41,7 @@ export const PAGES: { path: string; perm: Perm }[] = [
   { path: '/admin/monitoring', perm: MONITORING_PERMS },
   { path: '/admin/people', perm: ['people.view', 'people.manage'] },
   { path: '/admin/holidays', perm: 'calendar.edit' },
+  { path: '/admin/leave', perm: LEAVE_PERMS },
   // Old lead lists (13 Dec): they only send people to /employee/leads, so anyone who works leads may open them
   { path: '/admin/leads', perm: LEAD_PERMS },
   { path: '/admin/leads-hub', perm: LEAD_PERMS },
@@ -97,8 +100,8 @@ export const NAV: NavGroup[] = [
       { href: '/employee/dashboard', label: 'Today', icon: 'sun', perm: null },
       { href: '/employee/chat', label: 'Chat', icon: 'chat', perm: null, badge: 'chat' },
       { href: '/employee/attendance', label: 'Attendance', icon: 'clock', perm: anyOf(ATTENDANCE_TABS), tabs: ATTENDANCE_TABS },
-      { href: '/employee/batches', label: 'My batches', icon: 'layers', perm: null },
-      { href: '/employee/order-boards', label: 'My order boards', icon: 'board', perm: null },
+      { href: '/employee/batches', label: 'My batches', icon: 'layers', perm: 'leads.view' }, // who may be given records (assign can_receive)
+      { href: '/employee/order-boards', label: 'My order boards', icon: 'board', perm: null, needsBoard: true },
       // Not in the menu (admin plan, 7 Dec): My activity opens on Today; Profile from your name (top right, or the
       // card at the bottom of this menu).
     ],
@@ -124,6 +127,8 @@ export const NAV: NavGroup[] = [
       // notifications, and Today's Approvals button (for people who approve but can't open the dashboard).
       // Employees: People · Team · Monitoring (EMPLOYEE_TABS); the team's attendance is a tab of Attendance (My work)
       { href: '/admin/users', label: 'Employees', icon: 'users', perm: anyOf(EMPLOYEE_TABS), badge: 'monitoring', tabs: EMPLOYEE_TABS },
+      // Shown from the pilot on (leave = admin): HR sets the types and policies before staff see any balance
+      { href: '/admin/leave', label: 'Leave', icon: 'calendar', perm: page('/admin/leave') },
       { href: '/admin/holidays', label: 'Holidays', icon: 'calendar', perm: page('/admin/holidays') },
     ],
   },
@@ -161,7 +166,7 @@ export const NAV: NavGroup[] = [
 
 /** Pages that left the menu (admin plan, 7 Dec): they open from buttons, names and notifications. On a computer
  *  they always show the × (shells/portal/CloseFrom.tsx), even without ?from=, so there is a way out. */
-export const OFF_MENU = ['/admin/approvals', '/employee/monitoring', '/employee/me'];
+export const OFF_MENU = ['/admin/approvals', '/employee/monitoring', '/employee/me', '/employee/leave-approvals'];
 
 const under = (path: string, start: string) => path === start || path.startsWith(start + '/');
 
@@ -213,11 +218,14 @@ export function tabsFor(tabs: Tab[], me: Pick<Me, 'permissions' | 'modules'>): T
 export const pagesOf = (n: NavItem): string[] => (n.tabs ? n.tabs.map((t) => t.href) : [n.href]);
 
 /** The groups and links this person sees: allowed by permission and in an area that is on for them. A link with tabs
- * shows if any tab does, and opens the first one this person may open. A group with no links left is left out. */
-export function navFor(me: Pick<Me, 'permissions' | 'modules'>): NavGroup[] {
+ * shows if any tab does, and opens the first one this person may open. A group with no links left is left out.
+ * `noBoards`: this person has no order board, so My order boards is left out. */
+export function navFor(me: Pick<Me, 'permissions' | 'modules' | 'limits'>, noBoards = false): NavGroup[] {
   return NAV.map((g) => ({
     ...g,
     items: g.items.flatMap((n) => {
+      if (n.needsBoard && noBoards) return [];
+      if (n.href === '/admin/leave' && !me.limits?.leave_setup) return [];
       if (n.tabs) {
         const mine = tabsFor(n.tabs, me);
         // One tab only: the link is named after it (`alone`, else its label, e.g. "All Enquiries") and shows its count

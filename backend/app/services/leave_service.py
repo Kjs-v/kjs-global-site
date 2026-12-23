@@ -1,48 +1,23 @@
-"""Leave management: employee leave application, approval/rejection, and attendance integration."""
+"""Asking for leave, and for other dates. The two approvals: services/leave/approval.py."""
 
-from datetime import date, datetime, timedelta, timezone
+from datetime import date
 
-from sqlalchemy import select
+from sqlalchemy import select, text
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.core.clock import today_local
 from app.core.errors import AppError
-from app.core.lookup import get_or_404
-from app.models.attendance import Attendance
 from app.models.leave import LeaveRequest
+from app.models.leave_ledger import LeaveType
 from app.models.user import User
-from app.services import audit_service, notification_service
+from app.services import audit_service
 from app.services.calendar_service import CalendarService, holiday_set
+from app.services.leave import approval, changes, usage
+from app.services.leave.approval import decide_leave  # noqa: F401  (its name before the split)
+from app.services.leave.common import check_dates
+from app.services.leave.lists import shown
 
-
-def _leave_out(req: LeaveRequest, user_name: str, working_days: float | int) -> dict:
-    return {
-        "id": req.id,
-        "user_id": req.user_id,
-        "user_name": user_name,
-        "leave_type": req.leave_type,
-        "start_date": req.start_date.isoformat(),
-        "end_date": req.end_date.isoformat(),
-        "is_half_day": req.is_half_day,
-        "half_day_session": req.half_day_session,
-        "reason": req.reason,
-        "status": req.status,
-        "working_days": working_days,
-        "decided_by": req.decided_by,
-        "decided_at": req.decided_at.isoformat() if req.decided_at else None,
-        "rejection_reason": req.rejection_reason,
-        "created_at": req.created_at.isoformat() if req.created_at else None,
-    }
-
-
-def _dates(req: LeaveRequest) -> str:
-    half = " (half day)" if req.is_half_day else ""
-    if req.start_date == req.end_date:
-        return f"{req.start_date:%d %b %Y}{half}"
-    return f"{req.start_date:%d %b %Y} to {req.end_date:%d %b %Y}"
-
-
-def _bell(req: LeaveRequest) -> str:
-    return f"/admin/team-attendance?leave={req.id}"  # names the request: settling one never clears another's bell
+LOCK = 7401  # pg_advisory_xact_lock(LOCK, user id): this person's leave requests
 
 
 async def request_leave(
@@ -54,10 +29,16 @@ async def request_leave(
     reason: str,
     is_half_day: bool = False,
     half_day_session: str | None = None,
+    replaces: int | None = None,
 ) -> dict:
-    if end_date < start_date:
-        raise AppError(422, "bad_dates", "End date cannot be earlier than start date.")
+    """replaces: the request whose dates this one changes. While that one waits, it is cancelled now; approved leave
+    stays until this one is approved."""
+    check_dates(start_date, end_date)
 
+    # One request of this person at a time, or a double tap saves the same leave twice (held until the commit)
+    await db.execute(text("SELECT pg_advisory_xact_lock(:k, :u)"), {"k": LOCK, "u": user.id})
+    await _check_type(db, user, leave_type.strip().lower(), start_date, is_half_day)
+    old = await _to_replace(db, user, replaces) if replaces else None
     # Check for overlapping pending or approved leave requests
     overlap = await db.scalar(
         select(LeaveRequest.id).where(
@@ -65,6 +46,7 @@ async def request_leave(
             LeaveRequest.status.in_(["pending", "approved"]),
             LeaveRequest.start_date <= end_date,
             LeaveRequest.end_date >= start_date,
+            LeaveRequest.id != (old.id if old else 0),
         )
     )
     if overlap:
@@ -103,9 +85,11 @@ async def request_leave(
         half_day_session=half_day_session,
         reason=reason.strip(),
         status="pending",
+        replaces_id=old.id if old else None,
     )
     db.add(req)
     await db.flush()
+    await usage.reserve(db, req, old)
 
     audit_service.record(
         db,
@@ -121,125 +105,71 @@ async def request_leave(
             "is_half_day": is_half_day,
         },
     )
-    # The reason stays on the page (it may be about someone's health)
-    who = set(await notification_service.users_with(db, "attendance.manage", "attendance")) - {user.id}
-    notification_service.notify(
-        db,
-        who,
-        "leave.request",
-        f"{user.name} asked for leave: {_dates(req)}",
-        "Approve or reject it on the Attendance page.",
-        _bell(req),
-    )
+    await approval.start_step(db, req, user)
     await db.commit()
-    return _leave_out(req, user.name, working_days)
+    return (await shown(db, [req], user))[0]
 
 
-async def list_leaves(
-    db: AsyncSession,
-    user_id: int | None = None,
-    status: str | None = None,
-) -> list[dict]:
-    q = (
-        select(LeaveRequest, User.name)
-        .join(User, User.id == LeaveRequest.user_id)
-        .order_by(LeaveRequest.id.desc())
-    )
-    if user_id is not None:
-        q = q.where(LeaveRequest.user_id == user_id)
-    if status:
-        q = q.where(LeaveRequest.status == status)
-
-    rows = (await db.execute(q.limit(300))).all()
-    if not rows:
-        return []
-
-    min_year = min(r.start_date.year for r, _ in rows)
-    max_year = max(r.end_date.year for r, _ in rows)
-    holidays = await holiday_set(db, min_year, max_year)
-
-    out = []
-    for req, user_name in rows:
-        wd = CalendarService.working_days_between(req.start_date, req.end_date, holidays)
-        calc_wd = 0.5 if req.is_half_day else float(wd)
-        out.append(_leave_out(req, user_name, calc_wd))
-    return out
+async def _check_type(db: AsyncSession, user: User, code: str, start: date, half: bool) -> None:
+    kind = await usage.type_of(db, code)
+    if kind is None or kind.archived:
+        raise AppError(422, "bad_type", "Pick a leave type from the list.")
+    why = why_not(kind, user, start)
+    if why:
+        raise AppError(422, "type_not_for_you", why)
+    if half and not kind.half_day:
+        raise AppError(422, "no_half_day", f"{kind.name} can't be taken as half days.")
 
 
-async def decide_leave(
-    db: AsyncSession,
-    approver: User,
-    leave_id: int,
-    approve: bool,
-    rejection_reason: str | None = None,
-) -> dict:
-    req = await get_or_404(
-        db, LeaveRequest, leave_id, "Leave request not found.", with_for_update=True, populate_existing=True
-    )
-    if req.status != "pending":
-        raise AppError(409, "already_decided", f"This leave request was already {req.status}.")
-    if req.user_id == approver.id and approver.role != "admin":
-        raise AppError(403, "own_request", "Someone else must approve your own leave request.")
-
-    req.status = "approved" if approve else "rejected"
-    req.decided_by = approver.id
-    req.decided_at = datetime.now(timezone.utc)
-    if not approve and rejection_reason:
-        req.rejection_reason = rejection_reason.strip()
-
-    holidays = await holiday_set(db, req.start_date.year, req.end_date.year)
-    raw_working_days = CalendarService.working_days_between(req.start_date, req.end_date, holidays)
-    working_days = 0.5 if req.is_half_day else float(raw_working_days)
-
-    if approve:
-        # Populate attendance records with status="leave" or "half_day" for all working days in range
-        cur = req.start_date
-        leave_status = "half_day" if req.is_half_day else "leave"
-        while cur <= req.end_date:
-            if CalendarService.is_working_day(cur, holidays):
-                att = await db.scalar(
-                    select(Attendance).where(Attendance.user_id == req.user_id, Attendance.day == cur)
-                )
-                if att is None:
-                    att = Attendance(user_id=req.user_id, day=cur, status=leave_status, source="leave")
-                    db.add(att)
-                elif att.check_in_at is None:
-                    # Do not overwrite days where employee has already punched in
-                    att.status = leave_status
-                    att.source = "leave"
-            cur += timedelta(days=1)
-
-        # "Receiving tasks" is NOT switched off here any more: nothing switched it back on after the leave, so the
-        # person got no batches for ever. Auto-assign skips anyone with leave approved for today instead.
-
-    audit_service.record(
-        db,
-        actor=approver,
-        action=f"leave.{req.status}",
-        entity_type="leave_request",
-        entity_id=req.id,
-        after={"status": req.status, "rejection_reason": req.rejection_reason},
-    )
-    user_name = await db.scalar(select(User.name).where(User.id == req.user_id))
-    done = f"{req.status.capitalize()} by {approver.name}"
-    await notification_service.settle(db, "leave.request", _bell(req), done)
-    if req.user_id != approver.id:
-        notification_service.notify(
-            db,
-            [req.user_id],
-            "leave.decided",
-            f"Your leave was {req.status}: {_dates(req)}",
-            (req.rejection_reason or "") if not approve else "",
-            "/employee/attendance",
+def why_not(kind: LeaveType, user: User, on: date) -> str | None:
+    """Why this person can't use this type on that day (HR's rules on the type); None = they can."""
+    if kind.departments and (user.branch or "") not in kind.departments:
+        return f"{kind.name} is not for your department."
+    if kind.min_service_months:
+        joined = user.joined_on
+        months = (
+            (on.year - joined.year) * 12 + on.month - joined.month - (on.day < joined.day) if joined else 0
         )
-    await notification_service.copy_to_admins(
-        db,
-        "leave.decided",
-        f"{user_name}'s leave was {req.status}: {_dates(req)}",
-        f"By {approver.name}.",
-        "/admin/team-attendance",
-        actor=approver.id,
-        told=[req.user_id],
+        if months < kind.min_service_months:
+            return f"{kind.name} starts after {kind.min_service_months} months of service."
+    return None
+
+
+async def types_for(db: AsyncSession, user: User) -> list[dict]:
+    """The types this person may ask for now (the form's list)."""
+    q = select(LeaveType).where(LeaveType.archived.is_(False)).order_by(LeaveType.sort_order, LeaveType.id)
+    return [
+        {
+            "code": t.code,
+            "name": t.name,
+            "paid": t.paid,
+            "half_day": t.half_day,
+            "needs_document": t.needs_document,
+        }
+        for t in await db.scalars(q)
+        if why_not(t, user, today_local()) is None
+    ]
+
+
+async def _to_replace(db: AsyncSession, user: User, leave_id: int) -> LeaveRequest | None:
+    """The approved leave to replace; None when it still waited (it is cancelled here). New dates that were still waiting
+    themselves: the newest ones take their place, for the same approved leave."""
+    old = await changes.own(db, user, leave_id)
+    if old.status == "pending":
+        await changes.withdraw(db, old, user, "New dates")
+        if old.replaces_id is None:
+            return None
+        await db.flush()
+        old = await changes.own(db, user, old.replaces_id)
+        if old.status != "approved":
+            return None  # cancelled meanwhile: these are simply new dates
+    if old.status != "approved":
+        raise AppError(409, "already_decided", f"This leave request was already {old.status}.")
+    if old.cancel_asked_at:
+        raise AppError(409, "already_asked", "You asked HR to cancel this leave: wait for the answer first.")
+    waiting = select(LeaveRequest.id).where(
+        LeaveRequest.replaces_id == old.id, LeaveRequest.status == "pending"
     )
-    await db.commit()
-    return _leave_out(req, user_name or "", working_days)
+    if await db.scalar(waiting):
+        raise AppError(409, "change_waiting", "New dates for this leave are already waiting for approval.")
+    return old

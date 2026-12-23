@@ -37,7 +37,7 @@ const navLib = async () => (navMod ??= await load('nav', 'function canSee() { re
 // What each admin page needed on main before this change (7 Dec, from the menu links), written out by hand so a
 // changed rule is noticed here, not copied from the code under test.
 const BEFORE = {
-  '/admin/dashboard': ['staff.approve'], '/admin/approvals': ['staff.approve', 'attendance.manage', 'files.approve'],
+  '/admin/dashboard': ['staff.approve'], '/admin/approvals': ['staff.approve', 'attendance.manage', 'files.approve', 'leave.approve_hr'], // HR's leave step: 22 Dec
   '/admin/users': ['staff.approve'], '/admin/team-attendance': ['attendance.manage'],
   '/admin/monitoring': ['monitoring.view', 'monitoring.approve'], '/admin/holidays': ['calendar.edit'],
   '/admin/leads': ['leads.view', 'leads.view_all', 'leads.assign'], // 13 Dec: only sends people to the one Leads page
@@ -52,6 +52,7 @@ const BEFORE = {
   '/admin/settings/protected': ['roles.manage'], // new 11 Dec (plan F): Settings › Protected permissions
   '/admin/ticket-settings': ['tickets.manage'], // new 11 Dec: Settings › Ticket settings (super admin)
   '/admin/leads-hub': ['leads.view', 'leads.view_all', 'leads.assign'], // 12 Dec; 13 Dec: only redirects
+  '/admin/leave': ['leave.approve_hr', 'leave.manage', 'leave.adjust'], // new 22 Dec: balances, types, policies, runs
   '/admin/screen': ['screen.manage'], // new 15 Dec: Manage dashboard, the office TV (super admin)
 };
 const EVERY_PERM = [...new Set(Object.values(BEFORE).flat())];
@@ -165,11 +166,20 @@ test('My work: My activity and Profile left the menu; their pages still open and
     assert.ok(!links.includes(p), `${p} is in OFF_MENU and in the menu`);
     assert.ok(nav.mayOpen(p, EVERY_PERM), p);
   }
-  for (const p of ['/employee/monitoring', '/employee/me']) assert.equal(nav.mayOpen(p, []), true, p); // everyone's own
+  for (const p of ['/employee/monitoring', '/employee/me', '/employee/leave-approvals']) assert.equal(nav.mayOpen(p, []), true, p); // everyone's own
   // Chat and Today stay (Vineet, 7 Dec: chat as it is)
   for (const p of ['/employee/dashboard', '/employee/chat']) assert.ok(links.includes(p), p);
   const staff = nav.navFor({ permissions: [], modules: {} }).flatMap((g) => g.items).map((i) => i.label);
-  assert.deepEqual(staff, ['Today', 'Chat', 'Attendance', 'My batches', 'My order boards', 'Tasks & Track']);
+  assert.deepEqual(staff, ['Today', 'Chat', 'Attendance', 'My order boards', 'Tasks & Track']);
+  // No order board: the link goes, nothing else does; the page still opens (a bell's link)
+  const without = nav.navFor({ permissions: [], modules: {} }, true).flatMap((g) => g.items).map((i) => i.label);
+  assert.deepEqual(without, ['Today', 'Chat', 'Attendance', 'Tasks & Track']);
+  assert.equal(nav.mayOpen('/employee/order-boards', []), true);
+  // My batches is for people who work on leads (HR doesn't; the leads.view tick brings it back)
+  const batches = (permissions, modules = {}) => nav.navFor({ permissions, modules }).flatMap((g) => g.items).some((i) => i.label === 'My batches');
+  assert.equal(batches(['staff.approve', 'attendance.manage', 'calendar.edit', 'tasks.assign', 'audit.view']), false);
+  assert.equal(batches(['leads.assign']), false); // only gives leads out
+  assert.equal(batches(['leads.view']), true);
 });
 
 test('Lead & Task: Leads is one page (13 Dec), no tabs; the old lead lists only send people there', async () => {
@@ -224,7 +234,7 @@ const navAreas = async () => (navAreaMod ??= await load('shells/portal/nav', `
 test('Employees: one link with People · Team · Monitoring, each tab with its permission; Holidays stays', async () => {
   const nav = await navLib();
   const group = nav.NAV.find((g) => g.group === 'Employees');
-  assert.deepEqual(group.items.map((i) => i.label), ['Employees', 'Holidays']);
+  assert.deepEqual(group.items.map((i) => i.label), ['Employees', 'Leave', 'Holidays']);
   const links = nav.NAV.flatMap((g) => g.items).map((i) => i.href);
   for (const p of ['/admin/monitoring', '/admin/team-attendance', '/admin/approvals']) assert.ok(!links.includes(p), `${p} still its own link`);
   assert.deepEqual(nav.EMPLOYEE_TABS.map((t) => [t.label, t.href]),
@@ -395,4 +405,15 @@ test('pageName: odd addresses get no wrong name', async () => {
   assert.equal(pageName('/ADMIN/HOLIDAYS'), null); // addresses are exact
   assert.equal(pageName('/admin/holidays-old'), null); // only starts the same
   assert.equal(pageName('/employee/attendance'), 'Attendance: Mine');
+});
+
+test('Leave: in the menu for HR as soon as the switch is not off, never by permission alone', async () => {
+  const nav = await navLib();
+  const has = (me) => nav.navFor(me).some((g) => g.items.some((n) => n.href === '/admin/leave'));
+  for (const p of ['leave.approve_hr', 'leave.manage', 'leave.adjust']) {
+    assert.equal(has({ permissions: [p], limits: { leave_setup: 1 } }), true, p);
+    assert.equal(has({ permissions: [p], limits: { leave_setup: 0 } }), false, `${p}, switched off`);
+    assert.equal(has({ permissions: [p] }), false, `${p}, an older server`);
+  }
+  assert.equal(has({ permissions: ['attendance.manage'], limits: { leave_setup: 1 } }), false);
 });

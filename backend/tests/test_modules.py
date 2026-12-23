@@ -21,6 +21,7 @@ from app.main import app
 from app.models.user import User
 from app.services import chat_hub, file_service, notification_service
 from tests.conftest import HDR, id_token, login, make_user, signed_in
+from tests.helpers.routes import api_routes
 
 
 @pytest.fixture
@@ -69,6 +70,7 @@ def test_all_on_by_default(config_dir):
         "tickets",
         "bot",
         "screen",
+        "leave",
     )
     assert all(getattr(ini.cfg().modules, a) == ("off" if a in off else "on") for a in AREAS)
 
@@ -193,6 +195,7 @@ async def test_analytics_leaves_out_hidden_areas(client, modules):
         breaks="off",
         meetings="off",
         people="off",
+        leave="off",
     )
     out = (await client.get("/api/v1/admin/analytics")).json()
     assert out["attendance"] is None and out["boards"] is None and "leads_per_week" in out
@@ -295,11 +298,8 @@ def _area_of_route(route: APIRoute) -> str | None:
 def test_every_route_is_in_an_area_or_always_on():
     missing = [
         f"{sorted(r.methods)} {r.path}"
-        for r in app.routes
-        if isinstance(r, APIRoute)
-        and r.path.startswith("/api/v1/")
-        and _area_of_route(r) is None
-        and not r.path.startswith(ALWAYS_ON)
+        for r in api_routes()
+        if _area_of_route(r) is None and not r.path.startswith(ALWAYS_ON)
     ]
     assert not missing, (
         f"Give these routes an area (dependencies=area(...)) or add them to ALWAYS_ON: {missing}"
@@ -307,11 +307,7 @@ def test_every_route_is_in_an_area_or_always_on():
 
 
 def test_area_routes_are_not_in_always_on():
-    both = [
-        r.path
-        for r in app.routes
-        if isinstance(r, APIRoute) and _area_of_route(r) and r.path.startswith(ALWAYS_ON)
-    ]
+    both = [r.path for r in api_routes() if _area_of_route(r) and r.path.startswith(ALWAYS_ON)]
     assert not both, both
 
 
@@ -366,7 +362,15 @@ async def test_chat_live_connection_closes_when_chat_is_hidden(modules):
 
 async def test_holidays_work_with_attendance_off(client, modules):
     """Ticket reminders and board deadlines skip holidays, so the list stays editable when attendance is off."""
-    modules(attendance="off", batches="off", monitoring="off", breaks="off", meetings="off", people="off")
+    modules(
+        attendance="off",
+        batches="off",
+        monitoring="off",
+        breaks="off",
+        meetings="off",
+        people="off",
+        leave="off",
+    )
     await signed_in(client, "admin@kjsindia.com", role="admin")
     r = await client.post(
         "/api/v1/admin/holidays", json={"day": "2026-12-25", "name": "Christmas"}, headers=HDR

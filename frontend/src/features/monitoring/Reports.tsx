@@ -8,6 +8,7 @@ import { addDays, fmtDay, todayIST } from '@/shared/ui/ui';
 import Loading from '@/shared/ui/Loading';
 import LoadError from '@/shared/ui/LoadError';
 import { ApiFailure, SAVE_TIMEOUT_MS } from '@/shared/lib/api';
+import { useMe } from '@/shared/lib/me';
 import { minutes } from './monitoring';
 import { dayBars, departments, inDepartment, perDay, type ReportPerson, type TeamReport } from './monitoring-report';
 import { NUM, PRINT, Productive, TH, useLive } from './shared';
@@ -20,6 +21,7 @@ const min = (n: number | null | undefined) => (n ? minutes(n) : '-');
 
 export default function Reports() {
   const toast = useToast();
+  const mayDownloadAttendance = useMe().permissions.includes('attendance.download');
   const today = todayIST();
   const [range, setRange] = useState({ from: addDays(today, -6), to: today });
   const [department, setDepartment] = useState('');
@@ -75,6 +77,7 @@ export default function Reports() {
         : (
           <>
             <p className="text-sm text-slate-600">{fmtDay(r.from, true)} to {fmtDay(r.to, true)}{department && ` · ${department}`}</p>
+            {r.sees.attendance && !mayDownloadAttendance && <p className="text-sm text-slate-500 print:hidden">The Excel leaves out attendance: downloading it needs its own permission.</p>}
             {err !== null && <p role="status" className="rounded bg-amber-50 px-4 py-2 text-sm text-amber-900">Could not refresh. This is the last answer. <button className="underline" onClick={load}>Try again</button></p>}
             {r.link !== 'ok' && <p role="status" className="rounded bg-amber-50 px-4 py-2 text-sm text-amber-900">{LINK[r.link]}</p>}
             {r.link === 'ok' && <Chart people={people} />}
