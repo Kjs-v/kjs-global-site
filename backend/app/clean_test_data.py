@@ -67,6 +67,7 @@ EMPTIED = (
     "board_people",
     "board_steps",
     "order_boards",
+    "bot_people",
     "bot_usage",  # questions asked to KJS Bot's AI per day
     "chat_reactions",  # point at chat messages
     "chat_messages",

@@ -85,6 +85,7 @@ class BotIni(BaseModel):
     ai_history_minutes: int = Field(60, ge=1, le=1440)  # and no older than this
     ai_max_tokens: int = Field(800, ge=100, le=4000)
     ai_instructions_max: int = Field(2000, ge=0, le=8000)  # characters, Super admin > Manage KJS Bot
+    memory_max: int = Field(15, ge=0, le=50)  # notes KJS Bot keeps about one person (bot_memory.py)
     card_minutes: int = Field(30, ge=5, le=1440)  # a Confirm card can be used this long
     ai_timeout_seconds: int = Field(20, ge=5, le=50)  # nginx gives up after 60 s
 

@@ -30,12 +30,14 @@ from app.services import (
     bot_changes,
     bot_commands,
     bot_lookups,
+    bot_memory,
     bot_settings_service,
     llm,
     people_service,
 )
 from app.services.bot_action import Action, Ask
 from app.services.bot_changes import CHANGES
+from app.services.bot_memory import MEMORY
 from app.services.bot_prompt import system_prompt
 
 log = logging.getLogger(__name__)
@@ -98,6 +100,7 @@ ACTIONS: dict[str, Action] = {
         area="tickets",
         takes=TicketNumbers,
     ),
+    **MEMORY,  # what the bot keeps about the person: saved at once, no card
     **CHANGES,  # these only prepare a card: bot_changes.py, bot_cards.py
 }
 SHOW = (
@@ -254,7 +257,9 @@ async def _history(chat_id: int, user_id: int, now: datetime) -> list[dict]:
             meta["kind"] != AI_TEXT and "calls" not in meta
         ):  # deleted, or an older reply
             continue
-        out.append({"role": "user", "content": asked[meta["to"]][: c.ai_question_max]})
+        out.append(
+            {"role": "user", "content": bot_memory.without_secrets(asked[meta["to"]])[: c.ai_question_max]}
+        )
         if meta["kind"] == AI_TEXT:
             out.append({"role": "assistant", "content": body})
             continue
@@ -298,9 +303,10 @@ async def _reply(user_id: int, chat_id: int, text: str, now: datetime) -> tuple[
         u = await db.get(User, user_id)
         offered = actions_for(u)
         words = {n: await a.words(db, u) for n, a in offered.items() if a.words}
+        notes = (await bot_memory.get(db, user_id))[1]
         await db.commit()  # the ticket settings row, if this was the first time it was read
     picked = await llm.pick(
-        system_prompt(now, [n for n, a in offered.items() if a.prepare]),
+        system_prompt(now, [n for n, a in offered.items() if a.prepare], notes),
         [*await _history(chat_id, user_id, now), {"role": "user", "content": text}],
         tools_for(offered, words),
         key=settings.STAFF_BOT_KEY,
@@ -316,7 +322,23 @@ async def _reply(user_id: int, chat_id: int, text: str, now: datetime) -> tuple[
         return NOT_SURE, {"kind": AI_TEXT}
     change = next(((n, v) for n, v in wanted if offered[n].prepare), None)
     if change:
-        return await _prepare(user_id, chat_id, *change, more=len(wanted) > 1)
+        # "From now on show me, and raise a ticket": the choice first, so the card already follows it
+        first = [w for w in wanted if w[0] in bot_memory.FOR_AI]
+        parts, calls, _ = await _look(user_id, first, offered, now)
+        text, meta = await _prepare(user_id, chat_id, *change, more=len(wanted) > len(first) + 1)
+        if "calls" in meta:
+            meta["calls"] = calls + meta["calls"]
+        return "\n\n".join([*parts, text]), meta
+    parts, calls, broken = await _look(user_id, wanted, offered, now)
+    if len(broken) == len(wanted):
+        return DOWN, {"kind": AI_TEXT}
+    return "\n\n".join(dict.fromkeys(parts)), {"kind": ANSWER, "calls": calls}
+
+
+async def _look(
+    user_id: int, wanted: list, offered: dict[str, Action], now: datetime
+) -> tuple[list, list, list]:
+    """Runs what needs no card: (the answers, the calls for the history, those that broke)."""
     parts, shown, calls = [], [], []
     broken: list[str] = []
     for name, values in wanted:
@@ -335,15 +357,15 @@ async def _reply(user_id: int, chat_id: int, text: str, now: datetime) -> tuple[
             failed = "Failed: the person was told to try again."
             calls.append([name, values, failed] if values else [SHOW, {"what": [name]}, failed])
             continue
-        if offered[name].takes is None:
+        if name in bot_memory.FOR_AI:
+            calls.append(bot_memory.for_history(name, values))
+        elif offered[name].takes is None:
             shown.append(name)
         else:
             calls.append([name, values])
-    if len(broken) == len(wanted):
-        return DOWN, {"kind": AI_TEXT}
     if shown:
         calls.insert(0, [SHOW, {"what": shown}])
-    return "\n\n".join(dict.fromkeys(parts)), {"kind": ANSWER, "calls": calls}
+    return parts, calls, broken
 
 
 async def _prepare(user_id: int, chat_id: int, name: str, values: dict, more: bool) -> tuple[str, dict]:
@@ -354,8 +376,10 @@ async def _prepare(user_id: int, chat_id: int, name: str, values: dict, more: bo
             return bot_commands.NOT_FOR_YOU, {"kind": AI_TEXT}
         used = await bot_cards.already_used(db, chat_id, name) if values["correction"] else None
         got = used or await bot_changes.prepared(db, u, name, values)
+        mode = (await bot_memory.get(db, user_id))[0]
     rest = "\n\nOne thing at a time: ask me for the rest after this." if more else ""
     if isinstance(got, Ask):
         return got.text + rest, {"kind": ANSWER, "calls": [[name, values, got.hint]]}
-    meta = bot_cards.meta_of(name, got, values["correction"]) | {"calls": [[name, values]]}
-    return bot_cards.text_of(got) + rest, meta
+    meta = bot_cards.meta_of(name, got, values["correction"], mode) | {"calls": [[name, values]]}
+    asks = f"\n\n{bot_cards.WHICH}" if meta["card"].get("prefer") == "ask" else ""
+    return bot_cards.text_of(got) + asks + rest, meta

@@ -19,7 +19,7 @@ export type ChatChannel = {
 };
 export type ChatLast = { text: string; at: string; sender_id: number | null; sender_name: string; deleted: boolean; files?: number };
 /** A KJS Bot card: what happened to it, and the words for that (none while it waits). */
-export type BotCardInfo = { state: 'pending' | 'saving' | 'done' | 'failed' | 'unsure' | 'cancelled' | 'replaced' | 'expired' | 'shown'; note?: string; action?: string; values?: Record<string, unknown>; guided?: boolean };
+export type BotCardInfo = { state: 'pending' | 'saving' | 'done' | 'failed' | 'unsure' | 'cancelled' | 'replaced' | 'expired' | 'shown'; note?: string; action?: string; values?: Record<string, unknown>; guided?: boolean; prefer?: 'do' | 'show' | 'ask' };
 
 export type ChatMessage = {
   id: number; channel_id: number; sender_id: number | null; sender_name: string; body: string; mentions: number[]; // sender_id null = KJS Bot

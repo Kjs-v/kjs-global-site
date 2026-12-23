@@ -36,6 +36,8 @@ export default function BotCard({ m, onChanged }: { m: ChatMessage; onChanged: (
     );
   }
 
+  const showFirst = guide && card.prefer === 'show'; // the way this person likes it comes first
+
   async function decide(confirm: boolean, show = false) {
     if (sending.current) return;
     sending.current = true;
@@ -54,10 +56,10 @@ export default function BotCard({ m, onChanged }: { m: ChatMessage; onChanged: (
   return (
     <div className="mt-1 text-xs">
       <div className="flex flex-wrap items-center gap-2">
-        <button type="button" disabled={busy} onClick={() => decide(true)} className="btn-gold px-3 py-1">{busy ? 'Saving…' : 'Confirm'}</button>
-        <button type="button" disabled={busy} onClick={() => decide(false)} className="btn-ghost px-3 py-1">Cancel</button>
-        {guide && <button type="button" disabled={busy} onClick={() => decide(false, true)} title="Opens the real form and fills it in step by step" className="btn-ghost px-3 py-1">Show me</button>}
-        <span className="text-slate-500">Or type what to change.</span>
+        <button type="button" disabled={busy} onClick={() => decide(true)} className={`${showFirst ? 'btn-ghost order-1' : 'btn-gold'} px-3 py-1`}>{busy ? 'Saving…' : 'Confirm'}</button>
+        <button type="button" disabled={busy} onClick={() => decide(false)} className={`btn-ghost px-3 py-1${showFirst ? ' order-2' : ''}`}>Cancel</button>
+        {guide && <button type="button" disabled={busy} onClick={() => decide(false, true)} title="Opens the real form and fills it in step by step" className={`${showFirst ? 'btn-gold' : 'btn-ghost'} px-3 py-1`}>Show me</button>}
+        <span className="order-3 text-slate-500">Or type what to change.</span>
       </div>
       {err && <p role="alert" className="mt-1 text-red-600">{err}</p>}
     </div>
