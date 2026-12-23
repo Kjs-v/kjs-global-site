@@ -3,10 +3,12 @@
 // Run with the others: npm test (from frontend/). The harness (compile, load) is in _load.mjs.
 
 import assert from 'node:assert/strict';
-import { readdirSync, readFileSync } from 'node:fs';
+import { readdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { test } from 'node:test';
-import { SRC, load } from './_load.mjs';
+import { pathToFileURL } from 'node:url';
+import ts from 'typescript';
+import { OUT, SRC, load } from './_load.mjs';
 
 // ---------- Sidebar group order (drag and drop, saved in the browser) ----------
 const { sortByOrder, moveGroup } = await load('nav-order');
@@ -393,6 +395,38 @@ test('personTick: greyed from the role, by the server, or role-only; an extra st
     assert.deepEqual(t(key), [false, true], `${key}: only through a role`);
     assert.deepEqual(t(key, [key]), [true, false], `${key} held from before: removable`);
   }
+});
+
+// The card as drawn (server render): roles.ts, PermissionList and ApproveCard in one file, what they import stubbed
+async function drawApproveCard(user, perms) {
+  const code = ['features/roles/roles.ts', 'features/roles/PermissionList.tsx', 'features/approvals/ApproveCard.tsx']
+    .map((f) => readFileSync(join(SRC, f), 'utf8').replace(/^import\b[\s\S]*?from\s*['"][^'"]+['"];?/gm, '').replace(/^export default /gm, '')).join('\n');
+  const stubs = `import React, { useId, useState } from '${import.meta.resolve('react')}';
+    const Icon = () => null, useToast = () => () => {}, buttonClass = () => '', fmtIST = String;`;
+  const js = ts.transpileModule(`${stubs}\n${code}\nexport { ApproveCard };`, {
+    compilerOptions: { module: ts.ModuleKind.ESNext, target: ts.ScriptTarget.ES2022, jsx: ts.JsxEmit.React }, fileName: 'card.tsx',
+  }).outputText;
+  const file = join(OUT, 'approve-card.mjs');
+  writeFileSync(file, js);
+  const { ApproveCard } = await import(pathToFileURL(file).href);
+  const { createElement } = (await import('react')).default;
+  const { renderToStaticMarkup } = (await import('react-dom/server')).default;
+  return renderToStaticMarkup(createElement(ApproveCard, { user, perms, onDone() {} }));
+}
+
+test('approving a sign-up: an area their role opens never says "No access"', async () => {
+  const user = { id: 1, name: 'Asha Rao', email: 'a@example.com', phone: null, role: 'employee', status: 'pending', permissions: [], created_at: '2026-12-01T00:00:00Z' };
+  const perms = [{ key: 'attendance.manage', label: 'x' }, { key: 'leave.approve_hr', label: 'x' }, { key: 'leave.manage', label: 'x' }];
+  const role_permissions = ['attendance.manage', 'leave.approve_hr'];
+  const withRole = await drawApproveCard({ ...user, role_id: 2, role_permissions }, perms);
+  assert.match(withRole, /Team attendance, HR leave approval/);
+  assert.match(withRole, />2 of 3</);
+  assert.doesNotMatch(withRole, /No access/);
+  assert.equal(withRole.split('(from their role)').length - 1, 2, 'both greyed, so not ticked again as extras');
+  // No role: nothing comes from one
+  const noRole = await drawApproveCard({ ...user, role_id: null, role_permissions: [] }, perms);
+  assert.match(noRole, /No access/);
+  assert.match(noRole, />0 of 3</);
 });
 
 test('givableRoles: only roles the server would let this person give', async () => {

@@ -14,6 +14,7 @@ import { buttonClass, fmtIST } from '@/shared/ui/ui';
 export type StaffUser = {
   id: number; name: string; email: string; phone: string | null; role: string; role_id?: number | null; status: string; permissions: string[];
   created_at: string; employee_code?: string; branch?: string; job_title?: string; reporting_to?: number | null;
+  role_permissions?: string[]; // what their role gives (shown ticked and greyed; never sent as extras)
   approved_by?: number | null; approved_at?: string | null; rejection_reason?: string | null; decided_by_name?: string;
 };
 // can_give: may the person looking tick or untick it (protected permissions, plan F; the server checks it too)
@@ -26,6 +27,8 @@ export default function ApproveCard({ user, perms, onDone }: { user: StaffUser; 
   const [reason, setReason] = useState('');
   const toast = useToast();
   const rejected = user.status === 'rejected';
+  // A sign-up can already have a role: what it gives counts as soon as they are approved (same rule as PermissionsBox)
+  const fromRole = user.role_id != null ? user.role_permissions ?? [] : [];
 
   async function decide(path: string, body: unknown, done: string) {
     setBusy(true);
@@ -53,7 +56,7 @@ export default function ApproveCard({ user, perms, onDone }: { user: StaffUser; 
       </div>
       <div>
         <p className="mb-1 text-xs font-semibold uppercase text-slate-500">What can {user.name.split(' ')[0]} do?</p>
-        <PermissionList perms={perms} busy={busy} tick={(p) => personTick(p, chosen)} onToggle={(key) => setChosen((c) => toggle(c, key))} />
+        <PermissionList perms={perms} busy={busy} tick={(p) => personTick(p, chosen, fromRole)} onToggle={(key) => setChosen((c) => toggle(c, key))} />
       </div>
       {rejecting && (
         <div>
