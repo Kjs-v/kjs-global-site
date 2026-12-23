@@ -13,8 +13,6 @@ from app.core.error_watch import JOB, Group, watch
 from app.jobs.runner import job
 from app.services import notification_service
 
-LINES = 10  # errors listed in one alert; the rest are counted
-
 
 def _line(g: Group) -> str:
     what = ", ".join(p for p in (g.event, g.error, g.place, g.job and f"job {g.job}") if p)
@@ -24,11 +22,10 @@ def _line(g: Group) -> str:
 
 
 def alert_text(groups: list[Group]) -> tuple[str, str]:
+    """Names every error: they are marked as told, so one left out might never be heard of (at most MAX_GROUPS)."""
     groups = sorted(groups, key=lambda g: g.count, reverse=True)
     title = "1 error on the site" if len(groups) == 1 else f"{len(groups)} different errors on the site"
-    lines = [f"{i}. {_line(g)}" for i, g in enumerate(groups[:LINES], 1)]
-    if len(groups) > LINES:
-        lines.append(f"and {len(groups) - LINES} more")
+    lines = [f"{i}. {_line(g)}" for i, g in enumerate(groups, 1)]
     lines.append("\nThe details are in the backend log: search it for the request ID or the name above.")
     return title, "\n".join(lines)
 

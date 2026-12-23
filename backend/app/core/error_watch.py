@@ -127,11 +127,4 @@ class ErrorWatch(logging.Handler):
                 self._add(g)
 
 
-watch = ErrorWatch()
-
-
-def start_error_watch() -> None:
-    """Call once at startup, after setup_logging()."""
-    root = logging.getLogger()
-    if watch not in root.handlers:
-        root.addHandler(watch)
+watch = ErrorWatch()  # main.py gives it to setup_logging()

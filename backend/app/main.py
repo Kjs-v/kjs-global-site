@@ -11,7 +11,7 @@ from app.api.v1.router import api_router
 from app.core.config import production_problems, settings
 from app.core.config.ini import env_problems, public_config
 from app.core.database import engine, get_db
-from app.core.error_watch import start_error_watch
+from app.core.error_watch import watch
 from app.core.errors import AppError, install_error_handlers
 from app.core.logs import RequestContextMiddleware, setup_logging
 from app.jobs import runner
@@ -34,8 +34,7 @@ from app.services import (  # noqa: F401  (importing them registers their backgr
     ticket_sla_service,
 )
 
-setup_logging()
-start_error_watch()
+setup_logging(watch)
 log = logging.getLogger("app")
 
 

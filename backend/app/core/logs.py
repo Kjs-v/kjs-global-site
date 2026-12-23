@@ -101,11 +101,16 @@ def _apply(c: Config) -> None:
         logging.getLogger(name).setLevel(level.upper())
 
 
-def setup_logging() -> None:
-    """Call once at startup. Routes uvicorn/sqlalchemy/httpx logs through the same handler."""
+def setup_logging(*extra: logging.Handler) -> None:
+    """Call once at startup. Routes uvicorn/sqlalchemy/httpx logs through the same handler.
+    extra: more handlers for every line (the error counter), added before the first config load at the end, so a
+    broken config file at startup reaches them too."""
     root = logging.getLogger()
     if _handler not in root.handlers:
         root.handlers = [_handler]
+    for h in extra:
+        if h not in root.handlers:
+            root.addHandler(h)
     for name in ("uvicorn", "uvicorn.error", "uvicorn.access"):
         lg = logging.getLogger(name)
         lg.handlers, lg.propagate = [], True
