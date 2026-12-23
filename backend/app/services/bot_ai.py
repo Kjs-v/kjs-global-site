@@ -374,7 +374,11 @@ async def _prepare(user_id: int, chat_id: int, name: str, values: dict, more: bo
         u = await db.get(User, user_id)
         if u is None or u.status != "active" or not ACTIONS[name].allowed(u):
             return bot_commands.NOT_FOR_YOU, {"kind": AI_TEXT}
-        used = await bot_cards.already_used(db, chat_id, name) if values["correction"] else None
+        used = (
+            await bot_cards.already_used(db, chat_id, name)
+            if values["correction"] and not ACTIONS[name].again
+            else None
+        )
         got = used or await bot_changes.prepared(db, u, name, values)
         mode = (await bot_memory.get(db, user_id))[0]
     rest = "\n\nOne thing at a time: ask me for the rest after this." if more else ""
