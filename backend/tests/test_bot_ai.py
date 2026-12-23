@@ -191,10 +191,19 @@ async def test_history_never_holds_our_data_only_what_was_typed_and_the_ais_word
     await _say(client, cid, "my tickets?")  # answered from our data
     await _say(client, cid, "/today")
     await _say(client, cid, "and now?")
+    call = ai.sent[-1]["messages"][-2]["tool_call_id"]
     assert ai.sent[-1]["messages"] == [
         {"role": "user", "content": "hello"},
         {"role": "assistant", "content": "Hello!"},
         {"role": "user", "content": "my tickets?"},
+        {
+            "role": "assistant",
+            "content": "",
+            "tool_calls": [
+                {"id": call, "type": "function", "function": {"name": "my_tickets", "arguments": "{}"}}
+            ],
+        },
+        {"role": "tool", "tool_call_id": call, "content": "Shown to the person."},
         {"role": "user", "content": "and now?"},
     ]
     assert "Mehta" not in json.dumps(ai.sent) and ids["ravi"]
@@ -210,6 +219,26 @@ async def test_an_old_line_typed_before_the_ai_was_on_is_never_sent(client, ai):
         await db.commit()
     await _say(client, cid, "hello")
     assert ai.sent[-1]["messages"] == [{"role": "user", "content": "hello"}]
+
+
+async def test_a_line_the_ai_did_not_take_is_never_sent_later(client, ai, monkeypatch):
+    await _team("ravi")
+    monkeypatch.setenv("KJS__BOT__AI_QUESTION_MAX", "100")
+    monkeypatch.setenv("KJS__MODULES__BOT_AI", "off")
+    ini.reload_now()
+    cid = await _open(client)
+    await _say(client, cid, "typed before the AI was on")
+    monkeypatch.setenv("KJS__MODULES__BOT_AI", "on")
+    ini.reload_now()
+    assert "too long" in (await _say(client, cid, "Mehta 98450" * 20))["body"]
+    monkeypatch.setenv("KJS__BOT__AI_DAILY_PER_PERSON", "1")
+    ini.reload_now()
+    await _say(client, cid, "first")
+    assert "daily limit" in (await _say(client, cid, "over the limit"))["body"]
+    monkeypatch.setenv("KJS__BOT__AI_DAILY_PER_PERSON", "9")
+    ini.reload_now()
+    await _say(client, cid, "hello")
+    assert [m["content"] for m in ai.sent[-1]["messages"]] == ["first", "Hello!", "hello"]
 
 
 async def test_the_page_is_told_about_the_ai_only_when_it_works(client, ai, monkeypatch):

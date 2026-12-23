@@ -227,13 +227,14 @@ async def ask(db: AsyncSession, user: User, ch: ChatChannel, me: ChatMember, bod
         await db.commit()
         await _push(db, ch.id, {"type": "message.new", "message": out})
         await db.commit()  # _push reads the members: that connection goes back too
-        text, kind = await bot_ai.reply(user.id, ch.id, mine.id, body, now)
+        text, meta = await bot_ai.reply(user.id, ch.id, mine.id, body, now)
         at = datetime.now(timezone.utc)
     else:
-        text, kind, at = await answer(db, user, body, now), "bot.answer", now + timedelta(milliseconds=1)
+        text, meta = await answer(db, user, body, now), {"kind": "bot.answer"}
+        at = now + timedelta(milliseconds=1)
         if text == HELP and bot_ai.ready(user):
             text += "\nOr just ask in your own words."
-    reply = ChatMessage(channel_id=ch.id, sender_id=None, body=text, created_at=at, meta={"kind": kind})
+    reply = ChatMessage(channel_id=ch.id, sender_id=None, body=text, created_at=at, meta=meta)
     db.add(reply)
     await db.flush()
     me.last_read_message_id = reply.id  # an answer to you is never unread

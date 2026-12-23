@@ -64,7 +64,7 @@ Not folded: these are steps to do, not facts yet.
    (`services/bot_ai.py`, `llm.pick`). It only looks things up; the five commands are its first actions.
 2. Switch `bot_ai` in `modules.ini` (admin for now), limits in `bot.ini` (`ai_...`), key `STAFF_BOT_KEY` and
    `STAFF_BOT_MODEL` in `.env`. No key: the AI is off, never Koko's key instead.
-3. Sent to the AI (Groq): the question, a few earlier lines the person typed, the AI's own replies. Never answers from
+3. Sent to the AI (Groq): the question, the last 3 questions it took (last 60 minutes), its own replies. Never answers from
    our data or notification copies.
 4. Migration 0081: `bot_usage`, questions, failures and tokens per person per day. Never what was asked.
 5. Bot chats keep 30 days (was 90), and what the person typed goes too (it stayed forever: backlog R175).

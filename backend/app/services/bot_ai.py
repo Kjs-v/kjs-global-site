@@ -2,7 +2,7 @@
 
 1. The AI only picks an action from ACTIONS, and it is told only the ones this person may use. Our code runs it, with
    the person's rights read again at that moment. An action it invents, or one not in the person's list, is refused.
-2. What goes to the AI: the question, a few earlier lines the person typed, and the AI's own earlier replies. Never the
+2. What goes to the AI: the question, the last few questions it took, and its own replies to them. Never the
    answers of actions or the copies of notifications (they name leads and colleagues): those are shown to the person
    straight from our data.
 3. No key, switched off, over a limit, slow or down: the /commands still work, and the person is told so.
@@ -30,7 +30,8 @@ from app.services import bot_commands, llm
 
 log = logging.getLogger(__name__)
 ANSWER = "bot.answer"  # from our data: never sent to the AI
-AI_TEXT = "bot.ai"  # the AI's own words
+AI_TEXT = "bot.ai"  # the AI's own words, or a fixed sentence of ours: no data in it
+REFUSED = "bot.refused"  # the question was not taken (too long, over a limit): it is never sent to the AI later either
 TEXT_MAX = 1500  # characters of an AI reply that are shown
 DOWN = "I can't answer that right now. Try again in a minute, or type /help for the commands."
 NOT_SURE = "I didn't get that. Try other words, or type /help for the commands."
@@ -138,59 +139,78 @@ async def _note(user_id: int, now: datetime, **add: int) -> None:
         log.exception("bot_ai.usage_failed")
 
 
-async def _history(chat_id: int, user_id: int, before_id: int, now: datetime) -> list[dict]:
-    """Earlier lines for the AI, oldest first: what the person typed (not /commands) and the AI's own replies. Recent
-    ones only: an old line was perhaps typed before the AI was on, when nothing left our server."""
+async def _history(chat_id: int, user_id: int, now: datetime) -> list[dict]:
+    """The last questions the AI took, each with what came back, oldest first. Found through the replies (meta "to"),
+    so a line it never took is never sent: typed before the AI was on, a /command, too long, or over a limit.
+    An answer from our data goes only as "shown to the person"."""
     c = cfg().bot
     if not c.ai_history:
         return []
-    kind = ChatMessage.meta["kind"].astext
     async with AsyncSessionLocal() as db:
-        rows = (
+        replies = (
             await db.execute(
-                select(ChatMessage.sender_id, ChatMessage.body)
+                select(ChatMessage.body, ChatMessage.meta)
                 .where(
                     ChatMessage.channel_id == chat_id,
-                    ChatMessage.id < before_id,
+                    ChatMessage.sender_id.is_(None),
                     ChatMessage.created_at > now - timedelta(minutes=c.ai_history_minutes),
-                    ChatMessage.deleted_at.is_(None),
-                    ((ChatMessage.sender_id == user_id) & ~ChatMessage.body.startswith("/"))
-                    | (ChatMessage.sender_id.is_(None) & (kind == AI_TEXT)),
+                    ChatMessage.meta["to"].astext.is_not(None),
+                    ChatMessage.meta["kind"].astext != REFUSED,
                 )
                 .order_by(ChatMessage.id.desc())
                 .limit(c.ai_history)
             )
         ).all()
-    return [
-        {"role": "user" if sender else "assistant", "content": body[: c.ai_question_max]}
-        for sender, body in reversed(rows)
-    ]
+        asked = {
+            m.id: m.body
+            for m in await db.scalars(
+                select(ChatMessage).where(
+                    ChatMessage.id.in_([meta["to"] for _, meta in replies]),
+                    ChatMessage.sender_id == user_id,
+                    ChatMessage.deleted_at.is_(None),
+                )
+            )
+        }
+    out: list[dict] = []
+    for body, meta in reversed(replies):
+        if meta["to"] not in asked:
+            continue
+        out.append({"role": "user", "content": asked[meta["to"]][: c.ai_question_max]})
+        if meta["kind"] == AI_TEXT:
+            out.append({"role": "assistant", "content": body})
+            continue
+        call_id = f"call_{meta['to']}"
+        call = {"id": call_id, "type": "function", "function": {"name": meta["action"], "arguments": "{}"}}
+        out.append({"role": "assistant", "content": "", "tool_calls": [call]})
+        out.append({"role": "tool", "tool_call_id": call_id, "content": "Shown to the person."})
+    return out
 
 
-async def reply(user_id: int, chat_id: int, message_id: int, text: str, now: datetime) -> tuple[str, str]:
-    """(the answer, its kind) to a plain sentence already saved as message_id. Never raises: the question is saved, so
+async def reply(user_id: int, chat_id: int, message_id: int, text: str, now: datetime) -> tuple[str, dict]:
+    """(the answer, its meta) to a plain sentence already saved as message_id. Never raises: the question is saved, so
     the person always gets an answer. Uses its own sessions: none is held open while waiting for the AI."""
     try:
-        return await _reply(user_id, chat_id, message_id, text, now)
+        out, meta = await _reply(user_id, chat_id, text, now)
     except llm.LLMUnavailable:
         await _note(user_id, now, failed=1)
-        return DOWN, ANSWER
+        out, meta = DOWN, {"kind": AI_TEXT}
     except Exception:
         log.exception("bot_ai.failed")
-        return DOWN, ANSWER
+        out, meta = DOWN, {"kind": AI_TEXT}
+    return out, meta | {"to": message_id}
 
 
-async def _reply(user_id: int, chat_id: int, message_id: int, text: str, now: datetime) -> tuple[str, str]:
+async def _reply(user_id: int, chat_id: int, text: str, now: datetime) -> tuple[str, dict]:
     c = cfg().bot
     if len(text) > c.ai_question_max:
-        return f"That is too long for me. Keep it under {c.ai_question_max} characters.", ANSWER
+        return f"That is too long for me. Keep it under {c.ai_question_max} characters.", {"kind": REFUSED}
     if refused := await _count(user_id, now):
-        return refused, ANSWER
+        return refused, {"kind": REFUSED}
     async with AsyncSessionLocal() as db:
         offered = actions_for(await db.get(User, user_id))
     picked = await llm.pick(
         system_prompt(now),
-        [*await _history(chat_id, user_id, message_id, now), {"role": "user", "content": text}],
+        [*await _history(chat_id, user_id, now), {"role": "user", "content": text}],
         [
             {"name": n, "description": a.description, "parameters": {"type": "object", "properties": {}}}
             for n, a in offered.items()
@@ -202,15 +222,15 @@ async def _reply(user_id: int, chat_id: int, message_id: int, text: str, now: da
     )
     await _note(user_id, now, tokens=picked.tokens)
     if picked.tool is None:
-        return (picked.text[:TEXT_MAX], AI_TEXT) if picked.text else (NOT_SURE, ANSWER)
+        return picked.text[:TEXT_MAX] or NOT_SURE, {"kind": AI_TEXT}
     action = offered.get(picked.tool)
     if action is None:
         log.warning("bot_ai.unknown_action", extra={"action": picked.tool[:60]})
-        return NOT_SURE, ANSWER
+        return NOT_SURE, {"kind": AI_TEXT}
     async with (
         AsyncSessionLocal() as db
     ):  # the person as they are now: rights may have changed while the AI answered
         u = await db.get(User, user_id)
         if u is None or u.status != "active" or not action.allowed(u):
-            return bot_commands.NOT_FOR_YOU, ANSWER
-        return await action.run(db, u, now), ANSWER
+            return bot_commands.NOT_FOR_YOU, {"kind": AI_TEXT}
+        return await action.run(db, u, now), {"kind": ANSWER, "action": picked.tool}
