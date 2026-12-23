@@ -2,6 +2,7 @@
 service as its page. One thing per card for a lead: its services save on their own, so half of a card could be saved."""
 
 from datetime import date
+from typing import Literal
 
 from pydantic import Field
 from sqlalchemy import case, or_, select
@@ -118,6 +119,7 @@ class ChangeLead(Change):
     hand_to: str = Field("", max_length=200, description="The colleague who should get the lead")
 
 
+YOURS = ("Note", "Nobody has this lead yet: it becomes yours, with this buyer's other free enquiries.")
 KINDS = {"note": "Note", "call": "Call", "email": "Email"}
 STATUSES = ("contacted", "closed")
 
@@ -127,9 +129,9 @@ async def _lead_words(db: AsyncSession, u: User) -> dict[str, list[str]]:
 
 
 def _name(lead: Lead) -> str:
-    company = lead.company.strip()
-    return f"#{lead.id} {lead.display_name}" + (
-        f", {company}" if company and company != lead.display_name else ""
+    """Not display_name: without a name that falls back to the email or the phone's last digits."""
+    return f"#{lead.id} " + (
+        ", ".join(x for x in (lead.name.strip(), lead.company.strip()) if x) or "(no name)"
     )
 
 
@@ -182,6 +184,8 @@ async def prepare_lead(db: AsyncSession, u: User, v: dict) -> Ask | Card:
         rows.append((KINDS[kind], note))
         if kind != "note" and lead.status == "new":
             rows.append(("Status", "new -> contacted"))
+            if lead.assigned_to is None:
+                rows.append(YOURS)
         return Card("Add this to the lead?", rows, values | {"note": note, "kind": kind})
     if hand_to:
         who = await _person(db, u, hand_to)
@@ -189,8 +193,12 @@ async def prepare_lead(db: AsyncSession, u: User, v: dict) -> Ask | Card:
             return who
         if who.id == lead.assigned_to:
             return Ask(f"{who.name} has it already.", "That person has it already.")
-        rows += [("To", who.name), ("Note", "This buyer's other open enquiries that you may move go along.")]
-        return Card("Hand over this lead?", rows, values | {"to": who.id})
+        now = await db.get(User, lead.assigned_to) if lead.assigned_to else None
+        rows += [
+            ("Moves", f"{now.name if now else 'nobody'} -> {who.name}"),
+            ("Note", "This buyer's other open enquiries that you may move go along."),
+        ]
+        return Card("Hand over this lead?", rows, values | {"to": who.id, "was": lead.assigned_to})
     status = status.casefold()
     if status not in STATUSES:
         return Ask("Which status: contacted or closed?", "Asked which status.")
@@ -205,7 +213,7 @@ async def prepare_lead(db: AsyncSession, u: User, v: dict) -> Ask | Card:
     if status == "closed":
         rows.append(("Outcome", next(label for label, k in OUTCOME.items() if k == outcome)))
     if lead.assigned_to is None:
-        rows.append(("Note", "Nobody has this lead yet: it becomes yours."))
+        rows.append(YOURS)
     new = {"status": status, "outcome": outcome if status == "closed" else "", "was": lead.status}
     return Card("Change this lead?", rows, values | new)
 
@@ -216,6 +224,9 @@ async def save_lead(db: AsyncSession, u: User, v: dict) -> tuple[str, str]:
         await work.add_note(db, u, lead_id, v["kind"], v["note"])
         return "Added to the lead.", link
     if "to" in v:
+        # Not locked: work.assign locks the colleague first, then the leads
+        if (await work._lead_for(db, u, lead_id)).assigned_to != v["was"]:
+            raise AppError(409, "changed_meanwhile", CHANGED)
         await work.assign(db, u, lead_id, v["to"])
         return "Handed over.", ""  # it may not be theirs to open any more
     lead = await work._lead_for(db, u, lead_id, lock=True)
@@ -228,6 +239,7 @@ async def save_lead(db: AsyncSession, u: User, v: dict) -> tuple[str, str]:
 # ---------- Leave ----------
 class CancelLeave(Change):
     day: date | None = Field(None, description="Any day of the leave to cancel; leave out if not said")
+    which: Literal["", "pending", "approved"] = Field("", description="Only if they said waiting or approved")
 
 
 async def prepare_cancel(db: AsyncSession, u: User, v: dict) -> Ask | Card:
@@ -240,12 +252,17 @@ async def prepare_cancel(db: AsyncSession, u: User, v: dict) -> Ask | Card:
     if v["day"]:
         day = date.fromisoformat(v["day"])
         q = q.where(LeaveRequest.start_date <= day, LeaveRequest.end_date >= day)
+    if v["which"]:
+        q = q.where(LeaveRequest.status == v["which"])
     found = (await db.scalars(q.order_by(LeaveRequest.start_date).limit(NAMES_MAX + 1))).all()
     if not found:
         return Ask("I can't find coming leave of yours to cancel. See the Attendance page.", "No such leave.")
     if len(found) > 1:
         which = "\n".join(f"{dates(x)} ({x.status})" for x in found[:NAMES_MAX])
-        return Ask(f"Which one? Tell me a day of it:\n{which}", "Several leaves: asked for a day of it.")
+        return Ask(
+            f"Which one? Tell me a day of it, and if it is pending or approved:\n{which}",
+            "Several leaves: asked for a day of it.",
+        )
     req = found[0]
     what = (
         "It is approved: HR is asked to cancel it."
@@ -287,5 +304,6 @@ WORK: dict[str, Action] = {
         takes=CancelLeave,
         prepare=prepare_cancel,
         save=save_cancel,
+        again=True,
     ),
 }

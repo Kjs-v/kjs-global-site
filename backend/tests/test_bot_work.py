@@ -244,3 +244,69 @@ async def test_someone_elses_leave_is_not_found(client, ai, who):  # noqa: F811
     assert (
         "can't find coming leave" in (await _do(client, ai, cid, "cancel_leave", day=MON.isoformat()))["body"]
     )
+
+
+async def test_a_correction_after_confirm_leaves_other_waiting_cards(client, ai):  # noqa: F811
+    await _team("ravi")
+    cid = await _open(client)
+    one, two = await _ticket(client, ai, cid), await _ticket(client, ai, cid)
+    waiting = await _do(client, ai, cid, "change_ticket", number=one, severity="Low", reason="a")
+    m = await _do(client, ai, cid, "change_ticket", number=two, severity="Low", reason="b")
+    await _decide(client, m["id"])
+    await _do(client, ai, cid, "change_ticket", number=two, severity="Critical", reason="c", correction=True)
+    assert _state(await _decide(client, waiting["id"])) == "done"
+
+
+async def test_a_handover_never_takes_a_lead_from_a_third_person(client, ai):  # noqa: F811
+    ids = await _sales("ravi", "meena", "asha")
+    lead = await _lead(to=ids["ravi"])
+    cid = await _open(client)
+    m = await _do(client, ai, cid, "change_lead", lead=str(lead), hand_to="Meena")
+    assert "Moves: ravi -> meena" in m["body"]
+    async with AsyncSessionLocal() as db:
+        await db.execute(update(Lead).values(assigned_to=ids["asha"]))
+        await db.commit()
+    assert _state(await _decide(client, m["id"])) == "failed"
+    async with AsyncSessionLocal() as db:
+        assert (await db.get(Lead, lead)).assigned_to == ids["asha"]
+
+
+async def test_a_free_lead_without_a_name(client, ai):  # noqa: F811
+    await _sales("ravi")
+    lead = await _lead("")
+    m = await _do(
+        client, ai, await _open(client), "change_lead", lead=str(lead), note="Asked prices", kind="call"
+    )
+    assert f"#{lead} (no name)" in m["body"] and "alnoor" not in m["body"] and "4567" not in m["body"]
+    assert "it becomes yours" in m["body"]
+
+
+async def test_the_waiting_change_of_an_approved_leave(client, ai):  # noqa: F811
+    await team()
+    old = await ask_leave(client, MON)
+    await both_yes(client, old)
+    async with AsyncSessionLocal() as db:  # new dates asked for: overlaps the approved one
+        x = await db.get(LeaveRequest, old)
+        new = LeaveRequest(
+            user_id=x.user_id, leave_type=x.leave_type, start_date=MON, end_date=MON, reason="New dates",
+            status="pending", replaces_id=old,
+        )  # fmt: skip
+        db.add(new)
+        await db.commit()
+        waiting = new.id
+    cid = await _open(client, "amy")
+    assert "pending or approved" in (await _do(client, ai, cid, "cancel_leave", day=MON.isoformat()))["body"]
+    m = await _do(client, ai, cid, "cancel_leave", day=MON.isoformat(), which="pending")
+    assert _state(await _decide(client, m["id"])) == "done"
+    assert (await _leave_status(waiting), await _leave_status(old)) == ("cancelled", "approved")
+
+
+def test_a_value_that_may_be_empty_may_be_sent_empty():
+    from app.services import bot_ai
+
+    words = {"change_lead": {"kind": ["note"], "status": ["closed"]}, "raise_ticket": {"severity": ["High"]}}
+    tools = {t["name"]: t["parameters"]["properties"] for t in bot_ai.tools_for(bot_ai.ACTIONS, words)}
+    assert tools["change_lead"]["status"]["enum"] == ["closed", ""]
+    assert tools["change_lead"]["kind"]["enum"] == ["note"] and tools["raise_ticket"]["severity"]["enum"] == [
+        "High"
+    ]

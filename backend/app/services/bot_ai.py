@@ -124,7 +124,10 @@ def _params(a: Action, words: dict[str, list[str]]) -> dict:
         p.pop("title", None)  # only repeats the name, and every question pays for it
     for name, allowed in words.items():  # the portal's own lists (severities, leave types...)
         if allowed:
-            out["properties"][name]["enum"] = allowed
+            p = out["properties"][name]
+            p["enum"] = (
+                [*allowed, ""] if p.get("default") == "" else allowed
+            )  # optional: empty must be allowed
     return out
 
 

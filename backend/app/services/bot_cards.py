@@ -113,12 +113,11 @@ async def replace_older(db: AsyncSession, channel_id: int, new: ChatMessage) -> 
         .where(
             ChatMessage.id != new.id,
             ChatMessage.meta["to"].as_integer() < new.meta["to"],
-            ChatMessage.meta["card"]["state"].astext == "pending",
         )
         .with_for_update()
     )
-    if old is None:
-        return []
+    if old is None or old.meta["card"]["state"] != "pending":
+        return []  # the newest one is what they correct: if it is confirmed, an older waiting one is something else
     _set(old, "replaced")
     return [old]
 
