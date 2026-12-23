@@ -136,3 +136,13 @@ Not folded: these are steps to do, not facts yet.
 2. Giving tasks and handing over leads were done in PR 5 and PR 8 (assignee on a ticket, hand over on a lead).
 3. On their page only: file deletes (gone for good), and leave the balance does not cover (HR says how the days count).
 4. The reason an employee gave for leave is never shown in the bot chat or sent to the AI.
+
+## KJS Bot does the work, PR 10: the rest (23 Dec 2026, branch feat/bot-admin-actions)
+
+1. New: ask to fix a missed punch (everyone), add an office holiday (`calendar.edit`), both with a card
+   (`services/bot_office.py`).
+2. For what the bot does not do it links to the right page (`services/bot_pages.py`), only pages the person may open.
+3. `tests/test_bot_covers.py` lists all 158 routes that change something: done by the bot, or page only with the reason.
+   A new route in neither list fails the test: decide, then add it.
+4. Page only on purpose: roles, permissions, passwords, staff accounts, deletes, ticket settings, monitoring; a new lead
+   (phone and email must not go to the AI); boards, imports and leave rules (many values, a preview on the page).

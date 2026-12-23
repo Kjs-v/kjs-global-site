@@ -38,6 +38,7 @@ from app.services import (
 from app.services.bot_action import Action, Ask
 from app.services.bot_changes import CHANGES
 from app.services.bot_memory import MEMORY
+from app.services.bot_pages import OPEN_PAGE, Linked
 from app.services.bot_prompt import system_prompt
 
 log = logging.getLogger(__name__)
@@ -100,6 +101,7 @@ ACTIONS: dict[str, Action] = {
         area="tickets",
         takes=TicketNumbers,
     ),
+    "open_page": OPEN_PAGE,  # for what it can not do itself
     **MEMORY,  # what the bot keeps about the person: saved at once, no card
     **CHANGES,  # these only prepare a card: bot_changes.py, bot_cards.py
 }
@@ -335,7 +337,10 @@ async def _reply(user_id: int, chat_id: int, text: str, now: datetime) -> tuple[
     parts, calls, broken = await _look(user_id, wanted, offered, now)
     if len(broken) == len(wanted):
         return DOWN, {"kind": AI_TEXT}
-    return "\n\n".join(dict.fromkeys(parts)), {"kind": ANSWER, "calls": calls}
+    link = next((p.link for p in parts if isinstance(p, Linked)), "")
+    return "\n\n".join(dict.fromkeys(parts)), {"kind": ANSWER, "calls": calls} | (
+        {"link": link} if link else {}
+    )
 
 
 async def _look(
