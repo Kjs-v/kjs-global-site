@@ -1,7 +1,7 @@
 """Break time per attendance day: the spans of its breaks, and their minutes. Split from break_service.py (file size),
 which imports this; use it as break_service.intervals / break_service.minutes."""
 
-from datetime import datetime, timedelta, timezone
+from datetime import date, datetime, timedelta, timezone
 
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -37,6 +37,31 @@ async def minutes(db: AsyncSession, rows: list[Attendance], now: datetime | None
     """{attendance id: minutes on breaks that day} (see intervals)."""
     spans = await intervals(db, rows, now)
     return {k: int(sum((e - s for s, e in v), timedelta()).total_seconds() // 60) for k, v in spans.items()}
+
+
+async def my_day(db: AsyncSession, user_id: int, day: date, now: datetime | None = None) -> dict:
+    """One person's breaks on an attendance day, oldest first (My activity). A night shift's breaks after midnight
+    belong to the day of its check-in. The total is the one the attendance page shows. ended_at None = on it now."""
+    now = now or datetime.now(timezone.utc)
+    row = await db.scalar(select(Attendance).where(Attendance.user_id == user_id, Attendance.day == day))
+    if row is None:
+        return {"breaks": [], "total_minutes": 0}
+    spans = sorted((await intervals(db, [row], now)).get(row.id, []))
+    on_now = await current(db, user_id, now)
+    running = on_now is not None and on_now.attendance_id == row.id  # the open break is always the latest one
+    out = []
+    for i, (start, end) in enumerate(spans):
+        is_open = running and i == len(spans) - 1
+        if end <= start and not is_open:
+            continue  # a fix moved the day's times past it: nothing of it counts
+        out.append(
+            {
+                "started_at": start.isoformat(),
+                "ended_at": None if is_open else end.isoformat(),
+                "minutes": int((end - start).total_seconds() // 60),
+            }
+        )
+    return {"breaks": out, "total_minutes": (await minutes(db, [row], now)).get(row.id, 0)}
 
 
 def outside(start: datetime, end: datetime, cuts: list[tuple[datetime, datetime]]) -> timedelta:

@@ -377,6 +377,6 @@ async def end_over_limit(db: AsyncSession, now: datetime | None = None) -> dict:
 
 
 # Break time per day is in break_time.py (file size). Imported last: it uses current() and _forgotten_end() above.
-from app.services.break_time import intervals, minutes  # noqa: E402
+from app.services.break_time import intervals, minutes, my_day  # noqa: E402
 
-__all__ = ["intervals", "minutes"]
+__all__ = ["intervals", "minutes", "my_day"]

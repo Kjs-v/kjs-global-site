@@ -1,8 +1,8 @@
 'use client';
 // My activity: my own day as the laptop-monitoring server measured it (worked, active, idle, top apps and sites),
-// and my meetings that day with their total time (from the attendance app; 22 Dec).
+// and my meetings and breaks that day with their total time (from the attendance app; 22 Dec).
 // Everyone may see their own day; nothing here is anyone else's.
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { EmptyState, PageTitle, todayIST } from '@/shared/ui/ui';
 import { useMe } from '@/shared/lib/me';
 import Loading from '@/shared/ui/Loading';
@@ -10,6 +10,7 @@ import LoadError from '@/shared/ui/LoadError';
 import { api, ApiFailure } from '@/shared/lib/api';
 import { canSee } from '@/shared/lib/modules';
 import { minutes, type DayReport } from './monitoring';
+import { canStartBreak, type BreakDay } from '@/features/breaks/breaks';
 import { duration, KIND_LABEL, type MeetingList } from '@/features/meetings/meetings';
 
 // A meeting's clock time in India time ("10:30 am")
@@ -44,6 +45,20 @@ export default function MyActivity() {
   }, [day, me.id]);
   useEffect(() => { if (on && meetingsOn) loadMeetings(); }, [on, meetingsOn, loadMeetings]);
 
+  // My breaks that day. Asked for even with breaks switched off: a day that has some still shows them.
+  const [br, setBr] = useState<BreakDay | null>(null);
+  const [brErr, setBrErr] = useState<unknown>(null);
+  const brAsk = useRef(0); // only the latest answer counts: the day may have been changed again meanwhile
+  const loadBreaks = useCallback(() => {
+    const ask = ++brAsk.current;
+    setBrErr(null); setBr(null);
+    api<BreakDay>(`/attendance/breaks?day=${day}`)
+      .then((d) => { if (ask === brAsk.current) setBr(d); })
+      .catch((e) => { if (ask === brAsk.current) setBrErr(e); });
+  }, [day]);
+  useEffect(() => { if (on) loadBreaks(); }, [on, loadBreaks]);
+  const breaksOn = canStartBreak(me) || (br !== null && br.breaks.length > 0);
+
   if (!on) return <EmptyState title="Employee Monitoring is not switched on yet" />;
   return (
     <div className="space-y-6">
@@ -54,12 +69,13 @@ export default function MyActivity() {
         <EmptyState title="No laptop data yet" text="Your activity shows here once your laptop is set up for monitoring." />
       ) : !r ? <Loading /> : (
         <>
-          <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-5">
+          <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-6">
             <Figure label="Worked" value={minutes(r.worked_min)} />
             <Figure label="Active" value={minutes(r.active_min)} />
             <Figure label="Idle" value={minutes(r.idle_min)} />
             <Figure label="Productive" value={r.productive_pct === null ? '-' : `${Math.round(r.productive_pct)}%`} />
             {meetingsOn && <Figure label="In meetings" value={mt ? duration(mt.total_minutes) : '…'} />}
+            {breaksOn && <Figure label="On break" value={br ? duration(br.total_minutes) : '…'} />}
           </div>
           <div className="grid gap-3 md:grid-cols-2">
             <Top title="Top apps" rows={r.top_apps ?? []} />
@@ -69,6 +85,7 @@ export default function MyActivity() {
       )}
       {/* Shown with or without laptop data: meetings come from the attendance app */}
       {meetingsOn && <Meetings list={mt} err={mtErr} onRetry={loadMeetings} />}
+      {breaksOn && <Breaks list={br} err={brErr} onRetry={loadBreaks} />}
     </div>
   );
 }
@@ -96,6 +113,32 @@ function Meetings({ list, err, onRetry }: { list: MeetingList | null; err: unkno
               <span className="whitespace-nowrap text-slate-600">
                 {clock(m.started_at)} – {m.ended_at ? clock(m.ended_at) : 'now'} · <b>{duration(m.minutes)}</b>
               </span>
+            </li>
+          ))}
+        </ul>
+      )}
+    </section>
+  );
+}
+
+function Breaks({ list, err, onRetry }: { list: BreakDay | null; err: unknown; onRetry: () => void }) {
+  if (err) return <LoadError error={err} onRetry={onRetry} />;
+  if (!list) return <Loading />;
+  return (
+    <section className="card p-4 text-sm">
+      <div className="flex flex-wrap items-baseline justify-between gap-2">
+        <h2 className="font-semibold">On break</h2>
+        <p className="text-2xl font-bold">{duration(list.total_minutes)}</p>
+      </div>
+      <p className="mt-1 text-xs text-slate-500">
+        The laptop isn&apos;t tracked during a break, so this time is not in Worked, Active or Idle.
+      </p>
+      {list.breaks.length === 0 ? <p className="mt-3 text-slate-500">No breaks this day. On a night shift, breaks are listed under the day you checked in.</p> : (
+        <ul className="mt-3 divide-y divide-slate-100">
+          {list.breaks.map((b) => (
+            <li key={b.started_at} className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1 py-2">
+              <span className="text-slate-600">{clock(b.started_at)} – {b.ended_at ? clock(b.ended_at) : 'now'}</span>
+              <b className="whitespace-nowrap text-slate-600">{duration(b.minutes)}</b>
             </li>
           ))}
         </ul>
