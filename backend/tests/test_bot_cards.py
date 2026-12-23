@@ -380,9 +380,9 @@ def test_changes_this_person_may_not_ask_for_are_not_named():
     assert "ask_leave only prepare" in bot_ai.system_prompt(now, ["ask_leave"])
 
 
-async def _show(client, message_id: int, confirm=False):
+async def _show(client, message_id: int, confirm=False, key="tab-1"):
     return await client.post(
-        f"{C}/bot/cards/{message_id}", json={"confirm": confirm, "show": True}, headers=HDR
+        f"{C}/bot/cards/{message_id}", json={"confirm": confirm, "show": key}, headers=HDR
     )
 
 
@@ -393,6 +393,9 @@ async def test_show_me_saves_nothing_and_uses_up_the_card(client, ai, confirm): 
     m = await _card(client, ai, cid, assignee="Meena")
     card = (await _show(client, m["id"], confirm)).json()["meta"]["card"]
     assert card["state"] == "shown" and card["values"]["assignee_id"] == ids["meena"]
+    again = (await _show(client, m["id"], key="tab-2")).json()["meta"]["card"]
+    assert again["shown_to"] == "tab-1"  # the second tab must not open the form too
+    assert (await _show(client, m["id"], key="<b>")).status_code == 422
     assert (await _decide(client, m["id"])).json()["meta"]["card"]["state"] == "shown"  # not saved as well
     assert await _count(Ticket) == 0
     m = await _card(

@@ -106,3 +106,4 @@ Not folded: these are steps to do, not facts yet.
 2. Handed over in memory only (`shared/lib/guide.ts`); steps in `features/tickets/guideSteps.ts`. Another form = its own steps,
    `guided=True` on its entry in `bot_changes.py`, and one line in `GUIDES` (`BotCard.tsx`).
 3. A card opened with Show me can't be confirmed as well, so there is never a second ticket.
+   Left before sending (a reload, another page): the card shows "Open the form again" while its draft is in the browser.

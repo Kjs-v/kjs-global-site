@@ -4,7 +4,7 @@
 // Files picked here upload once the ticket exists (they hang on its id); a failed file doesn't undo the ticket.
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { api, type Colleague } from '@/shared/lib/api';
-import type { Guide } from '@/shared/lib/guide';
+import { shownDraft, type Guide } from '@/shared/lib/guide';
 import { useMe } from '@/shared/lib/me';
 import { Button } from '@/shared/ui/ui';
 import { uploadFiles } from '@/shared/ui/FileList';
@@ -41,7 +41,7 @@ export default function NewTicket({ settings, people, parentId, start, guide, on
   // lead's task (start), one for each Show me (so it never mixes with something half typed). Sent or cancelled: gone.
   const typedNow = useMemo(() => ({ ...f, who, assignee }), [f, who, assignee]);
   // A draft from before one assignee has no "assignee": nobody is picked, its people stay as members
-  const draft = useDraft(`new-ticket${parentId ? `-under-${parentId}` : ''}${start ? `-for-${start.title}` : ''}${guide ? `-shown-${guide.id}` : ''}`, typedNow,
+  const draft = useDraft(`new-ticket${parentId ? `-under-${parentId}` : ''}${start ? `-for-${start.title}` : ''}${guide ? `-${shownDraft(guide.id)}` : ''}`, typedNow,
     ({ who: w2, assignee: a2, ...rest }) => { setF(rest); setWho(Array.isArray(w2) ? w2 : []); setAssignee(typeof a2 === 'number' ? a2 : null); });
   const close = () => { draft.clear(); onClose(); };
   const first = useRef<HTMLInputElement>(null);
@@ -49,11 +49,12 @@ export default function NewTicket({ settings, people, parentId, start, guide, on
   const quit = () => { if (busy) return; if (saved) onDone(saved); else close(); };
   useEffect(() => first.current?.focus(), []);
   const subs = settings.projects.find((p) => p.key === f.project)?.subs ?? [];
-  const [steps] = useState(() => (guide ? ticketSteps(guide.values, settings, people) : []));
+  const [steps] = useState(() => (guide && !guide.again ? ticketSteps(guide.values, settings, people) : []));
   const [showing, setShowing] = useState<GuideField | null>(steps[0]?.field ?? null); // Show me is at this field
   const touched = useRef(new Set<string>()); // what the person changed: Show me leaves it alone
   function fill(s: GuideStep): boolean {
-    if (touched.current.has(s.field)) return false;
+    // A sub project the person picked belongs to the project shown now: that one stays too
+    if (touched.current.has(s.field) || (s.field === 'project' && touched.current.has('sub_project'))) return false;
     if (s.field === 'assignee') setAssignee(Number(s.value));
     else setF((old) => ({ ...old, [s.field]: String(s.value), ...(s.field === 'project' ? { sub_project: '' } : {}) }));
     return true;

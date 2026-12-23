@@ -155,7 +155,7 @@ async def _told(db: AsyncSession, m: ChatMessage) -> dict:
     return out
 
 
-async def decide(user_id: int, message_id: int, yes: bool, now: datetime, show: bool = False) -> dict:
+async def decide(user_id: int, message_id: int, yes: bool, now: datetime, show: str = "") -> dict:
     """Confirm, Cancel, or Show me (saves nothing). A card already decided (a second click) comes back as it is. Own sessions: the claim is
     committed before the change starts its own transaction."""
     async with AsyncSessionLocal() as db:
@@ -173,6 +173,7 @@ async def decide(user_id: int, message_id: int, yes: bool, now: datetime, show: 
                 _set(m, "failed", f"Not saved: {NOT_FOR_YOU}")
             else:
                 _set(m, "shown")
+                m.meta = m.meta | {"card": m.meta["card"] | {"shown_to": show}}
         else:
             _set(m, "saving" if yes else "cancelled")
         claimed = m.meta["card"]["state"] == "saving"
