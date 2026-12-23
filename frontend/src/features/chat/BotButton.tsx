@@ -1,7 +1,8 @@
 'use client';
 // The KJS Bot button at the bottom right of the portal's pages. It opens the person's own KJS Bot chat in a small
 // window: the same chat as on the Chat page. Where it sits: botSpot.ts. Hidden while chat or the bot is switched off.
-// Under dialogs, the phone menu and pop-ups on purpose: it must never cover their buttons.
+// Its layer is just under the top bar's (z-20), so dialogs, pop-ups, the phone menu and the bell's and account's lists
+// all show over it: it must never cover their buttons.
 import { usePathname } from 'next/navigation';
 import { useEffect, useRef, useState, type ComponentType } from 'react';
 import type { Me } from '@/shared/lib/api';
@@ -10,7 +11,7 @@ import LoadError from '@/shared/ui/LoadError';
 import Loading from '@/shared/ui/Loading';
 import { botSpot } from './botSpot';
 
-type PanelProps = { me: Me; onClose: () => void };
+type PanelProps = { me: Me; takeFocus: boolean; onClose: () => void };
 let Loaded: ComponentType<PanelProps> | null = null;
 
 /** The window's inside, loaded on the first click so other pages don't carry the chat's code. Not next/dynamic: a
@@ -49,11 +50,13 @@ let openFor: number | null = null;
 export default function BotButton({ me }: { me: Me }) {
   const pathname = usePathname();
   const [open, setOpen] = useState(openFor === me.id);
+  const [clickedOpen, setClickedOpen] = useState(false); // opened by a click here, not kept open from the last page
   const button = useRef<HTMLButtonElement>(null);
   const spot = botSpot(pathname);
 
   function show(want: boolean) {
     openFor = want ? me.id : null;
+    setClickedOpen(want);
     setOpen(want);
   }
   function close() {
@@ -74,18 +77,20 @@ export default function BotButton({ me }: { me: Me }) {
       <section
         role="dialog" aria-label="KJS Bot" onClick={clicked}
         onKeyDown={(e) => {
-          // Not while a small menu inside is open (emojis): Escape closes only that one
+          // Not while a small menu inside is open (emojis: Escape closes only that one), nor with text typed in a box
+          // (a question, an edit): closing would lose it
+          if ((e.target as Partial<HTMLTextAreaElement>).value) return;
           if (e.key === 'Escape' && !e.defaultPrevented && !e.currentTarget.querySelector('[aria-expanded="true"]')) close();
         }}
-        className={`fixed inset-x-2 top-14 bottom-2 z-[45] flex select-text flex-col overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-2xl print:hidden sm:inset-x-auto sm:right-4 sm:top-auto sm:h-[min(36rem,calc(100dvh-9rem))] sm:w-96 ${spot === 'above-bar' ? 'sm:bottom-20' : 'sm:bottom-4'}`}
+        className={`fixed inset-x-2 top-14 bottom-2 z-[19] flex select-text flex-col overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-2xl print:hidden sm:inset-x-auto sm:right-4 sm:top-auto sm:h-[min(36rem,calc(100dvh-9rem))] sm:w-96 ${spot === 'above-bar' ? 'sm:bottom-20' : 'sm:bottom-4'}`}
       >
-        <LazyPanel me={me} onClose={close} />
+        <LazyPanel me={me} takeFocus={clickedOpen} onClose={close} />
       </section>
     );
   return (
     <button
       ref={button} type="button" onClick={() => show(true)} aria-label="Open KJS Bot" title="KJS Bot"
-      className={`fixed right-4 ${bottom} z-[25] flex h-12 w-12 items-center justify-center rounded-full bg-ink text-2xl shadow-lg ring-2 ring-gold/70 transition-transform hover:scale-105 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-gold motion-reduce:transition-none print:hidden`}
+      className={`fixed right-4 ${bottom} z-[19] flex h-12 w-12 items-center justify-center rounded-full bg-ink text-2xl shadow-lg ring-2 ring-gold/70 transition-transform hover:scale-105 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-gold motion-reduce:transition-none print:hidden`}
     >
       <span aria-hidden>🤖</span>
     </button>

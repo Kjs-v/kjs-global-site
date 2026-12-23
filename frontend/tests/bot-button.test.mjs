@@ -33,20 +33,27 @@ test('bot window: an edit of a message that is not on screen adds nothing', () =
 });
 
 test('bot window catch-up: missed messages are added, older ones kept', () => {
-  const now = { list: [msg(1), msg(2)], more: true };
+  const now = { list: [msg(1), msg(2)], more: true, seen: 2 };
   const out = catchUp(now, { messages: [msg(2, 'edited'), msg(3)], has_more: true });
   assert.deepEqual(ids(out.list), [1, 2, 3]);
   assert.equal(out.list[1].body, 'edited');
-  assert.equal(out.more, true);
+  assert.deepEqual([out.more, out.seen], [true, 3]);
 });
 
 test('bot window catch-up: missed more than a page starts again, never a hidden hole', () => {
-  const out = catchUp({ list: [msg(1), msg(2)], more: false }, { messages: [msg(60), msg(61)], has_more: true });
+  const out = catchUp({ list: [msg(1), msg(2)], more: false, seen: 2 }, { messages: [msg(60), msg(61)], has_more: true });
   assert.deepEqual(ids(out.list), [60, 61]);
   assert.equal(out.more, true, 'scrolling up loads what is between');
 });
 
+test('bot window catch-up: a message I sent after a long drop does not hide the hole before it', () => {
+  const now = { list: [msg(100), msg(171)], more: false, seen: 100 }; // 101 to 170 were missed, 171 is mine
+  const out = catchUp(now, { messages: [msg(123), msg(171), msg(172)], has_more: true });
+  assert.deepEqual(ids(out.list), [123, 171, 172]);
+  assert.equal(out.more, true);
+});
+
 test('bot window catch-up: an empty chat, and an empty answer (all deleted by the purge)', () => {
-  assert.deepEqual(catchUp({ list: [], more: false }, { messages: [msg(1)], has_more: false }), { list: [msg(1)], more: false });
-  assert.deepEqual(ids(catchUp({ list: [msg(1)], more: false }, { messages: [], has_more: false }).list), [1]);
+  assert.deepEqual(catchUp({ list: [], more: false, seen: 0 }, { messages: [msg(1)], has_more: false }), { list: [msg(1)], more: false, seen: 1 });
+  assert.deepEqual(ids(catchUp({ list: [msg(1)], more: false, seen: 1 }, { messages: [], has_more: false }).list), [1]);
 });

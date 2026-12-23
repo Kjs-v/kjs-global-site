@@ -55,5 +55,5 @@ Not folded: these are steps to do, not facts yet.
 5. `STAFF_BOT_KEY` is in both example env files; nothing reads it until PR 2.
 6. The window's code failing to download (offline, a deploy) shows an error with Try again inside the window. With
    `next/dynamic` it replaced the whole portal, and a half-filled form, with the error page.
-7. Later (from the review, not crucial): while the window is open it covers new notification pop-ups, and on a phone the
-   ☰ menu. The notifications stay in the bell.
+7. The window's layer is just under the top bar's, so dialogs, pop-ups, the ☰ menu and the bell's list show over it.
+   Escape doesn't close it while something is typed in it.

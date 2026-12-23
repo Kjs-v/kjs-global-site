@@ -10,13 +10,14 @@ import LoadError from '@/shared/ui/LoadError';
 import Loading from '@/shared/ui/Loading';
 import { chatUnreadChanged, useChatSocket, type ChatChannel, type ChatEvent, type ChatMessage, type ChatPage } from './chat';
 import MessagePane from './MessagePane';
-import { catchUp, replace, upsert, type Shown } from './messageList';
+import { catchUp, lastId, replace, upsert, type Shown } from './messageList';
 
 const nothing = () => undefined;
 
-export default function BotPanel({ me, onClose }: { me: Me; onClose: () => void }) {
+/** takeFocus: the person just opened it. Not when it only stayed open across /employee and /admin: they may be typing. */
+export default function BotPanel({ me, takeFocus, onClose }: { me: Me; takeFocus: boolean; onClose: () => void }) {
   const [chat, setChat] = useState<ChatChannel | null>(null);
-  const [shown, setShown] = useState<Shown>({ list: [], more: false });
+  const [shown, setShown] = useState<Shown>({ list: [], more: false, seen: 0 });
   const [err, setErr] = useState<unknown>(null);
   const [tries, setTries] = useState(0);
   const box = useRef<HTMLDivElement>(null);
@@ -29,7 +30,7 @@ export default function BotPanel({ me, onClose }: { me: Me; onClose: () => void 
       const c = await api<ChatChannel>('/chat/bot', { method: 'POST' }); // made on the first open
       const page = await api<ChatPage>(`/chat/channels/${c.id}/messages`);
       if (gone) return;
-      setShown({ list: page.messages, more: page.has_more });
+      setShown({ list: page.messages, more: page.has_more, seen: lastId(page.messages) });
       setChat(c);
     })().catch((e) => { if (!gone) setErr(e); });
     return () => { gone = true; };
@@ -37,9 +38,10 @@ export default function BotPanel({ me, onClose }: { me: Me; onClose: () => void 
 
   // The keyboard goes to the message box; on a phone only to the window (its keyboard would cover the chat)
   useEffect(() => {
+    if (!takeFocus) return;
     if (id === null) box.current?.focus();
     else if (window.matchMedia('(min-width: 640px)').matches) box.current?.querySelector('textarea')?.focus();
-  }, [id]);
+  }, [id, takeFocus]);
 
   const refresh = useCallback(() => {
     if (id === null) return;
@@ -60,7 +62,7 @@ export default function BotPanel({ me, onClose }: { me: Me; onClose: () => void 
   useOnUpdate(me.id, (u) => u.chat_last, refresh);
 
   // What is on screen is read, while this tab is in front
-  const last = shown.list[shown.list.length - 1]?.id ?? 0;
+  const last = lastId(shown.list);
   const readUpTo = useRef(0);
   useEffect(() => {
     const read = () => {
@@ -85,7 +87,7 @@ export default function BotPanel({ me, onClose }: { me: Me; onClose: () => void 
     if (!first) return;
     const page = await api<ChatPage>(`/chat/channels/${id}/messages?before=${first}`);
     // Put in only if the top is still the one asked for (a catch-up may have started again from the newest page)
-    setShown((now) => (now.list[0]?.id === first ? { list: [...page.messages, ...now.list], more: page.has_more } : now));
+    setShown((now) => (now.list[0]?.id === first ? { ...now, list: [...page.messages, ...now.list], more: page.has_more } : now));
   }, [id, first]);
 
   return (
