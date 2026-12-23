@@ -381,6 +381,21 @@ test('permissionAreas: every permission the backend has shows once, with a short
   for (const junk of [null, undefined, 'x']) assert.deepEqual(permissionAreas(junk), []);
 });
 
+test('heldAreas (staff table): role + extras counted once, what is missing is said, nothing they have is lost', async () => {
+  const { heldAreas } = await load('roles');
+  const perms = ['leads.view', 'leads.view_all', 'catalog.edit', 'audit.view'].map((key) => ({ key, label: key }));
+  const see = (u, list = perms) => heldAreas(list, u).map((a) => [a.area, `${a.on}/${a.rows.length}`]);
+  const u = { role_id: 2, role_permissions: ['leads.view', 'audit.view'], permissions: ['leads.view'] };
+  assert.deepEqual(see(u), [['Leads', '1/2'], ['Files and activity log', '1/1']], 'in both: once; an area with nothing is left out');
+  assert.deepEqual(heldAreas(perms, u)[0].rows.map((p) => [p.name, p.has]), [['Own leads', true], ["Everyone's leads", false]]);
+  // No role: the server gives leads.view (a left-over copy of a role's permissions doesn't count)
+  assert.deepEqual(see({ role_id: null, role_permissions: ['audit.view'], permissions: [] }), [['Leads', '1/2']]);
+  assert.deepEqual(see({ role_id: 2, role_permissions: [], permissions: [] }), []);
+  // One the server's list doesn't know: still shown, by its code
+  assert.deepEqual(see({ role_id: 2, role_permissions: [], permissions: ['new.thing'] }), [['Other', '1/1']]);
+  assert.deepEqual(see(u, null), [['Leads', '1/1'], ['Files and activity log', '1/1']], 'no list from the server: what they have still shows');
+});
+
 test('personTick: greyed from the role, by the server, or role-only; an extra stays removable', async () => {
   const { personTick } = await load('roles');
   const t = (key, chosen = [], role = [], can_give = true) => { const { on, locked } = personTick({ key, can_give }, chosen, role); return [on, locked]; };

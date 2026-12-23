@@ -118,6 +118,26 @@ export function personTick(p: { key: string; can_give?: boolean }, chosen: strin
 
 // What every account starts with (leads.view): not counted when comparing access (backend role_service.BASELINE)
 const BASELINE = ['leads.view'];
+
+export type HeldArea = { area: string; on: number; rows: (NamedPermission & { has: boolean })[] };
+
+/** What one person has, for the staff table: only the areas they have something in, each with every permission of the
+ *  area and whether they have it. Same rule as the server (permissions.effective_permissions): the role's permissions
+ *  plus their own extras; with no role, everyone starts with leads.view. One the server's list doesn't know still
+ *  shows, under "Other", by its code. */
+export function heldAreas(perms: PermissionRow[] | null | undefined, u: { role_id?: number | null; role_permissions?: string[]; permissions: string[] }): HeldArea[] {
+  const held = new Set([...(u.role_id != null ? u.role_permissions ?? [] : BASELINE), ...u.permissions]);
+  const list = Array.isArray(perms) ? perms : [];
+  const known = new Set(list.map((p) => p?.key));
+  const unknown = [...held].filter((key) => !known.has(key)).map((key) => ({ key, label: key }));
+  return permissionAreas([...list, ...unknown])
+    .map(({ area, rows }) => {
+      const all = rows.map((p) => ({ ...p, has: held.has(p.key) }));
+      return { area, on: all.filter((p) => p.has).length, rows: all };
+    })
+    .filter((a) => a.on > 0);
+}
+
 // Given person by person: never makes you "senior" (backend permissions.UNRANKED)
 const UNRANKED = ['jobs.manage'];
 

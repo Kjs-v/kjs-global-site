@@ -1,22 +1,25 @@
 'use client';
+import { useState } from 'react';
 import Link from 'next/link';
 import { type Perm, type StaffUser as User } from '@/features/approvals/ApproveCard';
+import { heldAreas } from '@/features/roles/roles';
 import type { useMe } from '@/shared/lib/me';
 import { Chip } from '@/shared/ui/ui';
 import { fullAccess } from '@/shared/lib/can';
 import { withFrom } from '@/shared/lib/safe-url';
+import PermissionLabels from './PermissionLabels';
 
 type RoleInfo = Map<number, { name: string; permissions: string[] }>;
 
 const STATUS_TONE: Record<string, 'ok' | 'bad' | 'warn' | 'plain'> = { active: 'ok', disabled: 'bad', pending: 'warn' };
 
 /** Approved staff: name (opens their day when the viewer may see monitoring), email, role, permissions, status.
- * Permissions in plain words ("See all leads"), from the server's list; a code it doesn't know stays as it is. */
+ * Permissions as one label per area ("Leads 1/4"); a click opens what is inside, one at a time in the whole table. */
 export default function StaffTable({ rows, me, roleById, perms, personHref, from }: {
   rows: User[]; me: ReturnType<typeof useMe>; roleById: RoleInfo; perms: Perm[];
   personHref: (u: User, from: string) => string | null; from: string;
 }) {
-  const word = new Map(perms.map((p) => [p.key, p.label]));
+  const [open, setOpen] = useState<{ id: number; area: string } | null>(null);
   return (
     <div className="overflow-x-auto rounded-2xl border border-portal-line bg-portal-card shadow-portal">
       <table className="w-full text-sm text-portal-text">
@@ -35,11 +38,9 @@ export default function StaffTable({ rows, me, roleById, perms, personHref, from
               <td className="px-4 py-3">{u.email}</td>
               <td className="px-4 py-3">{(u.role_id != null && roleById.get(u.role_id)?.name) || u.role}</td>
               {/* what the role gives plus their own extras (since roles, `permissions` are only the extras) */}
-              {/* One permission per line: some names have commas of their own ("Edit website text, offers and …") */}
-              <td className="min-w-[14rem] px-4 py-3 text-xs text-portal-muted">{u.role === 'admin' ? 'Everything' : (
-                <ul className="space-y-0.5">
-                  {[...new Set([...(u.role_id != null ? roleById.get(u.role_id)?.permissions ?? [] : []), ...u.permissions])].map((k) => <li key={k}>{word.get(k) ?? k}</li>)}
-                </ul>
+              <td className="min-w-[20rem] px-4 py-3 text-xs text-portal-muted">{u.role === 'admin' ? 'Everything' : (
+                <PermissionLabels areas={heldAreas(perms, u)} open={open?.id === u.id ? open.area : null}
+                  onToggle={(area) => setOpen((o) => (o?.id === u.id && o.area === area ? null : { id: u.id, area }))} />
               )}</td>
               <td className="px-4 py-3"><Chip tone={STATUS_TONE[u.status] ?? 'plain'}><span className="capitalize">{u.status}</span></Chip></td>
               <td className="px-4 py-3 text-right">
