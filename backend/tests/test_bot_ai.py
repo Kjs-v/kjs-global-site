@@ -310,6 +310,9 @@ async def test_a_question_that_is_too_long_is_not_sent(client, ai, monkeypatch):
 # ---------- llm.pick: what Groq can send back ----------
 
 
+REAL_CLIENT = httpx.AsyncClient  # kept here: a test may call _groq twice
+
+
 def _groq(monkeypatch, status: int, body):
     seen = []
 
@@ -321,9 +324,8 @@ def _groq(monkeypatch, status: int, body):
             else httpx.Response(status, text=body)
         )
 
-    real = httpx.AsyncClient
     monkeypatch.setattr(
-        llm.httpx, "AsyncClient", lambda **kw: real(transport=httpx.MockTransport(handler), **kw)
+        llm.httpx, "AsyncClient", lambda **kw: REAL_CLIENT(transport=httpx.MockTransport(handler), **kw)
     )
     return seen
 
