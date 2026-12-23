@@ -30,12 +30,14 @@ from app.services import (
     bot_changes,
     bot_commands,
     bot_lookups,
+    bot_memory,
     bot_settings_service,
     llm,
     people_service,
 )
 from app.services.bot_action import Action, Ask
 from app.services.bot_changes import CHANGES
+from app.services.bot_memory import MEMORY
 from app.services.bot_prompt import system_prompt
 
 log = logging.getLogger(__name__)
@@ -98,6 +100,7 @@ ACTIONS: dict[str, Action] = {
         area="tickets",
         takes=TicketNumbers,
     ),
+    **MEMORY,  # what the bot keeps about the person: saved at once, no card
     **CHANGES,  # these only prepare a card: bot_changes.py, bot_cards.py
 }
 SHOW = (
@@ -298,9 +301,10 @@ async def _reply(user_id: int, chat_id: int, text: str, now: datetime) -> tuple[
         u = await db.get(User, user_id)
         offered = actions_for(u)
         words = {n: await a.words(db, u) for n, a in offered.items() if a.words}
+        notes = (await bot_memory.get(db, user_id))[1]
         await db.commit()  # the ticket settings row, if this was the first time it was read
     picked = await llm.pick(
-        system_prompt(now, [n for n, a in offered.items() if a.prepare]),
+        system_prompt(now, [n for n, a in offered.items() if a.prepare], notes),
         [*await _history(chat_id, user_id, now), {"role": "user", "content": text}],
         tools_for(offered, words),
         key=settings.STAFF_BOT_KEY,
@@ -354,8 +358,10 @@ async def _prepare(user_id: int, chat_id: int, name: str, values: dict, more: bo
             return bot_commands.NOT_FOR_YOU, {"kind": AI_TEXT}
         used = await bot_cards.already_used(db, chat_id, name) if values["correction"] else None
         got = used or await bot_changes.prepared(db, u, name, values)
+        mode = (await bot_memory.get(db, user_id))[0]
     rest = "\n\nOne thing at a time: ask me for the rest after this." if more else ""
     if isinstance(got, Ask):
         return got.text + rest, {"kind": ANSWER, "calls": [[name, values, got.hint]]}
-    meta = bot_cards.meta_of(name, got, values["correction"]) | {"calls": [[name, values]]}
-    return bot_cards.text_of(got) + rest, meta
+    meta = bot_cards.meta_of(name, got, values["correction"], mode) | {"calls": [[name, values]]}
+    asks = f"\n\n{bot_cards.WHICH}" if meta["card"].get("prefer") == "ask" else ""
+    return bot_cards.text_of(got) + asks + rest, meta

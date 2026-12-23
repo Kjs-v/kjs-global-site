@@ -16,6 +16,7 @@ from app.core.database import AsyncSessionLocal
 from app.core.errors import AppError
 from app.models.chat import ChatChannel, ChatMember, ChatMessage
 from app.models.user import User
+from app.services import bot_memory
 from app.services.bot_action import Ask, Card
 from app.services.bot_changes import CHANGES
 from app.services.bot_commands import NOT_FOR_YOU
@@ -24,6 +25,7 @@ from app.services.chat_service import _push
 
 log = logging.getLogger(__name__)
 CARD = "bot.card"
+WHICH = "Shall I do it (Confirm), or show you how in the real form (Show me)? I'll remember what you pick."
 SAVED = "You already confirmed that one. Open it with the link under the card to change it. Or ask me for a new one."
 SHOWN = "That one is open in the form: change it there (Open the form, under the card). Or tell me again as a new one."
 NOTES = {
@@ -53,11 +55,14 @@ def text_of(c: Card) -> str:
     return "\n".join([c.title, *(f"{label}: {value}" for label, value in c.rows)])
 
 
-def meta_of(name: str, c: Card, correction: bool) -> dict:
+def meta_of(name: str, c: Card, correction: bool, mode: str | None = None) -> dict:
+    """mode: do or show, as the person likes it; not chosen yet: the card asks, and the button pressed is the answer."""
+    guided = CHANGES[name].guided
     return {
         "kind": CARD,
         "card": {"action": name, "values": c.values, "state": "pending", "correction": correction}
-        | {"guided": CHANGES[name].guided},
+        | {"guided": guided}
+        | ({"prefer": mode or "ask"} if guided else {}),
     }
 
 
@@ -195,7 +200,10 @@ async def decide(user_id: int, message_id: int, yes: bool, now: datetime, show: 
                 _set(m, "shown")
         else:
             _set(m, "saving" if yes else "cancelled")
-        claimed = m.meta["card"]["state"] == "saving"
+        state = m.meta["card"]["state"]
+        if card.get("prefer") == "ask" and state in ("saving", "shown"):
+            await bot_memory.picked(db, user_id, "do" if state == "saving" else "show")
+        claimed = state == "saving"
         await db.commit()
         if not claimed:
             return await _told(db, m)

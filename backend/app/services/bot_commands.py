@@ -8,6 +8,7 @@ for this person, else it gets "Try /help".
 /tickets  your open tickets (up to LIST_MAX), late ones marked
 /leads    your new leads (up to LIST_MAX)
 /hours    hours worked this week, day by day
+/preference, /memory, /forget    what the bot keeps about you (bot_memory.py)
 
 Both messages are saved (yours, then KJS Bot's answer) and pushed live; the answer is never unread for you.
 Called by chat_messages.send_message for a chat of kind "bot".
@@ -29,7 +30,7 @@ from app.models.leave import LeaveRequest
 from app.models.shift import Shift
 from app.models.ticket import Ticket
 from app.models.user import User
-from app.services import attendance_service, ticket_service, ticket_settings_service
+from app.services import attendance_service, bot_memory, ticket_service, ticket_settings_service
 from app.services.calendar_service import CalendarService, holiday_set
 from app.services.chat_service import _push
 from app.services.monitoring_link.shift_math import _shift_end, _shift_start
@@ -41,7 +42,9 @@ HELP = (
     "/leaves: leave taken this year and requests waiting\n"
     "/tickets: your open tickets\n"
     "/leads: your new leads\n"
-    "/hours: hours worked this week"
+    "/hours: hours worked this week\n"
+    "/preference: I do it for you, or show you how\n"
+    "/memory: what I remember about you (/forget 1 removes one)"
 )
 NOT_FOR_YOU = "That part of the portal isn't open for you."
 
@@ -195,7 +198,10 @@ COMMANDS = {
 async def answer(db: AsyncSession, u: User, text: str, now: datetime | None = None) -> str:
     """KJS Bot's answer to what was typed."""
     now = now or datetime.now(timezone.utc)
-    word = text.strip().split()[0].lower() if text.strip() else ""
+    word, _, rest = " ".join(text.split()).partition(" ")
+    word = word.lower()
+    if word in bot_memory.COMMANDS:
+        return await bot_memory.command(db, u, now, word, rest)
     if word not in COMMANDS:
         return "I only know a few commands. Try /help"
     fn = COMMANDS[word]

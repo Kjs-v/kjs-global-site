@@ -40,7 +40,9 @@ class RaiseTicket(Change):
     type: str = Field(max_length=200)
     project: str = Field(max_length=200)
     assignee: str = Field(
-        "", max_length=200, description="Name of who should do it, 'me' for the person; empty if not said"
+        "",
+        max_length=200,
+        description="Only if they said who should do it: that name, or 'me' for themselves. Else empty",
     )
 
 

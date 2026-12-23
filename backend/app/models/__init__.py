@@ -3,6 +3,7 @@ from app.models.assignment import AssignmentItem  # noqa: F401
 from app.models.attendance import Attendance, AttendancePunch, Regularization  # noqa: F401
 from app.models.audit import AuditLog  # noqa: F401
 from app.models.batch import Batch, BuyerRecord, RecordList  # noqa: F401
+from app.models.bot_person import BotPerson  # noqa: F401
 from app.models.bot_settings import BotSettings  # noqa: F401
 from app.models.bot_usage import BotUsage  # noqa: F401
 from app.models.breaks import Break  # noqa: F401

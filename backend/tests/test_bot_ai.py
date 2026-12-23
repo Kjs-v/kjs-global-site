@@ -112,7 +112,13 @@ async def test_the_ai_is_told_only_what_this_person_may_use(client, ai, monkeypa
     ini.reload_now()
     monkeypatch.setattr(bot_action, "effective_permissions", lambda u: set())
     await _say(client, cid, "hello")
-    assert ai.sent[0]["tools"] == ["show", "ask_leave"]  # nothing of tickets
+    assert ai.sent[0]["tools"] == [
+        "show",
+        "set_preference",
+        "remember",
+        "forget",
+        "ask_leave",
+    ]  # nothing of tickets
     offered = ai.sent[0]["show"]
     assert "my_day" in offered and "my_leave" in offered
     assert not {"my_tickets", "my_new_leads", "who_is_away"} & set(offered)
