@@ -256,3 +256,10 @@ One subheading per task. Moved into the shared docs after the PR merges (see `do
 - Checked in Chrome with fake data (temporary page, deleted): clicks, Save, Undo, Approve, Light, Dark, phone width.
 - Not run: with a real backend and login (none on this machine).
 - Part 2 (next PR): the same areas in Settings > Roles and Protected permissions.
+## Simple permission labels in the staff table (23 Dec 2026, branch feat/staff-table-permissions)
+- Admin overview > Staff: the Permissions column shows one label per area ("Leads 1/4"); a click opens what is inside
+  (has it / no access), one at a time in the whole table. View only; Edit still changes them.
+- New: features/dashboard/PermissionLabels.tsx, and heldAreas in roles.ts. No backend change.
+- What the role gives now comes with each person (role_permissions), not from /admin/roles: if that list doesn't
+  load, the table must not say "no access" wrongly.
+- Checked in Chrome with made-up staff: clicks, Light, Dark, narrow width. Not run: a real backend and login.
