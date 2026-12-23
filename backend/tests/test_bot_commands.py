@@ -1,9 +1,16 @@
 """KJS Bot commands (mine.md, B5): typed in your own bot chat, answered by KJS Bot from the same data as the pages."""
 
+import asyncio
 from datetime import date, datetime, timedelta, timezone
+
+import pytest
+from httpx import ASGITransport, AsyncClient
+from sqlalchemy import select
 
 from app.core.config import ini
 from app.core.database import AsyncSessionLocal
+from app.main import app
+from app.models.chat import ChatChannel, ChatMember
 from app.models.lead import Lead
 from app.models.leave import LeaveRequest
 from app.models.ticket import Ticket
@@ -237,3 +244,61 @@ async def test_tickets_without_a_deadline_or_on_hold_are_never_late_or_due(clien
     await settings({"severities": [s | {"resolve_hours": None} for s in sev]})  # no deadlines at all
     assert "(late)" not in await _answer("ravi@kjsindia.com", "/tickets", now)
     assert "Tickets due" not in await _answer("ravi@kjsindia.com", "/today", now)
+
+
+# ---------- The bot button on every portal page: POST /chat/bot ----------
+
+
+async def test_the_button_makes_my_bot_chat_and_the_copies_land_in_the_same_one(client):
+    ids = await _team("ravi")
+    await login(client, "ravi@kjsindia.com")
+    first = await client.post(f"{C}/bot", headers=HDR)
+    assert first.status_code == 200, first.text
+    chat = first.json()
+    assert (chat["kind"], chat["title"], chat["muted"]) == ("bot", "KJS Bot", True)
+    assert [m["id"] for m in chat["members"]] == [ids["ravi"]]
+    assert (await client.post(f"{C}/bot", headers=HDR)).json()["id"] == chat["id"]
+    assert await _bot_chat_of(client, ids["ravi"]) == chat["id"]  # the notification copy went there too
+    assert "/today" in (await _ask(client, chat["id"], "/help"))["body"]
+
+
+async def test_the_button_pressed_twice_at_once_makes_one_chat():
+    ids = await _team("ravi")
+    async with (
+        AsyncClient(transport=ASGITransport(app=app), base_url="http://test") as a,
+        AsyncClient(transport=ASGITransport(app=app), base_url="http://test") as b,
+    ):
+        await login(a, "ravi@kjsindia.com")
+        await login(b, "ravi@kjsindia.com")
+        ra, rb = await asyncio.gather(a.post(f"{C}/bot", headers=HDR), b.post(f"{C}/bot", headers=HDR))
+    assert ra.status_code == rb.status_code == 200 and ra.json()["id"] == rb.json()["id"]
+    async with AsyncSessionLocal() as db:
+        members = (
+            await db.scalars(select(ChatMember.user_id).where(ChatMember.channel_id == ra.json()["id"]))
+        ).all()
+    assert members == [ids["ravi"]]
+
+
+async def test_the_button_gives_each_person_only_their_own_chat(client):
+    await _team("ravi", "meena")
+    await login(client, "ravi@kjsindia.com")
+    ravis = (await client.post(f"{C}/bot", headers=HDR)).json()["id"]
+    await login(client, "meena@kjsindia.com")
+    assert (await client.post(f"{C}/bot", headers=HDR)).json()["id"] != ravis
+    assert (await client.get(f"{C}/channels/{ravis}", headers=HDR)).status_code == 404
+
+
+async def test_the_button_needs_a_login(client):
+    assert (await client.post(f"{C}/bot", headers=HDR)).status_code == 401
+
+
+@pytest.mark.parametrize("off", ["BOT", "CHAT"])
+async def test_the_button_is_refused_and_makes_nothing_while_switched_off(client, monkeypatch, off):
+    await _team("ravi")
+    await login(client, "ravi@kjsindia.com")
+    monkeypatch.setenv(f"KJS__MODULES__{off}", "off")
+    ini.reload_now()
+    r = await client.post(f"{C}/bot", headers=HDR)
+    assert r.status_code == 404 and r.json()["code"] == "module_off"
+    async with AsyncSessionLocal() as db:
+        assert await db.scalar(select(ChatChannel.id).where(ChatChannel.kind == "bot")) is None

@@ -37,7 +37,7 @@ export function ReactButton({ onPick, openTo = 'left' }: { onPick: (emoji: strin
   const edge = openTo === 'right' ? 'left-0' : 'right-0';
   return (
     <span className="relative">
-      <button type="button" aria-label="Add a reaction" aria-expanded={open} onClick={() => setOpen(!open)} className="px-1 hover:scale-110">😊</button>
+      <button type="button" aria-label="Add a reaction" aria-expanded={open || all} onClick={() => setOpen(!open)} className="px-1 hover:scale-110">😊</button>
       {open && (
         <span role="menu" className={`absolute ${edge} top-full z-10 mt-1 flex gap-0.5 rounded-full border bg-white px-1.5 py-1 shadow-lg`} onMouseLeave={() => setOpen(false)}>
           {QUICK_REACTIONS.map((e) => (

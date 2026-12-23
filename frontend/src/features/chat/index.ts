@@ -6,5 +6,7 @@ export { default as ChatList } from './ChatList';
 export { default as MessagePane } from './MessagePane';
 export { default as NewChat } from './NewChat';
 export { default as ChatPage } from './ChatPage';
+export { default as BotButton } from './BotButton';
+export { botSpot } from './botSpot';
 export { useChatSocket, chatUnreadChanged } from './chat';
 export type * from './chat';
