@@ -53,3 +53,7 @@ Not folded: these are steps to do, not facts yet.
 4. The list helpers of the chat page moved to `messageList.ts`, used by both. The phone window closes when a link in it
    is followed.
 5. `STAFF_BOT_KEY` is in both example env files; nothing reads it until PR 2.
+6. The window's code failing to download (offline, a deploy) shows an error with Try again inside the window. With
+   `next/dynamic` it replaced the whole portal, and a half-filled form, with the error page.
+7. Later (from the review, not crucial): while the window is open it covers new notification pop-ups, and on a phone the
+   ☰ menu. The notifications stay in the bell.
