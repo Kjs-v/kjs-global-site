@@ -117,3 +117,13 @@ Not folded: these are steps to do, not facts yet.
    Passwords, phone numbers, emails, pay and health are refused in code. A note about a colleague is not caught.
 3. Groq, measured 23 Dec: this account allows 100 questions a DAY for everyone together (and about 4 a minute). Every
    employee can't use it before a paid plan.
+
+## KJS Bot does the work, PR 8: everyday staff work (23 Dec 2026, branch feat/bot-staff-actions)
+
+1. New in `services/bot_work.py`, each a card and Confirm: change a ticket (status, severity, who has it, with a reason),
+   one thing on a lead (note / call / email, contacted or closed with an outcome, hand over), cancel your own leave.
+2. Leads are found only among those the person may see, by name, company or number. The card shows name and company, never
+   phone or email; several matches are listed to the person, not to the AI.
+3. If the ticket or lead was changed after the card was made, Confirm says so and saves nothing.
+4. Meetings are not in: starting one needs the person's place, so it stays on its page.
+5. A question costs about 2,200 tokens now: about 3 a minute for everyone on the free Groq plan.

@@ -124,7 +124,10 @@ def _params(a: Action, words: dict[str, list[str]]) -> dict:
         p.pop("title", None)  # only repeats the name, and every question pays for it
     for name, allowed in words.items():  # the portal's own lists (severities, leave types...)
         if allowed:
-            out["properties"][name]["enum"] = allowed
+            p = out["properties"][name]
+            p["enum"] = (
+                [*allowed, ""] if p.get("default") == "" else allowed
+            )  # optional: empty must be allowed
     return out
 
 
@@ -374,7 +377,9 @@ async def _prepare(user_id: int, chat_id: int, name: str, values: dict, more: bo
         u = await db.get(User, user_id)
         if u is None or u.status != "active" or not ACTIONS[name].allowed(u):
             return bot_commands.NOT_FOR_YOU, {"kind": AI_TEXT}
-        used = await bot_cards.already_used(db, chat_id, name) if values["correction"] else None
+        again = ACTIONS[name].again
+        check = values["correction"] and not (again and again(values))
+        used = await bot_cards.already_used(db, chat_id, name) if check else None
         got = used or await bot_changes.prepared(db, u, name, values)
         mode = (await bot_memory.get(db, user_id))[0]
     rest = "\n\nOne thing at a time: ask me for the rest after this." if more else ""

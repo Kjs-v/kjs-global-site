@@ -145,11 +145,15 @@ async def list_notes(db: AsyncSession, user: User, lead_id: int) -> list[dict]:
     ]
 
 
-async def assign(db: AsyncSession, user: User, lead_id: int, to_user_id: int) -> None:
+_ANY = object()
+
+
+async def assign(db: AsyncSession, user: User, lead_id: int, to_user_id: int, *, held_by=_ANY) -> None:
     """Hand over (owner) or move (leads.view_all) a lead to a colleague. One buyer = one person: the buyer's other
     open enquiries go with it, those this user may move (leads.view_all: all of them; others: their own and free
     ones). The colleague gets one ticket for them; the old holder's assignment ticket closes by itself once
-    nothing in it is open with them (close_finished)."""
+    nothing in it is open with them (close_finished).
+    held_by: the holder the person was shown (KJS Bot's card): refused if it is someone else by now."""
     # The colleague first (shared lock), then the leads (id order): switching that colleague off
     # (auth_service.set_status) waits for this handover, or this waits for it, so a lead never lands on a
     # just-disabled account (R98). Same order as set_status (person, then leads): no deadlock.
@@ -163,6 +167,8 @@ async def assign(db: AsyncSession, user: User, lead_id: int, to_user_id: int) ->
     lead = next((x for x in every if x.id == lead_id), None)
     if lead is None or not (_can_see_all(user) or lead.assigned_to in (None, user.id)):
         raise AppError(404, "not_found", "Lead not found.")  # taken by someone else while we waited
+    if held_by is not _ANY and lead.assigned_to != held_by:
+        raise AppError(409, "changed_meanwhile", "It was changed by someone meanwhile. Ask me again.")
     if target is None or target.status != "active":
         raise AppError(422, "bad_user", "Pick an active colleague.")
     if "leads.view" not in effective_permissions(target):

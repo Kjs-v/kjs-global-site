@@ -118,6 +118,7 @@ async def test_the_ai_is_told_only_what_this_person_may_use(client, ai, monkeypa
         "remember",
         "forget",
         "ask_leave",
+        "cancel_leave",
     ]  # nothing of tickets
     offered = ai.sent[0]["show"]
     assert "my_day" in offered and "my_leave" in offered

@@ -72,12 +72,14 @@ def _set(m: ChatMessage, state: str, note: str = "", link: str = "") -> None:
 
 
 def _cards(channel_id: int, action: str):
+    """The newest card of this kind that was not dropped: what "make it High" is about."""
     return (
         select(ChatMessage)
         .where(
             ChatMessage.channel_id == channel_id,
             ChatMessage.sender_id.is_(None),
             ChatMessage.meta["card"]["action"].astext == action,
+            ChatMessage.meta["card"]["state"].astext.not_in(("cancelled", "expired", "replaced")),
         )
         .order_by(ChatMessage.id.desc())
         .limit(1)
@@ -113,12 +115,11 @@ async def replace_older(db: AsyncSession, channel_id: int, new: ChatMessage) -> 
         .where(
             ChatMessage.id != new.id,
             ChatMessage.meta["to"].as_integer() < new.meta["to"],
-            ChatMessage.meta["card"]["state"].astext == "pending",
         )
         .with_for_update()
     )
-    if old is None:
-        return []
+    if old is None or old.meta["card"]["state"] != "pending":
+        return []  # the newest one is what they correct: if it is confirmed, an older waiting one is something else
     _set(old, "replaced")
     return [old]
 

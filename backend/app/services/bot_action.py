@@ -48,6 +48,8 @@ class Action:
         None  # (db, user): the allowed words per value
     )
 
+    # (values) -> may it be done again after Confirm ("make it Low instead")? Not where that adds a second one
+    again: Callable[[dict], bool] | None = None
     guided: bool = False  # the portal can also fill this form in step by step ("Show me")
 
     def allowed(self, u: User) -> bool:
