@@ -105,7 +105,9 @@ async def clean_db():
 
     _ini.set_portal_values({})  # portal-set job settings (plan B2) never leak from one test to the next
     from app.core import permissions as _perms
+    from app.services import bot_settings_service as _bot_settings
 
+    _bot_settings.use(None)  # what the super admin set for KJS Bot
     _perms.set_protected(_perms.DEFAULT_PROTECTED)  # the protected list as migration 0052 starts it (plan F)
     yield
 

@@ -15,7 +15,7 @@ from app.models.role import Role
 from app.models.user import User
 from app.schemas.auth import LoginIn, MeOut, PasswordChangedIn, SignupIn
 from app.schemas.common import OneLine, RequiredPhone
-from app.services import auth_service
+from app.services import auth_service, bot_ai
 from app.services.auth import profile as profile_service
 
 router = APIRouter()
@@ -31,7 +31,7 @@ async def _me(db: AsyncSession, user: User) -> MeOut:
         role=user.role,
         role_name=role.name if role else None,
         permissions=sorted(effective_permissions(user)),
-        modules=visible_to(user),
+        modules=visible_to(user) | {"bot_ai": bot_ai.ready(user)},
         limits=portal_limits(),
         new_look=cfg().portal.new_look,
         theme=user.theme,
