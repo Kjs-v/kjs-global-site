@@ -43,7 +43,7 @@ from app.services.bot_prompt import system_prompt
 log = logging.getLogger(__name__)
 ANSWER = "bot.answer"  # from our data: never sent to the AI
 AI_TEXT = "bot.ai"  # the AI's own words, or a fixed sentence of ours: no data in it
-REFUSED = "bot.refused"  # the question was not taken (too long, over a limit), or was about the notes: it is never sent to the AI later either
+REFUSED = "bot.refused"  # the question was not taken (too long, over a limit): it is never sent to the AI later either
 TEXT_MAX = 1500  # characters of an AI reply that are shown
 DOWN = "I can't answer that right now. Try again in a minute, or type /help for the commands."
 PART_DOWN = "I couldn't get one part of this. Try again in a minute, or open its page."
@@ -257,7 +257,9 @@ async def _history(chat_id: int, user_id: int, now: datetime) -> list[dict]:
             meta["kind"] != AI_TEXT and "calls" not in meta
         ):  # deleted, or an older reply
             continue
-        out.append({"role": "user", "content": asked[meta["to"]][: c.ai_question_max]})
+        out.append(
+            {"role": "user", "content": bot_memory.without_secrets(asked[meta["to"]])[: c.ai_question_max]}
+        )
         if meta["kind"] == AI_TEXT:
             out.append({"role": "assistant", "content": body})
             continue
@@ -320,7 +322,23 @@ async def _reply(user_id: int, chat_id: int, text: str, now: datetime) -> tuple[
         return NOT_SURE, {"kind": AI_TEXT}
     change = next(((n, v) for n, v in wanted if offered[n].prepare), None)
     if change:
-        return await _prepare(user_id, chat_id, *change, more=len(wanted) > 1)
+        # "From now on show me, and raise a ticket": the choice first, so the card already follows it
+        first = [w for w in wanted if w[0] in bot_memory.FOR_AI]
+        parts, calls, _ = await _look(user_id, first, offered, now)
+        text, meta = await _prepare(user_id, chat_id, *change, more=len(wanted) > len(first) + 1)
+        if "calls" in meta:
+            meta["calls"] = calls + meta["calls"]
+        return "\n\n".join([*parts, text]), meta
+    parts, calls, broken = await _look(user_id, wanted, offered, now)
+    if len(broken) == len(wanted):
+        return DOWN, {"kind": AI_TEXT}
+    return "\n\n".join(dict.fromkeys(parts)), {"kind": ANSWER, "calls": calls}
+
+
+async def _look(
+    user_id: int, wanted: list, offered: dict[str, Action], now: datetime
+) -> tuple[list, list, list]:
+    """Runs what needs no card: (the answers, the calls for the history, those that broke)."""
     parts, shown, calls = [], [], []
     broken: list[str] = []
     for name, values in wanted:
@@ -339,18 +357,15 @@ async def _reply(user_id: int, chat_id: int, text: str, now: datetime) -> tuple[
             failed = "Failed: the person was told to try again."
             calls.append([name, values, failed] if values else [SHOW, {"what": [name]}, failed])
             continue
-        if offered[name].takes is None:
+        if name in bot_memory.FOR_AI:
+            calls.append(bot_memory.for_history(name, values))
+        elif offered[name].takes is None:
             shown.append(name)
         else:
             calls.append([name, values])
-    if len(broken) == len(wanted):
-        return DOWN, {"kind": AI_TEXT}
     if shown:
         calls.insert(0, [SHOW, {"what": shown}])
-    # What was asked to be remembered or forgotten is not sent again with the next questions: it may have been refused
-    private = any(name in ("remember", "forget") for name, _ in wanted)
-    meta = {"kind": REFUSED} if private else {"kind": ANSWER, "calls": calls}
-    return "\n\n".join(dict.fromkeys(parts)), meta
+    return parts, calls, broken
 
 
 async def _prepare(user_id: int, chat_id: int, name: str, values: dict, more: bool) -> tuple[str, dict]:

@@ -26,13 +26,26 @@ MODES = {
     "show": "show you how: I fill in the real form step by step and you send it",
 }
 HOW = 'To change it: "/preference do" or "/preference show", or just tell me.'
-# A phone number: ten digits or more in a row, spaces and dashes between them allowed; not dates and times
 PRIVATE = re.compile(
-    r"@\w|(?<!\d)(?:\+?\d[\s()-]?){10,}|\b(?:passwords?|passcodes?|pwd|otps?|pin|aadhaar|pan|salar\w*|pay|paid|wages?|"
-    r"income|ctc|sick\w*|ill|illness\w*|fever\w*|disease\w*|medic\w*|doctors?|hospital\w*|pregnan\w*|surger\w*|"
-    r"health\w*|diabet\w*|cancer|allerg\w*|depress\w*|anxiety)\b",
+    r"@\w|\b(?:passwords?|passcodes?|pwd|otps?|aadhaar|salar\w*|wages?|income|ctc|sick\w*|ill|illness\w*|fever\w*|"
+    r"disease\w*|medic\w*|doctors?|hospital\w*|pregnan\w*|surger\w*|health\w*|diabet\w*|cancer|allerg\w*|depress\w*|"
+    r"anxiety)\b|\bmy\s+(?:pay|pin|pan)\b(?!\s+india)|\b(?:pay|pin|pan)\s*(?:is|no|number|card|:|=)",  # "pin urgent ones" is fine
     re.IGNORECASE,
 )
+DATES = re.compile(r"(?<!\d)(?:\d{4}-\d\d-\d\d|\d{1,2}[-/.]\d{1,2}[-/.]\d{2,4}|\d{1,2}[.:]\d\d)(?!\d)")
+PHONE = re.compile(r"(?:\d[\s().+-]*){10,}")
+SECRET = re.compile(
+    r"(\b(?:passwords?|passcodes?|pwd|otps?|pin)\s*(?:is|are|was|:|=))\s*[^\n.;,]+", re.IGNORECASE
+)
+
+
+def private(note: str) -> bool:
+    return bool(PRIVATE.search(note) or PHONE.search(DATES.sub("x", note)))
+
+
+def without_secrets(text: str) -> str:
+    """An earlier question as it goes to the AI again: "my password is tiger" without the tiger."""
+    return SECRET.sub(r"\1 (hidden)", text)
 
 
 async def get(db: AsyncSession, user_id: int) -> tuple[str | None, list[tuple[int, str]]]:
@@ -72,7 +85,7 @@ async def remember(db: AsyncSession, u: User, now: datetime, note: str) -> str:
         return "What should I remember?"
     if len(note) > NOTE_MAX:
         return f"Keep it under {NOTE_MAX} characters and I'll remember it."
-    if PRIVATE.search(note):
+    if private(note):
         return "I don't keep passwords, phone numbers, emails, pay or anything about health."
     row = await _locked(db, u.id)
     if note.casefold() in (text.casefold() for _, text in row.notes):
@@ -169,6 +182,18 @@ async def command(db: AsyncSession, u: User, now: datetime, word: str, rest: str
         mode = (await get(db, u.id))[0]
         return (f"I {MODES[mode]}. " if mode else "You haven't chosen yet. ") + HOW
     return await listed(db, u, now)
+
+
+# What the AI is told later of these: not the note itself, it may have been refused
+FOR_AI = {
+    "remember": "Answered: saved, or the person was told why not.",
+    "forget": "Answered. Without a number, the person was asked which one.",
+    "set_preference": "Saved.",
+}
+
+
+def for_history(name: str, values: dict) -> list:
+    return [name, {"note": "(not repeated)"} if name == "remember" else values, FOR_AI[name]]
 
 
 COMMANDS = ("/preference", "/memory", "/forget")

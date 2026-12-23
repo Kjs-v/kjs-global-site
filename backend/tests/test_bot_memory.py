@@ -82,15 +82,39 @@ async def test_remember_list_and_forget(client, ai):  # noqa: F811
     assert await _kept(ids["ravi"]) == (None, [])
 
 
-async def test_what_was_refused_or_forgotten_is_not_sent_again(client, ai):  # noqa: F811
+async def test_a_secret_is_not_sent_again_but_the_talk_goes_on(client, ai):  # noqa: F811
+    from app.services import llm
+
     await _team("ravi")
     cid = await _open(client)
-    for say in (tool("remember", note="my password is tiger"), tool("forget", numbers=[5])):
+    refused = llm.Picked(
+        "I only keep notes about how you work.", [], 5
+    )  # the AI may also refuse it by itself
+    for say in (tool("remember", note="my password is tiger"), refused):
         ai.say = say
-        await _say(client, cid, "my password is tiger")
-    ai.say = tool("my_day")
-    await _say(client, cid, "my day")
-    assert "tiger" not in str(ai.sent[-1])
+        await _say(client, cid, "remember my password is tiger")
+    ai.say = tool("forget", numbers=[])
+    assert "Which one?" in (await _say(client, cid, "forget that note"))["body"]
+    await _say(client, cid, "2")
+    sent = str(ai.sent[-1])
+    assert "tiger" not in sent and "my password is (hidden)" in sent
+    assert "forget that note" in sent and "asked which one" in sent
+
+
+async def test_a_choice_and_a_ticket_in_one_sentence(client, ai):  # noqa: F811
+    from app.services import llm
+    from tests.test_bot_cards import TICKET, _project
+
+    ids = await _team("ravi")
+    cid = await _open(client)
+    ticket = ("raise_ticket", TICKET | {"project": await _project(client)})
+    ai.say = llm.Picked("", [ticket, ("set_preference", {"mode": "show"})], 5)
+    m = await _say(client, cid, "from now on show me, and raise a ticket for the printer")
+    assert (await _kept(ids["ravi"]))[0] == "show" and m["meta"]["card"]["prefer"] == "show"
+    assert (
+        m["body"].startswith("Saved.") and bot_cards.WHICH not in m["body"] and "One thing" not in m["body"]
+    )
+    assert (await _decide(client, m["id"])).json()["meta"]["card"]["state"] == "done"
 
 
 async def test_forget_all_while_another_tab_saves(client):
@@ -117,10 +141,13 @@ async def test_forget_all_while_another_tab_saves(client):
         ("My passwords are tiger and lion", True), ("My pay is 40k", True), ("I take medicines at 2", True),
         ("I was hospitalised in May", True), ("call 98765-43210", True), ("+91 98765 43210", True),
         ("I handle payments and pinned tickets", False),
+        ("My number is +91 (98765) 43210", True), ("(987) 654-3210", True), ("98765 - 43210", True), ("98765.43210", True),
+        ("Pin urgent tickets first", False), ("I work on PAN India orders", False), ("I pay attention to detail", False),
+        ("shift 10-18 2027-01-15", False), ("My PIN is 4321", True), ("PAN number ABCDE1234F", True),
     ],
 )  # fmt: skip
 def test_what_counts_as_private(note, private):
-    assert bool(bot_memory.PRIVATE.search(note)) is private
+    assert bot_memory.private(note) is private
 
 
 @pytest.mark.parametrize(
