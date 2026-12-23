@@ -113,7 +113,7 @@ Not folded: these are steps to do, not facts yet.
 1. The first ticket card asks "Shall I do it, or show you how?"; the button pressed is saved as the answer and comes first
    on later cards. Changed by telling the bot, or `/preference do` / `/preference show`.
 2. Notes about how a person works (`bot_memory.py`, `memory_max` 15): "remember that...", `/memory`, `/forget 1`,
-   `/forget all`. Only the person can see them; they go to the AI with their questions and stay after the 30 days.
+   `/forget all` (typed only: the AI never wipes everything). Only the person can see them; they go to the AI with their questions and stay after the 30 days.
    Passwords, phone numbers, emails, pay and health are refused in code. A note about a colleague is not caught.
 3. Groq, measured 23 Dec: this account allows 100 questions a DAY for everyone together (and about 4 a minute). Every
    employee can't use it before a paid plan.

@@ -43,7 +43,7 @@ from app.services.bot_prompt import system_prompt
 log = logging.getLogger(__name__)
 ANSWER = "bot.answer"  # from our data: never sent to the AI
 AI_TEXT = "bot.ai"  # the AI's own words, or a fixed sentence of ours: no data in it
-REFUSED = "bot.refused"  # the question was not taken (too long, over a limit): it is never sent to the AI later either
+REFUSED = "bot.refused"  # the question was not taken (too long, over a limit), or was about the notes: it is never sent to the AI later either
 TEXT_MAX = 1500  # characters of an AI reply that are shown
 DOWN = "I can't answer that right now. Try again in a minute, or type /help for the commands."
 PART_DOWN = "I couldn't get one part of this. Try again in a minute, or open its page."
@@ -347,7 +347,10 @@ async def _reply(user_id: int, chat_id: int, text: str, now: datetime) -> tuple[
         return DOWN, {"kind": AI_TEXT}
     if shown:
         calls.insert(0, [SHOW, {"what": shown}])
-    return "\n\n".join(dict.fromkeys(parts)), {"kind": ANSWER, "calls": calls}
+    # What was asked to be remembered or forgotten is not sent again with the next questions: it may have been refused
+    private = any(name in ("remember", "forget") for name, _ in wanted)
+    meta = {"kind": REFUSED} if private else {"kind": ANSWER, "calls": calls}
+    return "\n\n".join(dict.fromkeys(parts)), meta
 
 
 async def _prepare(user_id: int, chat_id: int, name: str, values: dict, more: bool) -> tuple[str, dict]:

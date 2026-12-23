@@ -26,17 +26,19 @@ MODES = {
     "show": "show you how: I fill in the real form step by step and you send it",
 }
 HOW = 'To change it: "/preference do" or "/preference show", or just tell me.'
+# A phone number: ten digits or more in a row, spaces and dashes between them allowed; not dates and times
 PRIVATE = re.compile(
-    r"@\w|(?:\d[\s().-]*){6,}|\b(password|passcode|otp|pin|aadhaar|pan|salary|sick|ill|illness|fever|disease|medical|"
-    r"medicine|doctor|hospital|pregnant|pregnancy|surgery|health)\b",
+    r"@\w|(?<!\d)(?:\+?\d[\s()-]?){10,}|\b(?:passwords?|passcodes?|pwd|otps?|pin|aadhaar|pan|salar\w*|pay|paid|wages?|"
+    r"income|ctc|sick\w*|ill|illness\w*|fever\w*|disease\w*|medic\w*|doctors?|hospital\w*|pregnan\w*|surger\w*|"
+    r"health\w*|diabet\w*|cancer|allerg\w*|depress\w*|anxiety)\b",
     re.IGNORECASE,
 )
 
 
-async def get(db: AsyncSession, user_id: int) -> tuple[str | None, list[str]]:
-    """(mode, notes)"""
+async def get(db: AsyncSession, user_id: int) -> tuple[str | None, list[tuple[int, str]]]:
+    """(mode, notes as (number, text))"""
     row = await db.get(BotPerson, user_id)
-    return (row.mode, list(row.notes)) if row else (None, [])
+    return (row.mode, [(n, text) for n, text in row.notes]) if row else (None, [])
 
 
 async def _locked(db: AsyncSession, user_id: int) -> BotPerson:
@@ -73,12 +75,12 @@ async def remember(db: AsyncSession, u: User, now: datetime, note: str) -> str:
     if PRIVATE.search(note):
         return "I don't keep passwords, phone numbers, emails, pay or anything about health."
     row = await _locked(db, u.id)
-    if note.casefold() in (n.casefold() for n in row.notes):
+    if note.casefold() in (text.casefold() for _, text in row.notes):
         return f"I already remember that: {note}"
     if len(row.notes) >= cfg().bot.memory_max:
         return f"I can keep {cfg().bot.memory_max} notes. Forget one first: /memory shows them."
-    row.notes = [*row.notes, note]
-    number = len(row.notes)
+    number = row.next_note
+    row.notes, row.next_note = [*row.notes, [number, note]], number + 1
     await db.commit()
     return f"I'll remember: {note}\nTo undo: /forget {number}"
 
@@ -93,27 +95,32 @@ async def listed(db: AsyncSession, u: User, now: datetime) -> str:
     if notes:
         lines += [
             "What I remember about you (only you can see this):",
-            *(f"{i}. {n}" for i, n in enumerate(notes, 1)),
+            *(f"{n}. {text}" for n, text in notes),
         ]
-        lines.append("To remove one: /forget 1. All of it: /forget all.")
+        lines.append("To remove one: /forget and its number. All of it: /forget all.")
     else:
         lines.append("I have no notes about you.")
     return "\n".join(lines)
 
 
-async def forget(db: AsyncSession, u: User, now: datetime, number: int) -> str:
-    """number 0: everything, the preference too."""
+async def forget(db: AsyncSession, u: User, now: datetime, numbers: list[int]) -> str:
+    if not numbers:  # the AI could not tell which: never a guess
+        return "Which one? /memory shows the numbers. For everything, type /forget all."
     row = await _locked(db, u.id)
-    if number == 0:
-        await db.delete(row)
-        await db.commit()
-        return "Done. I forgot everything I kept about you."
-    if not 1 <= number <= len(row.notes):
+    gone = [text for n, text in row.notes if n in numbers]
+    if not gone:
         return "I have no note with that number. /memory shows them."
-    gone = row.notes[number - 1]
-    row.notes = [n for i, n in enumerate(row.notes, 1) if i != number]
+    row.notes = [x for x in row.notes if x[0] not in numbers]
     await db.commit()
-    return f"Forgotten: {gone}"
+    return "Forgotten: " + "; ".join(gone)
+
+
+async def forget_all(db: AsyncSession, u: User) -> str:
+    """Only when typed: /forget all. The empty row stays, so a save at the same moment finds it."""
+    row = await _locked(db, u.id)
+    row.mode, row.notes = None, []
+    await db.commit()
+    return "Done. I forgot everything I kept about you."
 
 
 class Mode(BaseModel):
@@ -124,8 +131,10 @@ class Note(BaseModel):
     note: str = Field(max_length=2000, description="One short sentence in the person's words")
 
 
-class NoteNumber(BaseModel):
-    number: Annotated[int, Field(ge=0, le=1000, description="The note's number; 0 only for everything")]
+class NoteNumbers(BaseModel):
+    numbers: list[Annotated[int, Field(ge=1, le=2_000_000_000)]] = Field(
+        max_length=50, description="The notes' numbers; empty for everything, or if it is not clear which"
+    )
 
 
 MEMORY: dict[str, Action] = {
@@ -143,7 +152,7 @@ MEMORY: dict[str, Action] = {
         remember,
         takes=Note,
     ),
-    "forget": Action("Deletes one of the notes about the person, or all", forget, takes=NoteNumber),
+    "forget": Action("Deletes notes about the person", forget, takes=NoteNumbers),
 }
 
 
@@ -153,9 +162,9 @@ async def command(db: AsyncSession, u: User, now: datetime, word: str, rest: str
         return await set_mode(db, u, now, rest)
     if word == "/forget":
         if rest == "all":
-            return await forget(db, u, now, 0)
-        ok = rest.isascii() and rest.isdigit() and 0 < len(rest) < 5 and int(rest) > 0
-        return await forget(db, u, now, int(rest)) if ok else "Say which: /forget 1, or /forget all."
+            return await forget_all(db, u)
+        ok = rest.isascii() and rest.isdigit() and 0 < len(rest) < 10
+        return await forget(db, u, now, [int(rest)] if ok else [])
     if word == "/preference":
         mode = (await get(db, u.id))[0]
         return (f"I {MODES[mode]}. " if mode else "You haven't chosen yet. ") + HOW
