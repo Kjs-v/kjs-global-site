@@ -2,6 +2,17 @@
 
 One subheading per task. Moved into the shared docs after the PR merges (see `docs/prompt.md` section 7).
 
+## Error alerts by email (23 Dec 2026, branch feat/error-emails)
+
+1. The backend logs an error -> everyone holding `jobs.manage` gets one email and a bell, within a few minutes. Sentry
+   was tried and dropped the same day: our own logs and email do it, with no new package or service.
+2. `core/error_watch.py` counts error-level log lines in memory (same event, type and place = one group); the job
+   `error_alerts` (`services/error_alert_service.py`) sends them through the normal notifications. No migration.
+3. The same error is told again after `notifications.ini` `error_repeat_minutes` (60), also in Settings > Background
+   jobs, where the alerts can be switched off. The error's own text is never sent (it can hold personal data).
+4. Not covered: the server, database or mail server down (needs the outside uptime check, R82), and crashes in a
+   visitor's browser. Raises R45 / R81.
+
 ## Still open after the folds of 15, 22 and 23 Dec
 
 Not folded: these are steps to do, not facts yet.

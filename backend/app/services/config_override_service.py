@@ -36,6 +36,7 @@ JOB_KEYS: dict[str, list[tuple[str, str]]] = {
         ("assign", "take_back_days"),
     ],
     "send_emails": [("notifications", "email_attempts"), ("notifications", "stuck_retry_minutes")],
+    "error_alerts": [("notifications", "error_repeat_minutes")],
     "notification_copies_purge": [("notifications", "admin_copy_days")],
     "break_reminders": [("breaks", "remind_minutes"), ("breaks", "manager_minutes")],
     "break_limit": [("breaks", "daily_limit_minutes"), ("breaks", "limit_grace_minutes")],

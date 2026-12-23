@@ -4,6 +4,7 @@ const JOB_TITLES: Record<string, string> = {
   auto_assign: 'Auto-assign records',
   board_alerts: 'Order board alerts',
   send_emails: 'Send emails',
+  error_alerts: 'Error alerts',
   break_reminders: 'Break reminders',
   break_limit: 'Breaks: end at the daily limit',
   meeting_approval: 'Meetings: ask for approval',

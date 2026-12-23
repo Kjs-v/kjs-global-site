@@ -335,6 +335,7 @@ test('summary bodies show all lines; other notifications stay at two lines', asy
   const { bodyClass } = await load('notice-popups');
   assert.equal(bodyClass({ kind: 'summary.morning' }), 'whitespace-pre-line');
   assert.equal(bodyClass({ kind: 'summary.evening' }), 'whitespace-pre-line');
+  assert.equal(bodyClass({ kind: 'system.errors' }), 'whitespace-pre-line', 'an error alert lists several errors');
   assert.equal(bodyClass({ kind: 'leave.decided' }), 'line-clamp-2');
   assert.equal(bodyClass({ kind: 'summaryx' }), 'line-clamp-2');
 });
