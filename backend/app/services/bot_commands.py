@@ -204,7 +204,7 @@ async def answer(db: AsyncSession, u: User, text: str, now: datetime | None = No
 
 async def ask(db: AsyncSession, user: User, ch: ChatChannel, me: ChatMember, body: str) -> dict:
     """Your message in your bot chat, and KJS Bot's answer straight after it."""
-    from app.services import bot_ai  # here: bot_ai imports this file
+    from app.services import bot_ai, bot_cards  # here: they import this file
     from app.services.bot_service import message_out
     from app.services.chat_messages import _clean_body, _msg_out
 
@@ -238,7 +238,10 @@ async def ask(db: AsyncSession, user: User, ch: ChatChannel, me: ChatMember, bod
     db.add(reply)
     await db.flush()
     me.last_read_message_id = reply.id  # an answer to you is never unread
+    older = await bot_cards.replace_older(db, ch.id, reply) if "card" in meta else []
     await db.commit()
+    for m in older:
+        await _push(db, ch.id, {"type": "message.edited", "message": message_out(m)})
     if not with_ai:
         await _push(db, ch.id, {"type": "message.new", "message": out})
     await _push(db, ch.id, {"type": "message.new", "message": message_out(reply)})

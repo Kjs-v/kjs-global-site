@@ -1,5 +1,5 @@
 """What the super admin sets for KJS Bot's AI (Super admin > Manage KJS Bot, permission bot.manage): on or paused, extra
-instructions, the daily limits. The safety rules are not here: they are code (bot_ai.system_prompt), and the
+instructions, the daily limits. The safety rules are not here: they are code (bot_prompt.system_prompt), and the
 instructions are given to the AI as less important than them.
 
 Read with current(), from memory: it is asked on every page load. A save changes this process at once; the others read

@@ -10,6 +10,7 @@ import Avatar from './Avatar';
 import { ReactButton, ReactionChips } from './Reactions';
 import MessageFiles from './MessageFiles';
 import BotActions from './BotActions';
+import BotCard from './BotCard';
 import { portalLink } from './botLink';
 
 const timeOf = (iso: string) => new Date(iso).toLocaleTimeString('en-IN', { hour: '2-digit', minute: '2-digit', timeZone: 'Asia/Kolkata' });
@@ -113,6 +114,7 @@ export default function MessageRow({ m, me, people, showName, readOnly, onChange
         <Link href={m.meta!.link!} className="text-xs font-semibold text-forest underline">Open</Link>
       )}
       {bot && <BotActions m={m} onChanged={onChanged} />}
+      {bot && <BotCard m={m} onChanged={onChanged} />}
       {!m.deleted && <ReactionChips reactions={m.reactions ?? []} meId={me.id} people={people} disabled={readOnly} onToggle={react} />}
       {err && <p role="alert" className="text-xs text-red-600">{err}</p>}
       </div>

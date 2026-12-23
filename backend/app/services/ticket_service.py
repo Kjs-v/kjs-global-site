@@ -27,6 +27,22 @@ def words(text: str) -> int:
     return len(text.split())
 
 
+def title_ok(v: str) -> str:
+    need = cfg().tickets.min_title_words
+    if words(v) < need:
+        raise ValueError(f"Write at least {need} words in the title.")
+    return v
+
+
+def description_ok(v: str) -> str:
+    need = cfg().tickets.min_description_words
+    if words(v) < need:
+        raise ValueError(f"Write at least {need} words in the description.")
+    if len(v) > cfg().tickets.body_max:
+        raise ValueError(f"Keep the description under {cfg().tickets.body_max} characters.")
+    return v
+
+
 def _keys(settings: dict, name: str) -> list[str]:
     return [x["key"] for x in settings[name]]
 

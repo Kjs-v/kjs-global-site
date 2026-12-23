@@ -5,10 +5,11 @@ import asyncio
 import json
 import logging
 import time
-from typing import Literal
+from datetime import datetime, timezone
+from typing import Annotated, Literal
 
-from fastapi import APIRouter, Depends, Query, WebSocket, WebSocketDisconnect
-from pydantic import BaseModel, Field, field_validator
+from fastapi import APIRouter, Depends, Path, Query, WebSocket, WebSocketDisconnect
+from pydantic import BaseModel, Field, StrictBool, field_validator
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.config import settings
@@ -19,6 +20,7 @@ from app.core.errors import AppError
 from app.core.modules import area, visible_by_id
 from app.models.user import User
 from app.services import (
+    bot_cards,
     bot_service,
     chat_hub,
     chat_messages,
@@ -145,6 +147,25 @@ async def open_dm(user_id: int, user: User = Depends(current_user), db: AsyncSes
 async def open_bot(user: User = Depends(current_user), db: AsyncSession = Depends(get_db)):
     """My own KJS Bot chat, made the first time (the bot button on every portal page)."""
     return await bot_service.open_chat(db, user)
+
+
+class CardIn(BaseModel):
+    confirm: StrictBool  # false = Cancel
+
+
+@router.post("/bot/cards/{message_id}", dependencies=area("bot"))
+async def decide_card(
+    message_id: Annotated[int, Path(ge=1, le=2**31 - 1)],
+    data: CardIn,
+    user: User = Depends(current_user),
+    db: AsyncSession = Depends(get_db),
+):
+    """Confirm or Cancel on a KJS Bot card (its own database sessions: bot_cards.py). Returns the message as it is now."""
+    user_id = user.id
+    await (
+        db.commit()
+    )  # this connection goes back: decide() opens its own, and many clicks must not wait for each other
+    return await bot_cards.decide(user_id, message_id, data.confirm, datetime.now(timezone.utc))
 
 
 @router.post("/channels/{channel_id}/members")
