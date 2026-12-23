@@ -14,6 +14,7 @@ from app.core.database import get_db
 from app.core.deps import current_user, require_permission
 from app.models.user import User
 from app.services import (
+    bot_cards,
     file_service,
     ticket_change_service,
     ticket_comment_service,
@@ -167,6 +168,7 @@ class TicketIn(BaseModel):
     assignee_id: BodyId | None = None  # the one person on it (none: it waits for someone to take it)
     member_ids: list[BodyId] = Field(default=[], max_length=50)  # also linked to it
     parent_id: BodyId | None = None  # raise it as a sub-ticket of this ticket
+    bot_card: BodyId | None = None  # the KJS Bot card whose Show me opened this form: used up by this ticket
 
     @field_validator("title", "description", "severity", "kind", "project", "sub_project", mode="before")
     @classmethod
@@ -188,7 +190,10 @@ class TicketIn(BaseModel):
 async def create_ticket(
     data: TicketIn, user: User = Depends(current_user), db: AsyncSession = Depends(get_db)
 ):
-    return await ticket_service.create_ticket(
+    user_id = user.id
+    if data.bot_card is not None:
+        await bot_cards.use_shown(db, user_id, data.bot_card)
+    t = await ticket_service.create_ticket(
         db,
         user,
         title=data.title,
@@ -201,6 +206,12 @@ async def create_ticket(
         member_ids=data.member_ids,
         parent_id=data.parent_id,
     )
+    if data.bot_card is not None:
+        await db.commit()  # this connection goes back first: tell_saved opens its own
+        await bot_cards.tell_saved(
+            user_id, data.bot_card, f"Raised as {t['label']}.", ticket_service.link(t["id"])
+        )
+    return t
 
 
 class ReasonIn(BaseModel):

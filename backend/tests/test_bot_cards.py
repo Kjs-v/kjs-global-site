@@ -302,13 +302,11 @@ async def test_a_correction_replaces_only_the_newest_card(client, ai):  # noqa: 
 
 
 async def test_a_correction_after_confirm_never_makes_a_second_ticket(client, ai):  # noqa: F811
-    from app.services import bot_ai
-
     await _team("ravi")
     cid = await _open(client)
     await _decide(client, (await _card(client, ai, cid))["id"])
     m = await _card(client, ai, cid, severity="Low", correction=True)
-    assert m["body"] == bot_ai.SAVED and "card" not in m["meta"] and await _count(Ticket) == 1
+    assert m["body"] == bot_cards.SAVED and "card" not in m["meta"] and await _count(Ticket) == 1
     assert (
         "card" in (await _card(client, ai, cid, title="Something else is broken"))["meta"]
     )  # a new one is fine
@@ -380,3 +378,90 @@ def test_changes_this_person_may_not_ask_for_are_not_named():
         now, []
     )
     assert "ask_leave only prepare" in bot_ai.system_prompt(now, ["ask_leave"])
+
+
+async def _show(client, message_id: int, confirm=False):
+    return await client.post(
+        f"{C}/bot/cards/{message_id}", json={"confirm": confirm, "show": True}, headers=HDR
+    )
+
+
+@pytest.mark.parametrize("confirm", [False, True])
+async def test_show_me_saves_nothing_and_uses_up_the_card(client, ai, confirm):  # noqa: F811
+    ids = await _team("ravi", "meena")
+    cid = await _open(client)
+    m = await _card(client, ai, cid, assignee="Meena")
+    card = (await _show(client, m["id"], confirm)).json()["meta"]["card"]
+    assert card["state"] == "shown" and card["values"]["assignee_id"] == ids["meena"]
+    assert (await _decide(client, m["id"])).json()["meta"]["card"]["state"] == "shown"  # not saved as well
+    assert await _count(Ticket) == 0
+    m = await _card(
+        client, ai, cid, severity="Low", correction=True
+    )  # it may be raised from the form already
+    assert m["body"] == bot_cards.SHOWN and "card" not in m["meta"]
+
+
+async def test_show_me_only_where_there_are_steps(client, ai):  # noqa: F811
+    await team()
+    cid = await _open(client, "amy")
+    ai.say = tool("ask_leave", **LEAVE)
+    m = await _say(client, cid, "leave please")
+    assert m["meta"]["card"]["guided"] is False
+    assert (await _show(client, m["id"])).status_code == 409
+    assert (await _decide(client, m["id"])).json()["meta"]["card"]["state"] == "done"  # still usable
+
+
+async def test_show_me_of_someone_else_too_late_or_not_allowed(client, ai, monkeypatch):  # noqa: F811
+    await _team("ravi", "meena")
+    cid = await _open(client)
+    late, taken = (
+        await _card(client, ai, cid),
+        await _card(client, ai, cid, title="Lights on floor three broken"),
+    )
+    async with AsyncSessionLocal() as db:
+        old = datetime.now(timezone.utc) - timedelta(minutes=31)
+        await db.execute(update(ChatMessage).where(ChatMessage.id == late["id"]).values(created_at=old))
+        await db.commit()
+    assert (await _show(client, late["id"])).json()["meta"]["card"]["state"] == "expired"
+    await _open(client, "meena")
+    assert (await _show(client, taken["id"])).status_code == 404
+    await _open(client)
+    monkeypatch.setenv("KJS__MODULES__TICKETS", "off")
+    ini.reload_now()
+    assert (await _show(client, taken["id"])).json()["meta"]["card"]["state"] == "failed"
+
+
+async def _raise(client, card_id: int, **change):
+    body = {k: v for k, v in TICKET.items() if k not in ("type", "assignee")} | {"kind": "Incident"}
+    body |= {"project": await _project(client), "bot_card": card_id} | change
+    return await client.post("/api/v1/tickets", json=body, headers=HDR)
+
+
+async def test_the_form_uses_up_the_card_so_two_tabs_raise_one_ticket(client, ai):  # noqa: F811
+    await _team("ravi", "meena")
+    cid = await _open(client)
+    m = await _card(client, ai, cid)
+    assert (
+        await _raise(client, m["id"])
+    ).status_code == 409  # not opened with Show me: Confirm is still there
+    await _show(client, m["id"])
+    assert (await _raise(client, m["id"], severity="Huge")).status_code == 422
+    await _open(client, "meena")
+    assert (await _raise(client, m["id"])).status_code == 404  # someone else's card
+    await _open(client)
+    got = [(await _raise(client, m["id"])) for _ in range(2)]  # after a refused try it still works, once
+    assert [g.status_code for g in got] == [201, 409] and await _count(Ticket) == 1
+    label = got[0].json()["label"]
+    assert label in got[1].json()["message"]
+    card = (await _show(client, m["id"])).json()  # Show me from a tab that didn't hear of it
+    assert card["meta"]["card"]["state"] == "done" and label in card["meta"]["card"]["note"]
+    assert card["meta"]["link"].endswith(str(got[0].json()["id"]))
+    assert (await _raise(client, 999_999)).status_code == 404
+
+
+async def test_two_forms_sent_at_the_same_moment(client, ai):  # noqa: F811
+    await _team("ravi")
+    m = await _card(client, ai, await _open(client))
+    await _show(client, m["id"])
+    got = await asyncio.gather(*(_raise(client, m["id"]) for _ in range(4)))
+    assert sorted(g.status_code for g in got) == [201, 409, 409, 409] and await _count(Ticket) == 1

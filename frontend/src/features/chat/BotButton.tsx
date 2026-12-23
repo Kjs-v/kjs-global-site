@@ -6,6 +6,7 @@
 import { usePathname } from 'next/navigation';
 import { useEffect, useRef, useState, type ComponentType } from 'react';
 import type { Me } from '@/shared/lib/api';
+import { onGuideStart } from '@/shared/lib/guide';
 import { canSee } from '@/shared/lib/modules';
 import LoadError from '@/shared/ui/LoadError';
 import Loading from '@/shared/ui/Loading';
@@ -59,6 +60,12 @@ export default function BotButton({ me }: { me: Me }) {
     setClickedOpen(want);
     setOpen(want);
   }
+  // "Show me" moves to the form's page without a link: the same on a phone
+  useEffect(() => onGuideStart(() => {
+    if (!window.matchMedia('(max-width: 639px)').matches) return;
+    openFor = null;
+    setOpen(false);
+  }), []);
   function close() {
     show(false);
     requestAnimationFrame(() => button.current?.focus());

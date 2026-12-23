@@ -10,6 +10,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { useSearchParams } from 'next/navigation';
 import { api, type Colleague } from '@/shared/lib/api';
+import { onGuide, type Guide } from '@/shared/lib/guide';
 import { useMe } from '@/shared/lib/me';
 import { Button, Chip, PageTitle } from '@/shared/ui/ui';
 import Loading from '@/shared/ui/Loading';
@@ -61,6 +62,9 @@ export default function TicketList() {
   const [search, setSearch] = useState('');
   const [loadErr, setLoadErr] = useState<unknown>(null);
   const [creating, setCreating] = useState(false);
+  const [guide, setGuide] = useState<Guide | null>(null); // KJS Bot's "Show me": the form fills itself in
+  useEffect(() => onGuide('new-ticket', setGuide), []);
+  const closeNew = () => { setCreating(false); setGuide(null); };
   // One small date box open at a time (From / To)
   const [pop, setPop] = useState<'from' | 'to' | null>(null);
   const popRef = useRef<HTMLDivElement>(null);
@@ -361,9 +365,9 @@ export default function TicketList() {
         // key: a fresh panel for each ticket, so nothing typed on one (comment, edit) carries to another
         <TicketPanel key={openId} id={openId} settings={settings} people={people} onChanged={load} onClose={() => setOpenId(null)} onOpen={setOpenId} />
       )}
-      {creating && (
-        <NewTicket settings={settings} people={people} onClose={() => setCreating(false)}
-          onDone={(t) => { setCreating(false); setNote(`${t.label} raised.`); load(); setOpenId(t.id); }} />
+      {(creating || guide) && (
+        <NewTicket key={guide?.id ?? 0} settings={settings} people={people} guide={guide ?? undefined} onClose={closeNew}
+          onDone={(t) => { closeNew(); setNote(`${t.label} raised.`); load(); setOpenId(t.id); }} />
       )}
     </div>
   );

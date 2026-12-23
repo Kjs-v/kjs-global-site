@@ -45,7 +45,6 @@ REFUSED = "bot.refused"  # the question was not taken (too long, over a limit): 
 TEXT_MAX = 1500  # characters of an AI reply that are shown
 DOWN = "I can't answer that right now. Try again in a minute, or type /help for the commands."
 PART_DOWN = "I couldn't get one part of this. Try again in a minute, or open its page."
-SAVED = "You already confirmed that one. Open it with the link under the card to change it. Or ask me for a new one."
 NOT_SURE = "I didn't get that. Try other words, or type /help for the commands."
 
 
@@ -353,13 +352,8 @@ async def _prepare(user_id: int, chat_id: int, name: str, values: dict, more: bo
         u = await db.get(User, user_id)
         if u is None or u.status != "active" or not ACTIONS[name].allowed(u):
             return bot_commands.NOT_FOR_YOU, {"kind": AI_TEXT}
-        if values["correction"] and await bot_cards.already_saved(db, chat_id, name):
-            got = Ask(
-                SAVED,
-                "The last one is saved already and can't be changed here. A new, separate one can be asked.",
-            )
-        else:
-            got = await bot_changes.prepared(db, u, name, values)
+        used = await bot_cards.already_used(db, chat_id, name) if values["correction"] else None
+        got = used or await bot_changes.prepared(db, u, name, values)
     rest = "\n\nOne thing at a time: ask me for the rest after this." if more else ""
     if isinstance(got, Ask):
         return got.text + rest, {"kind": ANSWER, "calls": [[name, values, got.hint]]}
