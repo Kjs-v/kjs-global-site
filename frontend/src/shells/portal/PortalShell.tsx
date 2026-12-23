@@ -11,6 +11,8 @@ import { areaOfPath, canSee, onModuleOff } from '@/shared/lib/modules';
 import { accountEpoch, rememberAccount, rememberedAccount } from '@/shared/lib/portal-session';
 import AccountMenu, { Avatar, LogoutDialog, LogoutIcon, RoleBadge } from './AccountMenu';
 import Bell from './Bell';
+import BotButton from '@/features/chat/BotButton';
+import { botSpot } from '@/features/chat/botSpot';
 import MonitorBell from '@/features/monitoring/MonitorBell';
 import NoticePopups from '@/features/notifications/NoticePopups';
 import { useMentionAttention, useMentionsWaiting, useTabHidden } from '@/features/notifications/useMentionAttention';
@@ -190,6 +192,7 @@ export default function PortalShell({ children, requirePerm }: { children: React
   // A page of a portal area switched off for this person (config/modules.ini): "Not available yet" instead
   const hidden = !canSee(me, areaOfPath(pathname));
   const isAttendance = !hidden && pathname.includes('/employee/attendance');
+  const botRoom = botSpot(pathname) !== 'none' && canSee(me, 'chat') && canSee(me, 'bot');
 
   // Sidebar: always on the page, slid out of view when closed (a smooth slide both ways; none for "reduce
   // motion"). Closed, it is `inert`: its links can't be reached with Tab or a screen reader. On a computer a
@@ -290,13 +293,15 @@ export default function PortalShell({ children, requirePerm }: { children: React
               {children}
             </div>
           ) : (
-            <div key={pathname} className="relative mx-auto max-w-6xl p-4 xl:max-w-7xl 2xl:max-w-[1600px] animate-in fade-in slide-in-from-bottom-1 duration-300 motion-reduce:animate-none md:p-8">
+            // Room under the page for the KJS Bot button, so it never sits on the last row (not on the Chat page: no button)
+            <div key={pathname} className={`relative mx-auto max-w-6xl p-4 xl:max-w-7xl 2xl:max-w-[1600px] animate-in fade-in slide-in-from-bottom-1 duration-300 motion-reduce:animate-none md:p-8 ${botRoom ? 'pb-20 md:pb-20 print:pb-4' : ''}`}>
               {!hidden && <CloseFrom />}
               {hidden ? <NotAvailable /> : children}
             </div>
           )}
         </div>
         <NoticePopups me={me} />
+        <BotButton me={me} />
         <MentionAttention me={me} />
         {/* Opening closes the phone menu (it would stay over the new page); closing puts the focus on ☰ there
             (the Find a page button is unreachable in the closed menu) */}

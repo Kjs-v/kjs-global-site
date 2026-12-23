@@ -14,6 +14,7 @@ import NewChat from './NewChat';
 import ProfilePanel from './ProfilePanel';
 import { usePresence } from './usePresence';
 import { useTyping } from './useTyping';
+import { replace, upsert } from './messageList';
 import Loading from '@/shared/ui/Loading';
 import LoadError, { errorText } from '@/shared/ui/LoadError';
 import { useToast } from '@/shared/ui/Toast';
@@ -24,20 +25,6 @@ import {
   type ChatChannel, type ChatEvent, type ChatLast, type ChatMessage, type ChatPage, type ChatPerson,
 } from './chat';
 
-/** Replace by id, only if it's on screen. For edits and deletes: an edit of an older message that isn't
- *  loaded must not be added (it would jump to the top and break "load older": PR #55 review). */
-function replace(list: ChatMessage[], m: ChatMessage): ChatMessage[] {
-  // An edit event carries no reactions: keep the ones on screen
-  return list.some((x) => x.id === m.id) ? list.map((x) => (x.id === m.id ? { ...m, reactions: m.reactions ?? x.reactions } : x)) : list;
-}
-
-/** Add or replace by id, oldest first (the same message can come from our POST and the live event).
- *  For NEW messages only; edits use replace(). */
-function upsert(list: ChatMessage[], m: ChatMessage): ChatMessage[] {
-  const i = list.findIndex((x) => x.id === m.id);
-  if (i >= 0) return list.map((x) => (x.id === m.id ? { ...m, reactions: m.reactions ?? x.reactions } : x));
-  return [...list, m].sort((a, b) => a.id - b.id);
-}
 /** The chat list's last-message line, from a live or just-sent message (the list cuts it to fit). */
 const lastOf = (m: ChatMessage): ChatLast => ({
   text: m.body.split(/\s+/).join(' '), at: m.created_at, sender_id: m.sender_id, sender_name: m.sender_name, deleted: m.deleted,

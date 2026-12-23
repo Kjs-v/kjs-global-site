@@ -41,3 +41,15 @@ Not folded: these are steps to do, not facts yet.
    Phones and touch: as before, ☰ only. Unpinning with a finger closes the menu at once (it stayed until the next tap).
 3. Rules in `shells/portal/menu-peek.ts` (tested), opening and closing in `useMenu.ts` (moved out of PortalShell.tsx).
 4. Reset order is a real button; after it, Undo shows for 8 seconds and brings back the exact order.
+
+## KJS Bot does the work, PR 1: the bot button (23 Dec 2026, branch feat/bot-button)
+
+1. A round 🤖 button at the bottom right of every portal page opens the person's own KJS Bot chat in a small window:
+   the same chat as on the Chat page (`features/chat/BotButton.tsx`, `BotPanel.tsx`). No AI yet: commands only.
+2. `POST /api/v1/chat/bot` gives my bot chat and makes it the first time. Before, it was made only when the first
+   notification was copied. Refused (404 `module_off`) while chat or the bot is switched off.
+3. Not on the Chat page (KJS Bot is in its list; Send is in that corner). Above the bottom bar on Attendance and Ticket
+   settings (`botSpot.ts`). Under dialogs and pop-ups, so it never covers their buttons.
+4. The list helpers of the chat page moved to `messageList.ts`, used by both. The phone window closes when a link in it
+   is followed.
+5. `STAFF_BOT_KEY` is in both example env files; nothing reads it until PR 2.

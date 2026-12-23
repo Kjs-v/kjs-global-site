@@ -27,9 +27,10 @@ type Props = {
   onPerson: (userId: number) => void; // open someone's profile
   loadOlder: () => Promise<void>; onSend: (body: string, mentionIds: number[], fileIds: number[]) => Promise<void>;
   onChanged: (m: ChatMessage) => void; onBack: () => void; onChatChanged: () => void;
+  onClose?: () => void; // shown in a window of its own (BotPanel): a ✕ instead of "Back to chats"
 };
 
-export default function MessagePane({ me, chat, people, messages, hasMore, presence, typing, onTyping, onPerson, loadOlder, onSend, onChanged, onBack, onChatChanged }: Props) {
+export default function MessagePane({ me, chat, people, messages, hasMore, presence, typing, onTyping, onPerson, loadOlder, onSend, onChanged, onBack, onChatChanged, onClose }: Props) {
   const box = useRef<HTMLDivElement>(null);
   const loadingOlder = useRef(false);
   const keepFromBottom = useRef<number | null>(null); // after loading older ones: stay where you were
@@ -87,7 +88,7 @@ export default function MessagePane({ me, chat, people, messages, hasMore, prese
   return (
     <div className="flex h-full min-w-0 flex-col">
       <div className="flex items-center gap-3 border-b border-slate-200 bg-white px-4 py-3">
-        <button type="button" onClick={onBack} aria-label="Back to chats" className="rounded p-1 hover:bg-stone-100 md:hidden">←</button>
+        {!onClose && <button type="button" onClick={onBack} aria-label="Back to chats" className="rounded p-1 hover:bg-stone-100 md:hidden">←</button>}
         {chat.dm_user ? (
           <button type="button" onClick={() => onPerson(chat.dm_user!.id)} aria-label={`${chat.dm_user.name}: profile`} className="rounded-full">
             <ChatIcon kind={chat.kind} title={chat.title} dmUser={chat.dm_user} presence={dmState} />
@@ -105,6 +106,11 @@ export default function MessagePane({ me, chat, people, messages, hasMore, prese
           <button type="button" onClick={() => setDetails(!details)} aria-expanded={details} className={`flex items-center gap-1.5 rounded-xl border px-3 py-1.5 text-xs font-semibold ${details ? 'border-gold bg-gold/15 text-slate-900' : 'border-slate-200 text-slate-600 hover:bg-stone-100'}`}>
             <Icon name="users" className="h-4 w-4" />
             People ({chat.member_count})
+          </button>
+        )}
+        {onClose && (
+          <button type="button" onClick={onClose} aria-label={`Close ${chat.title}`} className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg text-slate-600 hover:bg-stone-100">
+            <span aria-hidden>✕</span>
           </button>
         )}
       </div>

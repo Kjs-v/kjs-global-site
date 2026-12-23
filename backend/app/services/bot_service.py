@@ -28,7 +28,7 @@ from app.jobs.runner import job
 from app.models.chat import ChatChannel, ChatMember, ChatMessage
 from app.models.notification import Notification
 from app.models.user import User
-from app.services.chat_service import _push
+from app.services.chat_service import _push, get_channel
 
 log = logging.getLogger(__name__)
 BOT_NAME = "KJS Bot"
@@ -52,6 +52,14 @@ async def bot_chat(db: AsyncSession, user_id: int) -> int:
         db.add(ChatMember(channel_id=channel_id, user_id=user_id, role="member", muted=True))
         await db.flush()
     return channel_id
+
+
+async def open_chat(db: AsyncSession, user: User) -> dict:
+    """My own bot chat, for the portal's bot button; made on the first open (before any notification was copied).
+    Only ever the caller's own: there is no user id to ask for."""
+    channel_id = await bot_chat(db, user.id)
+    await db.commit()
+    return await get_channel(db, user, channel_id)
 
 
 # Requests the bot chat can decide (B2): kind -> (what, the link's query key naming the request). The buttons call the

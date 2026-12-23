@@ -16,9 +16,10 @@ from app.core.config.ini import cfg
 from app.core.database import get_db
 from app.core.deps import current_user, origin_allowed, ws_user
 from app.core.errors import AppError
-from app.core.modules import visible_by_id
+from app.core.modules import area, visible_by_id
 from app.models.user import User
 from app.services import (
+    bot_service,
     chat_hub,
     chat_messages,
     chat_people,
@@ -138,6 +139,12 @@ async def update_channel(
 @router.post("/dm/{user_id}")
 async def open_dm(user_id: int, user: User = Depends(current_user), db: AsyncSession = Depends(get_db)):
     return await chat_service.open_dm(db, user, user_id)
+
+
+@router.post("/bot", dependencies=area("bot"))
+async def open_bot(user: User = Depends(current_user), db: AsyncSession = Depends(get_db)):
+    """My own KJS Bot chat, made the first time (the bot button on every portal page)."""
+    return await bot_service.open_chat(db, user)
 
 
 @router.post("/channels/{channel_id}/members")
