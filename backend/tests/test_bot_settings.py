@@ -10,7 +10,7 @@ from app.core.permissions import ADMIN_BASE, PERMISSIONS
 from app.models.audit import AuditLog
 from app.models.bot_settings import BotSettings
 from app.models.user import User
-from app.services import bot_settings_service, role_service
+from app.services import bot_ai, bot_settings_service, role_service
 from tests.conftest import HDR, login, make_user
 from tests.helpers.chat import _team
 from tests.helpers.tickets_foundation import person
@@ -142,6 +142,54 @@ async def test_a_hand_edited_row_never_breaks_the_bot(client):
     await bot_settings_service.load()
     now = bot_settings_service.current()
     assert now == {"ai_on": True, "instructions": "", "per_person": 50, "total": 2000}
+
+
+async def test_text_saved_before_the_limit_was_lowered_never_blocks_a_pause(client, monkeypatch):
+    await _super(client)
+    await _put(client, instructions="x" * 200)
+    monkeypatch.setenv("KJS__BOT__AI_INSTRUCTIONS_MAX", "100")
+    ini.reload_now()
+    r = await _put(client, version=1, instructions="x" * 200, ai_on=False)
+    assert r.status_code == 200 and r.json()["ai_on"] is False
+    assert (await _put(client, version=2, instructions="y" * 200)).status_code == 422
+
+
+async def test_a_nul_character_is_dropped(client):
+    await _super(client)
+    assert (await _put(client, instructions="Hello\x00 team")).json()["instructions"] == "Hello team"
+
+
+async def test_until_the_settings_are_read_the_ai_waits(monkeypatch):
+    monkeypatch.setattr(settings, "STAFF_BOT_KEY", "k")
+    monkeypatch.setattr(bot_settings_service, "_read", False)
+    u = User(role="employee")
+    assert bot_ai.ready(u) is False
+    await bot_settings_service.load()
+    assert bot_ai.ready(u) is True
+
+
+async def test_a_read_that_began_before_a_save_does_not_undo_it(client, monkeypatch):
+    await _super(client)
+    real = bot_settings_service.AsyncSessionLocal
+
+    class SaveMeanwhile:
+        """The read's session: the pause is saved after its query, before the result is used."""
+
+        async def __aenter__(self):
+            self.db = real()
+            await self.db.__aenter__()
+            return self
+
+        async def scalar(self, q):
+            return await self.db.scalar(q)
+
+        async def __aexit__(self, *a):
+            await self.db.__aexit__(*a)
+            assert (await _put(client, ai_on=False)).status_code == 200
+
+    monkeypatch.setattr(bot_settings_service, "AsyncSessionLocal", SaveMeanwhile)
+    await bot_settings_service.load()
+    assert bot_settings_service.ai_on() is False
 
 
 async def test_the_page_follows_the_bot_switch(client, monkeypatch):

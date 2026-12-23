@@ -3,6 +3,7 @@
 // usage. The safety rules are code on the server and are only described here.
 import { useCallback, useEffect, useState } from 'react';
 import { ApiFailure } from '@/shared/lib/api';
+import { setUnsaved } from '@/shared/lib/leave-guard';
 import { Button, Card, Chip, PageTitle, Switch } from '@/shared/ui/ui';
 import LoadError, { errorText } from '@/shared/ui/LoadError';
 import Loading from '@/shared/ui/Loading';
@@ -34,12 +35,10 @@ export default function ManageBot() {
   useEffect(() => { load(); }, [load]);
 
   const dirty = !!s && !!f && JSON.stringify(f) !== JSON.stringify(formOf(s));
-  // Leaving with unsaved changes: the browser asks first
+  // Leaving with unsaved changes: the menu's links and the browser ask first
   useEffect(() => {
-    if (!dirty) return;
-    const warn = (e: BeforeUnloadEvent) => e.preventDefault();
-    window.addEventListener('beforeunload', warn);
-    return () => window.removeEventListener('beforeunload', warn);
+    setUnsaved('manage-bot', dirty);
+    return () => setUnsaved('manage-bot', false);
   }, [dirty]);
 
   if (loadErr) return <LoadError error={loadErr} onRetry={load} />;
@@ -73,7 +72,7 @@ export default function ManageBot() {
       </PageTitle>
       {err && <p role="alert" className="rounded-xl border border-red-200 bg-red-50 p-3 text-sm text-red-800">{err}</p>}
 
-      <fieldset disabled={busy} className="contents">
+      <fieldset disabled={busy} className="space-y-5">
         <Card title="AI" sub={`Groq, ${s.model}`} action={<Chip tone={state.tone}>{state.text}</Chip>}>
           <div className="flex flex-wrap items-center justify-between gap-3">
             <span className="text-sm">Answer plain sentences with AI <span className="text-xs text-portal-muted">Off = paused for everyone, at once</span></span>

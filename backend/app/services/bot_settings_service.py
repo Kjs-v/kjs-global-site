@@ -29,6 +29,8 @@ STARTING: dict = {"ai_on": True, "instructions": "", "per_person": None, "total"
 NUMBERS = {"per_person": (1, 1000), "total": (1, 100_000)}  # as in bot.ini
 
 _now: dict = dict(STARTING)
+_read = False  # until the first read the AI waits: a paused bot must not come back on with a restart
+_started = _applied = 0  # a read that began before a save must not undo it (as in protected_service)
 
 
 def _filled(data) -> dict:
@@ -47,8 +49,12 @@ def _filled(data) -> dict:
 
 
 def use(data) -> None:
-    global _now
-    _now = _filled(data)
+    global _now, _read
+    _now, _read = _filled(data), True
+
+
+def ai_on() -> bool:
+    return _read and _now["ai_on"]
 
 
 def current() -> dict:
@@ -61,8 +67,14 @@ def current() -> dict:
 
 
 async def load() -> None:
+    global _started, _applied
+    _started += 1
+    mine = _started
     async with AsyncSessionLocal() as db:
-        use(await db.scalar(select(BotSettings.data).where(BotSettings.id == ROW_ID)))
+        data = await db.scalar(select(BotSettings.data).where(BotSettings.id == ROW_ID))
+    if mine > _applied:
+        _applied = mine
+        use(data)
 
 
 async def _usage(db: AsyncSession, now: datetime) -> list[dict]:
@@ -106,11 +118,8 @@ async def page(db: AsyncSession, now: datetime) -> dict:
 
 async def save(db: AsyncSession, user: User, data: dict, version: int) -> None:
     """Saves everything (the route checked the shape). Refused: a stale version, or instructions that are too long."""
-    longest = cfg().bot.ai_instructions_max
-    new = _filled(data | {"instructions": data["instructions"].strip()})
-    if len(new["instructions"]) > longest:
-        msg = f"Keep the instructions under {longest} characters."
-        raise AppError(422, "bad_settings", msg, {"instructions": msg})
+    global _started, _applied
+    new = _filled(data | {"instructions": data["instructions"].replace("\x00", "").strip()})
     await db.execute(
         insert(BotSettings).values(id=ROW_ID, data=dict(STARTING), version=0).on_conflict_do_nothing()
     )
@@ -122,15 +131,22 @@ async def save(db: AsyncSession, user: User, data: dict, version: int) -> None:
     )
     if row.version != version:
         raise AppError(409, "settings_changed", "Someone saved the settings meanwhile. Reload and try again.")
+    old, longest = _filled(row.data), cfg().bot.ai_instructions_max
+    # A text saved before the limit was lowered may stay: it must never stop someone from pausing the AI
+    if len(new["instructions"]) > longest and new["instructions"] != old["instructions"]:
+        msg = f"Keep the instructions to {longest} characters or fewer."
+        raise AppError(422, "bad_settings", msg, {"instructions": msg})
     audit_service.record(
         db,
         actor=user,
         action="bot_settings.update",
         entity_type="bot_settings",
         entity_id=ROW_ID,
-        before=_filled(row.data),
+        before=old,
         after=new,
     )
     row.data, row.version, row.updated_by = new, row.version + 1, user.id
     await db.commit()
+    _started += 1
+    _applied = _started
     use(new)
