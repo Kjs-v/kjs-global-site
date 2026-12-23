@@ -25,3 +25,13 @@ Not folded: these are steps to do, not facts yet.
    `leads.ini` and `attendance.ini` lines. Leave go-live steps: backlog R188.
 3. Decide on the 12 old branches on GitHub that never had a PR (docs/code-review, feat/monitoring-extension, ...).
 4. Make the Kjs-v repos private (deploy keys first).
+
+## Portal menu: pinned or auto-hide, and Reset order with Undo (23 Dec 2026, branch feat/menu-pin)
+
+1. Computer: a pin in the menu (and ☰) keeps it open, remembered in this browser (`localStorage` `kjs_menu_pinned`;
+   the old per-tab `kjs_menu_open` is gone: `kb.md` still names it). Not pinned (the start for everyone): hidden, and it
+   slides out over the page when the mouse reaches the left edge or moves there fast; it hides when the mouse leaves.
+2. Not while a mouse button is held or a dialog is open, and a fast move to the top bar (the ☰ button) doesn't count.
+   Phones and touch: as before, ☰ only.
+3. Rules in `shells/portal/menu-peek.ts` (tested), opening and closing in `useMenu.ts` (moved out of PortalShell.tsx).
+4. Reset order is a real button; after it, Undo shows for 8 seconds and brings back the exact order.

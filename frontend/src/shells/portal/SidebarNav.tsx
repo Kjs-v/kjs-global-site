@@ -19,6 +19,7 @@ const DEFAULT_ORDER = NAV.map((g) => g.group);
 // remembered and the defaults are used.
 const ORDER_KEY = 'kjs_nav_order';
 const OPEN_KEY = 'kjs_nav_open';
+const UNDO_MS = 8000; // how long "Undo" shows after a reset
 function load<T>(key: string, fallback: T): T {
   try {
     const v = localStorage.getItem(key);
@@ -99,6 +100,7 @@ export default function SidebarNav({ me, pathname, onNavigate }: { me: Me; pathn
    * see) is kept, so another account in this browser doesn't lose its own places. */
   function moveTo(g: string, to: number) {
     const next = moveGroup(orderNow.current, order, DEFAULT_ORDER, g, to);
+    setUndo(null); // moved again: an older order must not come back over it
     setOrder(next);
     return next;
   }
@@ -166,11 +168,36 @@ export default function SidebarNav({ me, pathname, onNavigate }: { me: Me; pathn
     save(ORDER_KEY, moveTo(g, to));
     setSaid(`${g} moved to place ${to + 1} of ${orderNow.current.length}.`);
   }
+  // Reset, with an Undo for a few seconds: `undo` = the order before it
+  const [undo, setUndo] = useState<string[] | null>(null);
+  const undoButton = useRef<HTMLButtonElement>(null);
+  const resetButton = useRef<HTMLButtonElement>(null);
+  const undone = useRef(false);
   function resetOrder() {
+    setUndo(order);
     setOrder(DEFAULT_ORDER);
     save(ORDER_KEY, DEFAULT_ORDER);
-    setSaid('Groups are back in the first order.');
+    setSaid('Groups are back in the first order. You can undo this.');
   }
+  function undoReset() {
+    if (!undo) return;
+    setOrder(undo);
+    save(ORDER_KEY, undo);
+    undone.current = true;
+    setUndo(null);
+    setSaid('Your order is back.');
+  }
+  useEffect(() => {
+    // The button that was pressed is gone: the keyboard focus goes to the one in its place
+    if (!undo) {
+      if (undone.current) resetButton.current?.focus({ preventScroll: true });
+      undone.current = false;
+      return;
+    }
+    undoButton.current?.focus({ preventScroll: true });
+    const t = window.setTimeout(() => setUndo(null), UNDO_MS);
+    return () => window.clearTimeout(t);
+  }, [undo]);
   const custom = many && visible.some((g, i) => g.group !== groups[i].group); // `visible` is in the default order
 
   return (
@@ -267,10 +294,19 @@ export default function SidebarNav({ me, pathname, onNavigate }: { me: Me; pathn
           </div>
         );
       })}
-      {custom && (
-        <button type="button" onClick={resetOrder} className="mt-2 w-full rounded px-3 py-1 text-left text-xs text-stone-500 underline hover:text-stone-300">
+      {custom && !undo && (
+        <button ref={resetButton} type="button" onClick={resetOrder} title="Put the groups back in their first order"
+          className="mt-3 flex w-full items-center justify-center gap-2 rounded-lg border border-white/15 px-3 py-2 text-xs font-semibold text-stone-300 transition-colors hover:bg-white/10 hover:text-white">
+          <Icon name="undo" className="h-3.5 w-3.5" />
           Reset order
         </button>
+      )}
+      {undo && (
+        // The text is where Reset order was, so a double click on that doesn't undo at once
+        <div className="mt-3 flex items-center gap-2 rounded-lg bg-white/5 py-1 pl-3 pr-1 text-xs text-stone-300">
+          <span className="flex-1">Order reset</span>
+          <button ref={undoButton} type="button" onClick={undoReset} className="rounded-md px-3 py-1.5 font-semibold text-gold hover:bg-white/10">Undo</button>
+        </div>
       )}
       <p aria-live="polite" className="sr-only">{said}</p>
     </nav>

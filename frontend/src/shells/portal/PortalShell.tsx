@@ -1,7 +1,7 @@
 'use client';
 // Shared frame for /employee and /admin pages: loads "who am I", shows a sidebar
-// filtered by permissions (hidden until the ☰ button slides it in), and sends people to login when
-// their session has ended.
+// filtered by permissions (pinned open, or hidden until ☰ or the mouse at the left edge: useMenu.ts), and sends
+// people to login when their session has ended.
 import Image from 'next/image';
 import Link from 'next/link';
 import { usePathname, useRouter } from 'next/navigation';
@@ -19,6 +19,7 @@ import ReportProblem from '@/features/notifications/ReportProblem';
 import SidebarNav from './SidebarNav';
 import QuickFind from './QuickFind';
 import { mayOpen, pageName } from './nav';
+import { useMenu } from './useMenu';
 import CloseFrom from './CloseFrom';
 import ProfileLink from './ProfileLink';
 import { accountWantsDark, applyPortalTheme, pickedSince, themeEverPicked } from './theme';
@@ -42,24 +43,6 @@ const ME_TIMEOUT_MS = 15_000;
 // The account is remembered for the tab (shared/lib/portal-session.ts): moving between admin and employee pages
 // then shows the page at once.
 
-// The sidebar. Phone = below Tailwind's `md` (768 px): there it slides OVER the page like a dialog; on a
-// computer it moves the page aside. One constant for every check in code (the classes use `md:`).
-const PHONE = '(max-width: 767px)';
-const MENU_KEY = 'kjs_menu_open'; // this browser tab only: a new tab or a new visit starts hidden
-
-/** Whether the screen is phone-sized, kept up to date when the window is resized. */
-function useIsPhone() {
-  const [phone, setPhone] = useState(false);
-  useEffect(() => {
-    const q = window.matchMedia(PHONE);
-    setPhone(q.matches);
-    const change = () => setPhone(q.matches);
-    q.addEventListener('change', change);
-    return () => q.removeEventListener('change', change);
-  }, []);
-  return phone;
-}
-
 export default function PortalShell({ children, requirePerm }: { children: React.ReactNode; requirePerm?: string }) {
   const pathname = usePathname();
   // requirePerm, and this page's rule in PAGES (shells/portal/nav.ts; admin pages), not its menu link
@@ -68,25 +51,11 @@ export default function PortalShell({ children, requirePerm }: { children: React
     const known = rememberedAccount();
     return known && may(known) ? { state: 'ready', me: known } : { state: 'loading' };
   });
-  // The sidebar: hidden by default on every screen; the ☰ button slides it in and out (see the render below).
-  // On a computer, an open sidebar stays open in this tab (also between admin and employee pages, which each
-  // have their own frame, and after a reload); it is never reopened on a phone, where it would cover the page.
-  // Read once when the frame starts, so a remembered sidebar is simply there (no slide on every page load).
-  // The server has no window and gives false; the sidebar isn't drawn until the account has loaded anyway.
-  const [menuOpen, setMenuOpen] = useState(() => {
-    try {
-      return typeof window !== 'undefined' && !window.matchMedia(PHONE).matches && sessionStorage.getItem(MENU_KEY) === '1';
-    } catch {
-      return false; // storage blocked (private mode): start hidden
-    }
-  });
-  const isPhone = useIsPhone();
   const [confirmLogout, setConfirmLogout] = useState(false); // the "See you soon" popup
   const [loggingOut, setLoggingOut] = useState(false);
-  const menuButton = useRef<HTMLButtonElement>(null);
+  // The menu: pinned (open), slid out by the mouse (shown, not open), or closed
+  const { open: menuOpen, shown: menuShown, overlay, isPhone, button: menuButton, sidebar, setMenu, togglePin, hidePeek } = useMenu(confirmLogout);
   const openFind = useRef<(() => void) | null>(null); // Ctrl K quick find (QuickFind), also from the sidebar's button
-  const sidebar = useRef<HTMLElement>(null);
-  const focusButtonAfterClose = useRef(false);
   const latest = useRef(0); // only the newest answer counts (an older, slower one is ignored)
   const router = useRouter();
 
@@ -178,49 +147,6 @@ export default function PortalShell({ children, requirePerm }: { children: React
     return () => watch.disconnect();
   }, [pathname, area, showMention, mentions]);
 
-  // Opens or closes it, and remembers the choice for this tab (computer only; storage can be blocked in
-  // private mode: then it just isn't remembered)
-  function setMenu(open: boolean, { focusButton = false } = {}) {
-    setMenuOpen(open);
-    focusButtonAfterClose.current = !open && focusButton;
-    try {
-      if (!window.matchMedia(PHONE).matches) sessionStorage.setItem(MENU_KEY, open ? '1' : '0');
-    } catch {}
-  }
-  // Closed from inside the sidebar (a link, the ✕, the backdrop, Escape): the keyboard focus would fall to the
-  // top of the page as the sidebar becomes unreachable, so it goes to the ☰ button. After the close is drawn:
-  // on a phone the button is unreachable (`inert`) while the menu is open.
-  useEffect(() => {
-    if (menuOpen || !focusButtonAfterClose.current) return;
-    focusButtonAfterClose.current = false;
-    menuButton.current?.focus();
-  }, [menuOpen]);
-
-  // Escape closes the sidebar, but only when it is "in use": the focus is in it or on its button, or it covers
-  // the page (phone). Not for an Escape meant for something else (a form field, the Bell list).
-  const overlay = menuOpen && isPhone;
-  useEffect(() => {
-    if (!menuOpen) return;
-    const close = (e: KeyboardEvent) => {
-      // Not while the logout popup is up: its Escape only closes the popup
-      if (e.key !== 'Escape' || e.defaultPrevented || confirmLogout) return;
-      const at = document.activeElement;
-      if (overlay || sidebar.current?.contains(at) || at === menuButton.current) setMenu(false, { focusButton: true });
-    };
-    window.addEventListener('keydown', close);
-    return () => window.removeEventListener('keydown', close);
-  }, [menuOpen, overlay, confirmLogout]);
-
-  // Phone, menu open: the page behind it can't be scrolled (it is also `inert`, see the render)
-  useEffect(() => {
-    if (!overlay) return;
-    const before = document.body.style.overflow;
-    document.body.style.overflow = 'hidden';
-    return () => {
-      document.body.style.overflow = before;
-    };
-  }, [overlay]);
-
   // Goes to the login page even if the server is silent or fails (the error screen offers this exactly then).
   // `?bye=1` makes the login page say "You've logged out safely".
   async function logout() {
@@ -266,8 +192,8 @@ export default function PortalShell({ children, requirePerm }: { children: React
   const isAttendance = !hidden && pathname.includes('/employee/attendance');
 
   // Sidebar: always on the page, slid out of view when closed (a smooth slide both ways; none for "reduce
-  // motion"). Closed, it is `inert`: its links can't be reached with Tab or a screen reader. On a computer the
-  // page moves aside at once to make room (only the sidebar is animated: animating the page's width would make
+  // motion"). Closed, it is `inert`: its links can't be reached with Tab or a screen reader. On a computer a
+  // pinned menu moves the page aside at once (only the sidebar is animated: animating the page's width would make
   // big tables stutter); on a phone it slides OVER the page, with a backdrop and its own ✕, and the page
   // behind it is `inert` until it closes.
   return (
@@ -280,8 +206,8 @@ export default function PortalShell({ children, requirePerm }: { children: React
         <aside
           ref={sidebar}
           id="portal-sidebar"
-          inert={!menuOpen}
-          className={`fixed inset-y-0 left-0 z-40 print:hidden flex w-64 flex-col border-r border-white/5 bg-gradient-to-b from-ink to-ink-soft text-stone-200 newlook:bg-[radial-gradient(120%_40%_at_0%_0%,rgb(244_185_82/0.10),transparent_60%),linear-gradient(180deg,rgb(var(--portal-navy)),rgb(var(--portal-navy-2)))] transition-transform duration-300 ease-out motion-reduce:transition-none md:w-60 ${menuOpen ? 'translate-x-0 shadow-xl' : '-translate-x-full'}`}
+          inert={!menuShown}
+          className={`fixed inset-y-0 left-0 z-40 print:hidden flex w-64 flex-col border-r border-white/5 bg-gradient-to-b from-ink to-ink-soft text-stone-200 newlook:bg-[radial-gradient(120%_40%_at_0%_0%,rgb(244_185_82/0.10),transparent_60%),linear-gradient(180deg,rgb(var(--portal-navy)),rgb(var(--portal-navy-2)))] transition-transform duration-300 ease-out motion-reduce:transition-none md:w-60 ${menuShown ? 'translate-x-0 shadow-xl' : '-translate-x-full'}`}
         >
           <div className="relative p-4">
             {/* Phone: the open sidebar covers the ☰/✕ button in the top bar, so it has its own */}
@@ -291,6 +217,12 @@ export default function PortalShell({ children, requirePerm }: { children: React
               className="absolute right-2 top-2 flex h-9 w-9 items-center justify-center rounded text-lg text-stone-300 hover:bg-white/10 md:hidden"
             >
               <span aria-hidden>✕</span>
+            </button>
+            {/* Computer: keep it open, or let it hide and slide out at the left edge. detail 0 = pressed with the keyboard */}
+            <button type="button" onClick={(e) => togglePin(e.detail > 0)} aria-pressed={menuOpen} aria-label="Keep the menu open"
+              title={menuOpen ? 'Menu stays open. Click to let it hide' : 'Click to keep the menu open'}
+              className={`absolute right-2 top-2 hidden h-9 w-9 items-center justify-center rounded hover:bg-white/10 md:flex ${menuOpen ? 'text-gold' : 'text-stone-300'}`}>
+              <Icon name="pin" className="h-4 w-4" />
             </button>
             <Image src={asset('/images/kjs/logo/Kjs.png')} alt="KJS India" width={120} height={28} className="h-7 w-auto" />
             <p className="mt-1 text-[11px] uppercase tracking-widest text-gold newlook:font-bold newlook:tracking-[0.1em]">{fullAccess(me) ? 'Admin console' : 'Employee portal'}</p>
@@ -335,7 +267,7 @@ export default function PortalShell({ children, requirePerm }: { children: React
               <button
                 ref={menuButton}
                 onClick={() => setMenu(!menuOpen)}
-                aria-expanded={menuOpen}
+                aria-expanded={menuShown}
                 aria-controls="portal-sidebar"
                 aria-label={menuOpen ? 'Close menu' : 'Open menu'}
                 className="flex h-8 w-8 items-center justify-center rounded text-base hover:bg-stone-100 newlook:h-9 newlook:w-9 newlook:rounded-[10px] newlook:border newlook:border-portal-line newlook:text-portal-text newlook:hover:bg-portal-bg"
@@ -369,7 +301,7 @@ export default function PortalShell({ children, requirePerm }: { children: React
         {/* Opening closes the phone menu (it would stay over the new page); closing puts the focus on ☰ there
             (the Find a page button is unreachable in the closed menu) */}
         <QuickFind me={me} openRef={openFind}
-          onOpen={() => { if (isPhone && menuOpen) setMenu(false); }}
+          onOpen={() => { hidePeek(); if (overlay) setMenu(false); }}
           onClose={() => { if (isPhone) menuButton.current?.focus(); }} />
         {/* Outside the `inert` page and sidebar, so it works whichever one opened it */}
         <LogoutDialog open={confirmLogout} name={me.name} busy={loggingOut} onConfirm={logout} onClose={() => setConfirmLogout(false)} />
