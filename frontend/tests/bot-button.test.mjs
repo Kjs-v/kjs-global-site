@@ -57,3 +57,14 @@ test('bot window catch-up: an empty chat, and an empty answer (all deleted by th
   assert.deepEqual(catchUp({ list: [], more: false, seen: 0 }, { messages: [msg(1)], has_more: false }), { list: [msg(1)], more: false, seen: 1 });
   assert.deepEqual(ids(catchUp({ list: [msg(1)], more: false, seen: 1 }, { messages: [], has_more: false }).list), [1]);
 });
+
+const { botLine } = await load('features/chat/bot');
+const NOW = Date.parse('2026-12-24T10:00:00Z');
+const line = (sender_id, secondsAgo) => botLine({ sender_id, created_at: new Date(NOW - secondsAgo * 1000).toISOString() }, 5, NOW);
+
+test('bot line: typing only while my own question waits, else the AI notice', () => {
+  assert.equal(line(5, 3), 'KJS Bot is typing…');
+  assert.match(line(null, 3), /Uses AI/);
+  assert.match(line(5, 120), /Uses AI/, 'an old question with no answer never shows typing for ever');
+  assert.match(botLine(undefined, 5, NOW), /Uses AI/, 'an empty chat');
+});

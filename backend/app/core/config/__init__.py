@@ -27,6 +27,9 @@ class Settings(BaseSettings):
     LLM_MODEL: str = "openai/gpt-oss-120b"
     GROQ_API_KEY: str = ""
     ANTHROPIC_API_KEY: str = ""
+    # KJS Bot, the staff assistant: its own Groq key, never Koko's (services/bot_ai.py). Empty = its AI is off.
+    STAFF_BOT_KEY: str = ""
+    STAFF_BOT_MODEL: str = "openai/gpt-oss-120b"
 
     # First admin, created by `python -m app.seed`
     FIRST_ADMIN_EMAIL: str = ""

@@ -15,6 +15,7 @@ import logging
 from fastapi import Depends
 from sqlalchemy import select
 
+from app.core.config import settings
 from app.core.config.ini import cfg
 from app.core.config.ini_modules import ModulesIni
 from app.core.database import AsyncSessionLocal
@@ -44,6 +45,7 @@ AREA_PAGES = {
     "roles": ("/admin/settings/roles",),
     "people": ("/admin/people",),  # Employees › Team (also opened from the attendance page's bottom bar)
     "tickets": ("/employee/tasks", "/admin/ticket-settings"),  # Tasks & Track is the ticket list
+    "bot_ai": (),  # no page of its own: KJS Bot answers plain sentences, in its chat
     "screen": ("/screen", "/admin/screen"),  # the office TV and Super admin > Manage dashboard
     "lead_harvest": ("/admin/lead-harvest",),
     "lead_agent": (),  # no page of its own: a filter and a status line on the records pages
@@ -90,7 +92,10 @@ async def visible_by_id(user_id: int, area: str) -> bool:
 
 
 def visible_to(user: User) -> dict[str, bool]:
-    return {a: visible(user, a) for a in AREAS}
+    # bot_ai also needs its key: without it the page must not say "ask in your own words"
+    return {a: visible(user, a) for a in AREAS} | {
+        "bot_ai": visible(user, "bot_ai") and bool(settings.STAFF_BOT_KEY)
+    }
 
 
 def running(area: str) -> bool:

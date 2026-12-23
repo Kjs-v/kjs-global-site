@@ -57,3 +57,15 @@ Not folded: these are steps to do, not facts yet.
    `next/dynamic` it replaced the whole portal, and a half-filled form, with the error page.
 7. The window's layer is just under the top bar's, so dialogs, pop-ups, the ☰ menu and the bell's list show over it.
    Escape doesn't close it while something is typed in it.
+
+## KJS Bot does the work, PR 2: the AI base (23 Dec 2026, branch feat/bot-ai)
+
+1. KJS Bot understands plain sentences: "what is due today?" picks the same answer as `/today`
+   (`services/bot_ai.py`, `llm.pick`). It only looks things up; the five commands are its first actions.
+2. Switch `bot_ai` in `modules.ini` (admin for now), limits in `bot.ini` (`ai_...`), key `STAFF_BOT_KEY` and
+   `STAFF_BOT_MODEL` in `.env`. No key: the AI is off, never Koko's key instead.
+3. Sent to the AI (Groq): the question, the last 3 questions it took (last 60 minutes), its own replies. Never answers from
+   our data or notification copies.
+4. Migration 0081: `bot_usage`, questions, failures and tokens per person per day. Never what was asked.
+5. Bot chats keep 30 days (was 90), and what the person typed goes too (it stayed forever: backlog R175).
+6. No extra permission: the bot gives no new access, each action checks the person's own.

@@ -2,7 +2,9 @@
 which company answers. Switch with LLM_PROVIDER / LLM_MODEL in .env (backlog D4)."""
 
 import asyncio
+import json
 import logging
+from typing import NamedTuple
 
 import httpx
 
@@ -85,3 +87,78 @@ async def _anthropic(system: str, messages: list[dict], max_tokens: int) -> str:
     except (httpx.HTTPError, KeyError, ValueError, TypeError) as e:
         log.warning("llm.call_failed", extra={"provider": "anthropic", "reason": str(e)[:300]})
         raise LLMUnavailable(str(e)) from e
+
+
+# ---------- Picking an action (KJS Bot, services/bot_ai.py) ----------
+
+
+class Picked(NamedTuple):
+    """What the AI answered: an action of the list it was given (`tool`, with `args`), or plain `text`. The caller
+    checks both: a model can invent an action or leave out a value."""
+
+    text: str
+    tool: str | None
+    args: dict
+    tokens: int
+
+
+async def pick(
+    system: str,
+    messages: list[dict],
+    tools: list[dict],
+    *,
+    key: str,
+    model: str,
+    max_tokens: int,
+    timeout_seconds: float,
+) -> Picked:
+    """One question to Groq with a list of actions ({name, description, parameters}). At most one action comes back.
+    Its own key and limits, never Koko's. Raises LLMUnavailable when there is no usable answer."""
+    if not key:
+        raise LLMUnavailable("missing API key")
+    payload = {
+        "model": model,
+        "messages": [{"role": "system", "content": system}, *messages],
+        "max_tokens": max_tokens,
+        "temperature": 0,  # the same question gives the same action
+    }
+    if tools:
+        payload["tools"] = [{"type": "function", "function": t} for t in tools]
+        payload["tool_choice"] = "auto"
+    if model.startswith("openai/gpt-oss"):
+        payload["reasoning_effort"] = (
+            "low"  # these models think first; picking from a short list needs little
+        )
+    try:
+        async with httpx.AsyncClient(timeout=httpx.Timeout(timeout_seconds, connect=5)) as client:
+            r = await asyncio.wait_for(
+                client.post(
+                    "https://api.groq.com/openai/v1/chat/completions",
+                    json=payload,
+                    headers={"Authorization": f"Bearer {key}"},
+                ),
+                timeout_seconds,
+            )
+        r.raise_for_status()
+        data = r.json()
+        message = data["choices"][0]["message"]
+        calls = message.get("tool_calls") or []
+        tokens = int((data.get("usage") or {}).get("total_tokens") or 0)
+        if not calls:
+            return Picked((message.get("content") or "").strip(), None, {}, tokens)
+        fn = calls[0]["function"]
+        args = json.loads(fn.get("arguments") or "{}")
+        return Picked("", str(fn["name"]), args if isinstance(args, dict) else {}, tokens)
+    except (
+        asyncio.TimeoutError,
+        httpx.HTTPError,
+        KeyError,
+        IndexError,
+        ValueError,
+        TypeError,
+        AttributeError,
+    ) as e:
+        # The status only: an error answer can repeat what the person typed, which must not reach the logs
+        status = e.response.status_code if isinstance(e, httpx.HTTPStatusError) else None
+        log.warning("llm.pick_failed", extra={"reason": type(e).__name__, "status": status})
+        raise LLMUnavailable(type(e).__name__) from e

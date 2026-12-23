@@ -71,12 +71,20 @@ class NotificationsIni(BaseModel):
 class BotIni(BaseModel):
     """KJS Bot (bot.ini): every notification is also posted in the person's own KJS Bot chat (module `bot`)."""
 
-    keep_days: int = Field(90, ge=7, le=730)  # bot messages older than this are deleted
+    keep_days: int = Field(30, ge=7, le=730)  # everything in the bot chats older than this is deleted
     # Kinds that are not copied (a prefix ends in a dot): monitoring alerts are frequent, a chat mention is in its chat
     skip_kinds: str = "monitoring., chat.mention"
     # A notification older than this when the copy job first sees it is not copied (the switch was off for a while)
     max_age_hours: int = Field(24, ge=1, le=720)
     batch: int = Field(200, ge=10, le=2000)  # notifications copied per job run
+    # AI (services/bot_ai.py, module `bot_ai`)
+    ai_daily_per_person: int = Field(50, ge=1, le=1000)  # questions per person per India-time day
+    ai_daily_total: int = Field(2000, ge=1, le=100_000)  # questions of everyone together per day
+    ai_question_max: int = Field(1000, ge=100, le=4000)  # characters
+    ai_history: int = Field(3, ge=0, le=10)  # earlier questions, with their replies, sent along
+    ai_history_minutes: int = Field(60, ge=1, le=1440)  # and no older than this
+    ai_max_tokens: int = Field(800, ge=100, le=4000)
+    ai_timeout_seconds: int = Field(20, ge=5, le=50)  # nginx gives up after 60 s
 
     def skipped(self, kind: str) -> bool:
         parts = [p.strip() for p in self.skip_kinds.split(",") if p.strip()]
