@@ -2,7 +2,7 @@
 // Confirm / Cancel under a KJS Bot card ("Raise this ticket?"). The message says what would be saved; nothing is saved
 // before Confirm. The server keeps the card's state (backend bot_cards.py): a second click changes nothing.
 import { useRef, useState } from 'react';
-import { api } from '@/shared/lib/api';
+import { api, SAVE_TIMEOUT_MS } from '@/shared/lib/api';
 import { errorText } from '@/shared/ui/LoadError';
 import type { ChatMessage } from './chat';
 
@@ -23,10 +23,9 @@ export default function BotCard({ m, onChanged }: { m: ChatMessage; onChanged: (
     setBusy(true);
     setErr('');
     try {
-      onChanged(await api<ChatMessage>(`/chat/bot/cards/${m.id}`, { method: 'POST', body: { confirm } }));
+      onChanged(await api<ChatMessage>(`/chat/bot/cards/${m.id}`, { method: 'POST', body: { confirm }, safeToRepeat: true /* the server saves a card once */, timeoutMs: SAVE_TIMEOUT_MS }));
     } catch (e) {
-      // No answer is not "not saved": pressing again is safe, the server saves a card only once
-      setErr(errorText(e, 'No answer. Press again: it is never saved twice.'));
+      setErr(`${errorText(e, 'No answer.')} You can press again: it is never saved twice.`);
     }
     sending.current = false;
     setBusy(false);

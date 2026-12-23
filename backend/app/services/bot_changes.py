@@ -17,32 +17,42 @@ from app.services.calendar_service import CalendarService, holiday_set
 from app.services.leave import usage
 from app.services.leave.common import check_dates
 
+TITLE_MAX, REASON_MAX = 200, 500  # as the pages have them
 NAMES_MAX = 5  # people named in "which one do you mean?"
 
 
-class RaiseTicket(BaseModel):
-    title: str = Field(max_length=200, description="Short title in the person's words, at least 3 words")
+class Change(BaseModel):
+    """Lengths are loose here: prepare says in words what is too long."""
+
+    correction: bool = Field(
+        False,
+        description="true only when this corrects the card shown just before; false for a new, separate request",
+    )
+
+
+class RaiseTicket(Change):
+    title: str = Field(max_length=5000, description="Short title in the person's words, at least 3 words")
     description: str = Field(
-        max_length=5000, description="What they said about it, nothing invented; empty if nothing"
+        max_length=20000, description="What they said about it, nothing invented; empty if nothing"
     )
-    severity: str = Field(max_length=60)
-    type: str = Field(max_length=60)
-    project: str = Field(max_length=60)
+    severity: str = Field(max_length=200)
+    type: str = Field(max_length=200)
+    project: str = Field(max_length=200)
     assignee: str = Field(
-        "", max_length=100, description="Name of who should do it, 'me' for the person; empty if not said"
+        "", max_length=200, description="Name of who should do it, 'me' for the person; empty if not said"
     )
 
 
-class AddComment(BaseModel):
+class AddComment(Change):
     number: int = Field(ge=1, le=2_000_000_000, description="The ticket's number, without letters")
-    comment: str = Field(max_length=5000, description="The comment, in the person's words")
+    comment: str = Field(max_length=20000, description="The comment, in the person's words")
 
 
-class AskLeave(BaseModel):
-    leave_type: str = Field(max_length=100)
+class AskLeave(Change):
+    leave_type: str = Field(max_length=200)
     first_day: date
     last_day: date
-    reason: str = Field("", max_length=500, description="The reason the person gave; empty if none")
+    reason: str = Field("", max_length=5000, description="The reason the person gave; empty if none")
     half_day: Literal["no", "first_half", "second_half"] = "no"
 
 
@@ -56,19 +66,18 @@ async def _ticket_words(db: AsyncSession, u: User) -> dict[str, list[str]]:
 
 
 def _key(settings: dict, name: str, said: str) -> str | None:
-    """The saved key of a word, as it is shown or as it is saved."""
-    want = said.strip().casefold()
-    for x in settings[name]:
-        if want in (x["key"].casefold(), settings["terms"].get(x["key"], "").casefold()):
-            return x["key"]
-    return None
+    """The saved key of a word. The words on screen first: one may be renamed to what another is saved as."""
+    want, terms = said.strip().casefold(), settings["terms"]
+    keys = [x["key"] for x in settings[name]]
+    shown = next((k for k in keys if terms.get(k, k).casefold() == want), None)
+    return shown or next((k for k in keys if k.casefold() == want), None)
 
 
 async def _person(db: AsyncSession, u: User, said: str) -> User | Ask | None:
     want = " ".join(said.split()).casefold()
     if not want:
         return None
-    if want in ("me", "myself", u.name.casefold()):
+    if want in ("me", "myself"):  # not their own name: a colleague may have the same one
         return u
     people = (await db.scalars(select(User).where(User.status == "active").order_by(User.name))).all()
     same = [p for p in people if p.name.casefold() == want]
@@ -108,6 +117,10 @@ async def prepare_ticket(db: AsyncSession, u: User, v: dict) -> Ask | Card:
         about = ticket_service.description_ok(v["description"].replace("\x00", "").strip())
     except ValueError as e:
         return Ask(f"{e} Tell me a little more about it.", f"Asked for more: {e}")
+    if len(title) > TITLE_MAX:
+        return Ask(
+            f"Keep the title under {TITLE_MAX} characters. What should it be?", "Asked for a shorter title."
+        )
     who = await _person(db, u, v["assignee"])
     if isinstance(who, Ask):
         return who
@@ -138,9 +151,14 @@ async def prepare_comment(db: AsyncSession, u: User, v: dict) -> Ask | Card:
     if t is None:
         return Ask(f"There is no ticket {prefix}{v['number']}.", "There is no ticket with this number.")
     text = ticket_comment_service._clean_body(v["comment"])
+    rows = [("Ticket", f"{prefix}{t.number} {ticket_service.bell_name(t)}"), ("Comment", text)]
+    if "@" in text:
+        rows.append(
+            ("Note", "An @name gets no notification from here. Write it on the ticket's page for that.")
+        )
     return Card(
         "Add this comment?",
-        [("Ticket", f"{prefix}{t.number} {ticket_service.bell_name(t)}"), ("Comment", text)],
+        rows,
         {"ticket_id": t.id, "body": text},
     )
 
@@ -178,6 +196,8 @@ async def prepare_leave(db: AsyncSession, u: User, v: dict) -> Ask | Card:
     reason = v["reason"].replace("\x00", "").strip()
     if len(reason) < 3:
         return Ask("What is the reason? Your manager and HR see it.", "Asked for the reason.")
+    if len(reason) > REASON_MAX:
+        return Ask(f"Keep the reason under {REASON_MAX} characters.", "Asked for a shorter reason.")
     when = f"{first:%a %d %b %Y}" + (f" to {last:%a %d %b %Y}" if last != first else "")
     rows = [
         ("Leave", kind["name"]),

@@ -124,7 +124,7 @@ async def test_a_change_replaces_the_older_card(client, ai):  # noqa: F811
     await _team("ravi")
     cid = await _open(client)
     first = await _card(client, ai, cid)
-    second = await _card(client, ai, cid, severity="Low")
+    second = await _card(client, ai, cid, severity="Low", correction=True)
     sent = ai.sent[-1]["messages"]
     assert sent[-2]["content"] == bot_cards.FOR_AI["pending"]  # the AI knows it was not saved
     assert (await _decide(client, first["id"])).json()["meta"]["card"]["state"] == "replaced"
@@ -155,7 +155,7 @@ async def test_saving_that_breaks_is_told_as_unknown_and_never_tried_again(clien
     [
         ({"title": "Printer"}, "at least 3 words in the title"), ({"description": ""}, "words in the description"),
         ({"severity": "Huge"}, "Which severity"), ({"project": "Moon"}, "Which project"),
-        ({"assignee": "Zorro"}, "can't find Zorro"), ({"assignee": "me e"}, "Which one: "),
+        ({"assignee": "Zorro"}, "can't find Zorro"), ({"assignee": "me e"}, "Which one: "), ({"title": "a b " * 60}, "title under 200"),
     ],
 )  # fmt: skip
 async def test_something_missing_is_asked_not_guessed(client, ai, change, says):  # noqa: F811
@@ -246,7 +246,7 @@ async def test_half_a_day(client, ai):  # noqa: F811
 @pytest.mark.parametrize(
     "change, says",
     [
-        ({"reason": ""}, "What is the reason"), ({"leave_type": "moon"}, "Which leave"),
+        ({"reason": ""}, "What is the reason"), ({"reason": "x" * 600}, "reason under 500"), ({"leave_type": "moon"}, "Which leave"),
         ({"last_day": (MON - timedelta(days=1)).isoformat()}, "End date cannot be earlier"),
         ({"last_day": "9999-01-01"}, "can be at most"),
         ({"last_day": (MON + timedelta(days=1)).isoformat(), "half_day": "first_half"}, "one day only"),
@@ -269,7 +269,7 @@ async def test_two_changes_at_once_give_one_card_and_say_so(client, ai):  # noqa
     values = TICKET | {"project": await _project(client)}
     ai.say = llm.Picked("", [("raise_ticket", values), ("raise_ticket", values | {"severity": "Low"})], 5)
     m = await _say(client, cid, "two tickets")
-    assert "One change at a time" in m["body"] and m["meta"]["card"]["state"] == "pending"
+    assert "One thing at a time" in m["body"] and m["meta"]["card"]["state"] == "pending"
 
 
 async def test_the_bot_off_or_logged_out_cannot_confirm(client, ai, monkeypatch):  # noqa: F811
@@ -279,3 +279,49 @@ async def test_the_bot_off_or_logged_out_cannot_confirm(client, ai, monkeypatch)
     ini.reload_now()
     assert (await _decide(client, m["id"])).status_code == 404 and await _count(Ticket) == 0
     await login(client, "ravi@kjsindia.com")
+
+
+async def test_a_separate_request_leaves_the_first_card_alone(client, ai):  # noqa: F811
+    await _team("ravi")
+    cid = await _open(client)
+    first = await _card(client, ai, cid)
+    second = await _card(client, ai, cid, title="Lights on floor three broken")
+    for m in (first, second):
+        assert (await _decide(client, m["id"])).json()["meta"]["card"]["state"] == "done"
+    assert await _count(Ticket) == 2
+
+
+async def test_a_colleague_with_my_name_is_not_me(client, ai):  # noqa: F811
+    await _team("ravi")
+    await make_user("ravi2@kjsindia.com")
+    async with AsyncSessionLocal() as db:
+        await db.execute(update(User).values(name="Amit Kumar"))
+        await db.commit()
+    cid = await _open(client)
+    assert "more than one Amit Kumar" in (await _card(client, ai, cid, assignee="amit kumar"))["body"]
+    assert "card" in (await _card(client, ai, cid, assignee="me"))["meta"]
+
+
+def test_a_renamed_word_wins_over_what_another_is_saved_as():
+    s = {"severities": [{"key": "High"}, {"key": "Medium"}], "terms": {"High": "Urgent", "Medium": "High"}}
+    assert [bot_changes._key(s, "severities", w) for w in ("high", "Urgent", "Medium", "x")] == [
+        "Medium", "High", "Medium", None,
+    ]  # fmt: skip
+
+
+def test_odd_characters_in_what_the_ai_sends():
+    from app.services import bot_ai
+
+    said = {"number": 5, "comment": "fails on \\u0000 and \x00here", "correction": False}
+    ((_, got),) = bot_ai._wanted([("comment_on_ticket", said)], bot_ai.ACTIONS)
+    assert got["comment"] == "fails on \\u0000 and here"
+
+
+def test_changes_this_person_may_not_ask_for_are_not_named():
+    from app.services import bot_ai
+
+    now = datetime.now(timezone.utc)
+    assert "raise_ticket" not in bot_ai.system_prompt(now, []) and "Confirm" not in bot_ai.system_prompt(
+        now, []
+    )
+    assert "ask_leave only prepare" in bot_ai.system_prompt(now, ["ask_leave"])

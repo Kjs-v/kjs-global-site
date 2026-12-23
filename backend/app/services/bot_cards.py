@@ -48,8 +48,11 @@ def text_of(c: Card) -> str:
     return "\n".join([c.title, *(f"{label}: {value}" for label, value in c.rows)])
 
 
-def meta_of(name: str, c: Card) -> dict:
-    return {"kind": CARD, "card": {"action": name, "values": c.values, "state": "pending"}}
+def meta_of(name: str, c: Card, correction: bool) -> dict:
+    return {
+        "kind": CARD,
+        "card": {"action": name, "values": c.values, "state": "pending", "correction": correction},
+    }
 
 
 def _set(m: ChatMessage, state: str, note: str = "", link: str = "") -> None:
@@ -59,12 +62,16 @@ def _set(m: ChatMessage, state: str, note: str = "", link: str = "") -> None:
 
 async def replace_older(db: AsyncSession, channel_id: int, new: ChatMessage) -> list[ChatMessage]:
     """The person changed their mind ("make it High"): the older waiting cards of this kind can't be confirmed any more.
-    In the caller's transaction."""
+    Not when the AI says it is a separate request, and only cards of earlier questions (two tabs: the answers can come
+    in another order). In the caller's transaction."""
+    if not new.meta["card"]["correction"]:
+        return []
     rows = await db.scalars(
         select(ChatMessage)
         .where(
             ChatMessage.channel_id == channel_id,
-            ChatMessage.id < new.id,
+            ChatMessage.id != new.id,
+            ChatMessage.meta["to"].as_integer() < new.meta["to"],
             ChatMessage.sender_id.is_(None),
             ChatMessage.meta["card"]["state"].astext == "pending",
             ChatMessage.meta["card"]["action"].astext == new.meta["card"]["action"],
