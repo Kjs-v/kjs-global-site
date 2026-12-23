@@ -9,49 +9,58 @@ A filter can't know every way to write a secret. A wrong guess costs little: the
 import hashlib
 import hmac
 import re
+from collections.abc import Iterable
 
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.config import settings
+from app.core.database import AsyncSessionLocal
 from app.models.chat import ChatMessage
 
-LABEL = re.compile(r"\[hidden-[0-9a-f]{6}\]")
+# Also one the AI copied badly: cut off, in capitals, without its brackets
+LABEL = re.compile(r"\[hidden-[^\]\s]{0,12}\]?|\bhidden-(?=[a-f]*\d)[0-9a-f]{4,8}\b\]?", re.IGNORECASE)
 LOOK_BACK = 60  # messages searched for the text behind a label
 
 _PASS = r"\b(?:passwords?|passcodes?|passwd|pwd|pw|pass(?=\s*(?:[:=]|is\b|hai\b)))\b"
-_PIN = r"\b(?:pins?(?!\s*code)|otps?)\b"
+_PIN = r"\b(?:(?:m|t|e|atm|upi|sim)?pins?(?!\s*code)|otps?)\b"
+_THINGS = r"(?!\s+(?:(?:the|my|all)\s+)?(?:tickets?|orders?|leads?|messages?|chats?|items?|boards?)\b)"  # "pin orders above 5000"
+_NUMBER_OF = (
+    r"(?<!#)(?<!ticket )(?<!tickets )(?<!lead )(?<!leads )(?<!order )(?<!orders )"  # not "ticket 1234"
+)
 _NEAR = r"(?:[^\n.;,]|\.(?=\S)|(?<=\bno)\.){0,40}?"  # the same part of the sentence; the dot of kjs.in does not end it
 # Has a digit or a sign, but is no ticket number, date or time
 _ODD = (
-    r"(?<![^\s:=(\"'])(?![A-Za-z]{2,10}-\d{1,6}\b(?![^\s.,;)]))(?!\d{1,4}[-/.:]\d{1,2}(?:[-/.:]\d{1,4})?(?![^\s.,;)]))"
-    r"(?!#?\d{1,3}(?![^\s.,;)]))(?=[^\s,;]*[\d@#$%&*_])[^\s,;]{3,}"
+    _NUMBER_OF
+    + r"(?<![^\s:=(\"'/])(?![A-Za-z]{2,10}-\d{1,6}\b(?![^\s.,;)]))(?!\d{1,4}[-/.:]\d{1,2}(?:[-/.:]\d{1,4})?(?![^\s.,;)]))"
+    r"(?!(?:#\d+|\d{1,3})(?![^\s.,;)]))(?=[^\s,;]*[\d@#$%&*_])[^\s,;]{3,}"
 )
-_DIGITS = r"(?<![\d/-])\d{4,8}\b(?![-/]\d)"
+_DIGITS = _NUMBER_OF + r"(?<!\d)(?<!\b\d[-/])(?<!\b\d\d[-/])\d{4,9}\b(?![-/]\d\d?\b)"  # no part of a date
 _IS = r"(?:\b(?:is|are|was|hai)\b|[:=])\s*"
 _FILL = r"(?:(?:now|still|also|only|changed|reset|set|same|the|to|as)\s+){0,3}"
 # After "password is": ordinary talk about it, not the password
 _STATE = (
     r"(?:not|no|now|still|very|too|also|only|a|an|the|to|as|by|on|in|for|same|changed|reset|set|expired|expiring|wrong|incorrect|"
-    r"correct|invalid|missing|required|needed|locked|blocked|forgotten|lost|being|working|asked|saved|shown|visible|"
+    r"invalid|missing|required|needed|locked|blocked|forgotten|lost|being|working|asked|saved|shown|visible|"
     r"hidden|delayed|coming|sent|accepted|rejected|weak|strong|empty|ok|okay|fine|old|new|different|stored|shared)\b"
 )
 
 
 def _many(value: str) -> str:
     """The value, and more of them after a comma, "and" or "or"."""
-    return rf"(?P<s>{value}(?:(?:\s*,\s*|\s+(?:and|or)\s+){value})*)"
+    return rf"(?P<s>{value}(?:(?:\s*[,/]\s*|\s+(?:and|or)\s+){value})*)"
 
 
 _WORDS = [
     re.compile(p, re.IGNORECASE)
     for p in (
-        # "password is tiger": up to three words, or the first word of a longer sentence
-        rf"{_PASS}\s*{_IS}{_FILL}(?!{_STATE})(?P<s>[^\s.;,]+(?:[ \t]+[^\s.;,]+){{0,2}}(?=\s*(?:$|[\n;,]|\.(?:\s|$))))",
-        rf"{_PASS}\s*{_IS}{_FILL}(?!{_STATE})(?P<s>(?:[^\s.;,]|[.;,](?=\S))+)",
+        # "password is tiger": all of that part of the sentence, unless it only tells how the password is
+        rf"{_PASS}\s*{_IS}{_FILL}(?!{_STATE})(?P<s>(?=\S)(?:[^\n.;,]|[.;,](?=\S))+)",
+        # "OTP is AB12CD", "PIN: 43 21"
+        rf"{_PIN}\s*{_IS}(?P<s>(?=[^\s,;]*\d)[^\s,;]+(?:[ \t-]\d{{1,8}}\b)*)",
         rf"{_PASS}{_NEAR}{_many(_ODD)}",  # "password for wifi Kjs@123", not "password reset"
-        rf"{_PIN}(?!\s+(?:the\s+)?tickets?\b){_NEAR}{_many(_DIGITS)}",
-        rf"\bpin\s*code\b{_NEAR}{_many(_DIGITS.replace('{4,8}', '{4}'))}",  # six digits there are an area
+        rf"{_PIN}{_THINGS}\s{{0,3}}{_NEAR}{_many(_DIGITS)}",
+        rf"\bpin\s*code\b{_NEAR}{_many(_DIGITS.replace('{4,9}', '{4}'))}",  # six digits there are an area
         rf"\bcvv\b{_NEAR}(?P<s>\d{{3,4}})\b",
         # "4321 is my PIN"
         rf"(?P<s>{_ODD}|{_DIGITS})\s+(?:is|was|hai)\s+(?:(?:my|the|our|his|her)\s+)?(?:\w+\s+){{0,2}}?(?:{_PASS}|{_PIN})",
@@ -60,6 +69,7 @@ _WORDS = [
         r"(?<![\d+])(?P<s>\d{4}([ -])\d{4}\2\d{4}\2\d{4})(?!\d)",  # a card, in groups of four
     )
 ]
+_VALUE = re.compile(rf"{_ODD}|{_DIGITS}", re.IGNORECASE)
 _BARE = re.compile(r"(?<![\d+])(?:\d{4}([ -])\d{4}\1\d{4}|\d{12}|\d{16})(?!\d)")
 
 # Verhoeff, the check digit of an Aadhaar number: else three ticket numbers in a row would look like one
@@ -85,23 +95,41 @@ def _card(n: str) -> bool:
     return sum(x - 9 if x > 9 else x for x in twice) % 10 == 0
 
 
-def _spans(text: str) -> list[tuple[int, int]]:
-    found = [m.span("s") for p in _WORDS for m in p.finditer(text)]
+def _spans(text: str, known: Iterable[str] = ()) -> list[tuple[int, int]]:
+    found = []
+    for m in (m for p in _WORDS for m in p.finditer(text)):
+        a, b = m.span("s")
+        if LABEL.search(text[a:b]):  # hidden already; what stands beside it may not be
+            found += [x.span() for x in _VALUE.finditer(text, a, b) if not LABEL.search(x[0])]
+        else:
+            found.append((a, b))
     for m in _BARE.finditer(text):
         n = re.sub(r"\D", "", m[0])
         if (_card if len(n) == 16 else _aadhaar)(n):
             found.append(m.span())
     out: list[tuple[int, int]] = []
-    for a, b in sorted(x for x in found if not LABEL.search(text[slice(*x)])):  # a label is hidden already
+    for a, b in sorted(found):
         if out and a <= out[-1][1]:
             out[-1] = (out[-1][0], max(b, out[-1][1]))
         else:
             out.append((a, b))
-    return out
+    taken = out + [m.span() for m in LABEL.finditer(text)]
+    for secret in sorted((k for k in known if len(k) >= 4), key=len, reverse=True):
+        for m in re.finditer(rf"(?<!\w){re.escape(secret)}(?!\w)", text):
+            if all(m.end() <= a or m.start() >= b for a, b in taken):
+                out.append(m.span())
+                taken.append(m.span())
+    return sorted(out)
 
 
 def secrets_in(text: str) -> list[str]:
     return [text[a:b] for a, b in _spans(text)]
+
+
+def known_in(texts: Iterable[str], calls: Iterable[dict]) -> set[str]:
+    """Every secret of a talk: found once beside its word, it is hidden wherever it stands."""
+    values = (v for args in calls for v in args.values() if isinstance(v, str))
+    return {s for text in (*texts, *values) for s in secrets_in(text)}
 
 
 def _label(secret: str) -> str:
@@ -110,38 +138,46 @@ def _label(secret: str) -> str:
     return f"[hidden-{hmac.new(key, b'bot-secret:' + secret.encode(), hashlib.sha256).hexdigest()[:6]}]"
 
 
-def without_secrets(text: str) -> str:
+def without_secrets(text: str, known: Iterable[str] = ()) -> str:
     """Text of an earlier question as it goes to the AI again: "my PIN 4321" with a label for the 4321."""
-    for a, b in reversed(_spans(text)):
+    for a, b in reversed(_spans(text, known)):
         text = text[:a] + _label(text[a:b]) + text[b:]
     return text
 
 
-def for_person(text: str) -> str:
-    """The AI's own words, without labels: they mean nothing to the person."""
-    return LABEL.sub("(hidden)", text)
+def hide(values: dict, known: Iterable[str] = ()) -> dict:
+    return {k: without_secrets(v, known) if isinstance(v, str) else v for k, v in values.items()}
 
 
-def hide(values: dict) -> dict:
-    return {k: without_secrets(v) if isinstance(v, str) else v for k, v in values.items()}
-
-
-async def unhide(db: AsyncSession, chat_id: int, values: dict) -> dict | None:
-    """The values of a change with the person's own text for each label. None: one can't be found."""
-    if not any(LABEL.search(v) for v in values.values() if isinstance(v, str)):
-        return values
+async def _own(db: AsyncSession, chat_id: int) -> dict[str, str]:
+    """{label: the person's own text}, from the last messages of the chat."""
     rows = await db.execute(
         select(ChatMessage.body, ChatMessage.meta)
         .where(ChatMessage.channel_id == chat_id, ChatMessage.deleted_at.is_(None))
         .order_by(ChatMessage.id.desc())
         .limit(LOOK_BACK)
     )
-    own: dict[str, str] = {}
-    for body, meta in rows:
-        calls = (meta or {}).get("calls", [])
-        for text in (body, *(v for _, args, *_ in calls for v in args.values() if isinstance(v, str))):
-            own |= {_label(s): s for s in secrets_in(text)}
-    out = {
-        k: LABEL.sub(lambda m: own.get(m[0], m[0]), v) if isinstance(v, str) else v for k, v in values.items()
-    }
+    rows = rows.all()
+    calls = [args for _, meta in rows for _, args, *_ in (meta or {}).get("calls", [])]
+    return {_label(s): s for s in known_in((body for body, _ in rows), calls)}
+
+
+def _back(text: str, own: dict[str, str]) -> str:
+    return LABEL.sub(lambda m: own.get(f"[{m[0].strip('[]').lower()}]", m[0]), text)
+
+
+async def unhide(db: AsyncSession, chat_id: int, values: dict) -> dict | None:
+    """The values of a change with the person's own text for each label. None: one can't be found."""
+    if not any(LABEL.search(v) for v in values.values() if isinstance(v, str)):
+        return values
+    own = await _own(db, chat_id)
+    out = {k: _back(v, own) if isinstance(v, str) else v for k, v in values.items()}
     return None if any(LABEL.search(v) for v in out.values() if isinstance(v, str)) else out
+
+
+async def for_person(chat_id: int, text: str) -> str:
+    """The AI's own words with the person's text for the labels: to them a label means nothing."""
+    if not LABEL.search(text):
+        return text
+    async with AsyncSessionLocal() as db:
+        return LABEL.sub("...", _back(text, await _own(db, chat_id)))

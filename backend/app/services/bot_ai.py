@@ -249,22 +249,22 @@ async def _history(chat_id: int, user_id: int, now: datetime) -> list[dict]:
                 )
             )
         }
+    calls = [args for _, meta in replies for _, args, *_ in meta.get("calls", [])]
+    known = bot_secrets.known_in([*asked.values(), *(body for body, _ in replies)], calls)
     out: list[dict] = []
     for body, meta in reversed(replies):
         if meta["to"] not in asked or (
             meta["kind"] != AI_TEXT and "calls" not in meta
         ):  # deleted, or an older reply
             continue
-        out.append(
-            {"role": "user", "content": bot_secrets.without_secrets(asked[meta["to"]])[: c.ai_question_max]}
-        )
+        out.append({"role": "user", "content": bot_secrets.without_secrets(asked[meta["to"]], known)})
         if meta["kind"] == AI_TEXT:
-            out.append({"role": "assistant", "content": bot_secrets.without_secrets(body)})
+            out.append({"role": "assistant", "content": bot_secrets.without_secrets(body, known)})
             continue
         # The actions and their values come from the person's own words; what came back is only described
         for i, (name, args, *said) in enumerate(meta["calls"]):
             call_id = f"call_{meta['to']}_{i}"
-            fn = {"name": name, "arguments": json.dumps(bot_secrets.hide(args))}
+            fn = {"name": name, "arguments": json.dumps(bot_secrets.hide(args, known))}
             result = said[0] if said else bot_cards.for_ai(meta) if "card" in meta else "Shown to the person."
             out.append(
                 {
@@ -314,9 +314,8 @@ async def _reply(user_id: int, chat_id: int, text: str, now: datetime) -> tuple[
     )
     await _note(user_id, now, tokens=picked.tokens)
     if not picked.calls:
-        return bot_secrets.for_person(picked.text.replace("\x00", ""))[:TEXT_MAX] or NOT_SURE, {
-            "kind": AI_TEXT
-        }
+        said = await bot_secrets.for_person(chat_id, picked.text.replace("\x00", ""))
+        return said[:TEXT_MAX] or NOT_SURE, {"kind": AI_TEXT}
     wanted = _wanted(picked.calls, offered)
     if not wanted:
         return NOT_SURE, {"kind": AI_TEXT}
