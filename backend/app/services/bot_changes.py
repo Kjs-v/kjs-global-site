@@ -242,12 +242,14 @@ async def save_leave(db: AsyncSession, u: User, v: dict) -> tuple[str, str]:
 
 CHANGES: dict[str, Action] = {
     "raise_ticket": Action(
-        "Prepares a new ticket (a task, a problem, a request). Pick the closest severity, type and project yourself",
+        "Prepares a new ticket (a task, a problem, a request). Pick the closest severity, type and project yourself. "
+        "Also when they want to be shown how: the card has a Show me button that fills the real form step by step",
         area="tickets",
         takes=RaiseTicket,
         prepare=prepare_ticket,
         save=save_ticket,
         words=_ticket_words,
+        guided=True,
     ),
     "comment_on_ticket": Action(
         "Prepares a comment on a ticket",

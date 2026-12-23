@@ -48,6 +48,8 @@ class Action:
         None  # (db, user): the allowed words per value
     )
 
+    guided: bool = False  # the portal can also fill this form in step by step ("Show me")
+
     def allowed(self, u: User) -> bool:
         return (
             visible(u, self.area)

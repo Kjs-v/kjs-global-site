@@ -151,6 +151,7 @@ async def open_bot(user: User = Depends(current_user), db: AsyncSession = Depend
 
 class CardIn(BaseModel):
     confirm: StrictBool  # false = Cancel
+    show: StrictBool = False  # "Show me": the page fills in the real form; nothing is saved here
 
 
 @router.post("/bot/cards/{message_id}", dependencies=area("bot"))
@@ -165,7 +166,9 @@ async def decide_card(
     await (
         db.commit()
     )  # this connection goes back: decide() opens its own, and many clicks must not wait for each other
-    return await bot_cards.decide(user_id, message_id, data.confirm, datetime.now(timezone.utc))
+    return await bot_cards.decide(
+        user_id, message_id, data.confirm, datetime.now(timezone.utc), show=data.show
+    )
 
 
 @router.post("/channels/{channel_id}/members")

@@ -1,6 +1,7 @@
 """KJS Bot's Confirm card: a bot message whose meta["card"] holds what would be saved. Nothing is saved before Confirm.
 
-States: pending -> saving -> done | failed | unsure; or pending -> cancelled | replaced | expired. "saving" is committed
+States: pending -> saving -> done | failed | unsure; or pending -> cancelled | replaced | expired | shown (Show me: the
+person finishes it in the real form, so the card can't save it as well). "saving" is committed
 BEFORE the change runs, so two clicks, two tabs or a retry can never save it twice. If the server stops in between, the
 card stays on "saving" and says to look at the page first."""
 
@@ -15,7 +16,7 @@ from app.core.database import AsyncSessionLocal
 from app.core.errors import AppError
 from app.models.chat import ChatChannel, ChatMember, ChatMessage
 from app.models.user import User
-from app.services.bot_action import Card
+from app.services.bot_action import Ask, Card
 from app.services.bot_changes import CHANGES
 from app.services.bot_commands import NOT_FOR_YOU
 from app.services.bot_service import message_out
@@ -23,10 +24,13 @@ from app.services.chat_service import _push
 
 log = logging.getLogger(__name__)
 CARD = "bot.card"
+SAVED = "You already confirmed that one. Open it with the link under the card to change it. Or ask me for a new one."
+SHOWN = "That one was opened in the form. If you saved it, change it on its page. If not, tell me again as a new one."
 NOTES = {
     "saving": "Saving. If this stays, look at the page before asking again.",
     "cancelled": "Cancelled. Nothing was saved.",
     "replaced": "Replaced by the newer card below. Nothing was saved.",
+    "shown": "Opened in the form. It is saved only when you press the button there.",
     "expired": "This card is too old. Nothing was saved: ask me again.",
     "unsure": "Something went wrong. Look at the page before asking again: it may have been saved.",
 }
@@ -37,6 +41,7 @@ FOR_AI = {
     "failed": "The person pressed Confirm, but the portal refused it: nothing saved.",
     "unsure": "Saving went wrong: unknown if it was saved.",
     "saving": "The person pressed Confirm: being saved.",
+    "shown": "The person opened it in the real form instead: unknown if they saved it there.",
 }
 
 
@@ -51,7 +56,8 @@ def text_of(c: Card) -> str:
 def meta_of(name: str, c: Card, correction: bool) -> dict:
     return {
         "kind": CARD,
-        "card": {"action": name, "values": c.values, "state": "pending", "correction": correction},
+        "card": {"action": name, "values": c.values, "state": "pending", "correction": correction}
+        | {"guided": CHANGES[name].guided},
     }
 
 
@@ -73,10 +79,22 @@ def _cards(channel_id: int, action: str):
     )
 
 
-async def already_saved(db: AsyncSession, channel_id: int, action: str) -> bool:
-    """Was the newest card of this kind confirmed? Then "make it High" must not offer a second one."""
+async def already_used(db: AsyncSession, channel_id: int, action: str) -> Ask | None:
+    """Was the newest card of this kind confirmed, or finished in the form? Then "make it High" must not offer a
+    second one."""
     last = await db.scalar(_cards(channel_id, action))
-    return last is not None and last.meta["card"]["state"] in ("saving", "done", "unsure")
+    state = last.meta["card"]["state"] if last else ""
+    if state == "shown":
+        return Ask(
+            SHOWN,
+            "That one was opened in the form. If it was not saved there, they can ask for it as a new one.",
+        )
+    if state in ("saving", "done", "unsure"):
+        return Ask(
+            SAVED,
+            "The last one is saved already and can't be changed here. A new, separate one can be asked.",
+        )
+    return None
 
 
 async def replace_older(db: AsyncSession, channel_id: int, new: ChatMessage) -> list[ChatMessage]:
@@ -137,8 +155,8 @@ async def _told(db: AsyncSession, m: ChatMessage) -> dict:
     return out
 
 
-async def decide(user_id: int, message_id: int, yes: bool, now: datetime) -> dict:
-    """Confirm or Cancel. A card already decided (a second click) comes back as it is. Own sessions: the claim is
+async def decide(user_id: int, message_id: int, yes: bool, now: datetime, show: bool = False) -> dict:
+    """Confirm, Cancel, or Show me (saves nothing). A card already decided (a second click) comes back as it is. Own sessions: the claim is
     committed before the change starts its own transaction."""
     async with AsyncSessionLocal() as db:
         m = await _mine(db, user_id, message_id)
@@ -147,6 +165,14 @@ async def decide(user_id: int, message_id: int, yes: bool, now: datetime) -> dic
             return message_out(m)
         if m.created_at < now - timedelta(minutes=cfg().bot.card_minutes):
             _set(m, "expired")
+        elif show:
+            u, action = await db.get(User, user_id), CHANGES.get(card["action"])
+            if action is None or not action.guided:
+                raise AppError(409, "no_guide", "This one can't be shown step by step.")
+            if u is None or not action.allowed(u):
+                _set(m, "failed", f"Not saved: {NOT_FOR_YOU}")
+            else:
+                _set(m, "shown")
         else:
             _set(m, "saving" if yes else "cancelled")
         claimed = m.meta["card"]["state"] == "saving"

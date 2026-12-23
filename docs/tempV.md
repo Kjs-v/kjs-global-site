@@ -98,3 +98,11 @@ Not folded: these are steps to do, not facts yet.
 4. A card works `card_minutes` (30). Names of staff the AI did not get from the person are not sent to it.
 5. Sent to the AI now also: the lists of severities, ticket types, projects and leave types. A question costs about 1,400
    tokens, so the free Groq plan (8,000 a minute) gives about 5 questions a minute for everyone together.
+
+## KJS Bot does the work, PR 6: "Show me" (23 Dec 2026, branch feat/bot-show-me)
+
+1. The ticket card has a third button, **Show me**: it opens Tasks & Track and the real New ticket form fills itself in, one
+   field at a time with a short note. It never presses Raise ticket, and never changes a field the person changed.
+2. Handed over in memory only (`shared/lib/guide.ts`); steps in `features/tickets/guideSteps.ts`. Another form = its own steps,
+   `guided=True` on its entry in `bot_changes.py`, and one line in `GUIDES` (`BotCard.tsx`).
+3. A card opened with Show me can't be confirmed as well, so there is never a second ticket.
