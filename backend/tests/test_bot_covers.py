@@ -235,6 +235,10 @@ def test_a_link_needs_the_same_permission_as_the_menu():
     ):
         rules[path] = {one} if one else set(re.findall(r"'([^']+)'", many)) if many else set(lists[name])
     rules["/admin/lead-harvest/prospects"] = set(lists["HARVEST_PERMS"])  # made in a loop there
+    menu = set(re.findall(r"href: '(/[^']+)'", text))
+    assert len(menu) > 20 and not menu - {link for link, _ in PAGES.values()}, (
+        "in the menu, unknown to the bot"
+    )
     for page, (link, needs) in PAGES.items():
         if link.startswith("/admin"):
             assert rules[link] == set(needs), page

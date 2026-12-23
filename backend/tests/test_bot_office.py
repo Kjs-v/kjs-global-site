@@ -43,7 +43,11 @@ async def test_fix_a_punch(client, ai):  # noqa: F811
         m = await _do(client, ai, cid, "fix_punch", **(full | over))
         assert says in m["body"] and "card" not in m["meta"], (over, m["body"])
     m = await _do(client, ai, cid, "fix_punch", **(full | {"check_out": ""}))
-    assert "Check out: as it is" in m["body"] and await _count(Regularization) == 0
+    assert "When did you leave" in m["body"] and "card" not in m["meta"]  # none recorded: 0 hours else
+    today = {"day": today_local().isoformat(), "check_out": ""}
+    assert "Check out: none yet" in (await _do(client, ai, cid, "fix_punch", **(full | today)))["body"]
+    m = await _do(client, ai, cid, "fix_punch", **full)
+    assert "Check out: 18:15" in m["body"] and await _count(Regularization) == 0
     assert _state(await _decide(client, m["id"])) == "done" and await _count(Regularization) == 1
     m = await _do(client, ai, cid, "fix_punch", **full)  # one waits for this day already
     assert _state(await _decide(client, m["id"])) == "failed" and await _count(Regularization) == 1
@@ -64,6 +68,20 @@ async def test_a_real_check_in_is_kept_or_shown_before_it_is_replaced(client, ai
         assert await db.scalar(select(Regularization.check_in_at)) == to_utc(day, "09:12")
     m = await _do(client, ai, cid, "fix_punch", day=DAY, check_in="09:30", check_out="18:15", reason="Forgot")
     assert "Check in: 09:30 (recorded: 09:12)" in m["body"]
+
+
+async def test_a_wrong_check_in_when_both_are_recorded(client, ai):  # noqa: F811
+    ids = await _team("ravi")
+    day = date.fromisoformat(DAY)
+    async with AsyncSessionLocal() as db:
+        at = {"check_in_at": to_utc(day, "11:00"), "check_out_at": to_utc(day, "18:15")}
+        db.add(Attendance(user_id=ids["ravi"], day=day, **at))
+        await db.commit()
+    cid = await _open(client)
+    m = await _do(client, ai, cid, "fix_punch", day=DAY, reason="Forgot")
+    assert "11:00 to 18:15" in m["body"] and "card" not in m["meta"]
+    m = await _do(client, ai, cid, "fix_punch", day=DAY, check_in="09:30", reason="Forgot")
+    assert "Check in: 09:30 (recorded: 11:00)" in m["body"] and "Check out: 18:15" in m["body"]
 
 
 async def test_add_a_holiday_needs_the_permission_until_confirm(client, ai):  # noqa: F811

@@ -35,14 +35,22 @@ async def prepare_punch(db: AsyncSession, u: User, v: dict) -> Ask | Card:
     came, left = v["check_in"].strip(), v["check_out"].strip()
     row = await db.scalar(select(Attendance).where(Attendance.user_id == u.id, Attendance.day == day))
     was_in, was_out = (hm(row.check_in_at), hm(row.check_out_at)) if row else (None, None)
-    if not came and was_in and not left:
-        return Ask("When did you leave that day?", "Asked for the check-out time: the check-in is recorded.")
+    if was_in and was_out and not (came or left):
+        return Ask(
+            f"That day is recorded as {was_in} to {was_out}. What should it be?",
+            "Both times are recorded: asked which time is wrong and what it should be.",
+        )
     came = came or was_in or ""  # only the check-out was missed: the real check-in stays
     if not came:
         return Ask("When did you check in that day?", "Asked for the check-in time: it is always needed.")
     for t in (came, left):
         if t and not HHMM.fullmatch(t):
             return Ask("Tell me the time like 09:30 or 18:15.", "Asked for the time as HH:MM.")
+    if not left and not was_out and day < today_local():  # else the day would count 0 hours
+        return Ask(
+            "When did you leave that day? If you don't know, use the Attendance page.",
+            "Asked for the check-out time: none is recorded.",
+        )
     if left and left <= came:
         return Ask("Check-out must be after check-in. What are the times?", "Asked for the times again.")
     reason = v["reason"].replace("\x00", "").strip()
@@ -53,7 +61,11 @@ async def prepare_punch(db: AsyncSession, u: User, v: dict) -> Ask | Card:
     rows = [
         ("Day", f"{day:%A %d %b %Y}"),
         ("Check in", came + (f" (recorded: {was_in})" if was_in and was_in != came else "")),
-        ("Check out", (left or "as it is") + (f" (recorded: {was_out})" if left and was_out else "")),
+        (
+            "Check out",
+            (left or was_out or "none yet")
+            + (f" (recorded: {was_out})" if left and was_out and was_out != left else ""),
+        ),
         ("Reason", reason),
         ("Then", "Someone who approves attendance decides."),
     ]

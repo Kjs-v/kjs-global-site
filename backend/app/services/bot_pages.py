@@ -15,6 +15,7 @@ LEADS = ("leads.view", "leads.view_all", "leads.assign")
 # What the AI picks from -> (link, the permissions of which one is needed; none = everyone).
 # The same rules as the menu (frontend shells/portal/nav.ts PAGES): tests/test_bot_covers.py compares them.
 PAGES: dict[str, tuple[str, tuple[str, ...]]] = {
+    "Today": ("/employee/dashboard", ()),
     "Attendance": ("/employee/attendance", ()),
     "Leave approvals": ("/employee/leave-approvals", ()),
     "Meetings": ("/employee/meetings", ()),
@@ -30,6 +31,8 @@ PAGES: dict[str, tuple[str, tuple[str, ...]]] = {
         "/admin/approvals",
         ("staff.approve", "attendance.manage", "files.approve", "leave.approve_hr"),
     ),
+    "Admin overview": ("/admin/dashboard", ("staff.approve",)),
+    "Alerts": ("/admin/alerts", ("staff.approve",)),
     "Employees": ("/admin/users", ("staff.approve",)),
     "Team": ("/admin/people", ("people.view", "people.manage")),
     "Team attendance": ("/admin/team-attendance", ("attendance.manage",)),
