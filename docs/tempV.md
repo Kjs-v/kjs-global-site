@@ -148,3 +148,12 @@ Not folded: these are steps to do, not facts yet.
    A new route in neither list fails the test: decide, then add it.
 4. Page only on purpose: roles, permissions, passwords, staff accounts, deletes, ticket settings, monitoring; a new lead
    (phone and email must not go to the AI); boards, imports and leave rules (many values, a preview on the page).
+
+## KJS Bot: secrets and the instructions block (24 Dec 2026, branch fix/bot-secrets)
+
+1. PINs, passwords, OTPs, PAN, Aadhaar and card numbers are hidden from what goes to the AI again (old questions, what the
+   bot filled into a card, the AI's own replies), with or without "is". The same are refused as notes.
+2. The first time, the AI does get what was typed: it has to read it. Tell staff not to type passwords to the bot.
+3. The AI sees a label like [hidden-3fa9c1] for each secret (`services/bot_secrets.py`). When it copies one into a card, the
+   person's own text goes back; if it can't be found, the bot asks to type it again. A label is never saved.
+4. `<` and `>` in the instructions and notes go to the AI as look-alikes, so nobody can close the block and add "rules".

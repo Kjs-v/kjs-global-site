@@ -11,9 +11,8 @@
 import json
 import logging
 from datetime import datetime, timedelta
-from typing import Annotated
 
-from pydantic import BaseModel, Field, ValidationError
+from pydantic import ValidationError
 from sqlalchemy import func, select, update
 from sqlalchemy.dialects.postgresql import insert as pg_insert
 
@@ -31,6 +30,7 @@ from app.services import (
     bot_commands,
     bot_lookups,
     bot_memory,
+    bot_secrets,
     bot_settings_service,
     llm,
     people_service,
@@ -49,13 +49,6 @@ TEXT_MAX = 1500  # characters of an AI reply that are shown
 DOWN = "I can't answer that right now. Try again in a minute, or type /help for the commands."
 PART_DOWN = "I couldn't get one part of this. Try again in a minute, or open its page."
 NOT_SURE = "I didn't get that. Try other words, or type /help for the commands."
-
-
-Number = Annotated[int, Field(ge=1, le=2_000_000_000)]
-
-
-class TicketNumbers(BaseModel):
-    numbers: list[Number] = Field(min_length=1, max_length=5, description="Ticket numbers, without letters")
 
 
 # The person's own things need only their area. Those without values are offered together, as SHOW.
@@ -99,7 +92,7 @@ ACTIONS: dict[str, Action] = {
         "Tickets by their numbers: status, severity, who has it, when it is due",
         bot_lookups.tickets,
         area="tickets",
-        takes=TicketNumbers,
+        takes=bot_lookups.TicketNumbers,
     ),
     "open_page": OPEN_PAGE,  # for what it can not do itself
     **MEMORY,  # what the bot keeps about the person: saved at once, no card
@@ -256,22 +249,22 @@ async def _history(chat_id: int, user_id: int, now: datetime) -> list[dict]:
                 )
             )
         }
+    calls = [args for _, meta in replies for _, args, *_ in meta.get("calls", [])]
+    known = bot_secrets.known_in([*asked.values(), *(body for body, _ in replies)], calls)
     out: list[dict] = []
     for body, meta in reversed(replies):
         if meta["to"] not in asked or (
             meta["kind"] != AI_TEXT and "calls" not in meta
         ):  # deleted, or an older reply
             continue
-        out.append(
-            {"role": "user", "content": bot_memory.without_secrets(asked[meta["to"]])[: c.ai_question_max]}
-        )
+        out.append({"role": "user", "content": bot_secrets.without_secrets(asked[meta["to"]], known)})
         if meta["kind"] == AI_TEXT:
-            out.append({"role": "assistant", "content": body})
+            out.append({"role": "assistant", "content": bot_secrets.without_secrets(body, known)})
             continue
         # The actions and their values come from the person's own words; what came back is only described
         for i, (name, args, *said) in enumerate(meta["calls"]):
             call_id = f"call_{meta['to']}_{i}"
-            fn = {"name": name, "arguments": json.dumps(args)}
+            fn = {"name": name, "arguments": json.dumps(bot_secrets.hide(args, known))}
             result = said[0] if said else bot_cards.for_ai(meta) if "card" in meta else "Shown to the person."
             out.append(
                 {
@@ -321,7 +314,8 @@ async def _reply(user_id: int, chat_id: int, text: str, now: datetime) -> tuple[
     )
     await _note(user_id, now, tokens=picked.tokens)
     if not picked.calls:
-        return picked.text.replace("\x00", "")[:TEXT_MAX] or NOT_SURE, {"kind": AI_TEXT}
+        said = await bot_secrets.for_person(chat_id, picked.text.replace("\x00", ""))
+        return said[:TEXT_MAX] or NOT_SURE, {"kind": AI_TEXT}
     wanted = _wanted(picked.calls, offered)
     if not wanted:
         return NOT_SURE, {"kind": AI_TEXT}
@@ -384,6 +378,13 @@ async def _prepare(user_id: int, chat_id: int, name: str, values: dict, more: bo
         u = await db.get(User, user_id)
         if u is None or u.status != "active" or not ACTIONS[name].allowed(u):
             return bot_commands.NOT_FOR_YOU, {"kind": AI_TEXT}
+        # The AI saw a label where the person typed a password: back to their own text
+        if (own := await bot_secrets.unhide(db, chat_id, values)) is None:
+            return bot_cards.TYPE_AGAIN, {
+                "kind": ANSWER,
+                "calls": [[name, values, "Asked to type it again."]],
+            }
+        values = own
         again = ACTIONS[name].again
         check = values["correction"] and not (again and again(values))
         used = await bot_cards.already_used(db, chat_id, name) if check else None

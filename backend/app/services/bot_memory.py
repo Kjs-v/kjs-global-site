@@ -19,6 +19,7 @@ from app.core.config.ini import cfg
 from app.models.bot_person import BotPerson
 from app.models.user import User
 from app.services.bot_action import Action
+from app.services.bot_secrets import LABEL, secrets_in
 
 NOTE_MAX = 200  # characters
 MODES = {
@@ -34,18 +35,12 @@ PRIVATE = re.compile(
 )
 DATES = re.compile(r"(?<!\d)(?:\d{4}-\d\d-\d\d|\d{1,2}[-/.]\d{1,2}[-/.]\d{2,4}|\d{1,2}[.:]\d\d)(?!\d)")
 PHONE = re.compile(r"(?:\d[\s().+-]*){10,}")
-SECRET = re.compile(
-    r"(\b(?:passwords?|passcodes?|pwd|otps?|pin)\s*(?:is|are|was|:|=))\s*[^\n.;,]+", re.IGNORECASE
-)
 
 
 def private(note: str) -> bool:
-    return bool(PRIVATE.search(note) or PHONE.search(DATES.sub("x", note)))
-
-
-def without_secrets(text: str) -> str:
-    """An earlier question as it goes to the AI again: "my password is tiger" without the tiger."""
-    return SECRET.sub(r"\1 (hidden)", text)
+    return bool(
+        PRIVATE.search(note) or PHONE.search(DATES.sub("x", note)) or secrets_in(note) or LABEL.search(note)
+    )
 
 
 async def get(db: AsyncSession, user_id: int) -> tuple[str | None, list[tuple[int, str]]]:
@@ -86,7 +81,7 @@ async def remember(db: AsyncSession, u: User, now: datetime, note: str) -> str:
     if len(note) > NOTE_MAX:
         return f"Keep it under {NOTE_MAX} characters and I'll remember it."
     if private(note):
-        return "I don't keep passwords, phone numbers, emails, pay or anything about health."
+        return "I don't keep passwords, PINs, PAN or card numbers, phone numbers, emails, pay or anything about health."
     row = await _locked(db, u.id)
     if note.casefold() in (text.casefold() for _, text in row.notes):
         return f"I already remember that: {note}"
