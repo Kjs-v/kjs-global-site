@@ -8,7 +8,7 @@ The simple version for KJS is `trackEXP.md`. Keep both in step.
 
 ---------------------------------------------------------------------------------------------------
 
-## 1. Status today (23 Dec 2026)
+## 1. Status today (24 Dec 2026)
 
 1. Phase 1 (all features): DONE
 
@@ -308,6 +308,13 @@ The simple version for KJS is `trackEXP.md`. Keep both in step.
    ii.   New config: `leave.ini`, `modules.ini leave = on`, `attendance.ini report_page_size`.
    iii.  Leave balances start on the go-live date HR picks. Follow-ups: `backlog.md` section 45 (R188-R192).
 
+4zm. Error alerts by email, portal menu, KJS Bot does the work (Vineet): merged 23-24 Dec
+
+   i.    #213, #214 error alerts; #215 pinned or auto-hide menu; #216-#226 KJS Bot: plain questions, changes with a Confirm
+         card, "Show me", memory, Manage KJS Bot. Decisions 105-107. Migrations 0081-0083.
+   ii.   New config: `modules.ini bot_ai = admin`, the `ai_...` lines of `bot.ini`, `STAFF_BOT_KEY` in `.env`.
+   iii.  The bot's AI is for admins only until R193 is done. Follow-ups: `backlog.md` section 46 (R193-R196).
+
 
 5. Waiting on
 
@@ -444,6 +451,7 @@ The simple version for KJS is `trackEXP.md`. Keep both in step.
     buyer, no lead timers (4zg). 14 Dec: Activity log in pages, chat upgrade (4zh), code clean-up P1-P33 (4zi). 15 Dec: mention alert,
     reminders, daily summary, KJS Bot (4zj). 15-22 Dec: office TV screen, ticket list and one assignee, add a lead,
     Permissions box (4zk). 22-23 Dec: HR fixes, Leave Management System, breaks on My activity (4zl).
+    23-24 Dec: error alerts by email, portal menu, KJS Bot does the work (4zm).
 
 15. 18 Nov: coffee-only switch: photo upload when adding a product (#93), Show/Hide per category (#97,
     migration 0030, Neon migrated), the site follows the switches (#99). Coffee-only = hide Confectionery,

@@ -898,10 +898,10 @@ Sections:
 
 ### KJS Bot
 
-   What   Your own read-only chat where every new notification is posted again, so you can find it after the
-          bell is cleared. It also has Approve / Reject under requests and answers /today, /leaves, /tickets,
-          /leads, /hours.
-   Where  `services/bot_service.py`, `bot_commands.py`, chat kind `bot`, `config/bot.ini` (memory decision 96).
+   What   Your own chat with the portal's assistant. Every new notification is posted there again, and you can ask it things
+          or have it do work ("raise a ticket"): it shows a card, and only Confirm saves it. Also the round button at the
+          bottom right.
+   Where  `services/bot_*.py`, chat kind `bot`, `config/bot.ini` (memory decisions 96 and 107).
 
 
 ### Sent once
@@ -1345,7 +1345,7 @@ Sections:
 ### sessionStorage
 
    What   Like localStorage, but only for this browser tab, and gone when the tab closes.
-   Where  The "Let's connect" popup (`kjs-connect`), the open sidebar (`kjs_menu_open`) and the Website
+   Where  The "Let's connect" popup (`kjs-connect`) and the Website
           insights visit id (`kjs_visit`).
 ### Website insights / tracker
 
