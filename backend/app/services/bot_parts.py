@@ -12,6 +12,11 @@ from app.services.bot_action import Ask
 NAMES_MAX = 5  # people named in "which one do you mean?"
 
 
+def one_line(text: str) -> str:
+    """Text someone else wrote, for a card: with its line breaks it could pass for a line of the card ("Checked by: HR")."""
+    return " ".join(text.split())
+
+
 class Change(BaseModel):
     """Lengths are loose here: prepare says in words what is too long."""
 

@@ -46,8 +46,8 @@ def ai(monkeypatch):
     return fake
 
 
-def tool(name: str, **args) -> llm.Picked:
-    return llm.Picked("", [(name, args)], 10)
+def tool(action: str, /, **args) -> llm.Picked:
+    return llm.Picked("", [(action, args)], 10)
 
 
 async def _open(client, name="ravi") -> int:
@@ -114,11 +114,14 @@ async def test_the_ai_is_told_only_what_this_person_may_use(client, ai, monkeypa
     await _say(client, cid, "hello")
     assert ai.sent[0]["tools"] == [
         "show",
+        "open_page",
         "set_preference",
         "remember",
         "forget",
         "ask_leave",
         "cancel_leave",
+        "decide_request",
+        "fix_punch",
     ]  # nothing of tickets
     offered = ai.sent[0]["show"]
     assert "my_day" in offered and "my_leave" in offered

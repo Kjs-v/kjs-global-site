@@ -1,4 +1,4 @@
-"""The changes KJS Bot can prepare: raise a ticket, comment on one, ask for leave, and those of bot_work.py. Each is saved by the same service as
+"""The changes KJS Bot can prepare: raise a ticket, comment on one, ask for leave, and those of bot_work.py, bot_decide.py and bot_office.py. Each is saved by the same service as
 its page, so the same checks and the same bells apply. prepare() saves nothing."""
 
 from datetime import date
@@ -14,7 +14,9 @@ from app.models.ticket import Ticket
 from app.models.user import User
 from app.services import leave_service, ticket_comment_service, ticket_service, ticket_settings_service
 from app.services.bot_action import Action, Ask, Card
-from app.services.bot_parts import LISTS, Change, _key, _person, _ticket_words
+from app.services.bot_decide import DECIDE
+from app.services.bot_office import OFFICE
+from app.services.bot_parts import LISTS, Change, _key, _person, _ticket_words, one_line
 from app.services.bot_work import WORK
 from app.services.calendar_service import CalendarService, holiday_set
 from app.services.leave import usage
@@ -108,7 +110,7 @@ async def prepare_comment(db: AsyncSession, u: User, v: dict) -> Ask | Card:
     if t is None:
         return Ask(f"There is no ticket {prefix}{v['number']}.", "There is no ticket with this number.")
     text = ticket_comment_service._clean_body(v["comment"])
-    rows = [("Ticket", f"{prefix}{t.number} {ticket_service.bell_name(t)}"), ("Comment", text)]
+    rows = [("Ticket", f"{prefix}{t.number} {one_line(ticket_service.bell_name(t))}"), ("Comment", text)]
     if "@" in text:
         rows.append(
             ("Note", "An @name gets no notification from here. Write it on the ticket's page for that.")
@@ -212,6 +214,8 @@ CHANGES: dict[str, Action] = {
         words=_leave_words,
     ),
     **WORK,
+    **DECIDE,
+    **OFFICE,
 }
 
 
