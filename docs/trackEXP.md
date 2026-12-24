@@ -299,3 +299,10 @@ Add changes here, newest at the bottom, like this:
    the dates. HR has a new Leave page for leave types, rules, balances, a calendar and a report. Leave balances start
    on a date HR picks. The team attendance report can be seen on screen before downloading. "My activity" now shows
    your breaks.
+
+22. 24 Dec
+
+   KJS Bot can now do work for you. Press the round button at the bottom right and write what you need: "raise a ticket",
+   "take leave on the 28th", "what is due today?". It shows you what it will save, and saves only when you press Confirm, or
+   it shows you how to fill in the form yourself. It can do only what you are allowed to do. It is being tried by the admins
+   first. The menu can now be pinned open or hidden. When the system has an error, the admins get an email.

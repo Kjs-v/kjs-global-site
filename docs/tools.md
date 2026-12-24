@@ -100,7 +100,7 @@ Grouped by when we would need them. Each says what problem it solves and where i
    i.    Problem: errors stay in the logs, nobody sees them (R45).
    ii.   Sends each crash, with the page or API route, to one dashboard and an email.
    iii.  New package on both sides (`sentry-sdk`, `@sentry/nextjs`) and a new service: ask first.
-   iv.   Cheaper first step: our own job that emails ERROR log lines once a day.
+   iv.   Dropped 23 Dec: our own job emails backend errors (memory decision 105).
 
 
 3. Bot protection on forms: Cloudflare Turnstile (free)

@@ -1712,7 +1712,7 @@ R45. Nobody hears about crashes or downtime  🟠
    27 Nov: uptime check documented in PR #115 (README 5.6); the check itself is set up by Vineet. Merged into main 27 Nov (#116/#119 via #139, #118 via #140); anything this line calls open or a Vineet step still is.
 
    i.    Errors only go to the logs, and nothing checks `/api/health` from outside.
-   ii.   Fix: a free uptime checker on `/api/health/ready`. Error tracking (Sentry) is a new service: ask first.
+   ii.   Fix: a free uptime checker on `/api/health/ready`. Backend errors are emailed since 23 Dec (decision 105).
    iii.  The uptime check is written up in `deploy/README.md`; setting it up on the server: to confirm. Sentry is R81.
 
 
@@ -2107,9 +2107,9 @@ R80. Linting in CI  🟠 (new dev tool: ask first)
          ESLint done 10 Dec (#36 on kjs-global-site, memory decision 76).
 
 
-R81. Error tracking  🟠 (new service: ask first; raises R45)
+R81. Error tracking  🟢 (raises R45)
 
-   i.    Errors only reach the logs. Sentry free tier for backend and frontend.
+   i.    Backend ✅ 23 Dec (#213, #214, decision 105): our own emails, no Sentry. Still open: crashes in a visitor's browser.
 
 
 R82. Uptime check on the VPS  🟢 (raises R45)
@@ -2984,7 +2984,7 @@ R174. Admins' "On leave today" misses long leave  🟢
          out. Build it from every active person's approved leave.
 
 
-R175. Your /commands stay after the bot's answers are deleted  🟢
+R175. Your /commands stay after the bot's answers are deleted  ✅ 23 Dec (#217)
 
    i.    `bot_purge` deletes only messages with no sender; the questions typed in the bot chat stay forever. Delete
          everything in `bot` chats older than `keep_days`.
@@ -3103,3 +3103,38 @@ R192. My activity: changing the day fast can show the wrong day  🟢
 
    i.    The laptop figures and the meetings take whichever answer comes last. The breaks already ignore old answers
          (#206): do the same for these two in `MyActivity.tsx`.
+
+
+
+---------------------------------------------------------------------------------------------------
+
+## 46. Vineet's follow-ups (23-24 Dec: error alerts, portal menu, KJS Bot does the work; PRs #213-#226)
+
+
+R193. Open KJS Bot's AI to all employees  🟠 Vineet
+
+   i.    First: both `STAFF_BOT_...` lines on the server and a deploy, an admin tries it (R194), and a paid Groq plan. The free
+         one allows about 100 AI requests a day and 8,000 tokens a minute (2 or 3 questions) for everyone together.
+   ii.   Tell staff not to type passwords to the bot, and that what they write goes to an AI company.
+   iii.  Then `modules.ini bot_ai = on` (#228).
+
+
+R194. Try the bot by eye  🟢
+
+   i.    Desktop and phone: the button, a card, Show me, Manage KJS Bot, the pinned menu.
+   ii.   Not tried with the real AI yet: "I forgot to check out yesterday, left at 6:15 pm", "called Al Noor, they want samples
+         next week, note it", "change Ravi's role to manager" (must only link).
+
+
+R195. KJS Bot, known limits  🟢
+
+   i.    A password written in an unusual way ("password tiger") is not spotted, so it goes to the AI again with later questions.
+   ii.   A note about a colleague is not refused.
+   iii.  Starting a meeting stays on its page: it needs the person's place.
+
+
+R196. Backend tests can fail when a CI run passes midnight in India  🟢
+
+   i.    24 Dec: a run started at 11:56 pm failed about 50 tests and then hung to the 25-minute limit; the same commit passed at
+         12:22 am. Likely cause: `NOON` (`tests/helpers/monitoring_team.py`) and `TODAY` (`test_monitoring_report.py`) are worked
+         out once, when the run starts. Work them out in each test.

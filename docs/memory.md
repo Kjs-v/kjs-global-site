@@ -796,13 +796,13 @@ Don't know a word in here? Search for it in `kb.md` (Ctrl + F).
     i.    Every new notification is also posted in the person's own "KJS Bot" chat (chat kind `bot`, one member,
           messages with no sender), so it can be read again after the bell is cleared. Not copied: chat mentions
           (already in their chat), monitoring alerts, admins' Team activity copies, ones older than 24 h when first
-          seen (only new notifications: existing ones were marked at migration). Kept 90 days.
+          seen (only new notifications: existing ones were marked at migration). Kept 30 days (was 90).
     ii.   Switch `modules.ini bot` (does nothing while chat is hidden; never needs changing to switch chat off).
           Settings `config/bot.ini`.
     iii.  Links are checked for the reader (as the bell does), for the list and for live messages alike.
     iv.   Approve / Reject under leave, missed-punch and file-delete requests: the same APIs as the Approvals page.
           A decision anywhere marks every bot copy "Approved by X". Approving a file delete asks first.
-    v.    Commands (no AI): /help, /today, /leaves (taken this year, not the balance), /tickets,
+    v.    Commands (no AI; plain sentences: decision 107): /help, /today, /leaves (taken this year, not the balance), /tickets,
           /leads, /hours. Same data and permissions as the pages.
 
 97. 15 Dec. Office TV screen (Vineet, #156-#163; migrations 0066-0069). A TV on the wall opens `/screen`.
@@ -882,6 +882,48 @@ Don't know a word in here? Search for it in `kb.md` (Ctrl + F).
 104. 22 Dec. Dependabot skips version updates of httpx and fastapi (Vineet, #196); security ones still come. fastapi 0.168
     hides the routes from the route tests (they now fail if they find too few); httpx 0.29 clashes with firebase-admin.
 
+105. 23 Dec. Error alerts by email (Vineet, #213, #214). Sentry was tried and dropped the same day: our own logs and email do
+     it, with no new package or service.
+    i.    The backend logs an error: everyone holding `jobs.manage` gets one email and a bell within a few minutes. An alert
+          names every error, never its own text (it can hold personal data). A broken config file at startup is told too.
+    ii.   `core/error_watch.py` counts error lines in memory (same event, type and place = one group); the job `error_alerts`
+          sends them. Told again after `notifications.ini error_repeat_minutes` (60). Off: Settings > Background jobs.
+    iii.  Not covered: the server, database or mail server down (backlog R82), and crashes in a visitor's browser (R81).
+
+106. 23 Dec. Portal menu: pinned or auto-hide (Vineet, #215).
+    i.    Computer: a pin keeps the menu open, remembered in this browser (`kjs_menu_pinned`). Not pinned (the start for
+          everyone): hidden, slides out when the mouse reaches the left edge. Phones and touch: the menu button only.
+    ii.   Rules in `shells/portal/menu-peek.ts`, opening and closing in `useMenu.ts`. Reset order has an Undo for 8 seconds.
+
+107. 23-24 Dec. KJS Bot does the work (Vineet, #216-#226; migrations 0081-0083). The person asks in plain words; the bot looks
+     things up or prepares the change.
+    i.    Where: the round button at the bottom right of every portal page, and the KJS Bot chat. Both are the same chat.
+    ii.   No access of its own: each action checks the person's own permissions and uses the same service as the page.
+    iii.  Every change is a card and only **Confirm** saves it, once. A card works for `card_minutes` (30). If the ticket or
+          lead changed meanwhile, nothing is saved. "Show me" opens the real New ticket form and fills it; the person presses
+          Raise ticket.
+    iv.   It can: raise, change and comment on a ticket; ask for or cancel leave; a note, contact, outcome or hand-over on a
+          lead; ask to fix a punch; approve or reject what waits for this person (leave, punches, long meetings); add a
+          holiday; answer questions about work, leave and tickets.
+    v.    Never, only a link to the page: roles, permissions, passwords, staff accounts, deletes, ticket settings, monitoring,
+          new leads (phone and email must not go to the AI), boards, imports, leave rules. `tests/test_bot_covers.py` lists
+          every route that changes something: a new route in neither list fails the test.
+    vi.   AI: Groq with its own key, `STAFF_BOT_KEY` and `STAFF_BOT_MODEL` in `.env`. No key = AI off, never Koko's key.
+          Switch `modules.ini bot_ai` (`admin` for now), limits in `bot.ini` (`ai_...`).
+    vii.  Sent to the AI: the question, the last few questions and its replies, the person's own notes, lists of projects, ticket
+          and leave types. Not sent: answers from our data, phone, email, leave reasons.
+    viii. Passwords, PINs, OTPs, PAN, Aadhaar and card numbers: the AI gets them the first time (it has to read the question).
+          After that it sees a label like [hidden-3fa9c1], and the person's own text goes back into the card
+          (`services/bot_secrets.py`). They are refused as notes.
+    ix.   Super admin > Manage KJS Bot (`/admin/bot`, permission `bot.manage`): pause, extra instructions, daily limits, usage
+          (totals only, never what was asked). The safety rules are in code and come after the instructions, on purpose: put
+          before them, a note could beat them.
+    x.    Memory: do it / show me (`/preference`) and up to 15 notes (`/memory`, `/forget`). Only the person sees them. Chats
+          are deleted after 30 days, with what the person typed; notes stay.
+    xi.   A new change = one entry in `services/bot_changes.py`: `prepare` saves nothing, `save` calls the page's service. A
+          form with "Show me" = its steps (like `features/tickets/guideSteps.ts`), `guided=True`, one line in `GUIDES`
+          (`BotCard.tsx`).
+
 
 ---------------------------------------------------------------------------------------------------
 
@@ -896,7 +938,7 @@ Don't know a word in here? Search for it in `kb.md` (Ctrl + F).
    v.    `api/v1/endpoints/`: thin routes. Read the request, call a service, return the result.
    vi.   `jobs/`: the background loop.
    vii.  `knowledge/kjs_facts.md`: Koko's facts (now also editable in Admin > Koko).
-   viii. `alembic/versions/`: migrations 0001 to 0078 on `main` (23 Dec; 0048a follows 0048, 0049 follows 0048a). Check open PRs before taking a number.
+   viii. `alembic/versions/`: migrations 0001 to 0083 on `main` (24 Dec; 0048a follows 0048, 0049 follows 0048a). Check open PRs before taking a number.
    ix.   `backend/CLAUDE.md` and `frontend/CLAUDE.md`: how to run, test and typecheck each part.
 
 
@@ -979,6 +1021,13 @@ Don't know a word in here? Search for it in `kb.md` (Ctrl + F).
 ---------------------------------------------------------------------------------------------------
 
 ## 9. Session log (newest first)
+
+1. 23-24 Dec 2026 (error alerts by email, portal menu, KJS Bot does the work; Vineet)
+
+   i.    PRs #213-#226. Decisions 105-107; backlog section 46.
+   ii.   After pulling: `alembic upgrade head` (0081 to 0083), and `STAFF_BOT_KEY` and `STAFF_BOT_MODEL` in `.env`.
+   iii.  Server: the same two lines in `deploy/.env`, then `./deploy.sh` (it pulls the config and runs the migrations).
+   iv.   The backend tests ran in CI. The bot was not clicked through in a browser yet (backlog R194).
 
 1. 22-23 Dec 2026 (HR fixes by permission, Leave Management System, breaks on My activity; Vineet)
 
