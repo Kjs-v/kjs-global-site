@@ -5,7 +5,7 @@ New dates are a new request with its own two approvals; approved leave stays as 
 
 from datetime import date, datetime, timezone
 
-from sqlalchemy import select
+from sqlalchemy import and_, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.errors import AppError
@@ -148,6 +148,17 @@ def _approved_on(day: date):
         )
         .order_by(LeaveRequest.id)
     )
+
+
+async def lock_for_holidays(db: AsyncSession, days: list[date]) -> None:
+    """Many holidays in one save: every approved leave they touch is locked first, before any balance. Locked day by
+    day, a leave being cancelled right now could wait for our balance lock while we wait for its leave (a deadlock)."""
+    inside = [
+        and_(LeaveRequest.start_date <= d, LeaveRequest.end_date >= d) for d in days if d.weekday() != 6
+    ]
+    if inside:
+        q = select(LeaveRequest.id).where(LeaveRequest.status == "approved", or_(*inside))
+        await db.execute(q.order_by(LeaveRequest.id).with_for_update())
 
 
 async def holiday_added(db: AsyncSession, actor: User, day: date) -> None:

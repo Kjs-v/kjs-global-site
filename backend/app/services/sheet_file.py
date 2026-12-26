@@ -14,6 +14,7 @@ from app.core.errors import AppError
 from app.services import file_check
 
 MAX_COLS = 50
+DELIMITERS = ",;\t"  # between the cells of a CSV; some Excel setups use ";"
 MAX_SCAN = 20_000  # lines looked at, empty ones included (Excel can pad a sheet with thousands of empty rows)
 
 
@@ -41,6 +42,12 @@ def _filled(rows, max_rows: int) -> tuple[list[list[str]], bool]:
             if len(out) > max_rows + 1:
                 break
     return out, False
+
+
+def _delimiter(text: str) -> str:
+    """The one found on the most of the first lines; a draw = the first of DELIMITERS (the comma)."""
+    lines = text[:4096].splitlines()
+    return max(DELIMITERS, key=lambda d: sum(d in line for line in lines))
 
 
 def read_table(filename: str, data: bytes, max_rows: int, max_mb: int) -> tuple[list[list[str]], bool]:
@@ -73,11 +80,11 @@ def read_table(filename: str, data: bytes, max_rows: int, max_mb: int) -> tuple[
         except UnicodeDecodeError:
             text = data.decode("cp1252", errors="replace")  # Excel's "CSV" on Windows
         try:
-            dialect = csv.Sniffer().sniff(text[:4096], delimiters=",;\t")  # some Excel setups use ";"
-        except csv.Error:
-            dialect = csv.excel
+            how = {"dialect": csv.Sniffer().sniff(text[:4096], delimiters=DELIMITERS)}
+        except csv.Error:  # a short file, or a title line above the column names
+            how = {"delimiter": _delimiter(text)}
         try:
-            reader = csv.reader(io.StringIO(text), dialect)
+            reader = csv.reader(io.StringIO(text), **how)
             return _filled(([c.strip() for c in row[:MAX_COLS]] for row in reader), max_rows)
         except csv.Error as e:
             raise AppError(422, "bad_file", "Could not read this CSV file.") from e

@@ -15,6 +15,7 @@ from app.core.errors import AppError
 from app.models.calendar import Holiday
 from app.models.user import User
 from app.services import calendar_service
+from app.services.leave import changes
 from app.services.sheet_file import read_table
 
 NAME_MIN, NAME_MAX = 2, 100  # the same as adding one by hand (HolidayIn)
@@ -114,9 +115,10 @@ async def preview(db: AsyncSession, filename: str, data: bytes) -> list[dict]:
 async def save(db: AsyncSession, actor: User, rows: list[tuple[date, str]]) -> dict:
     """All of them or none. A date added by someone else since the preview is skipped, never overwritten."""
     taken = await _taken(db, {d for d, _ in rows})
+    await changes.lock_for_holidays(db, [d for d, _ in rows if d not in taken])
     added = 0
     try:
-        for day, name in sorted(rows):  # by date: two uploads at once lock leave requests in the same order
+        for day, name in sorted(rows):
             if day in taken:
                 continue
             taken.add(day)

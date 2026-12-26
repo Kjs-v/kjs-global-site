@@ -1,7 +1,9 @@
 """Holidays from an Excel / CSV file: who may, what each row says, and that saving is all or none."""
 
+import asyncio
 import io
-from datetime import date, datetime
+from datetime import date, datetime, timedelta
+from pathlib import Path
 
 import pytest
 from openpyxl import Workbook
@@ -12,6 +14,7 @@ from app.core.database import AsyncSessionLocal
 from app.core.errors import AppError
 from app.models.audit import AuditLog
 from app.models.calendar import Holiday
+from app.models.leave import LeaveRequest
 from app.services import calendar_service, holiday_import
 from tests.conftest import HDR, signed_in
 from tests.test_half_day import D, _day, _leave, _people
@@ -184,3 +187,43 @@ async def test_same_date_added_by_someone_else_in_that_moment(monkeypatch):
                 db, await db.merge(boss), [(date(2026, 10, 1), "Earlier"), (D, "Festival")]
             )
     assert e.value.status_code == 409 and await _count() == 1
+
+
+async def test_leave_is_locked_before_the_first_holiday_is_added(monkeypatch):
+    """A leave being cancelled right now: the upload waits for it before it touches anything (no deadlock)."""
+    me, boss = await _people()
+    await _leave(me, boss, half=False)
+    real, put = calendar_service.put_holiday, []
+
+    async def noted(db, actor, day, name):
+        put.append(day)
+        return await real(db, actor, day, name)
+
+    monkeypatch.setattr(calendar_service, "put_holiday", noted)
+
+    async def upload():
+        async with AsyncSessionLocal() as db:
+            rows = [(D - timedelta(days=1), "Before the leave"), (D, "Festival")]
+            return await holiday_import.save(db, await db.merge(boss), rows)
+
+    async with AsyncSessionLocal() as cancelling:
+        await cancelling.execute(select(LeaveRequest).with_for_update())
+        task = asyncio.create_task(upload())
+        await asyncio.sleep(1)
+        assert put == [] and not task.done()
+        await cancelling.rollback()
+    assert (await asyncio.wait_for(task, 10))["added"] == 2 and len(put) == 2
+
+
+# ---------- The file on its way in ----------
+@pytest.mark.parametrize("sep", [",", ";", "\t"])
+@pytest.mark.parametrize("title", ["", "KJS holiday list\n", "KJS, holiday list 2027\n\n"])
+def test_csv_with_a_title_line_and_any_separator(sep, title):
+    text = f"{title}Date{sep}Name\n01/01/2027{sep}New Year\n"
+    assert holiday_import.read_rows("h.csv", text.encode()) == [("01/01/2027", "New Year")]
+
+
+def test_nginx_lets_the_biggest_allowed_file_through():
+    conf = (Path(__file__).parents[2] / "deploy/nginx/default.conf").read_text(encoding="utf-8")
+    block = conf.split("location = /api/v1/admin/holidays/import/preview {")[1].split("}")[0]
+    assert "client_max_body_size 11m;" in block  # holidays.ini import_max_mb may be 10 at most
