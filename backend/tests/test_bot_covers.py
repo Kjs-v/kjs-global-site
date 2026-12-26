@@ -114,6 +114,8 @@ PAGE_ONLY = {
         "POST /attendance/leaves/approvals/{leave_id}/reassign",
         "POST /attendance/shifts",
         "POST /attendance/shifts/assign",
+        "POST /admin/holidays/import",
+        "POST /admin/holidays/import/preview",
         "POST /assign/import",
         "POST /assign/preview",
         "POST /assign/run",

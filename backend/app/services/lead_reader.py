@@ -9,26 +9,19 @@ Two layouts are understood:
   - a card: column A names the field, column B holds the value ("Phone | +91 98480 12345").
 
 Safety: the file must pass `file_check` (real, whole, no zip bomb); only cell values are read, never formulas
-(`data_only`); at most `max_rows` rows, MAX_COLS columns and MAX_CELL characters per cell are read.
+(`data_only`); at most `max_rows` rows, sheet_file.MAX_COLS columns and MAX_CELL characters per cell are read.
 """
 
-import csv
-import io
 import re
-from datetime import date, datetime
-
-from openpyxl import load_workbook
 
 from app.core.config.ini import cfg
 from app.core.errors import AppError
 from app.schemas.lead import InternalLeadIn
-from app.services import file_check
+from app.services.sheet_file import read_table
 
 # File size and row limits: config/leads.ini (file_max_mb, file_preview_rows, import_max_rows)
-MAX_COLS = 50
 MAX_CELL = 500  # characters kept from a cell we have no field for
 CARD_ROWS = 50  # rows always read, so a "Field | Value" card is found and complete whatever max_rows is
-MAX_SCAN = 20_000  # lines looked at, empty ones included (Excel can pad a sheet with thousands of empty rows)
 
 # Our field (a field of InternalLeadIn) -> column names people actually use. Compared after _norm():
 # lower case, punctuation turned into spaces ("Mobile No." -> "mobile no").
@@ -121,72 +114,6 @@ def _norm(header: str) -> str:
     return " ".join(re.sub(r"[^a-z0-9]+", " ", header.lower()).split())
 
 
-def _text(value) -> str:
-    """A cell as text. Excel keeps a phone typed as a number as 9876543210.0: shown without the ".0"."""
-    if value is None:
-        return ""
-    if isinstance(value, float) and value.is_integer():
-        value = int(value)
-    if isinstance(value, (datetime, date)):
-        return value.isoformat()[:10]
-    return str(value).strip()
-
-
-def _filled(rows, max_rows: int) -> tuple[list[list[str]], bool]:
-    """The non-empty rows: the header + up to max_rows + 1 (one extra, so the caller can tell there are more).
-    Empty rows are skipped while reading, so blank lines never push real rows past the limit.
-    Second value True = we stopped at MAX_SCAN lines and may not have seen every row."""
-    out: list[list[str]] = []
-    for n, row in enumerate(rows):
-        if n >= MAX_SCAN:
-            return out, True
-        if any(row):  # Excel files often carry empty formatted rows
-            out.append(row)
-            if len(out) > max_rows + 1:
-                break
-    return out, False
-
-
-def _table(filename: str, data: bytes, max_rows: int) -> tuple[list[list[str]], bool]:
-    ext = filename.lower().rsplit(".", 1)[-1] if "." in filename else ""
-    if ext == "xls":
-        raise AppError(
-            422, "file_type", "Old Excel files (.xls) can't be read. In Excel, use Save As > .xlsx."
-        )
-    if ext not in ("xlsx", "csv"):
-        raise AppError(422, "file_type", "Please choose an Excel (.xlsx) or CSV file.")
-    max_mb = cfg().leads.file_max_mb  # read once: the check and the message use the same value
-    if len(data) > max_mb * 1024 * 1024:
-        raise AppError(413, "too_big", f"Max {max_mb} MB for a file to read.")
-    if not data or not file_check.is_valid(ext, data):
-        raise AppError(422, "file_broken", f"This file looks damaged, or isn't really a .{ext} file.")
-    if ext == "xlsx":
-        try:
-            ws = load_workbook(
-                io.BytesIO(data), read_only=True, data_only=True
-            ).active  # values, never formulas
-            return _filled(
-                ([_text(c) for c in row] for row in ws.iter_rows(max_col=MAX_COLS, values_only=True)),
-                max_rows,
-            )
-        except Exception as e:  # noqa: BLE001 - openpyxl raises many kinds of error for a bad file
-            raise AppError(422, "bad_file", "Could not read this Excel file.") from e
-    else:
-        try:
-            text = data.decode("utf-8-sig")
-        except UnicodeDecodeError:
-            text = data.decode("cp1252", errors="replace")  # Excel's "CSV" on Windows
-        try:
-            dialect = csv.Sniffer().sniff(text[:4096], delimiters=",;\t")  # some Excel setups use ";"
-        except csv.Error:
-            dialect = csv.excel
-        try:
-            reader = csv.reader(io.StringIO(text), dialect)
-            return _filled(([c.strip() for c in row[:MAX_COLS]] for row in reader), max_rows)
-        except csv.Error as e:
-            raise AppError(422, "bad_file", "Could not read this CSV file.") from e
-
-
 def _category(text: str, categories: dict[str, str]) -> str:
     return categories.get(text.lower(), "") or categories.get(_norm(text), "")
 
@@ -227,7 +154,7 @@ def read(filename: str, data: bytes, categories: dict[str, str], max_rows: int |
     bulk import)."""
     if max_rows is None:
         max_rows = cfg().leads.file_preview_rows
-    table, unsure = _table(filename, data, max(max_rows, CARD_ROWS))
+    table, unsure = read_table(filename, data, max(max_rows, CARD_ROWS), cfg().leads.file_max_mb)
     if not table:
         raise AppError(422, "empty", "This file has no data.")
     # Columns really used (Excel pads every row with empty cells up to MAX_COLS)

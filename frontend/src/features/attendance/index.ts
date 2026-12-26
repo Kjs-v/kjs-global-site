@@ -24,3 +24,4 @@ export { default as RegularizationView } from './views/RegularizationView';
 export { default as ReportsView } from './views/ReportsView';
 export { default as ShiftsView } from './views/ShiftsView';
 export { default as AttendanceBottomBar } from './AttendanceBottomBar';
+export { default as HolidayUpload } from './HolidayUpload';

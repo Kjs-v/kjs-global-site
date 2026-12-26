@@ -14,6 +14,7 @@ from app.api.v1.endpoints import (
     employee,
     files,
     hero,
+    holiday_import,
     jobs,
     koko,
     lead_agent,
@@ -57,6 +58,7 @@ api_router.include_router(
     leads_hub.router, prefix="/admin/leads-hub", tags=["Leads page"]
 )  # always on (leads)
 api_router.include_router(admin.router, prefix="/admin", tags=["Admin"])  # areas set per route
+api_router.include_router(holiday_import.router, prefix="/admin", tags=["Admin"])
 api_router.include_router(
     attendance.router, prefix="/attendance", tags=["Attendance"], dependencies=area("attendance")
 )

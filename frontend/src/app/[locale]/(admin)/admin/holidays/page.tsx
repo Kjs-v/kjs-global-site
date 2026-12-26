@@ -7,6 +7,7 @@ import { useToast } from '@/shared/ui/Toast';
 import { Button, Msg, PageTitle, fmtDay } from '@/shared/ui/ui';
 import { api } from '@/shared/lib/api';
 import { type Holiday } from '@/features/attendance/api';
+import HolidayUpload from '@/features/attendance/HolidayUpload';
 import LoadError, { errorText } from '@/shared/ui/LoadError';
 
 export default function HolidaysPage() {
@@ -61,10 +62,12 @@ export default function HolidaysPage() {
       <form ref={formEl} method="post" onSubmit={add} className="card flex flex-wrap items-end gap-3 p-4">
         <DraftNote draft={draft} className="w-full" />
         <div><label className="label">Date</label><input type="date" name="day" required className="input" /></div>
-        <div className="min-w-[14rem] flex-1"><label className="label">Name</label><input name="name" required minLength={2} maxLength={120} className="input" placeholder="Diwali" /></div>
+        <div className="min-w-[14rem] flex-1"><label className="label">Name</label><input name="name" required minLength={2} maxLength={100} className="input" placeholder="Diwali" /></div>
         <Button type="submit" variant="primary">Add holiday</Button>
         <div className="w-full"><Msg msg={msg} /></div>
       </form>
+      {/* A file for another year only: go to that year, so the new holidays are on screen */}
+      <HolidayUpload year={year} onAdded={(years) => (years.includes(year) ? load() : setYear(years[0]))} />
       <div className="card divide-y">
         {loadErr ? <LoadError error={loadErr} onRetry={load} className="m-3" />
           : rows.length === 0 && <p className="p-4 text-sm text-portal-muted">No holidays for {year} yet.</p>}

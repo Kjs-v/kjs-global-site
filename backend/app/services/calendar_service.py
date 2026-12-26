@@ -61,6 +61,14 @@ async def list_holidays(db: AsyncSession, year: int) -> list[Holiday]:
 async def add_holiday(db: AsyncSession, actor: User, day: date, name: str) -> Holiday:
     if await db.scalar(select(Holiday).where(Holiday.day == day)):
         raise AppError(409, "duplicate", "That date is already a holiday.")
+    h = await put_holiday(db, actor, day, name)
+    await db.commit()
+    return h
+
+
+async def put_holiday(db: AsyncSession, actor: User, day: date, name: str) -> Holiday:
+    """The holiday, its audit row, and the leave it gives back. The caller checked the date is free, and commits
+    (one holiday here, a whole file in holiday_import.py)."""
     h = Holiday(day=day, name=name.strip())
     db.add(h)
     await db.flush()
@@ -75,7 +83,6 @@ async def add_holiday(db: AsyncSession, actor: User, day: date, name: str) -> Ho
     from app.services.leave import changes  # here: it imports this module
 
     await changes.holiday_added(db, actor, day)
-    await db.commit()
     return h
 
 

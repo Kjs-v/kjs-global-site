@@ -263,3 +263,18 @@ One subheading per task. Moved into the shared docs after the PR merges (see `do
 - What the role gives now comes with each person (role_permissions), not from /admin/roles: if that list doesn't
   load, the table must not say "no access" wrongly.
 - Checked in Chrome with made-up staff: clicks, Light, Dark, narrow width. Not run: a real backend and login.
+## Holidays from a file (26 Dec 2026, branch feat/holiday-upload)
+- Holidays page: "Upload file" (Excel .xlsx or CSV, columns Date and Name) -> preview of every row -> "Add N holidays".
+  Good rows are saved together, all or none; the others are skipped with a reason. Download sample link.
+- Decided (Nishita, 26 Dec): past dates are allowed with a warning; a date already saved keeps its name (row skipped).
+- Dates are read day first (05/06/2026 = 5 June); real Excel dates and "5 Jun 2026" work too. A title above the column
+  names is fine. A "Day" column (Friday) is ignored.
+- Backend: services/holiday_import.py, endpoints/holiday_import.py (POST /admin/holidays/import/preview and /import, both
+  calendar.edit), config/holidays.ini (2 MB, 200 rows). calendar_service.put_holiday = one holiday without the commit, so
+  a file gives leave back exactly as adding by hand does.
+- services/sheet_file.py: the Excel / CSV reading moved out of lead_reader.py, now shared. Buyer import not touched.
+- Name limit on the page 120 -> 100 (the server's limit). No migration, no new package.
+- Server: config/holidays.ini is new; without it the same defaults are used.
+- Tests: backend/tests/test_holiday_import.py, frontend/tests/holiday-file.test.mjs. Looked at in a browser with a local
+  test database (computer and phone width).
+- Known: someone on leave over 3 uploaded holidays gets 3 notifications; a wrong upload is removed one by one.
