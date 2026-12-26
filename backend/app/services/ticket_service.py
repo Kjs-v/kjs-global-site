@@ -168,7 +168,7 @@ async def _out(db: AsyncSession, tickets: list[Ticket], settings: dict) -> list[
         else {}
     )
     respond, resolve = _hours(settings, "respond_hours"), _hours(settings, "resolve_hours")
-    prefix = settings["prefix"]
+    prefix, pausing = settings["prefix"], ticket_pause_service.pause_keys(settings)
     out = []
     for t in tickets:
         r_h, s_h = (
@@ -183,6 +183,7 @@ async def _out(db: AsyncSession, tickets: list[Ticket], settings: dict) -> list[
                 "title": t.title,
                 "description": t.description,
                 "status": t.status,
+                "on_hold": t.status in pausing,  # the screens show its response as met meanwhile
                 "severity": t.severity,
                 "kind": t.kind,
                 "project": t.project,

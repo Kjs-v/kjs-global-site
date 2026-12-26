@@ -286,6 +286,22 @@ test('tickets: one SLA answer for the list and the panel', () => {
   assert.equal(tk.ticketSla({ ...base, response_due: 'junk', done_at: at(0) }, now).response, null);
 });
 
+test('tickets: on hold the response shows as met, even if it was already late', () => {
+  const now = Date.parse('2026-12-13T10:00:00Z');
+  const at = (h) => new Date(now + h * 3600000).toISOString();
+  const late = { response_due: at(-5), resolution_due: at(-1), first_response_at: at(-3), done_at: null };
+  const held = tk.ticketSla({ ...late, on_hold: true }, now);
+  assert.deepEqual(held.response, { state: 'met', text: 'Met on time', due: at(-5) });
+  assert.equal(held.resolution.text, 'Late by 1h'); // a late resolution stays late
+  assert.equal(tk.ticketSla({ ...late, first_response_at: null, on_hold: true }, now).response.state, 'met');
+  assert.equal(tk.ticketSla({ ...late, first_response_at: at(-6), on_hold: true }, now).response.state, 'met'); // in time
+  // The hold ended: its real result again
+  assert.equal(tk.ticketSla({ ...late, on_hold: false }, now).response.text, 'Late by 2h');
+  // No response time, or a broken date: still no cell
+  assert.equal(tk.ticketSla({ ...late, response_due: null, on_hold: true }, now).response, null);
+  assert.equal(tk.ticketSla({ ...late, response_due: 'junk', on_hold: true }, now).response, null);
+});
+
 test('newest: an older answer arriving late never replaces a newer badge count', () => {
   const o = { shown: 0 };
   assert.equal(tk.newest(o, 2), true); // "seen" (sent second) answers first

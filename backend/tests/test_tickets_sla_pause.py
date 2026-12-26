@@ -46,6 +46,19 @@ async def test_leaving_open_counts_as_responded_even_by_the_raiser(client):
     assert (await client.get(f"{T}/{t['id']}")).json()["first_response_at"] is not None
 
 
+async def test_on_hold_is_sent_with_the_ticket_and_the_real_response_time_is_kept(client):
+    await signed_in(client, "e@kjsindia.com")
+    t = await raise_(client)
+    assert t["on_hold"] is False
+    await age(t["id"], 60 * 24 * 3)  # its response is already late
+    for status, held in (("On hold", True), ("Waiting for reply", True), ("In progress", False)):
+        await move(client, t["id"], status)
+        got = (await client.get(f"{T}/{t['id']}")).json()
+        assert got["on_hold"] is held
+        assert got["first_response_at"] > got["response_due"]  # only the screens say met: still late here
+        assert (await client.get(T)).json()["items"][0]["on_hold"] is held
+
+
 async def test_on_hold_stops_the_clock_and_gives_the_time_back(client, monkeypatch):
     daytime(monkeypatch)
     await signed_in(client, "e@kjsindia.com")
