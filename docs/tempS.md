@@ -278,3 +278,12 @@ One subheading per task. Moved into the shared docs after the PR merges (see `do
 - Tests: backend/tests/test_holiday_import.py, frontend/tests/holiday-file.test.mjs. Looked at in a browser with a local
   test database (computer and phone width).
 - Known: someone on leave over 3 uploaded holidays gets 3 notifications; a wrong upload is removed one by one.
+
+## Holiday upload: review fixes (26 Dec 2026, branch fix/holiday-upload-followups)
+- CSV with ";" or tabs and a title line above the column names was refused. sheet_file.py: when the separator can't be
+  detected, the one on the most lines is used (also for lead files, same reader).
+- nginx: /api/v1/admin/holidays/import/preview may take 11 MB (was 1 MB, while holidays.ini allows 2, at most 10).
+  Server: deploy/nginx/default.conf must be copied and nginx reloaded.
+- Saving a file locks every approved leave it touches first (leave/changes.py lock_for_holidays), so a leave cancelled at
+  that moment can't deadlock with it.
+- Holidays page: a late answer for another year is dropped.

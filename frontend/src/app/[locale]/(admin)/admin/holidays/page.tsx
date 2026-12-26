@@ -1,6 +1,6 @@
 'use client';
 // Holiday calendar: used by attendance, order-board deadlines and auto-assign.
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { useFormDraft } from '@/shared/lib/useFormDraft';
 import DraftNote from '@/shared/ui/DraftNote';
 import { useToast } from '@/shared/ui/Toast';
@@ -17,13 +17,16 @@ export default function HolidaysPage() {
   const [loadErr, setLoadErr] = useState<unknown>(null);
   const toast = useToast();
 
-  const load = useCallback(() => {
-    setLoadErr(null);
-    api<Holiday[]>(`/admin/holidays?year=${year}`).then(setRows).catch((e) => { setRows([]); setLoadErr(e); });
-  }, [year]);
+  const [asked, setAsked] = useState(0); // + 1 = ask again, always for the year on screen now
+  const load = () => setAsked((n) => n + 1);
   useEffect(() => {
-    load();
-  }, [load]);
+    let current = true; // the year changed since: a late answer for the old year is dropped
+    setLoadErr(null);
+    api<Holiday[]>(`/admin/holidays?year=${year}`)
+      .then((r) => { if (current) setRows(r); })
+      .catch((e) => { if (current) { setRows([]); setLoadErr(e); } });
+    return () => { current = false; };
+  }, [year, asked]);
 
   const formEl = useRef<HTMLFormElement>(null);
   const draft = useFormDraft('new-holiday', formEl); // a holiday typed and left: kept for draft_hours
@@ -67,7 +70,7 @@ export default function HolidaysPage() {
         <div className="w-full"><Msg msg={msg} /></div>
       </form>
       {/* A file for another year only: go to that year, so the new holidays are on screen */}
-      <HolidayUpload year={year} onAdded={(years) => (years.includes(year) ? load() : setYear(years[0]))} />
+      <HolidayUpload year={year} onAdded={(years) => { setYear((y) => (years.includes(y) ? y : years[0])); load(); }} />
       <div className="card divide-y">
         {loadErr ? <LoadError error={loadErr} onRetry={load} className="m-3" />
           : rows.length === 0 && <p className="p-4 text-sm text-portal-muted">No holidays for {year} yet.</p>}
