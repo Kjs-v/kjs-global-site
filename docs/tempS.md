@@ -287,3 +287,9 @@ One subheading per task. Moved into the shared docs after the PR merges (see `do
 - Saving a file locks every approved leave it touches first (leave/changes.py lock_for_holidays), so a leave cancelled at
   that moment can't deadlock with it.
 - Holidays page: a late answer for another year is dropped.
+## On hold shows the response as met (26 Dec 2026, branch fix/ticket-hold-response-met)
+- From Report a problem id-50. Decided: while a ticket is on hold (any status ticked Pauses SLA) Response shows
+  "Met on time", even if it was already late. When the hold ends the real result shows again.
+- Display only: the server sends on_hold, ticketSla (tickets.ts) decides the words. first_response_at is not touched.
+- Resolution is unchanged (late stays late). The support screen's replied-on-time percent keeps the real times.
+- No migration, setting or package.
