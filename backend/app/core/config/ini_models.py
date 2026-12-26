@@ -12,6 +12,7 @@ from pydantic import BaseModel, ConfigDict, Field, field_validator, model_valida
 
 from app.core.config.ini_attendance import AttendanceIni, BreaksIni, MeetingsIni, RemindersIni
 from app.core.config.ini_chat import ChatIni
+from app.core.config.ini_holidays import HolidaysIni
 from app.core.config.ini_leave import LeaveIni
 from app.core.config.ini_modules import ModulesIni
 from app.core.config.ini_portal import AuditIni, BotIni, NotificationsIni, PortalIni
@@ -576,6 +577,7 @@ class Config(BaseModel):
     meetings: MeetingsIni = MeetingsIni()
     people: PeopleIni = PeopleIni()
     leave: LeaveIni = LeaveIni()
+    holidays: HolidaysIni = HolidaysIni()
     portal: PortalIni = PortalIni()
     audit: AuditIni = AuditIni()
     screen: ScreenIni = ScreenIni()
