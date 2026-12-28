@@ -13,7 +13,7 @@ type LiveDevice = { device_id: number; hostname: string; state: MonitorState; on
 export type LivePerson = { employee_id: string; name: string; department: string | null; status: MonitorState; online: boolean; devices: LiveDevice[] };
 export type UnlockRequest = {
   id: number; employee_id: string; name: string; department: string | null; hostname: string;
-  closed_at: string; reopened_at: string; working_gap_min: number; reason_code: string; reason_text: string | null;
+  closed_at: string; reopened_at: string; working_gap_min: number; kind?: string | null; message?: string | null; may_decide?: boolean; reason_code: string; reason_text: string | null;
   requested_at: string; escalated: boolean; decision: 'approved' | 'rejected' | null; decided_at: string | null; comment: string | null;
 };
 export type MonitorAlert = { id: number; type: string; created_at: string; resolved_at: string | null; employee_id: string | null; name: string | null; data: Record<string, unknown> };
@@ -159,6 +159,17 @@ export function useMonitorCount(): number | null {
 
 export function stateLabel(s: MonitorState | string): string {
   return ({ WORKING: 'Working', BREAK: 'On a break', MEETING: 'In a meeting', LOCKED: 'Locked', OFF_DUTY: 'Off duty', NO_DEVICE: 'No laptop' } as Record<string, string>)[s] ?? s;
+}
+
+/** Why a laptop was locked. `kind` "admin" = locked by hand; an older monitoring server sends no kind. */
+export function lockCause(l: { kind?: string | null; message?: string | null; working_gap_min: number }): string {
+  if (l.kind === 'admin') return `locked by an admin${l.message ? ` ("${l.message}")` : ''}`;
+  return `${minutes(l.working_gap_min)} of working time`;
+}
+
+/** An admin opened it with Unlock, whatever happened to the employee's request before (none sent, or rejected). */
+export function openedByAdmin(l: { status: string; decision: string | null }): boolean {
+  return l.status === 'approved' && l.decision !== 'approved';
 }
 
 export function minutes(m: number | null | undefined): string {

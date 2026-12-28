@@ -36,9 +36,11 @@ def _when(value) -> datetime | None:
 
 
 async def lock(db: AsyncSession, alert: dict) -> None:
-    """A monitoring lock.requested alert: "PC locked". employee_id is our user id as text (ASCII digits only)."""
+    """A monitoring lock.requested alert: "PC locked". employee_id is our user id as text (ASCII digits only).
+    Locked by an admin: nobody is named, the whole office reads the TV."""
     emp = str(alert.get("employee_id"))
-    user_id = int(emp) if re.fullmatch(r"[0-9]{1,9}", emp) else None
+    by_admin = (alert.get("data") or {}).get("kind") == "admin"
+    user_id = int(emp) if re.fullmatch(r"[0-9]{1,9}", emp) and not by_admin else None
     await add(db, "pc_locked", f"mon:{alert['id']}", user_id, at=_when(alert.get("created_at")))
 
 

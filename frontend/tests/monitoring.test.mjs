@@ -87,7 +87,7 @@ test('reports: per day never divides by nothing', () => {
 });
 
 // ---------- monitoring: the one live connection per tab ----------
-const { createMonitorStream, createMonitorCount, stateLabel, minutes, FALLBACK_REFRESH_SECONDS } = await load('monitoring', '',
+const { createMonitorStream, createMonitorCount, lockCause, openedByAdmin, stateLabel, minutes, FALLBACK_REFRESH_SECONDS } = await load('monitoring', '',
   'const useEffect = () => {}, useRef = () => ({}), useSyncExternalStore = () => null, api = () => {};');
 
 function fakeSources() {
@@ -241,6 +241,18 @@ test('monitoring labels', () => {
   assert.equal(minutes(45), '45 min');
   assert.equal(minutes(125.4), '2 h 5 min');
   assert.equal(minutes(null), '0 min');
+});
+test('unlocked by an admin shows also after a rejected request', () => {
+  assert.equal(openedByAdmin({ status: 'approved', decision: 'rejected' }), true);
+  assert.equal(openedByAdmin({ status: 'approved', decision: null }), true);
+  assert.equal(openedByAdmin({ status: 'approved', decision: 'approved' }), false); // the request itself was approved
+  assert.equal(openedByAdmin({ status: 'rejected', decision: 'rejected' }), false); // still locked
+});
+test('why a laptop was locked: by an admin, or the working time it was closed', () => {
+  assert.equal(lockCause({ kind: 'admin', message: 'Call IT', working_gap_min: 0 }), 'locked by an admin ("Call IT")');
+  assert.equal(lockCause({ kind: 'admin', message: null, working_gap_min: 0 }), 'locked by an admin');
+  assert.equal(lockCause({ kind: 'idle', message: null, working_gap_min: 16 }), '16 min of working time');
+  assert.equal(lockCause({ working_gap_min: 25 }), '25 min of working time'); // an older monitoring server
 });
 
 // ---------- Employee Monitoring > Team today ----------

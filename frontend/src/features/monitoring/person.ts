@@ -19,7 +19,7 @@ export type PersonDay = {
   } | null;
   laptop: {
     live: LivePerson | null; day: DayReport | null; kept: { activity_days: number; screenshots_days: number }; cut: boolean;
-    locks: { id: number; closed_at: string; reopened_at: string | null; working_gap_min: number; status: string; reason: string | null; reason_text: string | null; decision: string | null; comment: string | null; decided_at: string | null }[];
+    locks: { id: number; closed_at: string; reopened_at: string | null; working_gap_min: number; kind?: string | null; message?: string | null; status: string; reason: string | null; reason_text: string | null; decision: string | null; comment: string | null; decided_at: string | null }[];
     alerts: { id: number; type: string; created_at: string; resolved_at: string | null }[];
   } | null;
   bar: { start: string; end: string; source: string | null; kind: string }[];

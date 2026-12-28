@@ -186,6 +186,25 @@ async def test_a_manager_cannot_decide_for_another_team(client, mon):
     assert not any(c.url.path.endswith("/decision") for c in mon.calls)
 
 
+async def test_only_an_admin_decides_about_an_admins_lock(client, mon):
+    _, mine, _ = await _team()
+    mon.requests = [
+        {"id": 7, **_row(mine), "decision": None, "kind": "admin"},
+        {"id": 8, **_row(mine), "decision": None, "kind": "idle"},
+    ]
+    url = "/api/v1/monitoring/unlock-requests"
+    await login(client, "boss@kjsindia.com")
+    rows = (await client.get(url)).json()["requests"]
+    assert [(r["id"], r["may_decide"]) for r in rows] == [(7, False), (8, True)]
+    r = await client.post(f"{url}/7/decision", headers=HDR, json={"decision": "approved"})
+    assert (r.status_code, r.json()["code"]) == (403, "admin_only")
+    assert not any(c.url.path.endswith("/decision") for c in mon.calls)
+    await signed_in(client, "admin@kjsindia.com", role="admin")
+    assert all(r["may_decide"] for r in (await client.get(url)).json()["requests"])
+    r = await client.post(f"{url}/7/decision", headers=HDR, json={"decision": "approved"})
+    assert r.status_code == 200
+
+
 async def test_the_monitoring_servers_refusal_is_explained(client, mon):
     await make_user("admin@kjsindia.com", role="admin")
     mon.decision_status = 403  # an admin without a linked monitoring account
@@ -276,6 +295,15 @@ async def test_a_lock_request_rings_the_managers_bell_once(client, mon):
         and "Employee Monitoring" in bells[0].body
     )
     assert mine.name in bells[0].title
+
+
+async def test_a_request_about_an_admins_lock_rings_the_admins_only(client, mon):
+    boss, mine, _ = await _team()
+    admin = await make_user("admin@kjsindia.com", role="admin")
+    alert = {**_alert(1, "lock.requested", mine), "data": {"kind": "admin"}}
+    r = await client.post(PUSH, headers={"x-api-key": FEED_KEY}, json={"alerts": [alert]})
+    assert r.status_code == 200, r.text
+    assert len(await _bells(admin.id)) == 1 and await _bells(boss.id) == []
 
 
 async def test_with_no_manager_who_can_act_the_admins_hear_it(client, mon):

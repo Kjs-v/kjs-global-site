@@ -161,6 +161,31 @@ async def remove_laptop(
     return await laptop_svc.remove(db, user, laptop_id)
 
 
+class LockIn(BaseModel):
+    message: str | None = Field(default=None, max_length=300)  # shown on the lock screen
+
+
+@router.post("/laptops/{laptop_id}/lock")
+async def lock_laptop(
+    data: LockIn,
+    laptop_id: int = Path(ge=1, le=2_147_483_647),
+    user: User = Depends(require_permission(svc.VIEW)),
+    db: AsyncSession = Depends(get_db),
+):
+    """Admins only."""
+    return await laptop_svc.lock(db, user, laptop_id, data.message)
+
+
+@router.post("/laptops/{laptop_id}/unlock")
+async def unlock_laptop(
+    laptop_id: int = Path(ge=1, le=2_147_483_647),
+    user: User = Depends(require_permission(svc.VIEW)),
+    db: AsyncSession = Depends(get_db),
+):
+    """Admins only."""
+    return await laptop_svc.unlock(db, user, laptop_id)
+
+
 @router.post("/alerts/{alert_id}/done")
 async def alert_done(
     alert_id: int = Path(ge=1, le=2**53),
