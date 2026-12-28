@@ -10,7 +10,7 @@ import { useToast } from '@/shared/ui/Toast';
 import Loading from '@/shared/ui/Loading';
 import LoadError from '@/shared/ui/LoadError';
 import { api, ApiFailure } from '@/shared/lib/api';
-import { minutes, type MonitorAlert, type UnlockRequest } from './monitoring';
+import { lockCause, minutes, type MonitorAlert, type UnlockRequest } from './monitoring';
 import { personLink } from './person';
 import { filtersFor, hasLaptops, keepLaptops, NOW_LABEL, pageOf, pick, totals, type TeamDay, type TeamPerson } from './team';
 import { pokeUpdates } from '@/shared/lib/updates';
@@ -117,8 +117,8 @@ function Request({ r, here, show, reload }: { r: UnlockRequest; here: boolean; s
     <div ref={show} className={`flex flex-wrap items-center gap-3 px-4 py-3 text-sm ${here ? HERE : ''}`}>
       <span className="rounded-full bg-red-800 px-2.5 py-0.5 text-xs font-semibold text-white">Locked</span>
       <div className="min-w-56 flex-1">
-        <p><span className="font-semibold">{r.name}</span>: closed {minutes(r.working_gap_min)} of working time {r.escalated && <Pill value="overdue" label="escalated" />}</p>
-        <p className="text-slate-600">{r.hostname} · {fmtIST(r.closed_at)} to {fmtIST(r.reopened_at)} · {r.reason_code.replace(/_/g, ' ')}{r.reason_text ? `: ${r.reason_text}` : ''}</p>
+        <p><span className="font-semibold">{r.name}</span>: {r.kind === 'admin' ? lockCause(r) : `closed ${lockCause(r)}`} {r.escalated && <Pill value="overdue" label="escalated" />}</p>
+        <p className="text-slate-600">{r.hostname} · {fmtIST(r.closed_at)}{r.kind === 'admin' ? '' : ` to ${fmtIST(r.reopened_at)}`} · {r.reason_code.replace(/_/g, ' ')}{r.reason_text ? `: ${r.reason_text}` : ''}</p>
       </div>
       <input className="input w-52" placeholder="Comment (optional)" maxLength={1000} value={comment} onChange={(e) => setComment(e.target.value)} aria-label={`Comment for ${r.name}`} />
       <button className="btn-dark" disabled={busy} onClick={() => decide('approved')}>Approve</button>

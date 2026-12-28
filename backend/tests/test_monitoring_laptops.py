@@ -116,6 +116,8 @@ async def test_the_page_says_when_the_server_is_down(client, mon, status):
     "path, body",
     [
         (f"{URL}/5/remove", None),
+        (f"{URL}/5/lock", {}),
+        (f"{URL}/5/unlock", None),
         ("/api/v1/monitoring/alerts/5/done", None),
         (URL, {"user_id": 1}),
         ("/api/v1/monitoring/laptop-links/5/cancel", None),
@@ -124,7 +126,7 @@ async def test_the_page_says_when_the_server_is_down(client, mon, status):
 async def test_only_admins_change_anything(client, mon, path, body):
     await _person("boss@kjsindia.com", permissions=["leads.view", "monitoring.view", "monitoring.approve"])
     me = await _person("me@kjsindia.com")
-    body = {"user_id": me.id} if body else None
+    body = {"user_id": me.id} if body else body
     assert (await client.post(path, json=body, headers=H)).status_code == 401
     for who in ("me@kjsindia.com", "boss@kjsindia.com"):
         await login(client, who)
@@ -253,3 +255,35 @@ async def test_open_install_links_are_listed_for_admins_only_and_can_be_cancelle
     mon.status = 404
     r = await client.post("/api/v1/monitoring/laptop-links/7/cancel", headers=H)
     assert (r.status_code, r.json()["code"]) == (404, "not_found")
+
+
+async def test_an_admin_locks_and_unlocks_a_laptop(client, mon):
+    admin = await _admin_in(client)
+    assert (await client.post(f"{URL}/5/lock", json={"message": " Call IT "}, headers=H)).status_code == 200
+    assert (await client.post(f"{URL}/5/lock", json={"message": "  "}, headers=H)).status_code == 200
+    assert (await client.post(f"{URL}/5/unlock", headers=H)).status_code == 200
+    assert [(c.url.path, c.headers["x-actor"]) for c in mon.calls] == [
+        ("/api/crm/devices/5/lock", str(admin)),
+        ("/api/crm/devices/5/lock", str(admin)),
+        ("/api/crm/devices/5/unlock", str(admin)),
+    ]
+    assert [json.loads(c.content)["message"] for c in mon.calls[:2]] == ["Call IT", None]
+    rows = await _log()
+    assert [(a.action, a.entity_id) for a in rows] == [
+        (f"monitoring.laptop_{n}{end}", "5")
+        for n in ("locked", "locked", "unlocked")
+        for end in ("_sent", "")
+    ]
+    assert rows[1].after == {"message": "Call IT"}
+    assert (await client.post(f"{URL}/5/lock", json={"message": "x" * 301}, headers=H)).status_code == 422
+
+
+@pytest.mark.parametrize(
+    "status, code, expect", [(403, "not_linked", 403), (409, "monitoring_conflict", 409)]
+)
+async def test_a_refused_lock_is_explained_and_not_recorded_as_done(client, mon, status, code, expect):
+    await _admin_in(client)
+    mon.status = status
+    r = await client.post(f"{URL}/5/lock", json={}, headers=H)
+    assert (r.status_code, r.json()["code"]) == (expect, code)
+    assert [a.action for a in await _log()] == ["monitoring.laptop_locked_sent"]

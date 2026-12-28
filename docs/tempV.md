@@ -13,3 +13,20 @@ Not folded: these are steps to do, not facts yet.
    `STAFF_BOT_...` lines in `deploy/.env` (backlog R193). Leave go-live steps: backlog R188.
 3. Decide on the 12 old branches on GitHub that never had a PR (docs/code-review, feat/monitoring-extension, ...).
 4. Make the Kjs-v repos private (deploy keys first).
+
+## Admin locks a laptop by hand (28 Dec 2026, branch feat/monitoring-admin-lock)
+
+1. What: Lock and Unlock buttons on Employee Monitoring > Laptops, admins only, with an optional message for the lock
+   screen (300 characters). Unlock also opens an automatic lock; a waiting request then counts as approved.
+
+2. Rules: works off duty, on breaks and in meetings. Checking out never opens it. Only an admin linked to an owner / HR /
+   IT monitoring account can lock or unlock; a manager can't approve this kind of lock. Never your own laptop.
+
+3. Needs the monitoring server from its branch feat/admin-lock FIRST (new routes, migration a9c4e7d2f1b6, which runs by
+   itself when the server starts). No migration here.
+
+4. No new agent: 0.3.0 shows the admin's message, 0.2.0 locks too but shows its usual text.
+
+5. Activity log: monitoring.laptop_locked (with the message) and monitoring.laptop_unlocked, each also with "_sent".
+
+6. Still to do: try it on one real laptop.

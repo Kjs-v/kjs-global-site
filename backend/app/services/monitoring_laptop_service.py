@@ -1,4 +1,4 @@
-"""Employee Monitoring, Laptops and alerts: the laptops, adding and removing one, and marking an alert done.
+"""Employee Monitoring, Laptops and alerts: the laptops, adding, removing, locking and unlocking one, and marking an alert done.
 
 Managers see the laptops of the people who report to them. Changing anything is for admins, and the monitoring server asks
 for their linked owner / HR / IT account too. Every change is in the activity log twice: "..._sent" BEFORE it is sent (its
@@ -56,10 +56,13 @@ async def _change(
     path: str,
     body: dict | None = None,
     needs: tuple[str, ...] = (),
+    after: dict | None = None,
 ) -> dict:
     if user.role != "admin":
         raise AppError(403, "forbidden", "Only an admin can change this.")
-    audit_service.record(db, actor=user, action=f"{action}_sent", entity_type=entity, entity_id=entity_id)
+    audit_service.record(
+        db, actor=user, action=f"{action}_sent", entity_type=entity, entity_id=entity_id, after=after
+    )
     await db.commit()
     try:
         out = await svc.call("POST", path, body=body, actor=user)
@@ -76,7 +79,7 @@ async def _change(
         raise AppError(
             503, "monitoring_unreachable", "The monitoring server is not answering. Try again in a minute."
         ) from e
-    audit_service.record(db, actor=user, action=action, entity_type=entity, entity_id=entity_id)
+    audit_service.record(db, actor=user, action=action, entity_type=entity, entity_id=entity_id, after=after)
     await db.commit()
     return out
 
@@ -136,6 +139,28 @@ async def cancel_link(db: AsyncSession, user: User, link_id: int) -> dict:
 async def remove(db: AsyncSession, user: User, laptop_id: int) -> dict:
     return await _change(
         db, user, "monitoring.laptop_removed", "laptop", laptop_id, f"/api/crm/devices/{laptop_id}/revoke"
+    )
+
+
+async def lock(db: AsyncSession, user: User, laptop_id: int, message: str | None) -> dict:
+    """The lock screen comes up at once (offline: when the laptop is back online) and stays until an admin opens it."""
+    message = (message or "").strip() or None
+    return await _change(
+        db,
+        user,
+        "monitoring.laptop_locked",
+        "laptop",
+        laptop_id,
+        f"/api/crm/devices/{laptop_id}/lock",
+        {"message": message},
+        after={"message": message},
+    )
+
+
+async def unlock(db: AsyncSession, user: User, laptop_id: int) -> dict:
+    """Opens an admin's lock or an automatic one, also when the employee has not asked."""
+    return await _change(
+        db, user, "monitoring.laptop_unlocked", "laptop", laptop_id, f"/api/crm/devices/{laptop_id}/unlock"
     )
 
 

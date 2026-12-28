@@ -9,7 +9,7 @@ import { EmptyState, fmtDay, fmtIST, Pill, todayIST } from '@/shared/ui/ui';
 import Loading from '@/shared/ui/Loading';
 import LoadError from '@/shared/ui/LoadError';
 import { api } from '@/shared/lib/api';
-import { minutes } from './monitoring';
+import { lockCause, minutes } from './monitoring';
 import { screenName } from './open-items';
 import type { Person } from '@/shared/lib/people';
 import { clock, hasLaptop, hoursShown, keepLaptop, pastDay, personLink, segments, shotsGone, type Kind, type PersonDay } from './person';
@@ -351,8 +351,8 @@ function Locks({ laptop }: { laptop: NonNullable<PersonDay['laptop']> }) {
   const rows = [
     ...laptop.locks.map((l) => ({
       key: `l${l.id}`, at: l.closed_at,
-      what: `Laptop locked: ${minutes(Math.round(l.working_gap_min))} of working time${l.reason ? `. Reason: ${l.reason.replace(/_/g, ' ')}${l.reason_text ? `, ${l.reason_text}` : ''}` : ''}`,
-      end: l.decision ? `${DECIDED[l.decision] ?? l.decision}${l.decided_at ? ` ${time(l.decided_at)}` : ''}${l.comment ? `: ${l.comment}` : ''}` : l.reason ? 'Waiting for an answer' : 'No request sent',
+      what: `${l.kind === 'admin' ? 'Laptop' : 'Laptop locked:'} ${lockCause(l)}${l.reason ? `. Reason: ${l.reason.replace(/_/g, ' ')}${l.reason_text ? `, ${l.reason_text}` : ''}` : ''}`,
+      end: l.decision ? `${DECIDED[l.decision] ?? l.decision}${l.decided_at ? ` ${time(l.decided_at)}` : ''}${l.comment ? `: ${l.comment}` : ''}` : l.status === 'approved' ? 'Unlocked by an admin' : l.reason ? 'Waiting for an answer' : 'No request sent',
     })),
     // A lock's own alerts are the lock itself, above
     ...laptop.alerts.filter((a) => !a.type.startsWith('lock.')).map((a) => ({ key: `a${a.id}`, at: a.created_at, what: ALERT_LABEL[a.type] ?? a.type, end: a.resolved_at ? `Over ${time(a.resolved_at)}` : 'Open' })),
