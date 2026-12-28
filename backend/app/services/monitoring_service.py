@@ -39,6 +39,7 @@ from app.models.monitoring_link import MonitoringAlertSeen, MonitoringLinkState
 from app.models.notification import Notification
 from app.models.user import User
 from app.services import audit_service, monitoring_link_service, notification_service, screen_events
+from app.services.monitoring_link.texts import ANSWERS, TITLES
 
 log = logging.getLogger(__name__)
 
@@ -47,21 +48,6 @@ VIEW, APPROVE = "monitoring.view", "monitoring.approve"
 STREAM_MAX = timedelta(minutes=30)
 PAGE, MY_PAGE = "/admin/monitoring", "/employee/monitoring"
 ANSWER_KIND = "monitoring.unlock_answer"
-ANSWERS = {
-    "approved": ("Your laptop unlock was approved", "You can go on working."),
-    "rejected": (
-        "Your laptop unlock was rejected",
-        "Talk to your manager, or ask again from the lock screen.",
-    ),
-}
-# Alert types that ring a bell (for the person's manager and the admins), with its title. The rest
-# (agent.offline, browser.other, crm.sync_failed) show on the page only.
-TITLES = {
-    "lock.requested": "{name}'s laptop is locked: unlock request waiting",
-    "lock.escalated": "Unlock request for {name} is still waiting",
-    "agent.tampered": "Monitoring on {name}'s laptop looks switched off",
-    "extension.silent": "The browser extension on {name}'s laptop does not report",
-}
 
 
 def perms(user: User) -> set[str]:
@@ -190,7 +176,9 @@ async def unlock_requests(db: AsyncSession, user: User, status: str = "pending")
     allowed = await team(db, user)
     await _let_go(db)
     data = await call("GET", "/api/crm/unlock-requests", params=params)
-    return {"requests": _mine(data.get("requests", []), allowed)}
+    rows = _mine(data.get("requests", []), allowed)
+    # Locked by an admin: only an admin opens it, so nobody else is shown Approve / Reject
+    return {"requests": [{**r, "may_decide": user.role == "admin" or r.get("kind") != "admin"} for r in rows]}
 
 
 async def summary(db: AsyncSession, user: User) -> dict:
@@ -223,6 +211,8 @@ async def decide(db: AsyncSession, user: User, request_id: int, decision: str, c
             raise AppError(
                 403, "not_your_team", "You can only decide unlock requests for people who report to you."
             )
+        if req.get("kind") == "admin":
+            raise AppError(403, "admin_only", "An admin locked this laptop. Only an admin can unlock it.")
     # Recorded BEFORE it is sent: the answer can be lost after the laptop is already unlocked
     audit_service.record(
         db,
@@ -276,11 +266,14 @@ async def daily(db: AsyncSession, user: User, employee_id: str, day: date) -> di
 
 # ---------- Pushes from the monitoring server ----------
 async def _recipients(db: AsyncSession, alert: dict) -> set[int]:
-    """Only people who may see this person: their manager (if an approver) and the admins."""
+    """Only people who may see this person: their manager (if an approver) and the admins. An admin's own lock: the
+    admins only, the manager can't open it."""
     if alert.get("type") not in TITLES:
         return set()
     approvers = set(await notification_service.users_with(db, APPROVE))
     admins = set((await db.scalars(select(User.id).where(User.role == "admin"))).all()) & approvers
+    if (alert.get("data") or {}).get("kind") == "admin":
+        return admins
     emp = alert.get("employee_id")
     known = re.fullmatch(r"[0-9]{1,9}", str(emp))  # ASCII digits that fit users.id
     manager = await db.scalar(select(User.reporting_to).where(User.id == int(emp))) if known else None

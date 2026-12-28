@@ -120,9 +120,11 @@ function Request({ r, here, show, reload }: { r: UnlockRequest; here: boolean; s
         <p><span className="font-semibold">{r.name}</span>: {r.kind === 'admin' ? lockCause(r) : `closed ${lockCause(r)}`} {r.escalated && <Pill value="overdue" label="escalated" />}</p>
         <p className="text-slate-600">{r.hostname} · {fmtIST(r.closed_at)}{r.kind === 'admin' ? '' : ` to ${fmtIST(r.reopened_at)}`} · {r.reason_code.replace(/_/g, ' ')}{r.reason_text ? `: ${r.reason_text}` : ''}</p>
       </div>
+      {r.may_decide === false ? <span className="text-slate-600">Only an admin can unlock this</span> : <>
       <input className="input w-52" placeholder="Comment (optional)" maxLength={1000} value={comment} onChange={(e) => setComment(e.target.value)} aria-label={`Comment for ${r.name}`} />
       <button className="btn-dark" disabled={busy} onClick={() => decide('approved')}>Approve</button>
       <button className="btn-ghost" disabled={busy} onClick={() => decide('rejected')}>Reject</button>
+      </>}
     </div>
   );
 }

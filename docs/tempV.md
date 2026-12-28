@@ -27,6 +27,8 @@ Not folded: these are steps to do, not facts yet.
 
 4. No new agent: 0.3.0 shows the admin's message, 0.2.0 locks too but shows its usual text.
 
-5. Activity log: monitoring.laptop_locked (with the message) and monitoring.laptop_unlocked, each also with "_sent".
+5. A request about such a lock goes to the admins only (list and bell), not to the manager.
 
-6. Still to do: try it on one real laptop.
+6. Activity log: monitoring.laptop_locked (with the message) and monitoring.laptop_unlocked, each also with "_sent".
+
+7. Still to do: try it on one real laptop.
