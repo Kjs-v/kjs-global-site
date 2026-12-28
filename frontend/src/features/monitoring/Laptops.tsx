@@ -17,6 +17,7 @@ import { ALERT_LABEL, TH, useLive } from './shared';
 type Laptop = {
   id: number; employee_id: string; name: string; hostname: string; state: MonitorState; online: boolean; agent_version: string | null;
   last_seen_at: string | null; last_screenshot_at: string | null; revoked_at: string | null;
+  unlock_request?: { reason_code: string; reason_text: string | null } | null; // waiting for an answer
 };
 type Answer = { link: 'ok' | 'down' | 'not_set_up'; may_change: boolean; last_attendance_at: string | null; screenshot_interval_min: number | null; laptops: Laptop[]; history_size: number };
 const DECIDED: Record<string, string> = { approved: 'Approved', rejected: 'Rejected', released: 'Closed without a decision' };

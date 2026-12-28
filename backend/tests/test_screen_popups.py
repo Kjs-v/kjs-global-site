@@ -109,6 +109,15 @@ async def test_a_hidden_person_is_never_named(client):
     assert r.json()["popups"][0]["text"] == "A laptop is locked" and "ravi" not in r.text
 
 
+async def test_a_lock_by_an_admin_names_nobody(client):
+    await _super(client)
+    ravi = await make_user("ravi@kjsindia.com")
+    start = await _start(client)
+    await _push(client, _lock(10, "lock.requested", ravi) | {"data": {"kind": "admin"}})
+    r = await client.get(f"{P}/popups", params={"after": start})
+    assert r.json()["popups"][0]["text"] == "A laptop is locked" and "ravi" not in r.text
+
+
 # ---------- P1 ----------
 
 
