@@ -183,6 +183,11 @@ async def mark_read(
 
 
 # ---------- Email ----------
+def email_on() -> bool:
+    """Emails are switched on (alerts.ini channels) and there is a mail server to send them."""
+    return "email" in cfg().alerts.channels and bool(settings.SMTP_HOST)
+
+
 def _smtp_connect() -> smtplib.SMTP:
     """One logged-in connection, reused for the whole batch. The server's certificate IS checked
     (without a context, Python's starttls() would accept any certificate and hand our password to
@@ -280,9 +285,9 @@ async def send_emails(db: AsyncSession) -> dict:
         )
     ).all()
     sent = skipped = failed = 0
-    email_on = "email" in cfg().alerts.channels and bool(settings.SMTP_HOST)
+    on = email_on()
     for n, u in rows:  # claim the whole batch first, so nobody else picks these rows
-        if email_on and u.notify_email and u.status == "active":
+        if on and u.notify_email and u.status == "active":
             n.email_status = "sending"
         else:
             n.email_status = "skipped"

@@ -53,6 +53,8 @@ PERMISSIONS: dict[str, str] = {
     "harvest.view": "Lead harvesting: see the leads, search tasks, block list, reports and the agent's status",
     "harvest.work": "Lead harvesting: work leads (notes, calls, status, follow-ups, send to the portal)",
     "harvest.manage": "Lead harvesting: manage the agent (search tasks, block list, review queue, fair contacts, all leads)",
+    # Protected, given person by person: one message reaches every member of staff
+    "announcements.send": "Send an announcement to all staff and see who has read it",
     "records.lead_agent": "See which buyer records came from the lead agent, and the lead agent's status",
 }
 
@@ -81,6 +83,7 @@ ADMIN_BASE: frozenset[str] = frozenset(PERMISSIONS) - {
     "jobs.manage",
     "leads.assign",
     "leads.download",
+    "announcements.send",
     "permissions.give_protected",
 }
 
@@ -91,8 +94,8 @@ ADMIN_BASE: frozenset[str] = frozenset(PERMISSIONS) - {
 GIVE_PROTECTED = "permissions.give_protected"
 ALWAYS_PROTECTED: frozenset[str] = frozenset({GIVE_PROTECTED, "roles.manage"})
 DEFAULT_PROTECTED: frozenset[str] = frozenset(
-    {"jobs.manage", "leads.assign", "leads.download"}
-)  # migration 0052
+    {"jobs.manage", "leads.assign", "leads.download", "announcements.send"}
+)  # migrations 0052, 0084
 _protected: frozenset[str] = (
     DEFAULT_PROTECTED  # the list as last read from the database (until then: defaults)
 )
@@ -111,7 +114,7 @@ def protected() -> frozenset[str]:
 # Given person by person: never count towards who is "above" whom, even if taken off the protected list (else one
 # admin holding jobs.manage could change or disable every other admin again)
 PERSON_BY_PERSON: frozenset[str] = frozenset(
-    {"jobs.manage", "leads.assign", "leads.download", GIVE_PROTECTED}
+    {"jobs.manage", "leads.assign", "leads.download", "announcements.send", GIVE_PROTECTED}
 )
 
 

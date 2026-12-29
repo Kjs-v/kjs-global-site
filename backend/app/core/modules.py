@@ -48,6 +48,7 @@ AREA_PAGES = {
     "bot_ai": (),  # no page of its own: KJS Bot answers plain sentences, in its chat
     "screen": ("/screen", "/admin/screen"),  # the office TV and Super admin > Manage dashboard
     "lead_harvest": ("/admin/lead-harvest",),
+    "announcements": ("/employee/announcements", "/admin/announcements"),
     "lead_agent": (),  # no page of its own: a filter and a status line on the records pages
 }
 # Who owns a stored file -> its area (user photos have no area: always on)

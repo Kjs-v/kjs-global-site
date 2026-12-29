@@ -96,8 +96,9 @@ async def clean_db():
             )
         )
         await conn.execute(
-            text(  # the protected list as migration 0052 starts it (the TRUNCATE above emptied it)
-                "INSERT INTO protected_permissions (key) VALUES ('jobs.manage'), ('leads.assign'), ('leads.download')"
+            text(  # the protected list as migrations 0052 and 0084 start it (the TRUNCATE above emptied it)
+                "INSERT INTO protected_permissions (key) VALUES ('jobs.manage'), ('leads.assign'), ('leads.download'), "
+                "('announcements.send')"
             )
         )
     reset_rate_limits()

@@ -6,7 +6,7 @@ import type { Me } from './api';
 
 export type Area =
   | 'batches' | 'order_boards' | 'attendance' | 'website_admin' | 'analytics' | 'alerts' | 'audit' | 'chat' | 'site_insights' | 'monitoring' | 'breaks' | 'meetings'
-  | 'website_builder' | 'roles' | 'people' | 'tickets' | 'bot' | 'bot_ai' | 'screen' | 'leave' | 'lead_agent' | 'lead_harvest';
+  | 'website_builder' | 'roles' | 'people' | 'tickets' | 'bot' | 'bot_ai' | 'screen' | 'leave' | 'lead_agent' | 'lead_harvest' | 'announcements';
 
 // Portal pages of each area (the start of the path). Keep in step with AREA_PAGES in app/core/modules.py.
 const AREA_PAGES: Record<Area, string[]> = {
@@ -31,13 +31,14 @@ const AREA_PAGES: Record<Area, string[]> = {
   screen: ['/screen', '/admin/screen'], // the office TV and Super admin › Manage dashboard
   leave: [], // leave balances; asking for leave stays with attendance
   lead_harvest: ['/admin/lead-harvest'], // the lead platform inside the portal (features/leadHarvest)
+  announcements: ['/employee/announcements', '/admin/announcements'],
   lead_agent: [], // no page of its own: the "Lead agent" source on the Leads page (records from the KJS lead platform)
 };
 
-/** Can this person use the area? Not in the answer (an older server) = yes, except people, leave, lead_agent and bot_ai (their
+/** Can this person use the area? Not in the answer (an older server) = yes, except the ones listed in canSee (their
  *  API may not be there). */
 export function canSee(me: Pick<Me, 'modules'>, area: Area | null | undefined): boolean {
-  return !area || (me.modules?.[area] ?? !['people', 'leave', 'lead_agent', 'lead_harvest', 'bot_ai'].includes(area)) !== false;
+  return !area || (me.modules?.[area] ?? !['people', 'leave', 'lead_agent', 'lead_harvest', 'bot_ai', 'announcements'].includes(area)) !== false;
 }
 
 /** The area a portal path belongs to ("/en/employee/order-boards/X" -> "order_boards"), or null. */

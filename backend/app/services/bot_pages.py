@@ -53,6 +53,7 @@ PAGES: dict[str, tuple[str, tuple[str, ...]]] = {
     "Protected permissions": ("/admin/settings/protected", ("roles.manage",)),
     "Ticket settings": ("/admin/ticket-settings", ("tickets.manage",)),
     "Manage KJS Bot": ("/admin/bot", ("bot.manage",)),
+    "Announcements": ("/admin/announcements", ("announcements.send",)),
     "Office TV": ("/admin/screen", ("screen.manage",)),
 }
 

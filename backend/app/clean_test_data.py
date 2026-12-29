@@ -44,6 +44,8 @@ from app.services import audit_service
 EMPTIED = (
     "assignment_items",  # the leads page's assignments (point at leads, records, tickets)
     "notifications",
+    "announcement_people",  # who read which announcement
+    "announcements",
     "sent_once",  # reminders already sent (reminder_service)
     "lead_notes",
     "leads",

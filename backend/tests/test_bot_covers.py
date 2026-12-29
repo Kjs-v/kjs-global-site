@@ -99,6 +99,8 @@ PAGE_ONLY = {
         "POST /files",
         "PATCH /auth/profile",
         "POST /employee/notifications/read",
+        "POST /announcements/{announcement_id}/read",
+        "POST /announcements/{announcement_id}/ack",
         "POST /tickets/{ticket_id}/comments/seen",
         "PATCH /tasks/{task_id}",
     ],
@@ -111,6 +113,7 @@ PAGE_ONLY = {
         "PATCH /assign/records/{record_id}",
     ],
     "many things at once, or a form with a preview: safer to see on the page": [
+        "POST /announcements",
         "POST /attendance/meetings/{meeting_id}/mom",
         "POST /attendance/leaves/{leave_id}/change",
         "POST /attendance/leaves/approvals/{leave_id}/reassign",
