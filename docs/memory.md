@@ -592,7 +592,7 @@ Don't know a word in here? Search for it in `kb.md` (Ctrl + F).
     `window.history.state` as the first argument (Next 16 then skips its router, which later writes the old
     address back). kb: "replaceState in Next 16".
 
-81. 11 Dec (assignees and the list changed by decision 98). Tasks & Track became a ticketing tool (Nishita, #46-#48, #50, #52, #53, #56, #57, #59 on
+81. 11 Dec (assignees and the list changed by decision 98, timers and statuses by 109). Tasks & Track became a ticketing tool (Nishita, #46-#48, #50, #52, #53, #56, #57, #59 on
     kjs-global-site; migrations 0048, 0048a). Spec: the prototype artifact. Module `tickets` in modules.ini, limits
     in `config/tickets.ini`. Backlog R147-R148.
     i.    Everyone sees every ticket; anyone raises, takes, changes status, comments, adds files and links. Every
@@ -766,7 +766,7 @@ Don't know a word in here? Search for it in `kb.md` (Ctrl + F).
     v.    Profile panel (#130): click a person's icon or name; GET /chat/people/{id} (`services/chat_people.py`),
           any logged-in staff: name, job title, department, manager, email, phone, employee code, photo. Phone
           and email for every colleague: decided by Kunal 14 Dec. Nothing else (no birthday, role, attendance).
-          Disabled / waiting / unknown = 404. The photo shows only in the panel; initials elsewhere (by choice).
+          Disabled / waiting / unknown = 404. Photos elsewhere: decision 118.
     vi.   `chat_service.py` and `ini_models.py` are off the file-size allow-list: new code went to
           `services/chat_sidebar.py`, `chat_reactions.py`, `chat_files.py`, `chat_messages.py`, `chat_people.py`
           and `core/config/ini_chat.py`.
@@ -909,7 +909,7 @@ Don't know a word in here? Search for it in `kb.md` (Ctrl + F).
           new leads (phone and email must not go to the AI), boards, imports, leave rules. `tests/test_bot_covers.py` lists
           every route that changes something: a new route in neither list fails the test.
     vi.   AI: Groq with its own key, `STAFF_BOT_KEY` and `STAFF_BOT_MODEL` in `.env`. No key = AI off, never Koko's key.
-          Switch `modules.ini bot_ai` (`admin` for now), limits in `bot.ini` (`ai_...`).
+          Switch `modules.ini bot_ai` (`on` for everyone since 24 Dec, #228), limits in `bot.ini` (`ai_...`).
     vii.  Sent to the AI: the question, the last few questions and its replies, the person's own notes, lists of projects, ticket
           and leave types. Not sent: answers from our data, phone, email, leave reasons.
     viii. Passwords, PINs, OTPs, PAN, Aadhaar and card numbers: the AI gets them the first time (it has to read the question).
@@ -923,6 +923,105 @@ Don't know a word in here? Search for it in `kb.md` (Ctrl + F).
     xi.   A new change = one entry in `services/bot_changes.py`: `prepare` saves nothing, `save` calls the page's service. A
           form with "Show me" = its steps (like `features/tickets/guideSteps.ts`), `guided=True`, one line in `GUIDES`
           (`BotCard.tsx`).
+
+108. 13 Dec. Portal light / dark theme (Nishita, #83; migration 0059).
+    i.    A Light / Dark switch on the Profile page. Saved on the account (`users.theme`), so it follows the person to every
+          device; everyone starts on light. Switch: `portal.ini theme_toggle`.
+    ii.   One colour map, no `dark:` classes: night values in `shared/ui/tokens.css`, old fixed classes mapped in
+          `app/globals.css`. Class `portal-dark`, browser key `kjs-portal-theme`: never mixed with the website's dark mode.
+    iii.  A new light background class needs a dark rule, or `frontend/tests/portal-dark.test.mjs` fails.
+
+109. 13-26 Dec. Tickets: new panel, no New status, what stops the timers (Nishita, #84, #86, #125, #126, #146, #154, #232;
+     migrations 0060, 0061, 0070). Changes decision 81; the list itself is decision 98.
+    i.    The New status is gone (0060): tickets start Open. Old history rows keep "New".
+    ii.   The panel slides in from the right over the whole screen; its width is dragged and kept in this browser (limits in
+          `tickets.ini panel_width...`).
+    iii.  A status can have "Pauses SLA" (On hold, Waiting for reply): the resolution clock stops and the time is given back
+          (`tickets.sla_paused_at`). Never the first status or a finished one; can't change while tickets use it. Late before
+          the hold stays late. No time back for holds before 0061.
+    iv.   While on hold, Response shows "Met on time", even if it was late; the real result is back after the hold. Display only.
+    v.    A reply is any status change (the raiser's too) or a comment by someone other than the raiser. Assigning and changing
+          severity, type or project never count.
+    vi.   Closed tickets always come after open ones, whatever the sort.
+    vii.  The Comments badge counts other people's comments since I last opened the tab (`ticket_comment_reads`). Comments
+          older than the release, or than the person's account, are not new.
+    viii. New ticket takes files, uploaded after the ticket is raised; not when the Files tab is hidden.
+
+110. 15-16 Dec. Half-typed forms are kept (Nishita, #148-#153). No migration.
+    i.    A draft per person and form in this browser, for `portal.ini draft_hours` (8). "Draft restored · Discard" shows; it
+          is cleared when sent, cancelled or logged out.
+    ii.   Never kept: passwords, PINs, OTPs, card and UPI fields, picked files. No drafts on login, the mailing PIN, public
+          website forms and search boxes. The mailing page has its own older draft.
+    iii.  A form with React state uses `useDraft`, one that reads its fields from the page uses `useFormDraft` (`shared/lib/`).
+          An edit form's name has the record id, and `ready: false` until it is loaded.
+    iv.   Leaving a page with unsaved typing asks "Leave anyway?" (`leave-guard.ts`). The browser's Back button isn't caught:
+          the draft covers it.
+    v.    A click on a menu group's name opens its first page this person may open; the arrow only opens and closes it.
+
+111. 22-23 Dec. A × at the top right, not a "Back" button (Nishita, #197, #198). Pages opened from another page's options use
+     `shared/ui/CloseBar.tsx`: attendance views, Meetings, Roles, Background jobs, Protected permissions, New / Edit user.
+     Pages opened with `?from=` have the × on every screen size. It goes back to a safe `?from=` this person may open, else to
+     the parent page, and asks "Leave anyway?" first. The open attendance view is in the address (`?view=leaves`).
+
+112. 22 Dec. Chat has a new look (Nishita, #178). Styling only: colours `--chat-*` in `shared/ui/tokens.css`. Mine right in
+     gold, others left in white, an @mention of me has a gold ring.
+
+113. 22 Dec. Private label page is fast again (Nishita, #176). The 3D labels go to the graphics card at half size
+     (`ART_SCALE`) and follow the brand box once typing pauses (`TYPE_WAIT_MS`, 300). A key press took 600 ms, now 88 ms.
+
+114. 23 Dec. Permissions shown in 8 areas with short names (Nishita, #210, #211). No backend change.
+    i.    On a person's page, when approving a sign-up, and as labels ("Leads 1/4") in Admin overview > Staff (view only).
+    ii.   A new permission needs a short name in `PERMISSION_AREAS` (`features/roles/roles.ts`): a test fails without one.
+    iii.  Ticket settings, Office TV and Manage roles are greyed for one person: only through a role.
+
+115. 26 Dec. Holidays from a file (Nishita, #230, #231). No migration.
+    i.    Holidays > Upload file (.xlsx or CSV with Date and Name), a preview of every row, then the good rows are saved all or
+          none. Permission `calendar.edit`, limits in `config/holidays.ini`.
+    ii.   Dates are day first (05/06/2026 = 5 June). Past dates are allowed with a warning; a date already saved keeps its name.
+    iii.  It gives leave back exactly as adding by hand does. `services/sheet_file.py` reads Excel / CSV, for lead files too.
+
+116. 29 Dec. Announcements to all staff (Nishita, #235; migration 0084). Admin > Announcements.
+    i.    "Just read" or an "I have read this" button; bell, and email if ticked. Both have only the title and a link, so "read"
+          means opened in the portal. The sender sees who has read it, by name; the super admin sees all.
+    ii.   Protected permission `announcements.send`: only the super admin at first, given person by person.
+    iii.  Goes to everyone active when it is sent (not the sender); who joins later doesn't see it. Can't go out twice, be
+          edited or be taken back. `config/announcements.ini`, `modules.ini announcements`.
+
+117. 16 Dec. Monitoring upgrade (Kunal, #164, #165; monitoring server #15; migration 0071).
+    i.    Breaks: 60 minutes a day (`breaks.ini daily_limit_minutes`). No new break once they are used; the job `break_limit`
+          ends a running one 5 minutes later (`limit_grace_minutes`).
+    ii.   Daily idle lock, on the monitoring server: a laptop locks after 75 idle minutes in a day, then after every 15 more.
+    iii.  Install links work any number of hours up to 10 years, or never expire; unused ones can be listed and cancelled
+          (admins).
+    iv.   Meetings: a meeting counted as work, with no tracking and no lock. **Switched off 29 Dec** (Nishita, #234:
+          `meetings = off`, empty `meetings.ini unlock_reasons`): laptops are tracked and can lock during meetings. Old
+          meetings stay in the database. Removing the code: backlog R203.
+
+118. 22 Dec. Profile photo instead of initials (Kunal, #184): top bar, sidebar and chat. The newest picture in the person's
+     profile files; initials if there is none. `GET /chat/photos`, any logged-in staff member. Changes decision 93.
+
+119. 23 Dec. Lead agent in the portal (Kunal, #208, #209; migrations 0079, 0080). The lead platform is a separate project with
+     its own database and agent; the portal shows it and works it.
+    i.    Send to portal: the platform sends a lead, it becomes a buyer record (`source = lead_agent`) that auto-assign gives
+          out like an imported one, with the same duplicate rules. The call is signed with `LEAD_AGENT_SECRET`, no login.
+    ii.   Menu: one link, Lead finder, with tabs Prospects, Search tasks, Reports, Agent. `/api/v1/lead-harvest/` passes each
+          call on, signed as the person (`LEAD_PLATFORM_URL`). Lead platform down = 503.
+    iii.  `harvest.view` reads, `harvest.work` changes, `harvest.manage` = manager there; `records.lead_agent` shows which
+          records came from the agent. 0080 gave all four to everyone with `assign.manage`. The CSV also needs
+          `leads.download`. Every change has an audit row.
+    iv.   A lead is in one list: Review queue first, else Active demand (a buy request or tender), else Prospects (has a
+          contact), else Needs contact.
+    v.    `modules.ini`: `lead_harvest = on` since 29 Dec (#237, whoever has a `harvest.*` permission), `lead_agent = admin`.
+
+120. 28-29 Dec. Admins lock, unlock and restore a laptop (#233, #236; monitoring server #16, #17). Employee Monitoring > Laptops.
+     No migration here, no new agent.
+    i.    Lock has an optional message (300 characters; agent 0.2.0 locks but shows its own text). It works off duty and on
+          breaks, and checking out never opens it. Unlock also opens an automatic lock and approves a waiting request.
+    ii.   Only an admin linked to an owner / HR / IT monitoring account, never for their own laptop. Requests about such a lock
+          go to admins only, not to the manager; the office TV shows no name.
+    iii.  Restore (Show removed) brings a removed laptop back with the key it has: nothing to install, old records stay, no
+          lock. Refused if the person is not active or the laptop was added again. Why: on 28 Dec a removed laptop stayed on
+          its lock screen.
 
 
 ---------------------------------------------------------------------------------------------------
@@ -938,7 +1037,7 @@ Don't know a word in here? Search for it in `kb.md` (Ctrl + F).
    v.    `api/v1/endpoints/`: thin routes. Read the request, call a service, return the result.
    vi.   `jobs/`: the background loop.
    vii.  `knowledge/kjs_facts.md`: Koko's facts (now also editable in Admin > Koko).
-   viii. `alembic/versions/`: migrations 0001 to 0083 on `main` (24 Dec; 0048a follows 0048, 0049 follows 0048a). Check open PRs before taking a number.
+   viii. `alembic/versions/`: migrations 0001 to 0084 on `main` (29 Dec; 0048a follows 0048, 0049 follows 0048a). Check open PRs before taking a number.
    ix.   `backend/CLAUDE.md` and `frontend/CLAUDE.md`: how to run, test and typecheck each part.
 
 
@@ -1021,6 +1120,23 @@ Don't know a word in here? Search for it in `kb.md` (Ctrl + F).
 ---------------------------------------------------------------------------------------------------
 
 ## 9. Session log (newest first)
+
+1. 13-29 Dec 2026 (theme, tickets, form drafts, permissions list, holidays file, announcements; Nishita. Laptop lock and restore)
+
+   i.    PRs #83, #84, #86, #125, #126, #146, #148-#154, #176, #178, #197, #198, #210, #211, #230-#236. Decisions 108-116, 120;
+         backlog section 47.
+   ii.   After pulling: `alembic upgrade head` (0059 to 0061, 0070, 0084).
+   iii.  Server: `config/holidays.ini` and `config/announcements.ini` are new, `modules.ini` has `announcements = on` and
+         `meetings = off`; copy `deploy/nginx/default.conf` and reload nginx (holiday files up to 11 MB). The monitoring server
+         (#16, #17) goes first. The super admin logs out and in once to get `announcements.send`.
+   iv.   Many of these pages were not looked at in a browser yet (backlog R197).
+
+1. 15-23 Dec 2026 (monitoring upgrade, profile photos, lead agent; Kunal)
+
+   i.    PRs #164, #165, #184, #208, #209. Decisions 117-119; backlog section 48.
+   ii.   After pulling: `alembic upgrade head` (0070, 0071, 0079, 0080). #165 renumbered ticket_comment_reads from a second
+         0066 to 0070.
+   iii.  Server: the monitoring server first (#15). Lead agent steps: backlog R205.
 
 1. 23-24 Dec 2026 (error alerts by email, portal menu, KJS Bot does the work; Vineet)
 

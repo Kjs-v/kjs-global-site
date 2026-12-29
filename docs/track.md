@@ -8,7 +8,7 @@ The simple version for KJS is `trackEXP.md`. Keep both in step.
 
 ---------------------------------------------------------------------------------------------------
 
-## 1. Status today (24 Dec 2026)
+## 1. Status today (29 Dec 2026)
 
 1. Phase 1 (all features): DONE
 
@@ -313,7 +313,24 @@ The simple version for KJS is `trackEXP.md`. Keep both in step.
    i.    #213, #214 error alerts; #215 pinned or auto-hide menu; #216-#226 KJS Bot: plain questions, changes with a Confirm
          card, "Show me", memory, Manage KJS Bot. Decisions 105-107. Migrations 0081-0083.
    ii.   New config: `modules.ini bot_ai = admin`, the `ai_...` lines of `bot.ini`, `STAFF_BOT_KEY` in `.env`.
-   iii.  The bot's AI is for admins only until R193 is done. Follow-ups: `backlog.md` section 46 (R193-R196).
+   iii.  The bot's AI is on for everyone since 24 Dec (#228). Follow-ups: `backlog.md` section 46 (R193-R196).
+
+4zn. Theme, tickets, form drafts, permissions list, holidays file, announcements (Nishita): merged 13-29 Dec
+
+   i.    #83 light / dark; #84, #86, #125, #126, #146, #154, #232 tickets; #148-#153 form drafts; #176 private label speed; #178 chat
+         look; #197, #198 the ×; #210, #211 permission areas; #230, #231 holidays file; #235 announcements. Decisions 108-116.
+         Migrations 0059-0061, 0070, 0084.
+   ii.   Laptop lock, unlock and restore by an admin: #233, #236 (decision 120). Meetings switched off: #234.
+   iii.  New config: `holidays.ini`, `announcements.ini`, `modules.ini announcements = on` and `meetings = off`.
+   iv.   Follow-ups: `backlog.md` section 47 (R197-R202).
+
+4zo. Monitoring upgrade, profile photos, lead agent (Kunal): merged 16-23 Dec
+
+   i.    #164, #165 break limit, daily idle lock, install links, meetings (off since 29 Dec); #184 photos; #208, #209 Lead finder.
+         Decisions 117-119. Migrations 0071, 0079, 0080.
+   ii.   New config: `meetings.ini`, `lead_agent.ini`, two lines in `breaks.ini`, `lead_agent` and `lead_harvest` in
+         `modules.ini`, `LEAD_AGENT_SECRET` and `LEAD_PLATFORM_URL` in `.env`.
+   iii.  Follow-ups: `backlog.md` section 48 (R203-R208).
 
 
 5. Waiting on
@@ -452,6 +469,8 @@ The simple version for KJS is `trackEXP.md`. Keep both in step.
     reminders, daily summary, KJS Bot (4zj). 15-22 Dec: office TV screen, ticket list and one assignee, add a lead,
     Permissions box (4zk). 22-23 Dec: HR fixes, Leave Management System, breaks on My activity (4zl).
     23-24 Dec: error alerts by email, portal menu, KJS Bot does the work (4zm).
+    13-29 Dec: theme, tickets, form drafts, permission areas, holidays file, announcements, laptop lock (4zn); monitoring
+    upgrade, photos, lead agent (4zo).
 
 15. 18 Nov: coffee-only switch: photo upload when adding a product (#93), Show/Hide per category (#97,
     migration 0030, Neon migrated), the site follows the switches (#99). Coffee-only = hide Confectionery,

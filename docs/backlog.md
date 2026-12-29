@@ -2767,7 +2767,7 @@ R145. The repo is public  🔴
    ii.   Restrict the Firebase web key to kjsindia.com in Google Cloud (public by design; limit it to our domain).
 
 
-R146. Lead API for the new harvester system (later)  🟢
+R146. Lead API for the new harvester system  ✅ 23 Dec (#208, decision 119)
 
    i.    The Lead Harvester was removed (memory decision 77); the new system will send leads by API.
    ii.   Reuse from git history (before 6ca88ff): the duplicate check (leads + buyer records by email / phone)
@@ -2949,9 +2949,11 @@ R169. Chat presence and typing are held in one process  🟢
          people on the other one look offline. Same fix as R87.
 
 
-R170. Staff photos only in the chat profile panel  🟢
+R170. Staff photos on the other pages  🟢
 
-   i.    Everywhere else shows initials (by choice). `Avatar.tsx` is the one place to add photos.
+   i.    Top bar, sidebar and chat show photos since 22 Dec (#184, decision 118). Still initials: Employees
+         (`features/people/parts.tsx`) and order boards (`BoardDetail.tsx`).
+   ii.   A new photo shows in chat only after a reload.
 
 
 R171. Check the new pages by eye  🟢
@@ -3116,7 +3118,7 @@ R193. Open KJS Bot's AI to all employees  🟠 Vineet
    i.    First: both `STAFF_BOT_...` lines on the server and a deploy, an admin tries it (R194), and a paid Groq plan. The free
          one allows about 100 AI requests a day and 8,000 tokens a minute (2 or 3 questions) for everyone together.
    ii.   Tell staff not to type passwords to the bot, and that what they write goes to an AI company.
-   iii.  Then `modules.ini bot_ai = on` (#228).
+   iii.  ✅ 24 Dec: `modules.ini bot_ai = on` (#228). i and ii: to confirm.
 
 
 R194. Try the bot by eye  🟢
@@ -3138,3 +3140,89 @@ R196. Backend tests can fail when a CI run passes midnight in India  🟢
    i.    24 Dec: a run started at 11:56 pm failed about 50 tests and then hung to the 25-minute limit; the same commit passed at
          12:22 am. Likely cause: `NOON` (`tests/helpers/monitoring_team.py`) and `TODAY` (`test_monitoring_report.py`) are worked
          out once, when the run starts. Work them out in each test.
+
+
+
+---------------------------------------------------------------------------------------------------
+
+## 47. Nishita's follow-ups and laptop lock (13-29 Dec; PRs #83-#236)
+
+
+R197. Look at these pages in a browser, logged in  🟢
+
+   i.    Dark theme on every portal page; the ticket panel, its Comments badge and files on New ticket; closed tickets last.
+   ii.   Drafts and "Leave anyway?" on the lead, ticket, admin and attendance forms; the menu group names.
+   iii.  Every × (attendance views, Settings pages, New / Edit user), the chat's new look, computer and phone.
+   iv.   The permission areas and the staff table labels were seen only with made-up data.
+   v.    The private label page on a real phone. If it is still slow: jar lid as one InstancedMesh, a pixel ratio cap.
+
+
+R198. Announcements, second part  🟢
+
+   i.    Yes / No, choices, text answers, remind, close.
+
+
+R199. The 8 permission areas in Settings > Roles and Protected permissions  🟢
+
+   i.    Both pages still show the long list (decision 114).
+
+
+R200. Form drafts, small gaps  🟢
+
+   i.    Editing an existing ticket comment has no draft. The phone's country code is not kept, only the number.
+   ii.   Add lead: Discard after filling from a file leaves the "Filled from the file" note.
+   iii.  Logging out clears drafts without asking.
+
+
+R201. Holidays from a file, small gaps  🟢
+
+   i.    Someone on leave over 3 uploaded holidays gets 3 notifications. A wrong upload is removed one by one.
+
+
+R202. Try the admin lock, unlock and restore on one real laptop  🟠
+
+   i.    With a message, on agent 0.3.0 and 0.2.0; then remove and restore a laptop. The monitoring server needs #16 and #17.
+
+
+
+---------------------------------------------------------------------------------------------------
+
+## 48. Kunal's follow-ups (15-23 Dec: monitoring upgrade, lead agent; PRs #164-#209)
+
+
+R203. Meetings: finish the open ones, then remove the code  🟠
+
+   i.    Switched off on 29 Dec (#234). Open meetings, minutes not written and approvals can't be finished on the hidden page.
+   ii.   Tell staff: laptops are tracked during meetings now and can lock.
+   iii.  After some quiet days: a separate PR that removes the code.
+
+
+R204. Laptops: agent 0.3.0 and extension 0.3.1  🟠
+
+   i.    `MonitorAgent-0.3.0.zip` (monitoring repo, `agent-windows/dist`): upgrade one PC with 0.2.0 first, then the rest.
+   ii.   Upload extension 0.3.1 to the Chrome Web Store.
+
+
+R205. Lead agent: go-live steps  🟠
+
+   i.    Server, if not done yet: `alembic upgrade head` (0080), `config/lead_agent.ini`, `LEAD_AGENT_SECRET` and
+         `LEAD_PLATFORM_URL` in `.env`, `docker network create kjs_leads`, `deploy/docker-compose.leads.yml`.
+   ii.   The Lead finder pages were not seen logged in, and no lead has been sent yet (Send makes real buyer records).
+
+
+R206. Lead agent: guesses to confirm  🟢 decide
+
+   i.    Who has `harvest.*` first (everyone with `assign.manage`), and deleting a lead needs only `harvest.work`.
+   ii.   `lead_agent = admin` in modules.ini, and the category map in `lead_agent.ini`.
+   iii.  Someone who can only view sees the leads that "sales" sees on the platform.
+
+
+R207. Lead agent: small gaps  🟢
+
+   i.    Auto-assign shows the agent's list names to people with `assign.manage` but without `records.lead_agent`.
+   ii.   Not shown, the platform has no data for them: AI answers per model today, "Write first message", menu counts.
+
+
+R208. Two attendance tests fail now and then  🟢
+
+   i.    `test_shift_creation_and_assignment` and `test_excel_export_endpoint` failed in a full run on a laptop and passed alone.
