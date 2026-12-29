@@ -9,6 +9,7 @@ from sqlalchemy import select
 from app.core.config import ini
 from app.core.database import AsyncSessionLocal
 from app.core.errors import AppError
+from app.jobs.runner import should_run
 from app.models.meetings import Meeting
 from app.models.notification import Notification
 from app.models.user import User
@@ -530,6 +531,19 @@ async def test_with_meetings_off_starting_is_refused_but_ending_works(client, mo
         assert (
             r.status_code == 409 and r.json()["code"] == "not_in_meeting"
         )  # reached the service: not refused
+    finally:
+        monkeypatch.undo()
+        ini.reload_now()
+
+
+@pytest.mark.parametrize("state, runs", [("on", True), ("admin", True), ("off", False)])
+def test_with_meetings_off_nobody_is_asked_or_reminded(monkeypatch, state, runs):
+    """The Meetings page is hidden then: a manager can't decide there and nobody can write minutes there."""
+    monkeypatch.setenv("KJS__MODULES__MEETINGS", state)
+    ini.reload_now()
+    try:
+        assert should_run("meeting_approval", working=True) is runs
+        assert should_run("meeting_mom_reminders", working=True) is runs
     finally:
         monkeypatch.undo()
         ini.reload_now()

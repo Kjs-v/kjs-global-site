@@ -19,8 +19,8 @@ from app.services.meeting_service import KIND_NAMES, PAGE
 LOOK_BACK_DAYS = 7  # unlocks of the last week become meetings (job hours are on working days only)
 
 
-# No `meetings` area: someone may still be in a meeting after it was switched off
-@job("meeting_approval", any_time=True, module="attendance")
+# Area `meetings`: while it is off nobody can approve or reject (the page is hidden), so nobody is asked
+@job("meeting_approval", any_time=True, module="meetings")
 async def ask_approval(db: AsyncSession, now: datetime | None = None) -> dict:
     """A meeting past approval_after_minutes: its manager (the admins if there is none) is asked, once."""
     now = now or datetime.now(timezone.utc)
@@ -69,8 +69,8 @@ async def ask_approval(db: AsyncSession, now: datetime | None = None) -> dict:
     return {"asked": asked}
 
 
-# No `meetings` area: the MoM can be written after it was switched off
-@job("meeting_mom_reminders", any_time=True, module="attendance")
+# Area `meetings`: the reminder links to the Meetings page, which is hidden while it is off
+@job("meeting_mom_reminders", any_time=True, module="meetings")
 async def remind_mom(db: AsyncSession, now: datetime | None = None) -> dict:
     """A meeting that ended without its MoM (check-out, auto, unlock): remind the person, once."""
     now = now or datetime.now(timezone.utc)
