@@ -161,6 +161,16 @@ async def remove_laptop(
     return await laptop_svc.remove(db, user, laptop_id)
 
 
+@router.post("/laptops/{laptop_id}/restore")
+async def restore_laptop(
+    laptop_id: int = Path(ge=1, le=2_147_483_647),
+    user: User = Depends(require_permission(svc.VIEW)),
+    db: AsyncSession = Depends(get_db),
+):
+    """Admins only."""
+    return await laptop_svc.restore(db, user, laptop_id)
+
+
 class LockIn(BaseModel):
     message: str | None = Field(default=None, max_length=300)  # shown on the lock screen
 

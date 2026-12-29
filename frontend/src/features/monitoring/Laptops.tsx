@@ -12,6 +12,7 @@ import { lockCause, stateLabel, type MonitorAlert, type MonitorState, type Unloc
 import type { Person } from '@/shared/lib/people';
 import { pokeUpdates } from '@/shared/lib/updates';
 import LaptopActions from './LaptopActions';
+import RestoreLaptop from './RestoreLaptop';
 import { ALERT_LABEL, TH, useLive } from './shared';
 
 type Laptop = {
@@ -186,7 +187,7 @@ function List({ d, reload }: { d: Answer; reload: () => void }) {
                   <td className="px-2 py-2">{x.agent_version || '-'}</td>
                   {d.may_change && (
                     <td className="px-4 py-2">
-                      {!x.revoked_at && <LaptopActions laptop={x} reload={reload} />}
+                      {x.revoked_at ? <RestoreLaptop laptop={x} reload={reload} /> : <LaptopActions laptop={x} reload={reload} />}
                     </td>
                   )}
                 </tr>

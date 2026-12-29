@@ -116,6 +116,7 @@ async def test_the_page_says_when_the_server_is_down(client, mon, status):
     "path, body",
     [
         (f"{URL}/5/remove", None),
+        (f"{URL}/5/restore", None),
         (f"{URL}/5/lock", {}),
         (f"{URL}/5/unlock", None),
         ("/api/v1/monitoring/alerts/5/done", None),
@@ -255,6 +256,22 @@ async def test_open_install_links_are_listed_for_admins_only_and_can_be_cancelle
     mon.status = 404
     r = await client.post("/api/v1/monitoring/laptop-links/7/cancel", headers=H)
     assert (r.status_code, r.json()["code"]) == (404, "not_found")
+
+
+async def test_an_admin_restores_a_removed_laptop(client, mon):
+    admin = await _admin_in(client)
+    assert (await client.post(f"{URL}/5/restore", headers=H)).status_code == 200
+    assert [(c.url.path, c.headers["x-actor"]) for c in mon.calls] == [
+        ("/api/crm/devices/5/restore", str(admin))
+    ]
+    mon.status = 409  # added again, or the person's account is not active: the server's reason is shown
+    r = await client.post(f"{URL}/5/restore", headers=H)
+    assert (r.status_code, r.json()["code"], r.json()["message"]) == (409, "monitoring_conflict", "no")
+    assert [a.action for a in await _log()] == [
+        "monitoring.laptop_restored_sent",
+        "monitoring.laptop_restored",
+        "monitoring.laptop_restored_sent",
+    ]
 
 
 async def test_an_admin_locks_and_unlocks_a_laptop(client, mon):
