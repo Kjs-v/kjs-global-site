@@ -323,6 +323,8 @@ async def test_an_unlock_approved_as_a_meeting_becomes_one_that_needs_its_minute
     from app.core.config import settings
     from app.services import monitoring_service
 
+    monkeypatch.setenv("KJS__MEETINGS__UNLOCK_REASONS", "meeting, client_visit")  # the real file may be empty
+    ini.reload_now()
     u = await _user()
     await _in(u)
     closed, reopened = ist(DAY, "11:00"), ist(DAY, "11:50")
@@ -381,6 +383,23 @@ async def test_an_unlock_approved_as_a_meeting_becomes_one_that_needs_its_minute
     )
     assert [e.event for e in await _events(u)] == ["punch_in"]  # nothing sent: monitoring counts it already
     assert await _told("attendance.meeting_mom") == [(u.id, "Please write the minutes of your meeting")]
+
+
+async def test_with_no_unlock_reasons_nothing_is_asked(monkeypatch):
+    """Meetings switched off: unlock_reasons is empty, so unlocks no longer become meetings."""
+    from app.core.config import settings
+    from app.services import monitoring_service
+
+    async def fake_call(*a, **k):
+        raise AssertionError("not called")
+
+    monkeypatch.setenv("KJS__MEETINGS__UNLOCK_REASONS", "")
+    ini.reload_now()
+    monkeypatch.setattr(settings, "MONITORING_BASE_URL", "http://monitoring")
+    monkeypatch.setattr(settings, "MONITORING_API_KEY", "k")
+    monkeypatch.setattr(monitoring_service, "call", fake_call)
+    async with AsyncSessionLocal() as db:
+        assert await ms.from_unlocks(db) == {"made": 0}
 
 
 async def test_without_the_monitoring_server_nothing_is_asked(monkeypatch):
