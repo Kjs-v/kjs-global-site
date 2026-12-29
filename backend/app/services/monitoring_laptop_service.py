@@ -1,4 +1,4 @@
-"""Employee Monitoring, Laptops and alerts: the laptops, adding, removing, locking and unlocking one, and marking an alert done.
+"""Employee Monitoring, Laptops and alerts: the laptops, adding, removing, restoring, locking and unlocking one, and marking an alert done.
 
 Managers see the laptops of the people who report to them. Changing anything is for admins, and the monitoring server asks
 for their linked owner / HR / IT account too. Every change is in the activity log twice: "..._sent" BEFORE it is sent (its
@@ -139,6 +139,13 @@ async def cancel_link(db: AsyncSession, user: User, link_id: int) -> dict:
 async def remove(db: AsyncSession, user: User, laptop_id: int) -> dict:
     return await _change(
         db, user, "monitoring.laptop_removed", "laptop", laptop_id, f"/api/crm/devices/{laptop_id}/revoke"
+    )
+
+
+async def restore(db: AsyncSession, user: User, laptop_id: int) -> dict:
+    """Takes a removal back: the laptop connects again by itself, with nothing to install, and without a lock."""
+    return await _change(
+        db, user, "monitoring.laptop_restored", "laptop", laptop_id, f"/api/crm/devices/{laptop_id}/restore"
     )
 
 

@@ -33,3 +33,17 @@ Not folded: these are steps to do, not facts yet.
 6. Activity log: monitoring.laptop_locked (with the message) and monitoring.laptop_unlocked, each also with "_sent".
 
 7. Still to do: try it on one real laptop.
+
+## Restore a removed laptop (28 Dec 2026, branch feat/restore-laptop)
+
+1. What: a Restore button on removed laptops (Employee Monitoring > Laptops > Show removed), admins only.
+
+2. The laptop connects again with the key it has: nothing to install, old records stay, no lock.
+
+3. Refused: the person's account is not active, or the laptop was added again since (use the newer entry).
+
+4. Needs the monitoring server from its branch feat/restore-laptop FIRST (new route). No migration in either.
+
+5. Why: 28 Dec, a laptop with agent 0.1.2 stayed on its lock screen after it was locked and removed.
+
+6. Activity log: monitoring.laptop_restored, also with "_sent".

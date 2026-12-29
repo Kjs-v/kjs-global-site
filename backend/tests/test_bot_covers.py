@@ -78,6 +78,7 @@ PAGE_ONLY = {
         "POST /monitoring/laptops",
         "POST /monitoring/laptops/{laptop_id}/lock",
         "POST /monitoring/laptops/{laptop_id}/remove",
+        "POST /monitoring/laptops/{laptop_id}/restore",
         "POST /monitoring/laptops/{laptop_id}/unlock",
         "POST /monitoring/unlock-requests/{request_id}/decision",
         "PUT /bot/settings",
