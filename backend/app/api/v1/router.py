@@ -2,6 +2,7 @@ from fastapi import APIRouter
 
 from app.api.v1.endpoints import (
     admin,
+    announcements,
     assign,
     attendance,
     attendance_report,
@@ -115,6 +116,10 @@ api_router.include_router(jobs.router, prefix="/admin", tags=["Background jobs"]
 api_router.include_router(chat.router, prefix="/chat", tags=["Chat"], dependencies=area("chat"))
 # Super admin > Manage KJS Bot (bot.manage); talking to the bot is in chat.router
 api_router.include_router(bot.router, prefix="/bot", tags=["KJS Bot"], dependencies=area("bot"))
+# Announcements to all staff: sending needs announcements.send, reading is for whoever it was sent to
+api_router.include_router(
+    announcements.router, prefix="/announcements", tags=["Announcements"], dependencies=area("announcements")
+)
 # The live connection has no Request, so a route dependency would break it: it checks the area itself
 api_router.include_router(chat.ws_router, prefix="/chat", tags=["Chat"])
 # Server to server (X-Api-Key, no login): the laptop-monitoring server polls it. The router checks the key and

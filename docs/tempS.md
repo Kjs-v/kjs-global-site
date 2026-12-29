@@ -293,3 +293,14 @@ One subheading per task. Moved into the shared docs after the PR merges (see `do
 - Display only: the server sends on_hold, ticketSla (tickets.ts) decides the words. first_response_at is not touched.
 - Resolution is unchanged (late stays late). The support screen's replied-on-time percent keeps the real times.
 - No migration, setting or package.
+
+## Announcements to all staff, PR 1 (29 Dec 2026, branch feat/announcements)
+- Admin > Announcements: title, message, "Just read" or an "I have read this" button, email tick, preview, Send. Below:
+  the past ones, how many have read each, and who has not.
+- Decided (Nishita, 29 Dec): the super admin sends and gives the permission to others; bell and email; names are shown
+  to the sender; people who join later don't see old ones.
+- New permission announcements.send: protected, given person by person, in no role but Super admin.
+- The email and the bell have only the title and a link: "read" means opened in the portal. The sender is not counted.
+- Never twice: the page makes one send_key per message. Can't be edited or taken back.
+- Migration 0084 (announcements, announcement_people). config/announcements.ini is new; modules.ini: announcements = on.
+- No new package. PR 2 (later): Yes / No, choices, text answers, remind, close.

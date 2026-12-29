@@ -71,6 +71,7 @@ export const PAGES: { path: string; perm: Perm }[] = [
   { path: '/admin/settings/protected', perm: 'roles.manage' },
   { path: '/admin/ticket-settings', perm: 'tickets.manage' },
   { path: '/admin/bot', perm: 'bot.manage' }, // Manage KJS Bot (super admin)
+  { path: '/admin/announcements', perm: 'announcements.send' }, // to all staff (super admin, and whoever they give it to)
   { path: '/admin/screen', perm: 'screen.manage' }, // Manage dashboard: the office TV (super admin)
 ];
 
@@ -183,6 +184,7 @@ export const NAV: NavGroup[] = [
       { href: '/admin/settings/jobs', label: 'Background jobs', icon: 'settings', perm: page('/admin/settings/jobs') },
       { href: '/admin/settings/protected', label: 'Protected permissions', icon: 'users', perm: page('/admin/settings/protected') },
       { href: '/admin/ticket-settings', label: 'Ticket settings', icon: 'tasks', perm: page('/admin/ticket-settings') },
+      { href: '/admin/announcements', label: 'Announcements', icon: 'bell', perm: page('/admin/announcements') },
       { href: '/admin/bot', label: 'Manage KJS Bot', icon: 'chat', perm: page('/admin/bot') },
       { href: '/admin/screen', label: 'Manage dashboard', icon: 'chart', perm: page('/admin/screen') }, // the office TV
     ],
@@ -191,7 +193,7 @@ export const NAV: NavGroup[] = [
 
 /** Pages that left the menu (admin plan, 7 Dec): they open from buttons, names and notifications. On a computer
  *  they always show the × (shells/portal/CloseFrom.tsx), even without ?from=, so there is a way out. */
-export const OFF_MENU = ['/admin/approvals', '/employee/monitoring', '/employee/me', '/employee/leave-approvals'];
+export const OFF_MENU = ['/admin/approvals', '/employee/monitoring', '/employee/me', '/employee/leave-approvals', '/employee/announcements'];
 
 const under = (path: string, start: string) => path === start || path.startsWith(start + '/');
 

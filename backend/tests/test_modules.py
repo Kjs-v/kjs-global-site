@@ -73,6 +73,7 @@ def test_all_on_by_default(config_dir):
         "screen",
         "leave",
         "lead_agent",  # a missing line must never open the lead platform's endpoint
+        "announcements",
         "lead_harvest",  # nor the lead platform itself
     )
     assert all(getattr(ini.cfg().modules, a) == ("off" if a in off else "on") for a in AREAS)

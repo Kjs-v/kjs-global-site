@@ -75,6 +75,7 @@ const PERMISSION_AREAS: [area: string, items: Record<string, [name: string, deta
     'roles.give_equal': ['Give an equal role', 'May give a role equal to their own, not only roles below it'],
     'jobs.manage': ['Background jobs', 'Switch each one on or off, run it now, see how it last ran'],
     'permissions.give_protected': ['Give protected permissions', 'Give and remove them (a trusted admin; the super admin gives it)'],
+    'announcements.send': ['Announcements', 'Send one to all staff and see who has read it'],
     'tickets.manage': ['Ticket settings', 'Words, lists, SLA, auto-assign, P1, and deleting tickets'],
     'screen.manage': ['Office TV screen', 'Its pages, pop-ups, sales targets, people shown and connected TVs'],
     'bot.manage': ['KJS Bot', 'Its instructions, limits, pausing its AI, and its usage'],

@@ -59,6 +59,7 @@ const BEFORE = {
   // 23 Dec: its pages, one each (Lead finder menu group); later the same day: four, the other screens are tabs inside them
   ...Object.fromEntries(['prospects', 'tasks', 'reports', 'agent'].map((v) => [`/admin/lead-harvest/${v}`, ['harvest.view']])),
   '/admin/bot': ['bot.manage'], // new 23 Dec: Manage KJS Bot (super admin)
+  '/admin/announcements': ['announcements.send'], // new 29 Dec: one message to all staff
   '/admin/screen': ['screen.manage'], // new 15 Dec: Manage dashboard, the office TV (super admin)
 };
 const EVERY_PERM = [...new Set(Object.values(BEFORE).flat())];

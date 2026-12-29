@@ -10,6 +10,7 @@ from zoneinfo import ZoneInfo
 
 from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
 
+from app.core.config.ini_announcements import AnnouncementsIni
 from app.core.config.ini_attendance import AttendanceIni, BreaksIni, MeetingsIni, RemindersIni
 from app.core.config.ini_chat import ChatIni
 from app.core.config.ini_holidays import HolidaysIni
@@ -582,6 +583,7 @@ class Config(BaseModel):
     audit: AuditIni = AuditIni()
     screen: ScreenIni = ScreenIni()
     lead_agent: LeadAgentIni = LeadAgentIni()
+    announcements: AnnouncementsIni = AnnouncementsIni()
 
     # The values the rules below read, per file (_validate puts these back to their last good values when a
     # rule fails because one of these files is bad; a rule is never waived)

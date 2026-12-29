@@ -62,6 +62,8 @@ class ModulesIni(BaseModel):
     # Lead harvesting: the whole lead platform (leads, search tasks, block list, reports, agent) inside the portal.
     # Off when the line is missing.
     lead_harvest: ModuleLevel = "off"
+    # Announcements to all staff (sending needs announcements.send). Off when the line is missing.
+    announcements: ModuleLevel = "off"
 
     @field_validator("*", mode="before")
     @classmethod
