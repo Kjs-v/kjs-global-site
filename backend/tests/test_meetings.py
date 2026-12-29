@@ -9,6 +9,7 @@ from sqlalchemy import select
 from app.core.config import ini
 from app.core.database import AsyncSessionLocal
 from app.core.errors import AppError
+from app.jobs.runner import should_run
 from app.models.meetings import Meeting
 from app.models.notification import Notification
 from app.models.user import User
@@ -323,6 +324,8 @@ async def test_an_unlock_approved_as_a_meeting_becomes_one_that_needs_its_minute
     from app.core.config import settings
     from app.services import monitoring_service
 
+    monkeypatch.setenv("KJS__MEETINGS__UNLOCK_REASONS", "meeting, client_visit")  # the real file may be empty
+    ini.reload_now()
     u = await _user()
     await _in(u)
     closed, reopened = ist(DAY, "11:00"), ist(DAY, "11:50")
@@ -381,6 +384,23 @@ async def test_an_unlock_approved_as_a_meeting_becomes_one_that_needs_its_minute
     )
     assert [e.event for e in await _events(u)] == ["punch_in"]  # nothing sent: monitoring counts it already
     assert await _told("attendance.meeting_mom") == [(u.id, "Please write the minutes of your meeting")]
+
+
+async def test_with_no_unlock_reasons_nothing_is_asked(monkeypatch):
+    """Meetings switched off: unlock_reasons is empty, so unlocks no longer become meetings."""
+    from app.core.config import settings
+    from app.services import monitoring_service
+
+    async def fake_call(*a, **k):
+        raise AssertionError("not called")
+
+    monkeypatch.setenv("KJS__MEETINGS__UNLOCK_REASONS", "")
+    ini.reload_now()
+    monkeypatch.setattr(settings, "MONITORING_BASE_URL", "http://monitoring")
+    monkeypatch.setattr(settings, "MONITORING_API_KEY", "k")
+    monkeypatch.setattr(monitoring_service, "call", fake_call)
+    async with AsyncSessionLocal() as db:
+        assert await ms.from_unlocks(db) == {"made": 0}
 
 
 async def test_without_the_monitoring_server_nothing_is_asked(monkeypatch):
@@ -511,6 +531,19 @@ async def test_with_meetings_off_starting_is_refused_but_ending_works(client, mo
         assert (
             r.status_code == 409 and r.json()["code"] == "not_in_meeting"
         )  # reached the service: not refused
+    finally:
+        monkeypatch.undo()
+        ini.reload_now()
+
+
+@pytest.mark.parametrize("state, runs", [("on", True), ("admin", True), ("off", False)])
+def test_with_meetings_off_nobody_is_asked_or_reminded(monkeypatch, state, runs):
+    """The Meetings page is hidden then: a manager can't decide there and nobody can write minutes there."""
+    monkeypatch.setenv("KJS__MODULES__MEETINGS", state)
+    ini.reload_now()
+    try:
+        assert should_run("meeting_approval", working=True) is runs
+        assert should_run("meeting_mom_reminders", working=True) is runs
     finally:
         monkeypatch.undo()
         ini.reload_now()
