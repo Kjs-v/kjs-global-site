@@ -306,3 +306,13 @@ Add changes here, newest at the bottom, like this:
    "take leave on the 28th", "what is due today?". It shows you what it will save, and saves only when you press Confirm, or
    it shows you how to fill in the form yourself. It can do only what you are allowed to do. It is being tried by the admins
    first. The menu can now be pinned open or hidden. When the system has an error, the admins get an email.
+
+23. 29 Dec
+
+   The staff portal has a dark mode (on your Profile page), and your photo shows instead of your initials. If you leave a form
+   half-filled, it is still there when you come back. Tickets: the time limit stops while a ticket is on hold, and files can be
+   added when you raise one. Breaks are limited to one hour a day. The Meetings button is switched off.
+
+   For admins: send an announcement to all staff and see who has read it, add a year's holidays from an Excel file, and lock,
+   unlock or restore a laptop. Permissions are shown in 8 simple groups. New Lead finder page: the buyers our lead agent finds
+   can be worked on and sent to the portal.

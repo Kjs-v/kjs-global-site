@@ -937,6 +937,44 @@ Sections:
    Where  page `/screen`, `/admin/screen`, `config/screen.ini` (memory decision 97).
 
 
+### Agent lead / Lead finder
+
+   What   A buyer found by the lead platform (a separate project), not typed in or imported. Staff work it on the Lead finder
+          page; "Send to portal" makes it a buyer record. `external_key` ("la:<id>") is its number there, so it can't come in twice.
+   Where  page `/admin/lead-harvest`, `config/lead_agent.ini` (memory decision 119).
+
+
+### Gateway
+
+   What   A route of ours that passes a call on to another system and adds who is asking. The browser never talks to that system.
+   Where  `services/lead_harvest_service.py`, `/api/v1/lead-harvest/` (memory decision 119).
+
+
+### Daily idle limit
+
+   What   A laptop locks when its idle time in one day adds up to 75 minutes, then again after every 15 more.
+   Where  the monitoring server's config, `lock.idle_daily_limit_min` (memory decision 117).
+
+
+### Install link (laptop)
+
+   What   The link that connects a new laptop to monitoring. It works for a chosen time, or never expires, and can be cancelled.
+   Where  Employee Monitoring > Laptops (memory decision 117).
+
+
+### Meeting / MoM
+
+   What   A meeting that counts as work time, with no tracking. MoM = minutes of the meeting, what was said and decided.
+          Switched off since 29 Dec.
+   Where  `config/meetings.ini`, `modules.ini meetings` (memory decision 117).
+
+
+### Form draft
+
+   What   What you typed in a form but did not send, kept in this browser for 8 hours. Not a chat's draft file.
+   Where  `shared/lib/useDraft.ts`, `useFormDraft.ts`, `portal.ini draft_hours` (memory decision 110).
+
+
 ### Quiet mention
 
    What   A mention from a chat you muted: it is in the bell, but there is no chime and the bell doesn't shake.
@@ -1502,6 +1540,13 @@ Sections:
    What   A slow, safe way to hash passwords, built into Python (`hashlib.scrypt`).
    Why    Slow on purpose, so guessing passwords takes forever. No new package needed.
    Where  `backend/app/core/security.py`.
+
+
+### HMAC signature
+
+   What   A stamp made from a message and a secret both sides know. If the message is changed, or the secret is wrong, the
+          stamp doesn't match and the call is refused. The time is in it too, so an old call can't be sent again later.
+   Where  calls between the portal and the lead platform, `LEAD_AGENT_SECRET` (memory decision 119).
 
 
 ### CSRF
